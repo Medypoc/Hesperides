@@ -1,0 +1,79 @@
+/** Точка входа: связывает симуляцию, отображение, ввод и платформу. */
+import RAPIER from '@dimforge/rapier3d-compat';
+import './style.css';
+import { Game, DT } from './sim/game';
+import { loadGame, newGame } from './sim/state';
+import { View } from './render/view';
+import { Input, type Action } from './input/input';
+import { Sound } from './platform/audio';
+import * as storage from './platform/storage';
+import { Hud, Toasts } from './ui/hud';
+import { Screens } from './ui/screens';
+import { idle } from './sim/vehicle';
+
+const say = (t: string) => { const e = document.getElementById('loadline'); if (e) e.textContent = t; };
+const breathe = () => new Promise((r) => setTimeout(r, 20));
+
+async function boot() {
+  const canvas = document.getElementById('view') as HTMLCanvasElement, hudEl = document.getElementById('hud')!;
+  await RAPIER.init(); say('Прокладываем дороги…'); await breathe();
+  const state = loadGame(await storage.load()) ?? newGame(1921), g = new Game(RAPIER, state);
+  say('Высаживаем лес…'); await breathe();
+  let view: View;
+  try { view = new View(canvas, g); } catch (e) { say('Не удалось включить WebGL. Проверьте, что в браузере работает аппаратное ускорение.'); throw e; }
+  const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
+  const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
+  const screens = new Screens(g, hud, {
+    play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); },
+    fresh: () => { stopped = true; void storage.save(newGame(1921)).then(() => location.reload()); },
+    sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk,
+  });
+  const act = (a: Action) => {
+    if (a.startsWith('opt') && screens.open) return screens.key(+a[3]! - 1);
+    if (a === 'mute') { toasts.add(sound.toggle() ? 'Звук выключен' : 'Звук включён'); return; }
+    if (screens.open === 'title') return;
+    if (a === 'menu') return screens.escape();
+    if (a === 'map') { if (screens.open === 'map') screens.escape(); else if (!screens.open) screens.show('map'); return; }
+    if (a === 'skills') { if (screens.open === 'skills') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('skills'); return; }
+    if (screens.open) return;
+    if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'apple') g.eatApple(); else if (a === 'view') { view.chase = !view.chase; }
+    else if (a === 'opt1' || a === 'opt2') { const i = +a[3]! - 1; if (g.state.garage[g.state.active]!.guns[i]) g.guns[i] = !g.guns[i]; }
+  };
+  const input = new Input(canvas, act);
+  addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
+
+  let last = performance.now(), acc = 0, controls = idle(), halted = false;
+  const frame = (now: number) => {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; advance(dt); if (!halted) requestAnimationFrame(frame);
+  };
+  function advance(dt: number) {
+    view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
+    const running = !screens.open && g.mode === 'drive';
+    controls = running ? input.read((x, y) => view.aim(x, y)) : { ...idle(), aim: g.aim };
+    if (running) { acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
+    for (const e of g.drain()) {
+      sound.play(e, g.player.pos);
+      switch (e.type) {
+        case 'toast': toasts.add(e.text, e.tone); break;
+        case 'hit': hud.pop(e); view.fx.burst(e.pos, e.weak ? 4 : 7, e.weak ? 0xcfe0e0 : 0xffc65c, 6, 0.22, 0.35); if (e.own) view.shake = Math.min(1.3, view.shake + e.dmg * 0.035); break;
+        case 'shot': view.fx.add(e.pos.x, e.pos.y, e.pos.z, { color: 0xffe08a, size: e.gun === 'cannon' ? 1.7 : 0.6, life: 0.09 }); if (e.gun === 'cannon') { for (let i = 0; i < 6; i++) view.fx.smoke(e.pos.x + e.dir.x * i * 0.4, e.pos.y, e.pos.z + e.dir.z * i * 0.4, false, 0.6); view.shake = Math.max(view.shake, 0.45); } break;
+        case 'dirt': view.fx.burst(e.pos, e.big ? 14 : 3, 0x8f7a58, e.big ? 7 : 3.5, e.big ? 0.6 : 0.25, 0.5, 12, 1.5); break;
+        case 'boom': view.fx.boom(e.pos, e.size); view.shake = Math.min(1.5, view.shake + e.size * 0.7); break;
+        case 'crash': view.fx.burst(e.pos, 8, 0xffc65c, 7, 0.25, 0.4); view.shake = Math.min(1.3, view.shake + e.power * 0.05); break;
+        case 'model': view.dirty = true; break;
+        case 'save': save(); break;
+        case 'defeat': screens.lose(e.text); break;
+      }
+    }
+    if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
+    hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && !input.pad);
+    sound.step(g, controls.throttle); view.render(Math.min(1, acc / DT), dt);
+    hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
+  }
+  view.compile(); screens.show('title');
+  // Доступ из консоли для проверки и настройки баланса.
+  Object.assign(window, { hesperida: { g, view, screens, input, advance, stop: () => { halted = true; } } });
+  requestAnimationFrame(frame);
+}
+boot().catch((e) => { console.error(e); say(`Не удалось запустить: ${e instanceof Error ? e.message : e}`); });

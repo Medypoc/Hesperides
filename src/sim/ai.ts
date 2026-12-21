@@ -1,0 +1,122 @@
+/** Поведение соперников. У каждого своя манера и слабое место. */
+import type { Game } from './game';
+import { idle, type Controls, type Vehicle } from './vehicle';
+import { clamp, dist2, wrap } from './math';
+import { TOWNS } from './data';
+import type { Road } from './terrain';
+
+export type Mood = 'fight' | 'flee' | 'surrender' | 'travel' | 'parked';
+export interface Brain {
+  mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; reverse: number; think: number;
+  charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
+}
+export const newBrain = (mood: Mood, orbit = 1): Brain => ({
+  mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,
+});
+
+/** Руль к точке с объездом препятствий и выходом из тупика. */
+export function steerTo(g: Game, v: Vehicle, b: Brain, x: number, z: number, speed: number, dt: number): Controls {
+  const c = idle();
+  const err = wrap(Math.atan2(x - v.pos.x, z - v.pos.z) - v.yaw);
+  if (b.reverse > 0) {
+    b.reverse -= dt; c.throttle = -1; c.steer = err > 0 ? -1 : 1;
+    return c;
+  }
+  b.think -= dt;
+  if (b.think <= 0) {
+    b.think = 0.12;
+    const reach = clamp(Math.abs(v.speed) * 1.1, 7, 24);
+    const hit = (a: number) => g.obstacle(v, v.yaw + a, reach);
+    const mid = hit(0), l = hit(0.3), r = hit(-0.3);
+    b.feeler = mid + l + r < 2.95 ? (l === r ? (err >= 0 ? 0.9 : -0.9) : l > r ? 1 : -1) * (1.25 - Math.min(mid, l, r)) : 0;
+  }
+  c.steer = clamp(err * 2.4 + b.feeler * 1.6, -1, 1);
+  const turnSlow = Math.abs(err) > 1 ? 0.55 : 1, want = speed * turnSlow * (b.feeler ? 0.7 : 1);
+  c.throttle = v.speed < want ? 1 : v.speed > want + 4 ? -0.6 : 0;
+  c.handbrake = Math.abs(err) > 1.5 && v.speed > 11;
+  b.stuck = Math.abs(v.speed) < 1 && speed > 2 ? b.stuck + dt : 0;
+  if (b.stuck > 1.3) { b.stuck = 0; b.reverse = 1.3; }
+  return c;
+}
+
+export function followRoad(g: Game, v: Vehicle, b: Brain, speed: number, dt: number): Controls {
+  if (!b.road) {
+    const n = g.terrain.nearestRoad(v.pos.x, v.pos.z);
+    b.road = n?.road ?? g.terrain.roads[0]!; b.roadI = n?.i ?? 0; b.roadDir ??= 1;
+  }
+  const pts = b.road.pts;
+  while (b.roadI! > 0 && b.roadI! < pts.length - 1 && dist2(pts[b.roadI!]!, v.pos) < 14) b.roadI! += b.roadDir!;
+  b.roadI = clamp(b.roadI!, 0, pts.length - 1);
+  const p = pts[b.roadI]!;
+  return steerTo(g, v, b, p.x, p.z, speed, dt);
+}
+
+function lead(v: Vehicle, t: Vehicle, speed: number) {
+  const time = dist2(v.pos, t.pos) / speed;
+  return { x: t.pos.x + t.vel.x * time, y: t.pos.y, z: t.pos.z + t.vel.z * time };
+}
+
+export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
+  b.age += dt;
+  if (b.mood === 'surrender' || b.mood === 'parked') return { ...idle(), handbrake: true, throttle: v.speed > 1.5 ? -1 : 0 };
+  const foe = g.pickFoe(v);
+  if (b.mood === 'travel' && !(b.provoked && foe)) return followRoad(g, v, b, v.spec.vmax / 3.6 * 0.7, dt);
+  if (!foe) return followRoad(g, v, b, 12, dt);
+  const d = dist2(v.pos, foe.pos), away = Math.atan2(v.pos.x - foe.pos.x, v.pos.z - foe.pos.z);
+
+  // Раненый решает один раз: сбежать, сдаться или драться дальше.
+  if (!b.decided && v.state.hp < v.spec.hp * 0.32 && v.faction === 'bandits') {
+    b.decided = true;
+    const r = g.rng.next();
+    if (r < 0.35) { b.mood = 'surrender'; v.surrendered = true; g.surrendered(v); return idle(); }
+    if (r < 0.65) { b.mood = 'flee'; g.emit({ type: 'toast', text: `${v.spec.name} уходит. Можно догнать.` }); }
+  }
+  for (const id of ['port', 'wells'] as const) if (v.faction === 'bandits' && dist2(TOWNS[id], v.pos) < 125) b.mood = 'flee';
+  if (b.mood === 'flee') {
+    const home = Math.atan2(-v.pos.x, -v.pos.z);
+    const a = Math.hypot(v.pos.x, v.pos.z) > 520 ? home : away;
+    return steerTo(g, v, b, v.pos.x + Math.sin(a) * 60, v.pos.z + Math.cos(a) * 60, 40, dt);
+  }
+
+  let c: Controls;
+  const flank = (r: number, turn: number) => ({ x: foe.pos.x + foe.vel.x * 0.7 + Math.sin(away + b.orbit * turn) * r, z: foe.pos.z + foe.vel.z * 0.7 + Math.cos(away + b.orbit * turn) * r });
+  const kind = v.state.kind;
+  if (kind === 'bull') {
+    // «Бык» держит к врагу лоб и время от времени идёт на таран.
+    b.charge -= dt;
+    if (b.charge < -5 && d < 48) b.charge = 3.2;
+    if (b.charge > 0) c = steerTo(g, v, b, foe.pos.x + foe.vel.x * 0.5, foe.pos.z + foe.vel.z * 0.5, 40, dt);
+    else c = d > 42 ? steerTo(g, v, b, foe.pos.x, foe.pos.z, 13, dt) : steerTo(g, v, b, foe.pos.x, foe.pos.z, d < 20 ? 2.2 : 5, dt);
+  } else if (kind === 'miner') {
+    // «Крот» обгоняет, подрезает и сыплет мины перед носом.
+    const s = Math.max(Math.hypot(foe.vel.x, foe.vel.z), 6), fx = foe.vel.x / s, fz = foe.vel.z / s;
+    const ahead = d < 14 ? 60 : 24;
+    c = steerTo(g, v, b, foe.pos.x + fx * ahead + fz * 4 * b.orbit, foe.pos.z + fz * ahead - fx * 4 * b.orbit, 40, dt);
+    const inFront = (v.pos.x - foe.pos.x) * fx + (v.pos.z - foe.pos.z) * fz;
+    c.device = b.mines > 0 && inFront > 9 && d < 34;
+    if (d < 6) c.throttle = 1;
+  } else {
+    // «Шакал» и патруль кружат и ищут борт.
+    const r = kind === 'patrol' ? 26 : 20;
+    if (g.rng.chance(dt * 0.12)) b.orbit *= -1;
+    const p = d > 60 ? { x: foe.pos.x, z: foe.pos.z } : flank(r, 0.85);
+    c = steerTo(g, v, b, p.x, p.z, d > 60 ? 40 : 17, dt);
+  }
+
+  const gun = v.state.guns[0];
+  if (gun && v.state.parts.gun > 0.12) {
+    const cannon = gun === 'cannon', aim = lead(v, foe, cannon ? 95 : 150);
+    c.aim = { x: aim.x, y: foe.pos.y, z: aim.z };
+    const range = cannon ? 75 : 52, off = Math.abs(wrap(Math.atan2(v.toLocal(c.aim).x, v.toLocal(c.aim).z) - v.turret));
+    if (cannon) {
+      // Перед выстрелом пушка замирает: это окно, чтобы уйти с линии.
+      if (b.windup > 0) { b.windup -= dt; c.aim = b.aimLock ?? c.aim; if (b.windup <= 0) c.fire = true; }
+      else if (d < range && off < 0.05 && v.cool[0]! <= 0) { b.windup = 0.75; b.aimLock = c.aim; }
+    } else {
+      b.burst -= dt;
+      if (b.burst < -1.7) b.burst = 1.1;
+      c.fire = b.burst > 0 && d < range && off < 0.09;
+    }
+  }
+  return c;
+}

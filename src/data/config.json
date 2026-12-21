@@ -1,0 +1,7 @@
+{
+  "startMoney": 25, "startDebt": 600, "daySeconds": 360, "debtPayment": 15, "lateFee": 5,
+  "fuelPrice": 1.0, "repairPerHp": 0.16, "partRepair": 3, "scrapHeal": 14,
+  "towToTownFee": 10, "defeatRepairFee": 18, "salvageHours": 24,
+  "saturationPerUnit": 0.035, "saturationRecovery": 0.35, "spread": 0.04,
+  "eventMin": 55, "eventMax": 85, "banditMin": 50, "banditMax": 85, "maxLevel": 30
+}

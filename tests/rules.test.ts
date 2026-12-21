@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { damage, hitPart } from '../src/sim/combat';
+import { Rng } from '../src/sim/rng';
+import { active, addXp, cargoFree, loadGame, newGame, repTier, xpFor } from '../src/sim/state';
+import { buyGood, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, payDebt, repair, repairCost, sellGood, sellPrice, settle, takeContract } from '../src/sim/economy';
+import { CFG } from '../src/sim/data';
+
+describe('бой', () => {
+  it('урон = max(0,15·A, A − B)', () => { expect(damage(36, 12)).toBe(24); expect(damage(5, 12)).toBeCloseTo(0.75); expect(damage(5, 0)).toBe(5); });
+  it('корма уязвимее лба', () => { expect(damage(5, 0)).toBeGreaterThan(damage(5, 5) * 4); });
+  it('борт бьёт по колёсам', () => { const r = new Rng(3); const c = Array.from({ length: 60 }, () => hitPart('side', 1, -0.4, 1.5, [1, 1, 2], r)); expect(c.filter((x) => x === 'wheelL').length).toBeGreaterThan(25); });
+});
+describe('прокачка', () => {
+  it('XP(N) = 100·N^1,5', () => { expect(xpFor(1)).toBe(100); expect(xpFor(4)).toBe(800); });
+  it('уровень даёт очко навыка', () => { const s = newGame(1); expect(addXp(s, 100 + 283 + 5)).toBe(2); expect(s.level).toBe(3); expect(s.points).toBe(2); expect(s.xp).toBe(5); });
+  it('пороги репутации', () => { expect([-60, -20, 0, 30, 70].map((r) => repTier(r).name)).toEqual(['Враг', 'Подозрение', 'Нейтралитет', 'Союзник', 'Свой']); });
+});
+describe('экономика', () => {
+  it('торговля приносит прибыль, но рынок насыщается', () => {
+    const s = newGame(1); s.money = 500;
+    const buy = buyPrice(s, 'port', 'tins'), sell = sellPrice(s, 'wells', 'tins');
+    expect(sell).toBeGreaterThan(buy + 1);
+    for (let i = 0; i < 6; i++) expect(buyGood(s, 'port', 'tins')).toBe(true);
+    expect(buyGood(s, 'port', 'tins')).toBe(false); // кузов полон
+    for (let i = 0; i < 6; i++) sellGood(s, 'wells', 'tins');
+    const low = sellPrice(s, 'wells', 'tins'); expect(low).toBeLessThan(sell);
+    for (let i = 0; i < 6; i++) newDay(s);
+    expect(sellPrice(s, 'wells', 'tins')).toBeGreaterThan(low);
+  });
+  it('в одном городе нельзя заработать на перепродаже', () => { const s = newGame(1); for (const t of ['port', 'wells'] as const) for (const g of ['tins', 'tools', 'oil', 'copper', 'whiskey'] as const) expect(sellPrice(s, t, g)).toBeLessThan(buyPrice(s, t, g) + 0.5); });
+  it('контракт: взять, довезти, получить деньги', () => {
+    const s = newGame(1); s.offers.port = makeOffers(s, 'port', new Rng(1));
+    const c = s.offers.port.find((x) => x.type === 'delivery')!, m = s.money;
+    expect(takeContract(s, 'port', c.id)).toBeNull(); expect(cargoFree(s)).toBe(4);
+    expect(settle(s, 'port').done).toHaveLength(0); expect(settle(s, 'wells').done).toHaveLength(1);
+    expect(s.money).toBe(m + c.pay);
+  });
+  it('просрочка долга закрывает кредит, дежурный рейс остаётся', () => {
+    const s = newGame(1); s.money = 0; active(s).hp = 10;
+    expect(newDay(s)).toBe('late'); expect(repair(s)).toBe('no');
+    s.rep.company = -80; s.offers.port = makeOffers(s, 'port', new Rng(1));
+    expect(s.offers.port.map((c) => c.type)).toEqual(['duty']);
+    takeContract(s, 'port', s.offers.port[0]!.id); expect(active(s).hp).toBeGreaterThanOrEqual(45);
+    s.money = 20; expect(payDebt(s, CFG.debtPayment)).toBe(true); expect(s.overdue).toBe(false);
+  });
+  it('ремонт в кредит увеличивает долг', () => { const s = newGame(1); s.money = 0; active(s).hp = 40; const c = repairCost(s), d = s.debt; expect(repair(s)).toBe('credit'); expect(s.debt).toBe(d + c); });
+  it('поражение оставляет машину и детали, но не груз', () => {
+    const s = newGame(1); s.money = 100; s.cargo = { oil: 3 }; active(s).upgrades.front = 1; active(s).hp = 0;
+    const r = defeat(s, 0, 0); expect(s.cargo).toEqual({}); expect(s.pile?.goods).toEqual({ oil: 3 }); expect(active(s).upgrades.front).toBe(1); expect(s.money).toBe(100 - r.cost); expect(active(s).hp).toBeGreaterThan(0);
+  });
+  it('грузовик покупается за 210, второе орудие ставится во второй слот', () => {
+    const s = newGame(1); s.money = 210 + 85; expect(mountGun(s, 1, 'cannon')).toBe(false);
+    expect(buyVehicle(s, 'medium')).toBe(true); expect(s.garage).toHaveLength(2); expect(mountGun(s, 1, 'cannon')).toBe(true); expect(s.money).toBe(0);
+  });
+});
+describe('сохранение', () => {
+  it('переживает JSON и отвергает мусор', () => { const s = newGame(5); s.money = 77; expect(loadGame(JSON.parse(JSON.stringify(s)))?.money).toBe(77); for (const bad of [null, 3, {}, { version: 99 }]) expect(loadGame(bad)).toBeNull(); });
+});

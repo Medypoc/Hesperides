@@ -1,0 +1,52 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Terrain, N, CELL, HALF } from '../src/sim/terrain';
+import { Vehicle, idle, GRAVITY, type Controls } from '../src/sim/vehicle';
+import { VEHICLES } from '../src/sim/data';
+import { newVehicle } from '../src/sim/state';
+
+beforeAll(async () => { await RAPIER.init(); });
+
+function rig(kind: 'light' | 'medium') {
+  const t = new Terrain(); t.heights.fill(5); t.surface = () => 'road';
+  const w = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 }); w.timestep = 1 / 60;
+  w.createCollider(RAPIER.ColliderDesc.cuboid(900, 1, 900).setTranslation(0, 4, 0));
+  const v = new Vehicle(RAPIER, w, t, VEHICLES[kind], newVehicle(kind), 'player', 0, 0, 0);
+  const run = (sec: number, c: Partial<Controls>) => { for (let i = 0; i < sec * 60; i++) { v.drive({ ...idle(), ...c }, 1 / 60, t, true); w.step(); v.sync(1 / 60); } };
+  return { v, run };
+}
+
+describe('машина на ровном поле', () => {
+  for (const kind of ['light', 'medium'] as const) it(`${kind}: разгон, поворот, тормоз`, () => {
+    const { v, run } = rig(kind);
+    run(1, {});
+    expect(Math.abs(v.pos.y - 5)).toBeLessThan(3);
+    run(3, { throttle: 1 }); const v3 = v.speed * 3.6;
+    run(9, { throttle: 1 }); const top = v.speed * 3.6;
+    console.log(kind, 'через 3 с', v3.toFixed(0), 'предел', top.toFixed(0), 'y', v.pos.y.toFixed(2), 'z', v.pos.z.toFixed(0));
+    expect(v.pos.z).toBeGreaterThan(50);
+    expect(top).toBeGreaterThan(VEHICLES[kind].vmax * 0.88);
+    const y0 = v.yaw; run(1.5, { throttle: 1, steer: 1 });
+    console.log('  поворот за 1.5 с', ((v.yaw - y0) * 57.3).toFixed(0), 'крен-флип', v.flipped, 'slip', v.slip.toFixed(1), 'v', (v.speed * 3.6).toFixed(0));
+    expect(v.yaw - y0).toBeGreaterThan(0.2); // A = влево = рост курса
+    expect(v.flipped).toBe(0);
+    run(1.2, { throttle: 0.6, steer: 1, handbrake: true });
+    console.log('  занос slip', v.slip.toFixed(1), 'yaw', (v.yaw * 57.3).toFixed(0));
+    run(4, { throttle: -1 }); console.log('  задний ход', (v.speed * 3.6).toFixed(0));
+    expect(v.speed).toBeLessThan(0);
+  });
+});
+
+describe('рельеф', () => {
+  it('дороги соединяют города и проходимы', () => {
+    const t = new Terrain();
+    for (const r of t.roads) {
+      let worst = 0;
+      for (let i = 1; i < r.pts.length; i++) worst = Math.max(worst, Math.abs(t.height(r.pts[i]!.x, r.pts[i]!.z) - t.height(r.pts[i - 1]!.x, r.pts[i - 1]!.z)) / r.step);
+      console.log(r.id, 'длина', r.pts.length * r.step, 'уклон', worst.toFixed(2));
+      expect(worst).toBeLessThan(0.35);
+    }
+    const c: Record<string, number> = {}; for (const p of t.props) c[p.kind] = (c[p.kind] ?? 0) + 1;
+    console.log(JSON.stringify(c), N, CELL, HALF, Math.min(...t.heights), Math.max(...t.heights));
+  });
+});

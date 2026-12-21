@@ -1,0 +1,171 @@
+/** Машина: корпус Rapier и лучевой контроллер подвески. Одинакова для игрока и соперников. */
+import type RAPIER from '@dimforge/rapier3d-compat';
+import type { Spec } from './data';
+import type { VehicleState } from './state';
+import { clamp, conj, lerp, rotate, wrap, yawQuat, type Q4, type V3 } from './math';
+import type { Surface, Terrain } from './terrain';
+
+export type R = typeof RAPIER;
+export type Faction = 'player' | 'bandits' | 'company';
+export interface Controls { throttle: number; steer: number; handbrake: boolean; boost: boolean; aim: V3; fire: boolean; device: boolean }
+export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, boost: false, aim: { x: 0, y: 0, z: 0 }, fire: false, device: false });
+
+const GRIP: Record<Surface, number> = { road: 1, track: 0.86, grass: 0.74, sand: 0.6, mud: 0.42, water: 0.4 };
+const DRAG: Record<Surface, number> = { road: 0, track: 0.05, grass: 0.12, sand: 0.3, mud: 0.62, water: 1.6 };
+const TOP: Record<Surface, number> = { road: 1, track: 0.88, grass: 0.76, sand: 0.62, mud: 0.45, water: 0.25 };
+export const GRAVITY = 13;
+let nextId = 1;
+
+export class Vehicle {
+  id = nextId++;
+  body: RAPIER.RigidBody;
+  ctrl: RAPIER.DynamicRayCastVehicleController;
+  prevPos: V3; prevRot: Q4; pos: V3; rot: Q4;
+  vel: V3 = { x: 0, y: 0, z: 0 }; lastVel: V3 = { x: 0, y: 0, z: 0 };
+  speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat = 0; jammed = 0; mineCool = 0;
+  boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; dead = false; surrendered = false;
+  half: [number, number, number];
+  private world: RAPIER.World;
+  private wheelY: number;
+
+  constructor(api: R, world: RAPIER.World, terrain: Terrain, public spec: Spec, public state: VehicleState, public faction: Faction, x: number, z: number, public spawnYaw: number) {
+    this.world = world;
+    const [w, h, l] = spec.size as [number, number, number];
+    this.half = [w / 2, h / 2, l / 2];
+    this.wheelY = -h / 2 + 0.12;
+    const y = Math.max(terrain.height(x, z), 0) + spec.wheelRadius + h / 2 + 0.25;
+    const q = yawQuat(spawnYaw);
+    this.body = world.createRigidBody(api.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(q).setAngularDamping(1.6).setLinearDamping(0.02).setCanSleep(false));
+    world.createCollider(api.ColliderDesc.cuboid(...this.half).setDensity(0).setFriction(0.25).setRestitution(0.15), this.body);
+    this.setMass();
+    this.ctrl = world.createVehicleController(this.body);
+    this.ctrl.indexUpAxis = 1; this.ctrl.setIndexForwardAxis = 2;
+    for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+      const i = this.ctrl.numWheels();
+      this.ctrl.addWheel({ x: sx * spec.track, y: this.wheelY, z: sz * spec.wheelbase }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.34, spec.wheelRadius);
+      this.ctrl.setWheelSuspensionStiffness(i, 34);
+      this.ctrl.setWheelSuspensionCompression(i, 3.4);
+      this.ctrl.setWheelSuspensionRelaxation(i, 4.6);
+      this.ctrl.setWheelMaxSuspensionTravel(i, 0.34);
+      this.ctrl.setWheelMaxSuspensionForce(i, 1e6);
+    }
+    this.pos = { x, y, z }; this.rot = q; this.prevPos = this.pos; this.prevRot = q;
+  }
+  setMass() {
+    const m = this.mass, [a, b, c] = this.half;
+    const k = m / 3;
+    this.body.setAdditionalMassProperties(m, { x: 0, y: -b * 0.95, z: 0 }, { x: k * (b * b + c * c), y: k * (a * a + c * c) * 1.15, z: k * (a * a + b * b) * 1.6 }, { x: 0, y: 0, z: 0, w: 1 }, true);
+  }
+  get mass() { return this.spec.mass + this.load; }
+  setLoad(kg: number) { if (Math.abs(kg - this.load) > 1) { this.load = kg; this.setMass(); } }
+
+  get forward(): V3 { return rotate(this.rot, { x: 0, y: 0, z: 1 }); }
+  get yaw(): number { const f = this.forward; return Math.atan2(f.x, f.z); }
+  toLocal(p: V3): V3 { return rotate(conj(this.rot), { x: p.x - this.pos.x, y: p.y - this.pos.y, z: p.z - this.pos.z }); }
+  toWorld(p: V3): V3 { const r = rotate(this.rot, p); return { x: r.x + this.pos.x, y: r.y + this.pos.y, z: r.z + this.pos.z }; }
+  gunMount(i: number): V3 { return { x: 0, y: this.half[1] + 0.55, z: i === 0 ? (this.spec.guns > 1 ? 0.35 : -0.25) : -this.half[2] * 0.62 }; }
+  muzzle(i: number): V3 {
+    const m = this.gunMount(i), reach = 1.5;
+    return this.toWorld({ x: m.x + Math.sin(this.turret) * reach, y: m.y, z: m.z + Math.cos(this.turret) * reach });
+  }
+  wheel(i: number) {
+    const rest = this.ctrl.wheelSuspensionLength(i) ?? 0.3, sx = i % 2 ? -1 : 1, sz = i < 2 ? 1 : -1;
+    return { x: sx * this.spec.track, y: this.wheelY - rest, z: sz * this.spec.wheelbase, contact: this.ctrl.wheelIsInContact(i) };
+  }
+
+  drive(c: Controls, dt: number, terrain: Terrain, powered: boolean) {
+    const s = this.spec, p = this.state.parts, f = this.forward;
+    const v = this.vel.x * f.x + this.vel.y * f.y + this.vel.z * f.z;
+    this.speed = v;
+    this.surface = terrain.surface(this.pos.x, this.pos.z);
+    const off = this.surface === 'road' ? 1 : this.gripBonus;
+    const engine = 0.35 + 0.65 * p.engine;
+    this.boostCool = Math.max(0, this.boostCool - dt); this.boost = Math.max(0, this.boost - dt);
+    if (c.boost && this.boostCool <= 0 && powered && c.throttle > 0) { this.boost = 1.6; this.boostCool = 8; }
+    const boosted = this.boost > 0 ? 1.35 : 1;
+    const top = (s.vmax / 3.6) * TOP[this.surface] * (0.55 + 0.45 * p.engine) * boosted;
+    // Момент с места держит машину живой, у предела скорости тяга сходит на нет.
+    let force = 0, brake = 0;
+    const t = powered ? clamp(c.throttle, -1, 1) : 0;
+    if (t > 0 && v < -1) brake = 1; else if (t < 0 && v > 1.5) brake = -t;
+    else if (t > 0) force = t * s.accel * clamp(1.15 - Math.pow(Math.max(v, 0) / top, 3) * 1.15, -0.2, 1.15) * boosted;
+    else if (t < 0) force = v < -top * 0.32 ? 0 : t * s.accel * 0.75;
+    else brake = Math.abs(v) < 1 ? 0.5 : 0.05;
+    const empty = s.mass / this.mass;
+    const F = force * engine * s.mass * Math.pow(empty, 0.35);
+
+    const vk = clamp(Math.abs(v) / (s.vmax / 3.6), 0, 1);
+    const maxSteer = lerp(s.steer, 0.085, Math.pow(vk, 0.7));
+    const pull = (p.wheelL < 0.4 ? 0.045 : 0) - (p.wheelR < 0.4 ? 0.045 : 0);
+    const want = clamp(c.steer, -1, 1) * maxSteer + pull * Math.min(1, Math.abs(v) / 6);
+    this.steer += clamp(want - this.steer, -dt * 2.6, dt * 2.6);
+    let contacts = 0;
+    for (let i = 0; i < 4; i++) {
+      const left = i % 2 === 0, frontW = i < 2, wear = left ? p.wheelL : p.wheelR;
+      const grip = GRIP[this.surface] * off * (0.55 + 0.45 * wear);
+      this.ctrl.setWheelSteering(i, frontW ? this.steer : 0);
+      this.ctrl.setWheelEngineForce(i, F / 4);
+      const hb = c.handbrake && !frontW;
+      this.ctrl.setWheelBrake(i, (brake * 9 + (hb ? 5 : 0)) * this.mass * dt * 0.25);
+      this.ctrl.setWheelFrictionSlip(i, (frontW ? 1.75 : 1.85) * grip * (hb ? 0.42 : 1));
+      this.ctrl.setWheelSideFrictionStiffness(i, hb ? 0.55 : 1);
+      if (this.ctrl.wheelIsInContact(i)) contacts++;
+    }
+    if (contacts && DRAG[this.surface]) {
+      const k = DRAG[this.surface] * this.mass * dt;
+      this.body.applyImpulse({ x: -this.vel.x * k, y: 0, z: -this.vel.z * k }, true);
+    }
+    const right = rotate(this.rot, { x: 1, y: 0, z: 0 });
+    this.slip = contacts ? Math.abs(this.vel.x * right.x + this.vel.z * right.z) : 0;
+    // Опрокинувшуюся машину ставим на колёса: сидеть вверх дном не интересно.
+    const up = rotate(this.rot, { x: 0, y: 1, z: 0 });
+    this.flipped = up.y < 0.35 ? this.flipped + dt : 0;
+    if (this.flipped > 1.4) this.place(this.pos.x, this.pos.z, this.yaw, terrain);
+    this.ctrl.updateVehicle(dt, undefined, undefined, (col) => col.parent()?.handle !== this.body.handle);
+  }
+
+  place(x: number, z: number, yaw: number, terrain: Terrain) {
+    const y = Math.max(terrain.height(x, z), -0.5) + this.spec.wheelRadius + this.half[1] + 0.35;
+    this.body.setTranslation({ x, y, z }, true); this.body.setRotation(yawQuat(yaw), true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.pos = this.prevPos = { x, y, z }; this.rot = this.prevRot = yawQuat(yaw);
+    this.vel = this.lastVel = { x: 0, y: 0, z: 0 }; this.grace = 0.5; this.flipped = 0; this.steer = 0;
+  }
+
+  aimAt(p: V3, dt: number): number {
+    const l = this.toLocal(p), want = Math.atan2(l.x, l.z);
+    const d = wrap(want - this.turret), step = this.spec.turretSpeed * dt * (0.5 + 0.5 * this.state.parts.gun);
+    this.prevTurret = this.turret;
+    this.turret = wrap(this.turret + clamp(d, -step, step));
+    return Math.abs(wrap(want - this.turret));
+  }
+
+  /** Читает результат шага физики. Возвращает силу удара, если машина во что-то врезалась. */
+  sync(dt: number): number {
+    this.prevPos = this.pos; this.prevRot = this.rot;
+    this.pos = { ...this.body.translation() }; this.rot = { ...this.body.rotation() };
+    this.lastVel = this.vel; this.vel = { ...this.body.linvel() };
+    if (this.grace > 0) { this.grace -= dt; return 0; }
+    return Math.hypot(this.vel.x - this.lastVel.x, this.vel.z - this.lastVel.z);
+  }
+  /** Попадание отрезка в корпус: доля пути, сторона и точка в осях машины. */
+  segment(a: V3, b: V3, pad = 0.3): { t: number; side: 'front' | 'side' | 'rear'; l: V3 } | null {
+    const p = this.toLocal(a), q = this.toLocal(b);
+    let t0 = 0, t1 = 1, axis = -1, sign = 1;
+    for (let i = 0; i < 3; i++) {
+      const k = (['x', 'y', 'z'] as const)[i]!, o = p[k], d = q[k] - o, h = this.half[i]! + pad + (i === 1 ? 0.45 : 0);
+      if (Math.abs(d) < 1e-7) { if (Math.abs(o) > h) return null; continue; }
+      let n = (-h - o) / d, m = (h - o) / d, sg = -1;
+      if (n > m) { [n, m] = [m, n]; sg = 1; }
+      if (n > t0) { t0 = n; axis = i; sign = sg; }
+      t1 = Math.min(t1, m);
+      if (t0 > t1) return null;
+    }
+    const l = { x: lerp(p.x, q.x, t0), y: lerp(p.y, q.y, t0), z: lerp(p.z, q.z, t0) };
+    if (axis === 0) return { t: t0, side: 'side', l };
+    if (axis === 2) return { t: t0, side: sign > 0 ? 'front' : 'rear', l };
+    const nz = p.z / this.half[2], nx = p.x / this.half[0];
+    return { t: t0, side: Math.abs(nx) > Math.abs(nz) ? 'side' : nz > 0 ? 'front' : 'rear', l };
+  }
+  free() { this.world.removeVehicleController(this.ctrl); this.world.removeRigidBody(this.body); }
+}

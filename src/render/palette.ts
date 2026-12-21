@@ -1,0 +1,4 @@
+export const C = {
+  bone: 0xe6dfcc, ink: 0x1c2422, brass: 0xb98d3e, copper: 0xb0603c, iron: 0x4b5452, dark: 0x2a302f, wood: 0x7a5a3e, glass: 0x9fc3c2, tyre: 0x23282a,
+  mustard: 0xd8a02c, mustardDark: 0xa9741f, rust: 0xb3402a, rustDark: 0x7c2c20, company: 0x2f7391, companyDark: 0x1f4f66, apple: 0xf3cf4a,
+} as const;

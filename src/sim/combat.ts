@@ -1,0 +1,18 @@
+/** Формула урона и повреждение частей. */
+import type { Rng } from './rng';
+import type { Parts } from './state';
+export type Side = 'front' | 'side' | 'rear';
+/** Урон = max(0,15·A, A − B): слабое оружие слабеет, но не становится бесполезным. */
+export const damage = (power: number, armor: number) => Math.max(0.15 * power, power - armor);
+export const armorOf = (armor: number[], side: Side) => armor[side === 'front' ? 0 : side === 'side' ? 1 : 2]!;
+
+/** Какая часть пострадала: зависит от точки попадания в осях машины. */
+export function hitPart(side: Side, lx: number, ly: number, lz: number, half: number[], rng: Rng): keyof Parts | null {
+  if (side === 'side' && ly < 0 && Math.abs(lz) > half[2]! * 0.35 && rng.chance(0.75)) return lx > 0 ? 'wheelL' : 'wheelR';
+  if (side === 'front' && rng.chance(0.4)) return 'engine';
+  if (side === 'rear' && rng.chance(0.55)) return 'engine';
+  if (rng.chance(0.2)) return 'gun';
+  return null;
+}
+/** Доля прочности части, которую снимает попадание. */
+export const partDamage = (dmg: number, maxHp: number, mul: number) => (dmg / maxHp) * 2.4 * mul;

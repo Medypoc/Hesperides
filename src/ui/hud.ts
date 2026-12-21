@@ -1,0 +1,111 @@
+/** Приборы в дороге: прочность по сторонам, топливо, патроны, груз, карта и направление к цели. */
+import type { Game, Out } from '../sim/game';
+import { CFG, POIS, TOWNS, WEAPONS, keys } from '../sim/data';
+import { cargoUsed, xpFor } from '../sim/state';
+import { dist2 } from '../sim/math';
+import type { View } from '../render/view';
+import { groundColor } from '../render/ground';
+import * as THREE from 'three';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const tone = (k: number) => (k > 0.7 ? '#e6dfcc' : k > 0.4 ? '#e9b44c' : '#e5533a');
+
+export class Hud {
+  private map: HTMLCanvasElement; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); private seen = new Set<string>(); private slow = 0; private reticle: HTMLElement; private lead: HTMLElement;
+  constructor(private g: Game, private view: View) {
+    $('hud').innerHTML = `
+      <div class="top"><div class="purse"><b id="money"></b><span id="debt"></span><span id="clock"></span></div><div class="lvl"><span id="lvl"></span><i class="bar"><i id="xp"></i></i></div></div>
+      <div class="side"><canvas id="mini" width="196" height="196" aria-label="Карта вокруг машины"></canvas><div id="goal"></div><div id="jobs"></div></div>
+      <div id="hint"></div><div id="prompt"></div>
+      <div class="dash">
+        <div class="arm"><svg viewBox="0 0 90 130" aria-label="Состояние машины"><path id="aF" d="M20 14 Q45 4 70 14" /><path id="aL" d="M13 30 V100"/><path id="aR" d="M77 30 V100"/><path id="aB" d="M20 117 H70"/><rect x="24" y="22" width="42" height="86" rx="6" class="hull"/><rect id="pE" x="32" y="27" width="26" height="20" rx="3"/><circle id="pG" cx="45" cy="70" r="10"/><rect id="pL1" x="18" y="32" width="8" height="18" rx="2"/><rect id="pL2" x="18" y="82" width="8" height="18" rx="2"/><rect id="pR1" x="64" y="32" width="8" height="18" rx="2"/><rect id="pR2" x="64" y="82" width="8" height="18" rx="2"/></svg></div>
+        <div class="nums"><div class="hp"><label>Прочность</label><i class="bar"><i id="hp"></i></i><b id="hpn"></b></div><div class="hp"><label>Топливо</label><i class="bar fuel"><i id="fuel"></i></i><b id="fueln"></b></div><div class="row" id="stock"></div></div>
+        <div class="speed"><b id="spd"></b><span>км/ч</span></div>
+        <div id="guns"></div>
+      </div>`;
+    this.map = document.createElement('canvas'); this.paintMap();
+    for (let i = 0; i < 26; i++) { const e = document.createElement('div'); e.className = 'pop'; this.labels.append(e); this.pool.push(e); }
+    this.reticle = document.createElement('div'); this.reticle.className = 'ret'; this.lead = document.createElement('div'); this.lead.className = 'lead'; this.labels.append(this.reticle, this.lead);
+  }
+  private set(id: string, v: string) { const e = $(id); if (e.dataset.v !== v) { e.dataset.v = v; e.innerHTML = v; } }
+
+  /** Карта рисуется один раз по высотам и цветам земли, потом только сдвигается. */
+  private paintMap() {
+    const S = 512, c = this.map, x = c.getContext('2d')!; c.width = c.height = S; const im = x.createImageData(S, S), t = this.g.terrain, col = new THREE.Color();
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const wx = (i / S) * 1536 - 768, wz = (j / S) * 1536 - 768, h = t.height(wx, wz), sh = (h - t.height(wx + 5, wz + 5)) * 0.07; groundColor(t, wx, wz, 0, col).convertLinearToSRGB(); if (h < -0.2) col.setRGB(0.27, 0.48, 0.5); const k = (0.88 + sh) * 255, o = (j * S + i) * 4;
+      im.data[o] = col.r * k; im.data[o + 1] = col.g * k; im.data[o + 2] = col.b * k; im.data[o + 3] = 255;
+    }
+    x.putImageData(im, 0, 0); x.fillStyle = 'rgba(40,66,50,.6)'; for (const p of t.props) if (p.kind === 'tree' || p.kind === 'pine') x.fillRect((p.x + 768) / 3 - 0.8, (p.z + 768) / 3 - 0.8, 1.7, 1.7);
+    x.lineCap = 'round'; for (const r of [...t.roads].reverse()) { x.strokeStyle = r.id === 'main' ? '#f0e4c4' : '#5a2a1c'; x.lineWidth = r.id === 'main' ? 3.4 : 2.4; if (r.id !== 'main') x.setLineDash([5, 4]); else x.setLineDash([]); x.beginPath(); r.pts.forEach((p, i) => (i ? x.lineTo((p.x + 768) / 3, (p.z + 768) / 3) : x.moveTo((p.x + 768) / 3, (p.z + 768) / 3))); x.stroke(); }
+  }
+  /** Рисует карту: малую вокруг машины или большую целиком. */
+  draw(cv: HTMLCanvasElement, span: number) {
+    const x = cv.getContext('2d')!, W = cv.width, g = this.g, p = g.player.pos, full = span >= 1536, cx = full ? 0 : p.x, cz = full ? 0 : p.z, k = W / span, X = (v: number) => (v - cx) * k + W / 2, Z = (v: number) => (v - cz) * k + W / 2;
+    x.fillStyle = '#2f5b5f'; x.fillRect(0, 0, W, W); x.imageSmoothingEnabled = true; x.drawImage(this.map, X(-768), Z(-768), 1536 * k, 1536 * k);
+    const edge = (a: { x: number; z: number }) => { let u = X(a.x), v = Z(a.z); const m = full ? 8 : 12, out = u < m || v < m || u > W - m || v > W - m; if (out) { const dx = u - W / 2, dy = v - W / 2, s = (W / 2 - m) / Math.max(Math.abs(dx), Math.abs(dy)); u = W / 2 + dx * s; v = W / 2 + dy * s; } return [u, v, out] as const; };
+    const dot = (a: { x: number; z: number }, c: string, r: number) => { const [u, v] = edge(a); x.beginPath(); x.arc(u, v, r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
+    x.font = `700 ${full ? 30 : 13}px "PT Sans Narrow",sans-serif`; x.textAlign = 'center';
+    const text = (a: { x: number; z: number }, s: string) => { x.lineWidth = 4; x.strokeStyle = 'rgba(20,32,32,.85)'; x.fillStyle = '#f4ecd8'; const u = Math.min(W - 110, Math.max(110, X(a.x))); x.strokeText(s, u, Z(a.z) - 18); x.fillText(s, u, Z(a.z) - 18); };
+    for (const id of keys(TOWNS)) { dot(TOWNS[id], '#f3cf4a', full ? 9 : 6); if (full) text(TOWNS[id], TOWNS[id].name); }
+    for (const id of keys(POIS)) { const known = g.state.pois.includes(id), near = dist2(POIS[id], p) < 420; if (known && full) { dot(POIS[id], '#e6dfcc', 6); text(POIS[id], POIS[id].name); } else if (!known && near && (full || Math.abs(X(POIS[id].x) - W / 2) < W / 2)) { x.fillStyle = '#f4ecd8'; x.strokeStyle = '#1c2422'; x.lineWidth = 4; x.strokeText('?', X(POIS[id].x), Z(POIS[id].z) + 5); x.fillText('?', X(POIS[id].x), Z(POIS[id].z) + 5); } }
+    for (const t of g.things) if (t.event) dot(t, '#ffffff', 5); else if (t.kind === 'pile') dot(t, '#c9a15c', 6);
+    for (const n of g.npcs) if (n.v.faction === 'bandits' || n.brain.provoked) dot(n.v.pos, '#e5533a', 5); else dot(n.v.pos, '#5fb0d0', 5);
+    const goal = g.goal(); if (goal) { const [u, v] = edge(goal); x.strokeStyle = '#fff'; x.lineWidth = 2.5; x.beginPath(); x.arc(u, v, full ? 15 : 10, 0, 7); x.stroke(); }
+    x.save(); x.translate(X(p.x), Z(p.z)); x.rotate(-g.player.yaw + Math.PI); x.beginPath(); x.moveTo(0, -9); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fillStyle = '#fff'; x.fill(); x.strokeStyle = '#1c2422'; x.lineWidth = 2; x.stroke(); x.restore();
+  }
+
+  pop(e: Extract<Out, { type: 'hit' }>) {
+    if (!e.mine && !e.own) return; const p = this.view.project(e.pos); if (!p.on) return;
+    const el = this.pool.shift()!; this.pool.push(el); const word = e.part ? `${e.part}!` : e.mine && e.side === 'rear' && !e.weak ? `${Math.max(1, Math.round(e.dmg))} в корму` : e.weak ? 'броня' : String(Math.max(1, Math.round(e.dmg)));
+    el.textContent = word; el.className = `pop ${e.own ? 'own' : e.weak ? 'weak' : e.side === 'rear' || e.part ? 'crit' : ''}`; el.style.left = `${p.x + (Math.random() - 0.5) * 30}px`; el.style.top = `${p.y - 14}px`; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  }
+
+  frame(dt: number, mx: number, my: number) {
+    const g = this.g, drive = g.mode === 'drive'; this.labels.hidden = !drive; if (!drive) return;
+    // Полоски соперников следуют за машинами каждый кадр.
+    const ids = new Set<number>(); let aimed: (typeof g.npcs)[0] | null = null, best = 1e9;
+    for (const n of g.npcs) {
+      const v = n.v, p = this.view.project({ x: v.pos.x, y: v.pos.y + v.half[1] + 2, z: v.pos.z }); ids.add(v.id); let el = this.bars.get(v.id);
+      if (!el) { el = document.createElement('div'); el.className = `foe ${v.faction}`; el.innerHTML = `<span>${esc(v.spec.name)}</span><i class="bar"><i></i></i><small></small>`; this.labels.append(el); this.bars.set(v.id, el); }
+      el.hidden = !p.on; if (!p.on) continue; el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-100%)`; (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
+      const st = v.state.parts, note = v.surrendered ? 'сдаётся' : n.brain.mood === 'flee' ? 'уходит' : st.gun <= 0.12 ? 'орудие разбито' : Math.min(st.wheelL, st.wheelR) < 0.4 ? 'пробито колесо' : st.engine < 0.4 ? 'двигатель повреждён' : v.state.kind === 'bull' ? 'лоб не пробить, бейте в корму' : ''; const s = el.querySelector('small')!; if (s.textContent !== note) s.textContent = note;
+      const hostile = v.faction === 'bandits' || n.brain.provoked, d = Math.hypot(p.x - mx, p.y - my); if (hostile && d < 330 && d < best) { best = d; aimed = n; }
+    }
+    for (const [id, el] of this.bars) if (!ids.has(id)) { el.remove(); this.bars.delete(id); }
+    const pl = g.player, off = Math.abs(((Math.atan2(pl.toLocal(g.aim).x, pl.toLocal(g.aim).z) - pl.turret + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    this.reticle.style.transform = `translate(${mx}px,${my}px)`; this.reticle.className = `ret${pl.jammed > 0 ? ' hot' : off < 0.08 ? ' on' : ''}`; this.reticle.style.setProperty('--heat', String(pl.jammed > 0 ? 1 : Math.min(1, pl.heat)));
+    this.lead.hidden = !aimed; if (aimed) { const v = aimed.v, sp = WEAPONS[pl.state.guns[0] ?? 'mg'].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
+    if ((this.slow -= dt) > 0) return; this.slow = 0.08; this.panel();
+  }
+
+  private panel() {
+    const g = this.g, s = g.state, v = g.player.state, sp = g.player.spec, a = sp.armor, side = g.lastDamage?.side, w = (n: number) => String(2.5 + n * 0.9);
+    this.set('money', `${s.money} $`); this.set('debt', s.debt > 0 ? `Долг ${s.debt} $${s.overdue ? ' · просрочен' : `, платёж ${CFG.debtPayment} $ через ${Math.max(1, Math.round((1 - s.time) * 24))} ч`}` : 'Долг выплачен'); $('debt').className = s.overdue ? 'bad' : '';
+    const m = Math.floor(s.time * 1440); this.set('clock', `День ${s.day}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor((m % 60) / 10) * 10).padStart(2, '0')}`);
+    this.set('lvl', `Уровень ${s.level}${s.points ? ` · навык: K` : ''}`); $('xp').style.width = `${(s.xp / xpFor(s.level)) * 100}%`;
+    $('hp').style.width = `${(v.hp / sp.hp) * 100}%`; $('hp').style.background = tone(v.hp / sp.hp); this.set('hpn', `${Math.max(0, Math.ceil(v.hp))}`); $('fuel').style.width = `${(v.fuel / sp.tank) * 100}%`; $('fuel').style.background = v.fuel < 4 ? '#e5533a' : '#c0814a'; this.set('fueln', `${v.fuel.toFixed(0)} л${s.leak ? ' ▼' : ''}`);
+    for (const [id, i, k] of [['aF', 0, 'front'], ['aL', 1, 'side'], ['aR', 1, 'side'], ['aB', 2, 'rear']] as const) { const e = $(id); e.style.strokeWidth = w(a[i]!); e.style.stroke = side === k ? '#ff5a3c' : '#9fc3c2'; }
+    for (const [id, k] of [['pE', v.parts.engine], ['pG', v.parts.gun], ['pL1', v.parts.wheelL], ['pL2', v.parts.wheelL], ['pR1', v.parts.wheelR], ['pR2', v.parts.wheelR]] as const) $(id).style.fill = tone(k);
+    this.set('spd', String(Math.round(Math.abs(g.player.speed) * 3.6)));
+    this.set('stock', `<span>Груз <b>${cargoUsed(s)}/${sp.cargo}</b></span><span>Металлолом <b>${s.scrap}</b></span><span>Запчасти <b>${s.parts}</b></span>${s.apples ? `<span class="apple">Яблоко <b>${s.apples}</b> (F)</span>` : ''}`);
+    this.set('guns', v.guns.map((k, i) => { const cool = k === 'cannon' ? Math.max(0, g.player.cool[i] ?? 0) / WEAPONS.cannon.interval : g.player.jammed > 0 ? 1 : g.player.heat; return `<div class="gun${g.guns[i] ? '' : ' off'}${v.ammo[k] < (k === 'mg' ? 25 : 3) ? ' low' : ''}"><kbd>${i + 1}</kbd><span>${WEAPONS[k].name}</span><b>${v.ammo[k]}</b><i class="bar"><i style="width:${Math.round(cool * 100)}%"></i></i></div>`; }).join('') + `<div class="gun${v.ammo.mine ? '' : ' off'}"><kbd>ПКМ</kbd><span>Мины</span><b>${v.ammo.mine}</b></div>`);
+    const goal = g.goal(); this.set('goal', goal ? `<b>${esc(goal.name)}</b> ${Math.round(dist2(goal, g.player.pos) / 10) * 10} м` : '');
+    this.set('jobs', s.contracts.map((c) => `<div>${esc(c.title)}${c.lost ? ', груз потерян' : c.type === 'express' ? ` <b class="${c.timeLeft! < 40 ? 'bad' : ''}">${c.timeLeft! > 0 ? `${Math.floor(c.timeLeft! / 60)}:${String(Math.floor(c.timeLeft! % 60)).padStart(2, '0')}` : 'опоздал'}</b>` : c.type === 'hunt' ? ` ${c.progress}/${c.need}` : c.type === 'salvage' ? ` ${Math.min(s.scrap, c.need!)}/${c.need}` : ''}</div>`).join(''));
+    const t = g.near; this.set('prompt', t && t.use ? `<kbd>E</kbd> ${esc(t.label)}` : g.atTown ? `<kbd>E</kbd> Въехать в ${esc(TOWNS[g.atTown].name)}` : v.fuel <= 0 ? 'Топливо кончилось' : v.hp < sp.hp * 0.35 && s.scrap ? '<kbd>R</kbd> Остановитесь и почините машину металлоломом' : '');
+    this.hints(); this.draw($<HTMLCanvasElement>('mini'), 300);
+  }
+  /** Подсказки появляются по одному разу и только к месту. */
+  private hints() {
+    const g = this.g, s = g.state; let h = '';
+    if (s.hint < 1) { h = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем, <kbd>Пробел</kbd> ручник. Порт-Мёрси рядом: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>'; if (g.atTown) s.hint = 1; }
+    else if (g.hostiles().length && !this.seen.has('fight')) { h = 'Мышь наводит орудие, <kbd>ЛКМ</kbd> огонь. Цельтесь в кружок впереди врага, заходите в борт и корму'; if (s.stats.kills) this.seen.add('fight'); }
+    else if (s.contracts.length && s.stats.trips === 0) h = 'Белый круг на карте показывает цель. Главная дорога длиннее, тропа короче, но мимо лагеря бандитов';
+    this.set('hint', h);
+  }
+}
+export class Toasts {
+  private box = $('toasts');
+  add(text: string, tn = 'plain') { const e = document.createElement('div'); e.className = `toast ${tn}`; e.textContent = text; this.box.append(e); while (this.box.children.length > 4) this.box.firstChild!.remove(); setTimeout(() => e.classList.add('out'), 5200); setTimeout(() => e.remove(), 5800); }
+}

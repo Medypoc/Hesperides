@@ -1,0 +1,5 @@
+{
+  "mg":     { "name": "Пулемёт", "about": "Против лёгких машин и колёс. Толстую броню почти не берёт.", "price": 45, "power": 5, "interval": 0.17, "speed": 150, "range": 85, "spread": 0.022, "heat": 0.05, "partMul": 1.0, "ammo": "mg", "blast": 0 },
+  "cannon": { "name": "Пушка", "about": "Пробивает броню. Заряжается долго, промах стоит дорого.", "price": 85, "power": 36, "interval": 2.6, "speed": 95, "range": 115, "spread": 0.006, "heat": 0, "partMul": 1.4, "ammo": "cannon", "blast": 0 },
+  "mine":   { "name": "Мина", "about": "Сбрасывается с кормы правой кнопкой. Своих не различает.", "price": 0, "power": 44, "interval": 1.2, "speed": 0, "range": 0, "spread": 0, "heat": 0, "partMul": 1.8, "ammo": "mine", "blast": 6.5 }
+}

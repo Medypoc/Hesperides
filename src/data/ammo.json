@@ -1,0 +1,5 @@
+{
+  "mg":     { "name": "Патроны", "pack": 30, "price": 2, "max": 240 },
+  "cannon": { "name": "Снаряды", "pack": 4, "price": 4, "max": 24 },
+  "mine":   { "name": "Мины", "pack": 1, "price": 4, "max": 6 }
+}
