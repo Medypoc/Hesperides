@@ -21,3 +21,7 @@ export async function save(data: unknown): Promise<boolean> {
 export async function load(): Promise<unknown> {
   try { const raw = await run<string | undefined>('readonly', (s) => s.get(KEY)); return raw ? JSON.parse(raw) : null; } catch { return memory ? JSON.parse(memory) : null; }
 }
+/** Мелкие настройки. С одним аргументом читает, с двумя пишет. */
+export function pref(name: string, value?: string): string | null {
+  try { if (value !== undefined) localStorage.setItem(`hesperida.${name}`, value); return localStorage.getItem(`hesperida.${name}`); } catch { return value ?? null; }
+}

@@ -32,8 +32,9 @@ export class Sound {
       case 'boom': { const k = near(e.pos); this.hiss(1.1 * k, 1.1, 900, 'lowpass', 60); this.tone(0.9 * k, 0.7, 90, 26); break; }
       case 'crash': { const k = near(e.pos) * clamp(e.power / 12, 0.15, 1); this.hiss(0.6 * k, 0.25, 700); this.tone(0.4 * k, 0.2, 160, 50, 'square'); break; }
       case 'dirt': if (e.big) this.hiss(0.4 * near(e.pos), 0.4, 500); break;
+      case 'say': this.tone(0.05, 0.05, 520, 430); this.tone(0.05, 0.06, 610, 500, 'triangle', 0.07); break;
       case 'level': [523, 659, 784].forEach((f, i) => this.tone(0.16, 0.3, f, f, 'triangle', i * 0.1)); break;
-      case 'sound': if (e.name === 'alarm') { this.tone(0.2, 0.25, 330, 330, 'sawtooth'); this.tone(0.2, 0.35, 262, 262, 'sawtooth', 0.22); } else if (e.name === 'empty' || e.name === 'jam') this.tone(0.14, 0.06, 900, 300, 'square'); else if (e.name === 'repair') { this.tone(0.2, 0.1, 1100, 700); this.tone(0.2, 0.1, 1200, 720, 'triangle', 0.16); } else if (e.name === 'loot') this.ui('coin'); else if (e.name === 'mine') this.tone(0.2, 0.12, 240, 110, 'square'); break;
+      case 'sound': if (e.name === 'alarm') { this.tone(0.2, 0.25, 330, 330, 'sawtooth'); this.tone(0.2, 0.35, 262, 262, 'sawtooth', 0.22); } else if (e.name === 'empty' || e.name === 'jam') this.tone(0.14, 0.06, 900, 300, 'square'); else if (e.name === 'repair') { this.tone(0.2, 0.1, 1100, 700); this.tone(0.2, 0.1, 1200, 720, 'triangle', 0.16); } else if (e.name === 'quest') [392, 523, 659, 784].forEach((f, i) => this.tone(0.14, 0.34, f, f, 'triangle', i * 0.12)); else if (e.name === 'loot') this.ui('coin'); else if (e.name === 'mine') this.tone(0.2, 0.12, 240, 110, 'square'); break;
     }
   }
 }

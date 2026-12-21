@@ -2,13 +2,14 @@
 import type { Game } from './game';
 import { idle, type Controls, type Vehicle } from './vehicle';
 import { clamp, dist2, wrap } from './math';
-import { TOWNS } from './data';
+import { TOWNS, type QuestId } from './data';
 import type { Road } from './terrain';
 
 export type Mood = 'fight' | 'flee' | 'surrender' | 'travel' | 'parked';
 export interface Brain {
   mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; reverse: number; think: number;
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
+  grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
 }
 export const newBrain = (mood: Mood, orbit = 1): Brain => ({
   mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,
@@ -47,7 +48,13 @@ export function followRoad(g: Game, v: Vehicle, b: Brain, speed: number, dt: num
   const pts = b.road.pts;
   while (b.roadI! > 0 && b.roadI! < pts.length - 1 && dist2(pts[b.roadI!]!, v.pos) < 14) b.roadI! += b.roadDir!;
   b.roadI = clamp(b.roadI!, 0, pts.length - 1);
+  // Мирные машины доезжают до города и разворачиваются, держась правой стороны.
+  if (b.tag === 'traffic' && (b.roadI < 9 || b.roadI > pts.length - 10)) { b.roadDir = b.roadI < 9 ? 1 : -1; b.roadI = b.roadI < 9 ? 12 : pts.length - 13; }
   const p = pts[b.roadI]!;
+  if (b.tag === 'traffic' || (b.lane && b.roadI > 8 && b.roadI < pts.length - 9)) {
+    const q = pts[clamp(b.roadI + b.roadDir!, 0, pts.length - 1)]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), lane = b.road.width * 0.22;
+    return steerTo(g, v, b, p.x - Math.cos(yaw) * lane, p.z + Math.sin(yaw) * lane, speed, dt);
+  }
   return steerTo(g, v, b, p.x, p.z, speed, dt);
 }
 
@@ -60,7 +67,15 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   b.age += dt;
   if (b.mood === 'surrender' || b.mood === 'parked') return { ...idle(), handbrake: true, throttle: v.speed > 1.5 ? -1 : 0 };
   const foe = g.pickFoe(v);
-  if (b.mood === 'travel' && !(b.provoked && foe)) return followRoad(g, v, b, v.spec.vmax / 3.6 * 0.7, dt);
+  if (b.mood === 'travel' && !(b.provoked && foe)) {
+    const c = followRoad(g, v, b, b.cruise ?? v.spec.vmax / 3.6 * 0.7, dt);
+    if (b.tag !== 'traffic') return c;
+    // Пропускаем того, кто впереди. Если он стоит слишком долго, объезжаем.
+    const ahead = g.vehicles().some((o) => { if (o === v) return false; const l = v.toLocal(o.pos); return l.z > 0 && l.z < v.half[2] + o.half[2] + 3 + Math.max(0, v.speed) * 0.9 && Math.abs(l.x) < v.half[0] + o.half[0] + 0.3; });
+    b.blocked = ahead ? (b.blocked ?? 0) + dt : Math.max(0, (b.blocked ?? 0) - dt * 2);
+    if (ahead && b.blocked < 4) { b.stuck = 0; c.throttle = v.speed > 0.6 ? -1 : 0; c.handbrake = v.speed < 2; } else if (ahead) c.steer = clamp(c.steer - 0.8, -1, 1);
+    return c;
+  }
   if (!foe) return followRoad(g, v, b, 12, dt);
   const d = dist2(v.pos, foe.pos), away = Math.atan2(v.pos.x - foe.pos.x, v.pos.z - foe.pos.z);
 

@@ -1,11 +1,14 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { CFG, POIS, TOWNS, VEHICLES, WEAPONS, keys, type GoodId, type GunId, type PoiId, type TownId, type VehicleKind } from './data';
+import { CFG, POIS, TOWNS, VEHICLES, WEAPONS, keys, type GoodId, type GunId, type PoiId, type TownId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELLS, HALF, N, CELL, Terrain, type PropKind } from './terrain';
 import { GRAVITY, Vehicle, type Controls, type Faction, type R } from './vehicle';
 import { active, addXp, cargoFree, cargoUsed, changeRep, newVehicle, specOf, type GameState } from './state';
-import { defeat, makeOffers, newDay, settle, type Settled } from './economy';
+import { collectDebt, defeat, isShown, makeJob, makeOffers, newDay, settle, type Settled } from './economy';
+import { Quests } from './quests';
+import { Traffic } from './traffic';
+import { CHARS, FACTIONS } from './data';
 import { armorOf, damage, hitPart, partDamage, type Side } from './combat';
 import { newBrain, think, type Brain, type Mood } from './ai';
 import { Director } from './events';
@@ -17,7 +20,7 @@ export type Out =
   | { type: 'toast'; text: string; tone?: Tone } | { type: 'shot'; gun: GunId; pos: V3; dir: V3 }
   | { type: 'hit'; pos: V3; dmg: number; side: Side; weak: boolean; mine: boolean; own: boolean; cause: 'shot' | 'mine' | 'crash'; part?: string } | { type: 'dirt'; pos: V3; big: boolean }
   | { type: 'boom'; pos: V3; size: number } | { type: 'sound'; name: string } | { type: 'crash'; pos: V3; power: number }
-  | { type: 'level'; level: number } | { type: 'defeat'; text: string } | { type: 'save' } | { type: 'model' };
+  | { type: 'level'; level: number } | { type: 'defeat'; text: string } | { type: 'save' } | { type: 'say'; id: number; name: string; faction: Faction; text: string } | { type: 'model' };
 export interface Option { label: string; hint: string; disabled?: boolean; run: () => void }
 export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; text: string; options: Option[] }
 export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan';
@@ -30,15 +33,18 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
   pine: (s) => [0.35 * s, 3, 0.35 * s], tree: (s) => [0.4 * s, 3, 0.4 * s], rock: (s) => [1.0 * s, 0.9 * s, 0.9 * s],
   house: (s) => [4 * s, 3.2, 3.2 * s], shed: (s) => [2.6 * s, 2, 2.2 * s], warehouse: (s) => [6 * s, 3.4, 4 * s], tank: (s) => [3 * s, 3, 3 * s],
   derrick: () => [2.2, 6, 2.2], crane: () => [1.8, 6, 1.8], lighthouse: () => [3, 10, 3], barn: () => [5, 3.4, 4], tent: () => [1.6, 1.4, 1.6], goldtree: () => [0.6, 3, 0.6], airship: () => [3.6, 4, 13],
+  tower: (s) => [2.4 * s, 6, 2.4 * s], church: () => [4, 6, 7], saloon: () => [6, 4, 4.5], fountain: () => [2.6, 1, 2.6], stall: () => [1.7, 1.3, 1.1], crates: () => [1.3, 1, 1.1], barrels: () => [1, 0.8, 0.8], lamp: () => [0.18, 2.5, 0.18], pole: () => [0.2, 4, 0.2],
+  hay: () => [1.2, 0.9, 1.2], windpump: () => [1, 5, 1], ruin: () => [3.2, 1.2, 0.5], cow: () => [0.4, 0.7, 0.9], sign: () => [0.2, 1.5, 0.2], billboard: () => [2.8, 3, 0.25], cart: () => [1, 0.8, 1.7], mill: () => [3, 6, 3], chapel: () => [2.6, 4, 4], sandbags: () => [3.4, 0.6, 0.6],
+  hulk: () => [0.95, 0.8, 1.9], minehead: () => [3, 5, 3], face: () => [0.9, 2, 0.8], wreckship: () => [15, 5, 4.4], station: () => [2.4, 2, 2.4], circus: () => [7, 4, 7], wagon: () => [1.7, 2, 7], cabin: () => [3, 2, 2.6], mast: () => [0.9, 9, 0.9], steamtank: () => [2, 1.7, 3.4], stone: () => [0.4, 0.4, 0.4],
 };
 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; mode: 'drive' | 'town' | 'dialog' = 'drive'; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
+  director: Director; quests: Quests; traffic: Traffic; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' = 'drive'; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
   near: Thing | null = null; atTown: TownId | null = null; tick = 0; guns: boolean[] = [true, true];
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
-  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false;
+  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; stuck = 0;
 
   constructor(private api: R, public state: GameState, seed = Date.now()) {
     this.rng = new Rng(seed);
@@ -47,7 +53,7 @@ export class Game {
     this.world.timestep = DT;
     this.buildStatics();
     this.player = this.makePlayer(state.pos.x, state.pos.z, state.pos.yaw);
-    this.director = new Director(this);
+    this.director = new Director(this); this.quests = new Quests(this); this.traffic = new Traffic(this);
     for (const id of keys(POIS)) this.placePoi(id);
     if (state.pile) this.placePile();
     this.refit(); this.refreshOffers();
@@ -91,6 +97,10 @@ export class Game {
     v.hp = Math.min(v.hp, this.player.spec.hp); v.fuel = Math.min(v.fuel, this.player.spec.tank);
     this.emit({ type: 'model' });
   }
+  /** Луч и фильтр для отображения: камере нужно знать, где стены. */
+  ray(from: V3, dir: V3) { return new this.api.Ray(from, dir); }
+  get fixedOnly() { return this.api.QueryFilterFlags.EXCLUDE_DYNAMIC; }
+  vehicles() { return [this.player, ...this.npcs.map((n) => n.v)]; }
   isNight() { const t = this.state.time; return t < 0.22 || t > 0.83; }
   boostPlayer() { this.player.boostCool = 8; this.player.boost = 1.6; }
 
@@ -107,10 +117,11 @@ export class Game {
     if (this.state.pois.includes(id)) return;
     const p = POIS[id], t = this.addThing({ kind: 'poi', x: p.x, z: p.z, yaw: 0, r: 15, label: p.name, poi: id });
     t.use = () => {
-      const s = this.state; s.pois.push(id); s.scrap += p.scrap; s.parts += p.parts; if (p.apple) s.apples++;
+      const s = this.state; s.pois.push(id); s.scrap += p.scrap; s.parts += p.parts; s.money += p.money ?? 0; if (p.apple) s.apples++; if (p.heal) { const v = this.player.state; v.hp = this.player.spec.hp; }
+      for (const c of s.contracts) if (c.type === 'scout' && c.progress! < c.need!) { c.progress!++; break; }
       this.removeThing(t); this.gainXp(p.apple ? 80 : 30);
-      const loot = [p.scrap ? `металлолом +${p.scrap}` : '', p.parts ? `запчасти +${p.parts}` : '', p.apple ? 'золотое яблоко +1' : ''].filter(Boolean).join(', ');
-      this.ask({ title: p.name, speaker: 'Находка', face: 'none', text: p.text, options: [{ label: 'Ехать дальше', hint: loot, run: () => this.emit({ type: 'save' }) }] });
+      const loot = [p.scrap ? `металлолом +${p.scrap}` : '', p.parts ? `запчасти +${p.parts}` : '', p.money ? `${p.money} $` : '', p.heal ? 'прочность восстановлена' : '', p.apple ? 'золотое яблоко +1' : ''].filter(Boolean).join(', ');
+      this.ask({ title: p.name, speaker: 'Находка', face: 'none', text: p.text, options: [{ label: 'Ехать дальше', hint: loot, run: () => { this.emit({ type: 'save' }); if (p.trap && this.bandits) { this.note('Кто-то ждал, пока вы заглушите мотор.', 'bad'); this.director.ambush(1, 80); } } }] });
     };
   }
   private placePile() {
@@ -140,7 +151,7 @@ export class Game {
     const yaw = Math.atan2(f.x, f.z) + this.rng.range(-0.5, 0.5);
     return this.clearSpot(p.pos.x + Math.sin(yaw) * distance, p.pos.z + Math.cos(yaw) * distance, yaw, 1);
   }
-  private clearSpot(x: number, z: number, yaw: number, dir: number) {
+  clearSpot(x: number, z: number, yaw: number, dir: number) {
     for (let k = 0; k < 30; k++) {
       const a = k * 2.4, r = k * 1.8, px = clamp(x + Math.cos(a) * r, -HALF + 150, HALF - 100), pz = clamp(z + Math.sin(a) * r, -HALF + 100, HALF - 100);
       if (this.terrain.height(px, pz) > 0.4 && !this.terrain.props.some((q) => q.r > 0 && Math.hypot(q.x - px, q.z - pz) < q.r * q.s + 4.5)) return { x: px, z: pz, yaw, dir };
@@ -154,7 +165,7 @@ export class Game {
   }
   hostiles() { return this.npcs.filter((n) => (n.v.faction === 'bandits' || n.brain.provoked) && n.brain.mood === 'fight' && dist2(n.v.pos, this.player.pos) < 170); }
   pickFoe(v: Vehicle): Vehicle | null {
-    if (v.faction === 'company') return this.player;
+    if (v.faction !== 'bandits') return this.player;
     let best: Vehicle | null = this.state.rep.bandits < 25 || this.npcs.find((n) => n.v === v)?.brain.provoked ? this.player : null, d = best ? dist2(v.pos, best.pos) : 1e9;
     const convoy = this.npcs.find((n) => n.v === v)?.brain.tag === 'convoy';
     if (convoy) for (const n of this.npcs) if (n.v.faction === 'company' && n.brain.tag === 'convoy') { const e = dist2(v.pos, n.v.pos) * (this.director.convoy?.joined ? 1 : 0.25); if (e < d) { d = e; best = n.v; } }
@@ -191,8 +202,10 @@ export class Game {
     this.world.step();
     for (const w of [p, ...this.npcs.map((n) => n.v)]) this.impact(w, w.sync(DT));
     this.moveShots(); this.stepMines();
-    if (this.bandits) this.director.step(DT);
+    if (this.bandits) { this.traffic.step(DT); this.director.step(DT); }
+    if (this.mode === 'drive') this.quests.step(DT);
     this.cleanup(); this.look();
+    this.stuck = Math.abs(c.throttle) > 0.3 && powered && Math.abs(p.speed) < 1.2 ? this.stuck + DT : Math.abs(p.speed) > 3 || this.mode !== 'drive' ? 0 : this.stuck;
     if (p.state.hp <= 0) this.lose();
     if ((this.saveIn -= DT) <= 0) { this.saveIn = 15; this.emit({ type: 'save' }); }
     s.pos = { x: p.pos.x, z: p.pos.z, yaw: p.yaw };
@@ -206,15 +219,14 @@ export class Game {
       this.note('Потерянный груз кто-то уже подобрал.', 'bad');
     }
     if (s.time >= 1) {
-      s.time -= 1; const r = newDay(s);
-      if (r === 'paid') this.note(`Компания списала платёж по долгу: ${CFG.debtPayment} $`);
-      if (r === 'late') this.note('Платёж по долгу просрочен. Репутация −8, ремонт в кредит закрыт.', 'bad');
+      s.time -= 1; newDay(s);
       this.refreshOffers();
     }
   }
   refreshOffers() {
     const s = this.state; if (s.offersDay === s.day) return;
     s.offersDay = s.day; for (const t of keys(TOWNS)) s.offers[t] = makeOffers(s, t, this.rng);
+    for (const c of keys(CHARS)) s.jobs[c] = makeJob(s, c, this.rng);
   }
   private burnFuel(c: Controls, powered: boolean) {
     const s = this.state, v = this.player.state;
@@ -290,10 +302,15 @@ export class Game {
     if (v === this.player) { this.lastDamage = { side, t: 0.8 }; if (broke) this.note(`Повреждено: ${broke.toLowerCase()}`, 'bad'); }
     else if (by === this.player) {
       const n = this.npcs.find((x) => x.v === v);
-      if (n && !n.brain.provoked) {
+      // Авария или случайная пуля ещё не война: мирные злятся после заметного урона огнём.
+      if (n && !n.brain.provoked && (v.faction === 'bandits' ? cause !== 'crash' || dmg > 14 : cause !== 'crash')) {
+        n.brain.grudge = (n.brain.grudge ?? 0) + dmg;
+        if (v.faction !== 'bandits' && n.brain.grudge < 22 && v.state.hp > 0) { this.traffic.shout(n, 'shot'); return; }
         n.brain.provoked = true;
-        if (v.faction === 'company') { changeRep(this.state, 'company', -15); this.note('Вы стреляете по Компании. Репутация −15.', 'bad'); }
-        else if (n.brain.mood === 'surrender') { n.brain.mood = 'fight'; v.surrendered = false; }
+        if (v.faction !== 'bandits') {
+          const f = v.faction === 'civil' ? 'company' : v.faction as 'company'; changeRep(this.state, f, v.faction === 'civil' ? -6 : -12); this.traffic.shout(n, 'shot');
+          this.note(`${v.faction === 'civil' ? 'Вы стреляете по мирным. Компания' : FACTIONS[f].short}: репутация ${v.faction === 'civil' ? -6 : -12}`, 'bad'); n.brain.mood = v.state.guns.length ? 'fight' : 'flee';
+        } else if (n.brain.mood === 'surrender') { n.brain.mood = 'fight'; v.surrendered = false; }
       }
     }
     if (v.state.hp <= 0 && v !== this.player) this.kill(v, by);
@@ -325,9 +342,11 @@ export class Game {
     const other = [this.player, ...this.npcs.map((n) => n.v)].find((o) => o !== v && dist2(o.pos, v.pos) < o.half[2] + v.half[2] + 0.8) ?? null;
     const push = v.toLocal({ x: v.pos.x + v.lastVel.x - v.vel.x, y: v.pos.y, z: v.pos.z + v.lastVel.z - v.vel.z });
     const side: Side = Math.abs(push.x) > Math.abs(push.z) ? 'side' : push.z > 0 ? 'front' : 'rear';
-    this.emit({ type: 'crash', pos: v.pos, power: dv });
+    this.emit({ type: 'crash', pos: v.pos, power: dv }); let soft = 1;
+    if (v === this.player && other) { const n = this.npcs.find((x) => x.v === other); if (n?.brain.mood === 'travel') { this.traffic.shout(n, 'bump'); soft = 0.35; } }
+    if (v !== this.player && other === this.player && this.npcs.find((x) => x.v === v)?.brain.mood === 'travel') soft = 0.35;
     v.grace = 0.35;
-    this.wound(v, (dv - 2.2) * (other ? 4.2 : 2.6), side, { x: push.x, y: 0.2, z: push.z }, 0.6, other, v.pos, 'crash');
+    this.wound(v, (dv - 2.2) * (other ? 4.2 : 2.6) * soft, side, { x: push.x, y: 0.2, z: push.z }, 0.6, other, v.pos, 'crash');
   }
   private kill(v: Vehicle, by: Vehicle | null) {
     v.dead = true; const s = this.state, n = this.npcs.find((x) => x.v === v)!;
@@ -336,8 +355,9 @@ export class Game {
     if (n.brain.tag === 'convoy' && v.faction === 'company') this.director.convoyLost();
     if (by === this.player) {
       if (v.faction === 'bandits') { s.stats.kills++; this.director.mercy = Math.max(0, this.director.mercy - 1); this.huntDone(); changeRep(s, 'bandits', -3); changeRep(s, 'company', 1); this.gainXp(v.state.kind === 'bull' ? 60 : 38); }
-      else changeRep(s, 'company', -20);
+      else { if (!n.brain.quest) changeRep(s, v.faction === 'civil' ? 'company' : v.faction as 'company', -15); if (v.faction === 'company' && !n.brain.quest) { changeRep(s, 'bandits', 4); for (const c of s.contracts) if (c.type === 'raid' && c.progress! < c.need!) { c.progress!++; this.note('Компания получила привет. Награда ждёт в городе.', 'good'); break; } } }
     }
+    this.quests.beaten(n);
     // Уцелевшие части превращаются в запчасти: взрывать всё подряд невыгодно.
     const p = v.state.parts, whole = [p.engine, p.gun, Math.min(p.wheelL, p.wheelR)].filter((x) => x > 0.45).length;
     const heavy = v.state.kind === 'bull' || v.state.kind === 'hauler';
@@ -357,7 +377,7 @@ export class Game {
     this.note(`${v.spec.name} бросает оружие. Подъедьте к нему.`, 'good');
   }
   private parley(n: Npc) {
-    const s = this.state, cash = this.rng.int(16, 30); n.brain.ransomed = true;
+    const s = this.state, cash = this.rng.int(16, 30); n.brain.ransomed = true; this.quests.beaten(n);
     const leave = () => { n.brain.mood = 'flee'; n.v.surrendered = false; };
     this.ask({ title: 'Белый платок', speaker: `Водитель, ${n.v.spec.name}`, face: 'bandit', text: '«Начальник, давай без нервов. У меня мать, у матери огород, в огороде деньги. Часть с собой».', options: [
       { label: 'Взять откуп', hint: `+${cash} $`, run: () => { s.money += cash; this.gainXp(30); this.huntDone(); s.stats.kills++; leave(); } },
@@ -389,6 +409,7 @@ export class Game {
     const p = this.player;
     if (this.lastDamage && (this.lastDamage.t -= DT) <= 0) this.lastDamage = null;
     this.atTown = null; for (const t of keys(TOWNS)) if (dist2(TOWNS[t], p.pos) < 27) this.atTown = t;
+    if (this.tick % 30 === 0) for (const t of this.things) if (t.poi && !isShown(this.state, t.poi) && dist2(t, p.pos) < 230) { this.state.revealed.push(t.poi); this.note('На карте новый знак вопроса'); }
     this.near = null; let best = 1e9;
     for (const t of this.things) { const d = dist2(t, p.pos); if (d < t.r && d < best) { best = d; this.near = t; } }
     if (this.near?.auto && this.near.use && !this.pending) { const t = this.near; this.pending = true; p.body.setLinvel({ x: p.vel.x * 0.15, y: 0, z: p.vel.z * 0.15 }, true); p.grace = 0.3; t.auto = false; t.use!(); this.pending = false; }
@@ -396,12 +417,21 @@ export class Game {
   }
   interact() {
     if (this.mode !== 'drive') return;
+    if (this.stuck > 3) return this.winch();
     if (this.near?.use) this.near.use(); else if (this.atTown) this.enterTown(this.atTown);
+  }
+  /** Лебёдка: ставит застрявшую машину на ближайшую дорогу. */
+  private winch() {
+    const p = this.player, road = this.terrain.roads.map((r) => { let i = 0, d = 1e9; r.pts.forEach((q, k) => { const e = dist2(q, p.pos); if (e < d) { d = e; i = k; } }); return { r, i, d }; }).sort((a, b) => a.d - b.d)[0]!;
+    const i = clamp(road.i, 12, road.r.pts.length - 13), a = road.r.pts[i]!, b = road.r.pts[i + 1]!; this.stuck = 0;
+    p.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), this.terrain); this.note('Лебёдка вытащила машину на дорогу.', 'good');
   }
   enterTown(t: TownId, towed = false) {
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
-    this.town = t; this.mode = 'town'; this.state.lastTown = t; this.clearField();
-    const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups); this.refreshOffers(); this.refit();
+    this.town = t; this.mode = 'town'; this.state.lastTown = t; this.bar = null; this.clearField();
+    const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups);
+    // Сначала платят вам, потом Компания берёт своё. После буксира дают отдышаться.
+    this.charged = towed ? null : collectDebt(this.state); this.refreshOffers(); this.refit();
     this.parkIn(t); this.emit({ type: 'save' });
   }
   private parkIn(t: TownId) {
@@ -428,18 +458,22 @@ export class Game {
   private cleanup() {
     const p = this.player.pos;
     this.npcs = this.npcs.filter((n) => {
-      const d = dist2(n.v.pos, p), limit = n.brain.mood === 'flee' ? 150 : 300;
+      const d = dist2(n.v.pos, p), limit = n.brain.tag === 'traffic' ? 370 : n.brain.mood === 'flee' ? 150 : 300;
       if (d < limit) return true;
+      if (n.brain.mood === 'flee') this.quests.beaten(n);
       n.v.free(); return false;
     });
     for (const t of [...this.things]) if (t.life !== undefined && (t.life -= DT) <= 0 && dist2(t, p) > 60) this.removeThing(t);
   }
   /** Куда ехать: цель активного контракта или потерянный груз. */
   goal(): { x: number; z: number; name: string } | null {
-    const s = this.state;
+    const s = this.state, cargo = s.contracts.find((k) => k.slots > 0 && !k.lost), city = (c: { to: TownId }) => ({ ...TOWNS[c.to], name: TOWNS[c.to].name });
+    if (s.track?.startsWith('q:')) { const t = this.quests.target(s.track.slice(2) as QuestId); if (t) return { x: t.x, z: t.z, name: t.label }; }
+    if (s.track?.startsWith('p:')) { const id = s.track.slice(2) as PoiId; if (!s.pois.includes(id)) return { x: POIS[id].x, z: POIS[id].z, name: POIS[id].name }; }
+    if (s.track === 'cargo' && cargo) return city(cargo);
     if (s.pile) return { x: s.pile.x, z: s.pile.z, name: 'Потерянный груз' };
-    const c = s.contracts.find((k) => k.slots > 0 && !k.lost);
-    if (c) return { ...TOWNS[c.to], name: TOWNS[c.to].name };
+    if (cargo) return city(cargo);
+    const q = this.quests.targets()[0]; if (q) return { x: q.x, z: q.z, name: q.label };
     if (s.contracts.length) return { ...TOWNS[s.lastTown], name: TOWNS[s.lastTown].name };
     return s.stats.trips === 0 ? { ...TOWNS.port, name: TOWNS.port.name } : null;
   }

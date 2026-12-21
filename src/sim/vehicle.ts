@@ -1,12 +1,12 @@
 /** Машина: корпус Rapier и лучевой контроллер подвески. Одинакова для игрока и соперников. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { Spec } from './data';
+import type { FactionId, Spec } from './data';
 import type { VehicleState } from './state';
 import { clamp, conj, lerp, rotate, wrap, yawQuat, type Q4, type V3 } from './math';
 import type { Surface, Terrain } from './terrain';
 
 export type R = typeof RAPIER;
-export type Faction = 'player' | 'bandits' | 'company';
+export type Faction = 'player' | 'civil' | FactionId;
 export interface Controls { throttle: number; steer: number; handbrake: boolean; boost: boolean; aim: V3; fire: boolean; device: boolean }
 export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, boost: false, aim: { x: 0, y: 0, z: 0 }, fire: false, device: false });
 

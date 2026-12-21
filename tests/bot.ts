@@ -9,7 +9,7 @@ import { GOODS, TOWNS, keys, otherTown, type GoodId, type TownId } from '../src/
 export class Bot {
   b: Brain = newBrain('travel'); to: TownId = 'wells'; by = { shot: 0, mine: 0, crash: 0 }; hits = { got: 0, dealt: 0 }; log: string[] = []; fights: number[] = []; private fight = 0; private lost = false;
   constructor(public g: Game) { this.head('wells'); }
-  head(t: TownId) { this.to = t; this.b = newBrain('travel'); this.b.road = this.g.terrain.roads[0]!; const n = this.g.terrain.nearestRoad(this.g.player.pos.x, this.g.player.pos.z); this.b.roadI = n?.road.id === 'main' ? n.i : (t === 'wells' ? 3 : this.b.road.pts.length - 4); this.b.roadDir = t === 'wells' ? 1 : -1; }
+  head(t: TownId) { this.to = t; this.b = newBrain('travel'); this.b.lane = true; this.b.road = this.g.terrain.roads[0]!; const n = this.g.terrain.nearestRoad(this.g.player.pos.x, this.g.player.pos.z); this.b.roadI = n?.road.id === 'main' ? n.i : (t === 'wells' ? 3 : this.b.road.pts.length - 4); this.b.roadDir = t === 'wells' ? 1 : -1; }
   tick() {
     const g = this.g, p = g.player;
     for (const e of g.drain()) { if (e.type === 'hit') { if (e.mine) this.hits.dealt += e.dmg; if (e.own) { this.hits.got += e.dmg; this.by[e.cause] += e.dmg; } } if (e.type === 'toast') this.log.push(`${g.state.stats.seconds.toFixed(0)}с ${e.text}`); if (e.type === 'defeat') this.log.push('ПОРАЖЕНИЕ ' + e.text); }
@@ -28,7 +28,7 @@ export class Bot {
       this.lost = true;
     } else {
       if (this.fight > 2) this.fights.push(this.fight); this.fight = 0;
-      if (g.near?.use && g.near.kind === 'wreck') g.interact();
+      if (g.stuck > 3 || (g.near?.use && g.near.kind === 'wreck')) g.interact();
     }
     g.step(c);
     if (g.atTown === this.to && !foe) g.interact();

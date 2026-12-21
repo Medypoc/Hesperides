@@ -17,7 +17,7 @@ export class Director {
   step(dt: number) {
     const g = this.g, p = g.player;
     const nearTown = keys(TOWNS).some((t) => dist2(TOWNS[t], p.pos) < 170);
-    if (!nearTown && Math.abs(p.speed) > 3) {
+    if (!nearTown && Math.abs(p.speed) > 3 && !g.quests.racing()) {
       if (!this.busy()) {
         this.toEvent -= dt;
         // Груз и ночь привлекают внимание: бандиты появляются чаще.
@@ -106,7 +106,7 @@ export class Director {
     const t = g.addThing({ kind: 'checkpoint', x: s.x, z: s.z, yaw: s.yaw, r: 17, label: 'Дорожный пост Компании', event: true, life: 120, auto: true });
     g.emit({ type: 'toast', text: 'Впереди дорожный пост Компании' });
     t.use = () => {
-      const st = g.state, whiskey = st.cargo.whiskey ?? 0, hidden = st.skills.trade >= 3, fee = 9;
+      const st = g.state, crates = st.contracts.filter((c) => c.type === 'smuggle' && !c.lost), whiskey = (st.cargo.whiskey ?? 0) + crates.length * 2, hidden = st.skills.trade >= 3, fee = 9;
       const go = () => { g.removeThing(t); };
       g.ask({
         title: 'Дорожный пост', face: 'guard', speaker: 'Сержант Компании',
@@ -114,7 +114,7 @@ export class Director {
         options: [
           { label: 'Заплатить', hint: `−${fee} $`, disabled: st.money < fee, run: () => {
             st.money -= fee; go();
-            if (whiskey && !hidden) { delete st.cargo.whiskey; g.refit(); g.note(`Сержант изъял виски: ${whiskey}. Протокол он тоже оставил себе.`, 'bad'); } else g.note('Шлагбаум поднят. Квитанции не будет.', 'plain');
+            if (whiskey && !hidden) { delete st.cargo.whiskey; st.contracts = st.contracts.filter((c) => !crates.includes(c)); g.refit(); g.note(`Сержант изъял виски: ${whiskey}. Протокол он тоже оставил себе.`, 'bad'); } else g.note('Шлагбаум поднят. Квитанции не будет.', 'plain');
           } },
           { label: 'Предъявить контракт Компании', hint: 'Нужна репутация 12', disabled: st.rep.company < 12, run: () => { go(); g.gainXp(10); g.note('«Свои, значит. Проезжайте и не звените».', 'good'); } },
           { label: 'Прорваться', hint: 'Репутация −10 и погоня', run: () => {

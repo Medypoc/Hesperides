@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { damage, hitPart } from '../src/sim/combat';
 import { Rng } from '../src/sim/rng';
 import { active, addXp, cargoFree, loadGame, newGame, repTier, xpFor } from '../src/sim/state';
-import { buyGood, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, payDebt, repair, repairCost, sellGood, sellPrice, settle, takeContract } from '../src/sim/economy';
+import { buyGood, collectDebt, dueSum, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, payDebt, repair, repairCost, sellGood, sellPrice, settle, takeContract } from '../src/sim/economy';
 import { CFG } from '../src/sim/data';
 
 describe('бой', () => {
@@ -37,11 +37,16 @@ describe('экономика', () => {
   });
   it('просрочка долга закрывает кредит, дежурный рейс остаётся', () => {
     const s = newGame(1); s.money = 0; active(s).hp = 10;
-    expect(newDay(s)).toBe('late'); expect(repair(s)).toBe('no');
+    newDay(s); expect(s.debt).toBe(CFG.startDebt); expect(collectDebt(s).result).toBe('late'); expect(repair(s)).toBe('no');
     s.rep.company = -80; s.offers.port = makeOffers(s, 'port', new Rng(1));
     expect(s.offers.port.map((c) => c.type)).toEqual(['duty']);
     takeContract(s, 'port', s.offers.port[0]!.id); expect(active(s).hp).toBeGreaterThanOrEqual(45);
     s.money = 20; expect(payDebt(s, CFG.debtPayment)).toBe(true); expect(s.overdue).toBe(false);
+  });
+  it('долг списывают только в городе, за все прошедшие дни сразу', () => {
+    const s = newGame(1); s.money = 100; for (let i = 0; i < 3; i++) newDay(s);
+    expect(s.money).toBe(100); expect(s.debt).toBe(CFG.startDebt); expect(dueSum(s)).toBe(3 * CFG.debtPayment);
+    expect(collectDebt(s)).toEqual({ result: 'paid', sum: 45 }); expect(s.money).toBe(55); expect(s.debt).toBe(CFG.startDebt - 45); expect(collectDebt(s).sum).toBe(0);
   });
   it('ремонт в кредит увеличивает долг', () => { const s = newGame(1); s.money = 0; active(s).hp = 40; const c = repairCost(s), d = s.debt; expect(repair(s)).toBe('credit'); expect(s.debt).toBe(d + c); });
   it('поражение оставляет машину и детали, но не груз', () => {

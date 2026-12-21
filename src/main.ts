@@ -24,10 +24,11 @@ async function boot() {
   const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
   const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
-    play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); },
+    play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save(newGame(1921)).then(() => location.reload()); },
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk,
   });
+  const grab = () => { if (view.chase && !screens.open && g.mode === 'drive') input.lock(); };
   const act = (a: Action) => {
     if (a.startsWith('opt') && screens.open) return screens.key(+a[3]! - 1);
     if (a === 'mute') { toasts.add(sound.toggle() ? 'Звук выключен' : 'Звук включён'); return; }
@@ -35,22 +36,24 @@ async function boot() {
     if (a === 'menu') return screens.escape();
     if (a === 'map') { if (screens.open === 'map') screens.escape(); else if (!screens.open) screens.show('map'); return; }
     if (a === 'skills') { if (screens.open === 'skills') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('skills'); return; }
+    if (a === 'journal') { if (screens.open === 'journal') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('journal'); return; }
     if (screens.open) return;
-    if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'apple') g.eatApple(); else if (a === 'view') { view.chase = !view.chase; }
+    if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'apple') g.eatApple(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
     else if (a === 'opt1' || a === 'opt2') { const i = +a[3]! - 1; if (g.state.garage[g.state.active]!.guns[i]) g.guns[i] = !g.guns[i]; }
   };
-  const input = new Input(canvas, act);
+  const input = new Input(canvas, act, () => { if (!screens.open && g.mode === 'drive') screens.show('menu'); });
+  view.chase = storage.pref('cam') !== 'top'; canvas.addEventListener('pointerdown', grab);
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
 
-  let last = performance.now(), acc = 0, controls = idle(), halted = false;
+  let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false;
   const frame = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; advance(dt); if (!halted) requestAnimationFrame(frame);
   };
   function advance(dt: number) {
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
-    const running = !screens.open && g.mode === 'drive';
-    controls = running ? input.read((x, y) => view.aim(x, y)) : { ...idle(), aim: g.aim };
+    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); } if (g.mode === 'town') left = true; was = running; if (running && view.chase) view.turn(look.yaw, look.pitch);
+    controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };
     if (running) { acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
     for (const e of g.drain()) {
       sound.play(e, g.player.pos);
@@ -61,6 +64,7 @@ async function boot() {
         case 'dirt': view.fx.burst(e.pos, e.big ? 14 : 3, 0x8f7a58, e.big ? 7 : 3.5, e.big ? 0.6 : 0.25, 0.5, 12, 1.5); break;
         case 'boom': view.fx.boom(e.pos, e.size); view.shake = Math.min(1.5, view.shake + e.size * 0.7); break;
         case 'crash': view.fx.burst(e.pos, 8, 0xffc65c, 7, 0.25, 0.4); view.shake = Math.min(1.3, view.shake + e.power * 0.05); break;
+        case 'say': hud.say(e); break;
         case 'model': view.dirty = true; break;
         case 'save': save(); break;
         case 'defeat': screens.lose(e.text); break;
@@ -69,7 +73,7 @@ async function boot() {
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
     hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && !input.pad);
     sound.step(g, controls.throttle); view.render(Math.min(1, acc / DT), dt);
-    hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
+    if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
   }
   view.compile(); screens.show('title');
   // Доступ из консоли для проверки и настройки баланса.

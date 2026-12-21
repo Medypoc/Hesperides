@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Game, Thing } from '../sim/game';
 import { GOODS, TOWNS, keys } from '../sim/data';
 import { active } from '../sim/state';
-import { clamp, lerp, smooth, type V3 } from '../sim/math';
+import { clamp, dist2, lerp, smooth, type V3 } from '../sim/math';
 import type { Vehicle } from '../sim/vehicle';
 import { buildGround, Water } from './ground';
 import { buildProps } from './props';
@@ -20,10 +20,10 @@ const SKY: [number, number, number, number, number][] = [
 
 export class View {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 1, 1400); fx = new Fx();
-  zoom = 64; chase = false; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
+  zoom = 64; chase = true; camYaw = 0; camPitch = -0.13; private dist = 12; private beams: THREE.Mesh[] = []; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
   private water = new Water(); private cars = new Map<Vehicle, VehicleView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
   private look = new THREE.Vector3(); private focus = new THREE.Vector3(); private time = 0; private rings: THREE.Mesh[] = []; private first = true; private ray = new THREE.Raycaster();
-  private aimLine: THREE.Line; private chaseYaw = 0;
+  private aimLine: THREE.Line;
 
   constructor(canvas: HTMLCanvasElement, private g: Game) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -36,7 +36,21 @@ export class View {
       r.rotation.x = -Math.PI / 2; r.position.set(t.x, g.terrain.height(t.x, t.z) + 0.3, t.z); this.scene.add(r); this.rings.push(r);
     }
     this.aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), new THREE.LineBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.85 })); this.aimLine.frustumCulled = false; this.scene.add(this.aimLine);
-    this.resize();
+    for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 60, 20, 1, true), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.visible = false; this.scene.add(m); this.beams.push(m); }
+    this.faceCar(); this.resize();
+  }
+  /** Ставит взгляд за корму: после города и при смене вида. */
+  faceCar() { this.camYaw = this.g.player.yaw; this.camPitch = -0.13; }
+  turn(yaw: number, pitch: number) { this.camYaw += yaw; this.camPitch = clamp(this.camPitch + pitch, -0.62, 0.3); }
+  private gaze() { const c = Math.cos(this.camPitch); return { x: Math.sin(this.camYaw) * c, y: Math.sin(this.camPitch), z: Math.cos(this.camYaw) * c }; }
+  /** Столбы света над целями заданий и вешками гонки. */
+  private marks() {
+    const p = this.g.player.pos, list = this.g.quests.targets();
+    this.beams.forEach((m, i) => {
+      const t = list[i]; m.visible = !!t && dist2(t, p) < 420 && !keys(TOWNS).some((id) => dist2(TOWNS[id], t) < 5); if (!m.visible || !t) return;
+      const race = this.g.quests.racing(), R = race ? 9 : 3.2; m.position.set(t.x, this.g.terrain.height(t.x, t.z) + (race ? 5 : 28), t.z); m.scale.set(R, race ? 0.2 : 1, R);
+      const mat = m.material as THREE.MeshBasicMaterial; mat.color.setHex(t.story ? C.apple : 0x8fe0d8); mat.opacity = 0.24 + Math.sin(this.time * 3) * 0.08;
+    });
   }
   resize() {
     const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6)); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
@@ -88,9 +102,10 @@ export class View {
 
   /** Точка под курсором. Если курсор на машине, берём её центр. */
   aim(nx: number, ny: number): V3 {
-    this.ray.setFromCamera(new THREE.Vector2(nx, ny), this.cam); const o = this.ray.ray.origin, d = this.ray.ray.direction, p = new THREE.Vector3(); let best = 2.7, hit: V3 | null = null;
-    for (const n of this.g.npcs) { const e = this.ray.ray.distanceToPoint(p.set(n.v.pos.x, n.v.pos.y, n.v.pos.z)); if (e < best) { best = e; hit = n.v.pos; } }
+    this.ray.setFromCamera(new THREE.Vector2(nx, ny), this.cam); const o = this.ray.ray.origin, d = this.ray.ray.direction, p = new THREE.Vector3(); let best = this.chase ? 2 : 2.7, hit: V3 | null = null; const skip = this.chase ? this.dist + 3 : 0; if (this.chase) o.addScaledVector(d, skip);
+    for (const n of this.g.npcs) { if (this.chase && (n.v.pos.x - o.x) * d.x + (n.v.pos.z - o.z) * d.z < 0) continue; const e = this.ray.ray.distanceToPoint(p.set(n.v.pos.x, n.v.pos.y, n.v.pos.z)); if (e < best) { best = e; hit = n.v.pos; } }
     if (hit) return { ...hit };
+    if (this.chase && d.y > -0.03) return { x: o.x + d.x * 90, y: o.y + d.y * 90, z: o.z + d.z * 90 };
     const q = this.g.terrain.raycast(o, d); return { x: q.x, y: q.y + 0.9, z: q.z };
   }
   project(p: V3): { x: number; y: number; on: boolean } { const v = new THREE.Vector3(p.x, p.y, p.z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 }; }
@@ -100,8 +115,11 @@ export class View {
     const lead = this.chase ? 0 : 0.55; this.look.lerp(new THREE.Vector3(v.vel.x * lead, 0, v.vel.z * lead), k);
     this.focus.set(x + this.look.x, y, z + this.look.z); this.shake = Math.max(0, this.shake - dt * 2.4); const s = this.shake * this.shake, r = () => (Math.random() - 0.5) * s;
     if (this.chase) {
-      let d = v.yaw - this.chaseYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.chaseYaw += d * (this.first ? 1 : 1 - Math.exp(-dt * 4)); const L = 7 + this.zoom * 0.09, H = 3.4 + this.zoom * 0.035, cx = x - Math.sin(this.chaseYaw) * L, cz = z - Math.cos(this.chaseYaw) * L;
-      this.cam.fov = 58; this.cam.position.set(cx + r(), Math.max(y + H, this.g.terrain.height(cx, cz) + 1.6) + r(), cz); this.cam.lookAt(x + Math.sin(this.chaseYaw) * 12, y + 0.8, z + Math.cos(this.chaseYaw) * 12);
+      // Камера крутится мышью вокруг машины. Стены и холмы придвигают её ближе.
+      const d = this.gaze(), py = y + 2.5, want = 8 + this.zoom * 0.09, w = this.g.world, big = (c: { halfExtents(): { x: number; z: number } | null }) => { const e = c.halfExtents(); return !e || Math.max(e.x, e.z) > 1.7; };
+      const h = w.castRay(this.g.ray({ x, y: py, z }, { x: -d.x, y: -d.y, z: -d.z }), want + 0.6, true, this.g.fixedOnly, undefined, undefined, undefined, big as never), free = h ? Math.max(2.6, h.timeOfImpact - 0.6) : want;
+      this.dist = this.first || free < this.dist ? free : lerp(this.dist, free, 1 - Math.exp(-dt * 3)); const cx = x - d.x * this.dist, cz = z - d.z * this.dist, cy = Math.max(py - d.y * this.dist, this.g.terrain.height(cx, cz) + 0.9);
+      this.cam.fov = 58; this.cam.position.set(cx + r(), cy + r(), cz); this.cam.lookAt(cx + d.x * 50, cy + d.y * 50, cz + d.z * 50);
     } else {
       const pitch = (50 * Math.PI) / 180, D = this.zoom * Math.max(1, 1.3 / this.cam.aspect); this.cam.fov = 30; this.cam.position.set(this.focus.x + r(), y + Math.sin(pitch) * D + r(), this.focus.z + Math.cos(pitch) * D); this.cam.lookAt(this.focus);
     }
@@ -112,13 +130,13 @@ export class View {
     const a = SKY[i]!, b = SKY[i + 1]!, k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1), sky = c1.setHex(a[1]).lerp(c2.setHex(b[1]), k);
     (this.scene.background as THREE.Color).copy(sky); const fog = this.scene.fog as THREE.Fog; fog.color.copy(sky); fog.near = this.chase ? 110 : this.zoom + 60; fog.far = this.chase ? 620 : this.zoom + 330;
     this.sun.color.setHex(a[2]).lerp(c2.setHex(b[2]), k); this.sun.intensity = lerp(a[3], b[3], k); this.hemi.intensity = lerp(a[4], b[4], k);
-    const day = clamp((t - 0.24) / 0.6, 0.12, 0.88), ang = Math.PI * day, f = this.g.player.pos, R = 52 + this.zoom * 0.35, cam = this.sun.shadow.camera;
+    const day = clamp((t - 0.24) / 0.6, 0.12, 0.88), ang = Math.PI * day, P = this.g.player.pos, ahead = this.chase ? 26 : 0, f = { x: P.x + Math.sin(this.camYaw) * ahead, y: P.y, z: P.z + Math.cos(this.camYaw) * ahead }, R = 52 + this.zoom * 0.35, cam = this.sun.shadow.camera;
     this.sun.target.position.set(f.x + this.look.x, f.y, f.z + this.look.z); this.sun.position.set(f.x + this.look.x + Math.cos(ang) * 90, f.y + 35 + Math.sin(ang) * 85, f.z + this.look.z - 45); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = 5; cam.far = 260; cam.updateProjectionMatrix();
     const v = this.g.player, dark = 1 - smooth(0.2, 0.3, t) * (1 - smooth(0.76, 0.85, t)), h = v.toWorld({ x: 0, y: 0.6, z: v.half[2] }), e = v.toWorld({ x: 0, y: -1.2, z: 24 }); this.lamp.intensity = dark * 260; this.lamp.position.set(h.x, h.y, h.z); this.lamp.target.position.set(e.x, e.y, e.z);
   }
   render(alpha: number, dt: number) {
     this.time += dt; const driving = this.g.mode === 'drive';
-    this.camera(alpha, dt); this.light(); this.syncCars(alpha, dt); this.syncThings(driving ? dt : 0); this.water.step(this.time);
+    this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); this.light(); this.syncCars(alpha, dt); this.syncThings(driving ? dt : 0); this.water.step(this.time);
     if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;

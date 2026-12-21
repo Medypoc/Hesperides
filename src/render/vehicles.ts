@@ -7,7 +7,8 @@ import type { VehicleState } from '../sim/state';
 import type { Faction, Vehicle } from '../sim/vehicle';
 
 export interface Look { kind: VehicleKind; upgrades: VehicleState['upgrades']; kit: VehicleState['kit']; guns: GunId[]; cargo: string[]; faction: Faction }
-const LIGHT = new Set<VehicleKind>(['light', 'jackal', 'miner']);
+const LIGHT = new Set<VehicleKind>(['light', 'jackal', 'miner', 'farmer', 'digger']);
+const PAINT: Record<Faction, [number, number]> = { player: [C.mustard, C.mustardDark], bandits: [C.rust, C.rustDark], company: [C.company, C.companyDark], british: [0x8f8a5a, 0x5f5c3c], prospectors: [0x8c6a48, 0x5f8a7c], civil: [0xc9c2ae, 0x6f8a6a] };
 
 function wheelGeo(r: number, w: number) {
   const b = new Builder().cyl(r, r, w, 0, 0, 0, C.tyre, 10, 0, 0, Math.PI / 2).cyl(r * 0.58, r * 0.58, w + 0.05, 0, 0, 0, C.brass, 6, 0, 0, Math.PI / 2);
@@ -22,7 +23,7 @@ function gunMesh(g: GunId) {
 
 function body(l: Look): THREE.Mesh {
   const [w, h, d] = VEHICLES[l.kind].size as [number, number, number], b = new Builder(), hw = w / 2, hh = h / 2, hd = d / 2;
-  const main = l.faction === 'player' ? C.mustard : l.faction === 'company' ? C.company : C.rust, dark = l.faction === 'player' ? C.mustardDark : l.faction === 'company' ? C.companyDark : C.rustDark;
+  const [main, dark] = PAINT[l.faction];
   const u = l.upgrades;
   b.box(w * 0.72, 0.2, d * 0.98, 0, -hh + 0.12, 0, C.dark);
   if (LIGHT.has(l.kind)) {
@@ -54,6 +55,9 @@ function body(l: Look): THREE.Mesh {
   if (l.kind === 'jackal') for (const s of [-1, 1]) b.cone(0.12, 0.9, s * hw * 0.7, -hh + 0.5, hd + 0.35, C.bone, 5, Math.PI / 2).cone(0.1, 0.6, s * (hw + 0.2), -hh + 0.6, 0, C.bone, 5, 0, 0, -s * Math.PI / 2);
   if (l.kind === 'bull') { b.box(w * 1.25, 1.1, 0.35, 0, -hh + 0.75, hd + 0.3, C.iron, 0.15); for (const s of [-1, 1]) b.cone(0.22, 1.3, s * hw * 1.05, -hh + 1.45, hd + 0.75, C.bone, 6, Math.PI / 2 - 0.3); b.ball(0.45, 0, -hh + 1.0, -hd - 0.1, C.apple, 1, 1, 0.6); }
   if (l.kind === 'miner') for (let i = 0; i < 3; i++) b.cyl(0.3, 0.3, 0.2, (i - 1) * 0.6, -hh + 1.0, -hd * 0.75, C.dark, 8).cyl(0.1, 0.1, 0.12, (i - 1) * 0.6, -hh + 1.15, -hd * 0.75, C.rust, 6);
+  if (l.faction === 'british') b.box(0.06, 0.6, 1, hw * 0.7, hh + 1.2, -hd * 0.8, 0xb3402a).cyl(0.04, 0.04, 1.8, hw * 0.7, hh + 0.6, -hd * 0.6, C.wood, 4).box(w * 0.3, 0.05, 0.9, 0, -hh + 1.76, hd * 0.16, 0xb3402a);
+  if (l.kind === 'digger') b.cyl(0.12, 0.28, 1.5, 0, -hh + 1.5, -hd * 0.3, C.copper, 6, 0.9).box(0.1, 0.1, 1.6, 0.5, -hh + 1.3, -hd * 0.4, C.wood, 0.3);
+  if (l.kind === 'farmer') b.cyl(0.35, 0.35, w * 0.7, 0, -hh + 0.8, -hd * 0.65, 0xcaa84c, 8, 0, 0, Math.PI / 2);
   const wide = LIGHT.has(l.kind) ? 3 : 3, size = LIGHT.has(l.kind) ? 0.42 : 0.62;
   l.cargo.slice(0, LIGHT.has(l.kind) ? 9 : 18).forEach((c, i) => {
     const row = Math.floor(i / wide) % (LIGHT.has(l.kind) ? 3 : 3), layer = Math.floor(i / (wide * 3));

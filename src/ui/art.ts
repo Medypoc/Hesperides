@@ -6,8 +6,10 @@ const F: Record<Face, [string, string, string, string, string]> = {
   clerkPort: ['#24505a', '#d3a07c', '#8b4a3a', '#e6dfcc', '#1c2422'], clerkWells: ['#8a6a2c', '#c98f6a', '#6e2f28', '#2f7391', '#7a3322'], smith: ['#5a3024', '#b8754f', '#5b2b22', '#4b5452', '#22201f'],
   trader: ['#3e5a4c', '#c99b72', '#7a4030', '#a33f2e', '#e0d6bd'], traveler: ['#4c6a69', '#bd8a68', '#59382f', '#6a5238', '#3b3a36'], guard: ['#1f4f66', '#cf9872', '#70392e', '#2f7391', '#16323f'], bandit: ['#6b2a20', '#b27a58', '#4a211c', '#2a302f', '#a83a28'], none: ['#17393d', '#2b5a5e', '#0f282b', '#d8a02c', '#e6dfcc'],
 };
-export function portrait(f: Face): string {
-  const [bg, skin, shade, coat, hair] = F[f];
+/** look задаёт свои цвета и силуэт: [фон, кожа, тень, одежда, волосы, образ]. */
+export function portrait(f: Face, look?: string[]): string {
+  if (look) f = look[5] as Face;
+  const [bg, skin, shade, coat, hair] = (look ?? F[f]) as [string, string, string, string, string];
   if (f === 'none') return `<svg viewBox="0 0 160 200" preserveAspectRatio="xMidYMid slice"><g filter="url(#oil)">${p(bg, '0,0 160,0 160,200 0,200')}${p(skin, '0,90 60,70 160,96 160,200 0,200')}${p('#c9ad62', '0,130 70,112 160,134 160,200 0,200')}${p('#8a6a3c', '64,200 76,118 84,118 118,200')}${p(coat, '96,30 116,22 128,40 116,58 98,52')}${p(hair, '20,40 70,34 90,44 40,50', 0.5)}${p(shade, '0,150 40,140 60,200 0,200', 0.7)}</g></svg>`;
   const hat = f === 'guard' ? p(hair, '42,52 80,30 120,50 122,66 40,68') + p('#d8a02c', '74,44 88,44 81,56') : f === 'traveler' || f === 'bandit' ? p(hair, '52,58 60,24 104,22 112,56') + p(hair, '22,62 80,50 140,60 82,72') : p(hair, '46,70 50,38 82,26 112,40 116,72 104,56 62,54');
   const extra = f === 'bandit' ? p('#a83a28', '50,104 82,112 114,102 104,142 80,152 60,140') : f === 'smith' ? p('#c9a15c', '52,78 78,76 78,90 54,92') + p('#c9a15c', '86,76 112,78 110,92 86,90') + p('#2f4c50', '56,81 74,80 74,87 58,88') + p('#2f4c50', '90,80 108,81 106,88 90,87') : f === 'clerkPort' ? p(hair, '62,116 80,110 100,116 94,124 80,118 68,124') : f === 'clerkWells' ? p(hair, '42,60 54,54 50,120 36,130') + p(hair, '112,54 122,64 126,128 112,118') : p(hair, '60,120 80,114 102,120 92,142 80,146 70,140', 0.75);

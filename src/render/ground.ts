@@ -7,7 +7,7 @@ import { TOWNS, POIS, keys } from '../sim/data';
 import { Rng } from '../sim/rng';
 
 const hex = (h: number) => new THREE.Color(h);
-const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAIN2 = hex(0xc9ad62), SAND = hex(0xcfc09a), MUD = hex(0x6a5238), ROCK = hex(0x7f8589), SNOW = hex(0xc9d2d4), DEEP = hex(0x4c6a69), YARD = hex(0xa08c6b), BURNT = hex(0x5b4b40);
+const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAIN2 = hex(0xc9ad62), SAND = hex(0xcfc09a), MUD = hex(0x6a5238), ROCK = hex(0x7f8589), SNOW = hex(0xc9d2d4), DEEP = hex(0x4c6a69), YARD = hex(0xa08c6b), BURNT = hex(0x5b4b40), BANK = hex(0x7f9150), SOIL = hex(0x7a5c3e);
 
 export function groundColor(t: Terrain, x: number, z: number, slope: number, out: THREE.Color): THREE.Color {
   const h = t.height(x, z), d = x - t.shore(z), n = t.noise(x / 17, z / 17), m = t.noise(x / 70, z / 70);
@@ -19,6 +19,8 @@ export function groundColor(t: Terrain, x: number, z: number, slope: number, out
   if (t.mud(x, z) && d > 42) out.lerp(MUD, 0.8);
   if (slope > 0.42 || h > 30) out.lerp(ROCK, Math.max(smooth(0.42, 0.7, slope), smooth(30, 44, h)));
   if (h > 54) out.lerp(SNOW, smooth(54, 66, h));
+  const rv = t.riverDist(x, z); if (rv < 34) out.lerp(BANK, smooth(34, 12, rv) * 0.75); if (rv < 9) out.lerp(MUD, smooth(9, 5, rv) * 0.7);
+  for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2) out.lerp(SOIL, 0.75); }
   for (const id of keys(TOWNS)) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(YARD, smooth(84, 52, q) * 0.85); }
   const g = Math.hypot(POIS.grove.x - x, POIS.grove.z - z); if (g < 34) out.lerp(BURNT, smooth(34, 24, g));
   return out;
@@ -41,7 +43,7 @@ export function buildGround(t: Terrain): THREE.Group {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, flat); m.receiveShadow = true; root.add(m);
   }
-  root.add(buildRoads(t), tufts(t));
+  root.add(buildRoads(t), tufts(t), riverMesh(t));
   return root;
 }
 
@@ -75,11 +77,18 @@ function buildRoads(t: Terrain): THREE.Mesh {
   return m;
 }
 
+function riverMesh(t: Terrain): THREE.Mesh {
+  const pos: number[] = [], P = t.river, edge = (i: number, s: number) => { const a = P[Math.max(0, i - 1)]!, b = P[Math.min(P.length - 1, i + 1)]!, l = Math.hypot(b.x - a.x, b.z - a.z), p = P[i]!; return [p.x + ((b.z - a.z) / l) * s * 9, p.y, p.z - ((b.x - a.x) / l) * s * 9]; };
+  for (let i = 1; i < P.length; i++) { const a = edge(i - 1, -1), b = edge(i - 1, 1), c = edge(i, -1), d = edge(i, 1); pos.push(...a, ...b, ...d, ...a, ...d, ...c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x4f979c, flatShading: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide }));
+}
+
 /** Мелкая трава: без неё на ровном поле не чувствуется скорость. */
 function tufts(t: Terrain): THREE.Group {
   const root = new THREE.Group(), rng = new Rng(77), g = new Builder().cone(0.16, 0.7, 0, 0.3, 0, 0xffffff, 3, 0.2).cone(0.13, 0.5, 0.25, 0.2, 0.1, 0xe8e8e8, 3, -0.2, 0, -0.3).geo();
   const cells = new Map<number, [number, number][]>();
-  for (let i = 0; i < 13000; i++) { const x = rng.range(-560, 700), z = rng.range(-690, 690), s = t.surface(x, z); if (s !== 'grass' && s !== 'mud') continue; const k = Math.floor((x + 768) / 384) * 10 + Math.floor((z + 768) / 384); const l = cells.get(k); if (l) l.push([x, z]); else cells.set(k, [[x, z]]); }
+  for (let i = 0; i < 22000; i++) { const x = rng.range(-560, 700), z = rng.range(-690, 690), s = t.surface(x, z); if (s !== 'grass' && s !== 'mud') continue; const k = Math.floor((x + 768) / 384) * 10 + Math.floor((z + 768) / 384); const l = cells.get(k); if (l) l.push([x, z]); else cells.set(k, [[x, z]]); }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   for (const l of cells.values()) {
     const im = new THREE.InstancedMesh(g, flat, l.length);

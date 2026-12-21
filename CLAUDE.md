@@ -8,3 +8,5 @@
 - Поменяли форму `GameState`: добавьте значение по умолчанию в `newGame` или поднимите `SAVE_VERSION`.
 - Перед сдачей: `npm run build` и `npm test`. Бот в `tests/session-*.test.ts` печатает время до грузовика и число поражений, сравнивайте их до и после правок баланса.
 - `vite.config.ts` собирает один обычный скрипт, чтобы `dist/index.html` открывался без сервера.
+- Новый предмет окружения: тип в `PropKind` (`src/sim/terrain.ts`), модель в `src/render/props.ts`, при необходимости препятствие в `SOLID` (`src/sim/game.ts`).
+- Новое задание: запись в `src/data/quests.json`. `tests/quests.test.ts` проходит каждое задание целиком, `tests/world.test.ts` проверяет, что места доступны.

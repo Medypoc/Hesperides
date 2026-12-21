@@ -2,24 +2,44 @@
 import { clamp } from '../sim/math';
 import type { V3 } from '../sim/math';
 import type { Controls } from '../sim/vehicle';
-export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'apple' | 'opt1' | 'opt2' | 'opt3' | 'opt4';
-const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyF: 'apple' };
+export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'apple' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal';
+const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyF: 'apple', KeyJ: 'journal' };
 export class Input {
-  nx = 0; ny = 0; wheel = 0; pad = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 };
-  constructor(canvas: HTMLElement, private act: (a: Action) => void) {
+  nx = 0; ny = 0; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; private hush = 0; pad = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 }; private look = { x: 0, y: 0 };
+  constructor(private canvas: HTMLElement, private act: (a: Action) => void, private lost: () => void) {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       this.pad = false;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !(e.target instanceof HTMLButtonElement)) e.preventDefault();
-      if (!e.repeat) { const a = KEYS[e.code]; if (a) act(a); const d = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (d) act(`opt${d[1]}` as Action); }
+      if (!e.repeat) { const a = KEYS[e.code]; if (a) act(a); const d = /^(?:Digit|Numpad)([1-6])$/.exec(e.code); if (d) act(`opt${d[1]}` as Action); }
       this.down.add(e.code);
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.clear());
-    addEventListener('pointermove', (e) => { this.pad = false; this.nx = (e.clientX / innerWidth) * 2 - 1; this.ny = -(e.clientY / innerHeight) * 2 + 1; });
+    addEventListener('pointermove', (e) => { this.pad = false; if (performance.now() > this.hush) { this.turnX += e.movementX; this.turnY += e.movementY; } this.nx = (e.clientX / innerWidth) * 2 - 1; this.ny = -(e.clientY / innerHeight) * 2 + 1; });
     canvas.addEventListener('pointerdown', (e) => { this.mouse.add(e.button); }); addEventListener('pointerup', (e) => this.mouse.delete(e.button));
+    document.addEventListener('pointerlockchange', () => {
+      const now = document.pointerLockElement === canvas, was = this.locked; this.locked = now; this.settle();
+      if (was && !now && this.asked) { this.asked = false; this.lost(); }
+    });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += Math.sign(e.deltaY); }, { passive: false });
+  }
+  /** Захват курсора для вида от третьего лица. Если браузер откажет, поворот работает и без него. */
+  lock() {
+    if (this.locked || !this.canvas.requestPointerLock) return;
+    this.asked = true; this.settle();
+    try { void Promise.resolve(this.canvas.requestPointerLock()).catch(() => { this.asked = false; }); } catch { this.asked = false; }
+  }
+  /** Захват дёргает курсор: короткое время не считаем это поворотом. */
+  private settle() { this.hush = performance.now() + 200; this.turnX = this.turnY = 0; }
+  unlock() { this.asked = false; if (document.pointerLockElement) document.exitPointerLock(); }
+  /** Накопленный поворот взгляда в радианах. Без захвата курсор у края экрана продолжает крутить камеру. */
+  turn(dt: number): { yaw: number; pitch: number } {
+    const k = 0.0023, out = { yaw: -this.turnX * k, pitch: -this.turnY * k }; this.turnX = this.turnY = 0;
+    if (this.pad) return { yaw: -this.look.x * dt * 2.6, pitch: -this.look.y * dt * 1.5 };
+    if (!this.locked) { const e = (Math.abs(this.nx) - 0.82) / 0.18; if (e > 0) out.yaw -= Math.sign(this.nx) * Math.min(1, e) * dt * 2.2; }
+    return out;
   }
   clear() { this.down.clear(); this.mouse.clear(); }
   private k(...c: string[]) { return c.some((x) => this.down.has(x)); }
@@ -31,7 +51,7 @@ export class Input {
       const lt = p.buttons[6]?.value ?? 0, rt = p.buttons[7]?.value ?? 0, sx = dz(p.axes[0] ?? 0), rx = dz(p.axes[2] ?? 0), ry = dz(p.axes[3] ?? 0);
       if (lt || rt || sx || rx || ry || b.some(Boolean)) this.pad = true;
       throttle = clamp(throttle + rt - lt, -1, 1); steer = clamp(steer - sx, -1, 1); hand ||= !!b[0]; boost ||= !!b[1]; fire ||= !!b[5]; device ||= !!b[4];
-      if (rx || ry) this.stick = { x: rx, y: ry }; if (this.pad) { this.nx = this.stick.x * 0.6; this.ny = -this.stick.y * 0.75; }
+      this.look = { x: rx, y: ry }; if (rx || ry) this.stick = { x: rx, y: ry }; if (this.pad) { this.nx = this.stick.x * 0.6; this.ny = -this.stick.y * 0.75; }
       if (edge(2)) this.act('interact'); if (edge(11)) this.act('view'); if (edge(8)) this.act('map'); if (edge(9)) this.act('menu'); if (edge(3)) this.act('repair');
       [12, 15, 13, 14].forEach((n, i) => { if (edge(n)) this.act(`opt${i + 1}` as Action); }); this.prev = b;
     }
