@@ -193,6 +193,14 @@ export function refuse(s: GameState, c: Contract): string | null {
   return null;
 }
 /** Работа от посетителя бара: зависит от его фракции и обновляется каждый день. */
+/** Что из предложений конторы уже открыто. Виды работы добавляются с уровнем, дежурный рейс нужен только тем, кто на мели. */
+export function openOffers(s: GameState, t: TownId): Contract[] {
+  const lvl = CFG.offerLevel as Partial<Record<Contract['type'], number>>, list = s.offers[t].filter((c) => c.type !== 'duty' && s.level >= (lvl[c.type] ?? 1)), v = active(s);
+  const broke = s.money < 15 || v.fuel < 5 || v.hp < specOf(s).hp * 0.35, idle = !list.length && !s.contracts.length;
+  return broke || idle ? [...list, ...s.offers[t].filter((c) => c.type === 'duty')] : list;
+}
+/** Сколько человек в баре одновременно предлагают работу. */
+export const jobSlots = (s: GameState) => Math.min(3, s.level - 1);
 export function makeJob(s: GameState, who: CharId, rng: Rng): Contract {
   const c = CHARS[who], to = otherTown(c.town), pay = (n: number) => Math.round(n * (s.skills.trade >= 2 ? 1.25 : 1) * (1 + Math.min(s.level - 1, 10) * 0.03));
   const base = { id: s.nextId++, from: c.town, to, giver: who, faction: c.faction };

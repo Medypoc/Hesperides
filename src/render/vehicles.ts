@@ -91,6 +91,15 @@ function body(l: Look): THREE.Mesh {
     b.box(w * 0.96, 0.2, 0.18, 0, Y(0.18), hd * 1.04, C.iron, 0, 0, 0.03).cyl(0.42, 0.42, 0.2, hw * 0.45, Y(0.42), -hd * 1.06, C.tyre, 9, X).cyl(0.17, 0.17, 0.24, hw * 0.45, Y(0.42), -hd * 1.06, primer, 6, X);
     b.cyl(0.22, 0.22, 0.7, -hw * 1.06, Y(0.5), -hd * 0.12, 0x5c6b4a, 8, X).box(0.3, 0.34, 0.7, hw * 1.04, Y(0.42), -hd * 0.1, C.wood).box(0.32, 0.05, 0.72, hw * 1.04, Y(0.58), -hd * 0.1, C.brass); lantern(-hw * 0.8, Y(0.5), -hd * 1.08); b.cyl(0.16, 0.16, w * 0.5, -0.2, Y(1.24), -hd * 0.99, 0x6d6a4c, 7, 0, 0, X);
   }
+  // Второе орудие стоит на площадке: навес над кузовом на железных стойках, под ним возят груз.
+  if (VEHICLES[l.kind].guns > 1) {
+    const zc = -hd * 0.55, len = d * 0.42, top = Y(1.98), px = w * 0.44;
+    for (const s of [-1, 1]) { for (const k of [-0.5, 0, 0.5]) b.box(0.1, top - Y(0.6), 0.1, s * px, (top + Y(0.6)) / 2, zc + k * (len - 0.12), C.iron); b.box(0.07, 0.07, len, s * px, Y(1.5), zc, primer).box(0.07, 1.1, 0.07, s * px, Y(1.42), zc + len * 0.25, C.iron, s * 0.9); }
+    for (let i = 0; i < 6; i++) b.box(w * 0.165, 0.09, len + 0.2 + (r(i + 90) - 0.5) * 0.16, (i - 2.5) * w * 0.168, top, zc, i % 3 === 1 ? main : [C.wood, 0x8b7355][i % 2]!);
+    b.box(1.35, 0.1, 1.35, 0, top + 0.08, -hd * 0.62, C.iron); for (const x of [-1, 1]) for (const z of [-1, 1]) b.cyl(0.05, 0.05, 0.06, x * 0.58, top + 0.15, -hd * 0.62 + z * 0.58, C.brass, 6);
+    for (const s of [-1, 1]) { b.box(0.05, 0.05, len, s * px, top + 0.34, zc, C.brass); for (const k of [-0.48, 0, 0.48]) b.box(0.05, 0.34, 0.05, s * px, top + 0.17, zc + k * len, C.brass); }
+    b.cyl(0.13, 0.13, 0.9, px * 0.72, top + 0.18, zc + len * 0.42, canvas, 7, 0, 0, X);
+  }
   const plate = (n: number) => 0.09 + n * 0.07;
   if (u.front) { b.box(w * 1.04, 0.62, plate(u.front), 0, Y(0.45), hd + 0.2, C.iron, 0.28); rivets(0, Y(0.66), hd + 0.24 + plate(u.front) / 2, 6, w * 0.17, false); if (u.front > 1) for (const x of [-0.6, 0, 0.6]) b.cone(0.14, 0.5, x * hw, Y(0.4), hd + 0.5, C.brass, 5, X); }
   if (u.side) for (const s of [-1, 1]) { b.box(plate(u.side), 0.55 + u.side * 0.14, d * 0.36, s * (hw + 0.16), Y(0.75), 0.1, s > 0 ? C.iron : tin, 0, 0, s * 0.1); rivets(s * (hw + 0.2 + plate(u.side) / 2), Y(0.95), 0.1, 5, d * 0.075, true); }
@@ -119,7 +128,7 @@ export class VehicleView {
     this.bodyMesh = body(look); this.root.add(this.bodyMesh);
     const s = VEHICLES[look.kind], light = LIGHT.has(look.kind), geos = [0, 1, 2].map((k) => wheelGeo(s.wheelRadius, light ? 0.26 : 0.4, k));
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[[0, 1, 2, 0][(i + look.kind.length) % 4]!]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
-    look.guns.forEach((k, i) => { const m = gunMesh(k); const at = v?.gunMount(i) ?? { x: 0, y: s.size[1]! / 2 + 0.55, z: i ? -s.size[2]! * 0.31 : s.guns > 1 ? 0.35 : -0.25 }; m.position.set(at.x, at.y, at.z); this.root.add(m); this.guns.push(m); });
+    look.guns.forEach((k, i) => { const m = gunMesh(k); const at = v?.gunMount(i) ?? { x: 0, y: s.size[1]! / 2 + 0.55, z: i ? -s.size[2]! * 0.31 : s.guns > 1 ? 0.35 : -0.25 }; m.position.set(at.x, at.y, at.z); if (light && k === 'cannon') { m.scale.setScalar(0.58); m.position.y -= 0.2; } this.root.add(m); this.guns.push(m); });
   }
   /** Задние колёса лёгких машин крупнее передних: отсюда посадка кузнечика. */
   private fit(i: number) { return !LIGHT.has(this.look.kind) ? 1 : i < 2 ? 0.92 : 1.16; }

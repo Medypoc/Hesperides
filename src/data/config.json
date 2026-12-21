@@ -1,4 +1,7 @@
 {
+  "offerLevel": { "delivery": 1, "express": 1, "hunt": 2, "salvage": 2, "duty": 1 },
+  "jobLevel": { "delivery": 2, "salvage": 2, "scout": 2, "hunt": 2, "smuggle": 3, "raid": 3 },
+  "betrayBandits": -25, "betrayOthers": -10,
   "startMoney": 25, "startDebt": 600, "daySeconds": 360, "debtPayment": 15, "lateFee": 5,
   "fuelPrice": 1.0, "repairPerHp": 0.16, "partRepair": 3, "scrapHeal": 14,
   "towToTownFee": 10, "defeatRepairFee": 18, "salvageHours": 24,

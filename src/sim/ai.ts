@@ -10,6 +10,8 @@ export interface Brain {
   mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; reverse: number; think: number;
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
+  /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
+  truce?: number; warned?: boolean;
 }
 export const newBrain = (mood: Mood, orbit = 1): Brain => ({
   mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,

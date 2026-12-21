@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import './style.css';
 import { Game, DT } from './sim/game';
 import { loadGame, newGame } from './sim/state';
+import { Podium } from './render/podium';
 import { View } from './render/view';
 import { Input, type Action } from './input/input';
 import { Sound } from './platform/audio';
@@ -21,12 +22,12 @@ async function boot() {
   say('Высаживаем лес…'); await breathe();
   let view: View;
   try { view = new View(canvas, g); } catch (e) { say('Не удалось включить WebGL. Проверьте, что в браузере работает аппаратное ускорение.'); throw e; }
-  const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
+  const podium = new Podium(), sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
   const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save(newGame(1921)).then(() => location.reload()); },
-    sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk,
+    sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium,
   });
   const grab = () => { if (view.chase && !screens.open && g.mode === 'drive') input.lock(); };
   const act = (a: Action) => {
@@ -38,7 +39,7 @@ async function boot() {
     if (a === 'skills') { if (screens.open === 'skills') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('skills'); return; }
     if (a === 'journal') { if (screens.open === 'journal') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('journal'); return; }
     if (screens.open) return;
-    if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'apple') g.eatApple(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
+    if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
     else if (a === 'opt1' || a === 'opt2') { const i = +a[3]! - 1; if (g.state.garage[g.state.active]!.guns[i]) g.guns[i] = !g.guns[i]; }
   };
   const input = new Input(canvas, act, () => { if (!screens.open && g.mode === 'drive') screens.show('menu'); });
@@ -72,7 +73,7 @@ async function boot() {
     }
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
     hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && !input.pad);
-    sound.step(g, controls.throttle); view.render(Math.min(1, acc / DT), dt);
+    sound.step(g, controls.throttle); if (screens.open === 'town') podium.step(dt); else view.render(Math.min(1, acc / DT), dt); // В городе дорогу закрывает панорама, рисовать её незачем.
     hud.all = input.info;
     if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
   }

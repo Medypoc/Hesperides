@@ -6,7 +6,7 @@ import { damage, hitPart } from '../src/sim/combat';
 import { Rng } from '../src/sim/rng';
 import { active, addXp, cargoFree, loadGame, newGame, newVehicle, repTier, specOf, xpFor } from '../src/sim/state';
 import { buyGood, collectDebt, dueSum, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, payDebt, repair, repairCost, sellGood, sellPrice, settle, takeContract } from '../src/sim/economy';
-import { CFG, GOODS, keys } from '../src/sim/data';
+import { CFG, GOODS, QUESTS, keys } from '../src/sim/data';
 
 describe('бой', () => {
   it('урон = max(0,15·A, A − B)', () => { expect(damage(36, 12)).toBe(24); expect(damage(5, 12)).toBeCloseTo(0.75); expect(damage(5, 0)).toBe(5); });
@@ -81,5 +81,36 @@ describe('правки 0.3', () => {
   });
   it('торг не даёт зарабатывать, не выезжая из города', () => {
     const s = newGame(5); s.skills.trade = 3; for (const t of ['port', 'wells'] as const) for (const k of keys(GOODS)) expect(E.sellPrice(s, t, k)).toBeLessThanOrEqual(E.buyPrice(s, t, k));
+  });
+});
+
+describe('правки 0.4', () => {
+  beforeAll(async () => { await RAPIER.init(); });
+  const shoot = (g: Game, n: Game['npcs'][0], dmg = 9999) => g.wound(n.v, dmg, 'rear', { x: 0, y: 0, z: -1 }, 1, g.player, n.v.pos);
+  it('убивать сдавшегося невыгодно: репутация падает, добычи и опыта нет', () => {
+    const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const s = g.state, p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 9, p.z, 0, 'surrender', 1); n.v.surrendered = true; g.surrendered(n.v);
+    for (let i = 0; i < 100 && !g.dialog; i++) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, device: false, aim: g.aim });
+    expect(g.dialog?.title).toBe('Белый платок'); g.answer(0); while (g.tick - n.brain.truce! <= 91) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, device: false, aim: g.aim });
+    const rep = { ...s.rep }, xp = s.xp, kills = s.stats.kills, things = g.things.length; shoot(g, n);
+    expect(n.v.dead).toBe(true); expect(s.rep.bandits).toBe(rep.bandits - 25); for (const f of ['company', 'british', 'prospectors'] as const) expect(s.rep[f]).toBe(rep[f] - 10);
+    expect(s.xp).toBe(xp); expect(s.stats.kills).toBe(kills); expect(g.things.length).toBe(things);
+  });
+  it('пули, выпущенные до белого флага, предательством не считаются', () => {
+    const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 40, p.z, 0, 'surrender', 1); n.v.surrendered = true; g.surrendered(n.v); const r = g.state.rep.company; shoot(g, n); expect(g.state.rep.company).toBe(r + 1);
+  });
+  it('пост Компании бывает только на мосту', () => {
+    const g = new Game(RAPIER, newGame(5), 5), T = g.terrain; let posts = 0, none = 0;
+    for (const road of T.roads) for (let i = 30; i < road.pts.length - 30; i += 9) for (const dir of [1, -1]) {
+      const a = road.pts[i]!, b = road.pts[i + dir]!; g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), T); g.things = g.things.filter((t) => t.kind !== 'checkpoint'); g.director.fire('checkpoint');
+      const t = g.things.find((x) => x.kind === 'checkpoint'); if (!t) { none++; continue; } posts++; expect(Math.min(...T.bridges.map((m) => Math.hypot(m.x - t.x, m.z - t.z)))).toBeLessThan(6);
+    }
+    expect(posts).toBeGreaterThan(5); expect(none).toBeGreaterThan(5);
+  });
+  it('в начале открыты два контракта и одно дело, дальше больше', () => {
+    const g = new Game(RAPIER, newGame(5), 5), s = g.state; g.refreshOffers(); const free = () => keys(QUESTS).filter((id) => g.quests.status(id) === 'available');
+    expect(E.openOffers(s, 'port').map((c) => c.type).sort()).toEqual(['delivery', 'express']); expect(free()).toEqual(['signature']); expect(g.quests.working('port')).toHaveLength(0);
+    s.money = 5; expect(E.openOffers(s, 'port').some((c) => c.type === 'duty')).toBe(true); s.money = 50;
+    s.level = 2; expect(E.openOffers(s, 'port')).toHaveLength(3); expect(g.quests.working('port').length).toBeLessThanOrEqual(1);
+    s.quests.signature = { stage: 0, n: 0, done: true }; expect(free().sort()).toEqual(['caravan', 'photos']);
   });
 });

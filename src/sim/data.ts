@@ -56,7 +56,7 @@ export interface Stage {
   type: 'talk' | 'goto' | 'kill' | 'bring' | 'race'; goal: string; who?: CharId; cargo?: number; illegal?: boolean; x?: number; z?: number; title?: string; text?: string;
   enemies?: VehicleKind[]; names?: string[]; what?: 'parts' | 'scrap'; n?: number; time?: number; points?: number[][];
 }
-export interface Quest { title: string; kind: 'story' | 'side'; giver: CharId; after: QuestId | null; intro: string; stages: Stage[]; outro: string; choices?: Choice[]; reward?: Reward; xp: number; ending?: boolean }
+export interface Quest { title: string; kind: 'story' | 'side'; giver: CharId; after: QuestId | null; /** Сколько дел нужно закончить, чтобы это появилось. */ need?: number; intro: string; stages: Stage[]; outro: string; choices?: Choice[]; reward?: Reward; xp: number; ending?: boolean }
 export const FACTIONS = factions as Record<FactionId, { name: string; short: string; color: string; perk: string }>;
 export const CHARS = characters as unknown as Record<CharId, Character>;
 export const QUESTS = quests as unknown as Record<QuestId, Quest>;

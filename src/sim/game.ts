@@ -151,6 +151,16 @@ export class Game {
     const yaw = Math.atan2(f.x, f.z) + this.rng.range(-0.5, 0.5);
     return this.clearSpot(p.pos.x + Math.sin(yaw) * distance, p.pos.z + Math.cos(yaw) * distance, yaw, 1);
   }
+  /** Мост на текущей дороге, к которому едет игрок: от 60 до 400 метров впереди. yaw смотрит по ходу движения. */
+  bridgeAhead(): { x: number; z: number; yaw: number } | null {
+    const p = this.player, n = this.terrain.nearestRoad(p.pos.x, p.pos.z); if (!n) return null;
+    const pts = n.road.pts, a = pts[Math.max(0, n.i - 1)]!, b = pts[Math.min(pts.length - 1, n.i + 1)]!, dir = (b.x - a.x) * p.forward.x + (b.z - a.z) * p.forward.z >= 0 ? 1 : -1;
+    for (let d = Math.round(60 / n.road.step); d < 400 / n.road.step; d++) {
+      const i = n.i + d * dir, q = pts[i], r = pts[i + dir]; if (!q || !r) break;
+      if (this.terrain.bridges.some((m) => dist2(m, q) < n.road.step * 0.7)) return { x: q.x, z: q.z, yaw: Math.atan2(r.x - q.x, r.z - q.z) };
+    }
+    return null;
+  }
   clearSpot(x: number, z: number, yaw: number, dir: number) {
     for (let k = 0; k < 30; k++) {
       const a = k * 2.4, r = k * 1.8, px = clamp(x + Math.cos(a) * r, -HALF + 150, HALF - 100), pz = clamp(z + Math.sin(a) * r, -HALF + 100, HALF - 100);
@@ -252,7 +262,7 @@ export class Game {
       v.cool[i] = Math.max(0, (v.cool[i] ?? 0) - DT);
       const gun = v.state.guns[i]!, w = WEAPONS[gun], mine = v === this.player;
       if (!c.fire || v.cool[i]! > 0 || (mine && !this.guns[i])) continue;
-      if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: R или мастерская.', 'bad'); continue; }
+      if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: R или гараж в городе.', 'bad'); continue; }
       if (gun === 'mg' && v.jammed > 0) continue;
       if (v.state.ammo[gun] <= 0) { if (mine) { v.cool[i] = 0.6; this.emit({ type: 'sound', name: 'empty' }); } continue; }
       if (gun === 'cannon' && mine && off > 0.12) continue; // Пушка ждёт, пока башня довернётся.
@@ -313,6 +323,7 @@ export class Game {
         } else if (n.brain.mood === 'surrender') { n.brain.mood = 'fight'; v.surrendered = false; }
       }
     }
+    if (by === this.player && v.state.hp > 0 && cause !== 'crash') { const n = this.npcs.find((x) => x.v === v); if (n && this.betrays(n) && !n.brain.warned) { n.brain.warned = true; this.note('Он сдался. Добьёте, и об этом узнают все.', 'bad'); } }
     if (v.state.hp <= 0 && v !== this.player) this.kill(v, by);
   }
   private dropMine(v: Vehicle, cool = WEAPONS.mine.interval) {
@@ -349,11 +360,19 @@ export class Game {
     v.grace = 0.35;
     this.wound(v, (dv - 2.2) * (other ? 4.2 : 2.6) * soft, side, { x: push.x, y: 0.2, z: push.z }, 0.6, other, v.pos, 'crash');
   }
+  /** Полторы секунды после белого флага не в счёт: пули уже летели. */
+  private betrays(n: Npc) { return n.brain.truce !== undefined && this.tick - n.brain.truce > 90; }
   private kill(v: Vehicle, by: Vehicle | null) {
     v.dead = true; const s = this.state, n = this.npcs.find((x) => x.v === v)!;
     this.npcs = this.npcs.filter((x) => x !== n);
     this.emit({ type: 'boom', pos: v.pos, size: 1.7 });
     if (n.brain.tag === 'convoy' && v.faction === 'company') this.director.convoyLost();
+    if (by === this.player && this.betrays(n)) {
+      // Ни добычи, ни опыта, ни зачёта охоты: убивать сдавшихся невыгодно.
+      for (const f of keys(FACTIONS)) changeRep(s, f, f === 'bandits' ? CFG.betrayBandits : CFG.betrayOthers);
+      this.note(`Вы убили сдавшегося. Братство ${CFG.betrayBandits}, остальные ${CFG.betrayOthers}. Брать с него нечего.`.replace(/-/g, '−'), 'bad');
+      this.quests.beaten(n); v.free(); return;
+    }
     if (by === this.player) {
       if (v.faction === 'bandits') { s.stats.kills++; this.director.mercy = Math.max(0, this.director.mercy - 1); this.huntDone(); changeRep(s, 'bandits', -3); changeRep(s, 'company', 1); this.gainXp(v.state.kind === 'bull' ? 60 : 38); }
       else { if (!n.brain.quest) changeRep(s, v.faction === 'civil' ? 'company' : v.faction as 'company', -15); if (v.faction === 'company' && !n.brain.quest) { changeRep(s, 'bandits', 4); for (const c of s.contracts) if (c.type === 'raid' && c.progress! < c.need!) { c.progress!++; this.note('Компания получила привет. Награда ждёт в городе.', 'good'); break; } } }
@@ -375,6 +394,7 @@ export class Game {
   }
   private huntDone() { for (const c of this.state.contracts) if (c.type === 'hunt' && c.progress! < c.need!) { c.progress!++; this.note('Охота выполнена. Награда ждёт в городе.', 'good'); break; } }
   surrendered(v: Vehicle) {
+    const n = this.npcs.find((x) => x.v === v); if (n) n.brain.truce = this.tick;
     this.note(`${v.spec.name} бросает оружие. Подъедьте к нему.`, 'good');
   }
   private parley(n: Npc) {
@@ -400,11 +420,6 @@ export class Game {
     v.hp = Math.min(sp.hp, v.hp + CFG.scrapHeal * k);
     for (const q of keys(p)) p[q] = Math.min(1, p[q] + 0.3 * k);
     this.emit({ type: 'sound', name: 'repair' }); this.note(`Починка: прочность ${Math.round(v.hp)}`, 'good');
-  }
-  eatApple() {
-    const s = this.state; if (s.apples < 1 || this.mode !== 'drive') return;
-    s.apples--; const v = this.player.state; v.hp = this.player.spec.hp; v.parts = { engine: 1, wheelL: 1, wheelR: 1, gun: 1 };
-    this.note('Вы откусили. Руки перестали дрожать, и машина почему-то тоже.', 'good');
   }
   private look() {
     const p = this.player;

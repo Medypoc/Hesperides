@@ -29,7 +29,8 @@ describe('задания', () => {
   it('все восемь проходятся до конца при любом выборе', () => {
     for (let ch = 0; ch < 3; ch++) {
       const g = new Game(RAPIER, newGame(1921), 5); g.bandits = false; g.state.time = 0.4;
-      for (const id of keys(QUESTS)) { const m = g.state.money; run(g, id, Math.min(ch, (QUESTS[id].choices?.length ?? 1) - 1)); expect(g.state.money).toBeGreaterThanOrEqual(m - 60); }
+      // Дела открываются по очереди: сначала сюжет, потом побочные по числу законченных.
+      for (const id of [...keys(QUESTS)].sort((a, b) => (QUESTS[a].need ?? 0) - (QUESTS[b].need ?? 0))) { const m = g.state.money; run(g, id, Math.min(ch, (QUESTS[id].choices?.length ?? 1) - 1)); expect(g.state.money).toBeGreaterThanOrEqual(m - 60); }
       expect(g.quests.active()).toHaveLength(0);
     }
   }, 60000);

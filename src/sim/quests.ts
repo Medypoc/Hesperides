@@ -1,9 +1,9 @@
 /** Сюжетные и дополнительные задания. Содержание лежит в src/data/quests.json. */
 import type { Game, Option } from './game';
 import type { Npc } from './game';
-import { CHARS, POIS, QUESTS, TOWNS, keys, type CharId, type QuestId, type Reward, type Stage, type TownId } from './data';
+import { CFG, CHARS, POIS, QUESTS, TOWNS, keys, type CharId, type QuestId, type Reward, type Stage, type TownId } from './data';
 import { active, cargoFree, changeRep, type QuestState } from './state';
-import { isShown, jobHint, takeJob } from './economy';
+import { isShown, jobHint, jobSlots, takeJob } from './economy';
 import { dist2 } from './math';
 
 export interface Target { id: QuestId; x: number; z: number; label: string; story: boolean }
@@ -12,9 +12,9 @@ export class Quests {
   constructor(private g: Game) {}
   private get s() { return this.g.state; }
   status(id: QuestId): 'locked' | 'available' | 'active' | 'done' {
-    const q = this.s.quests[id], after = QUESTS[id].after;
+    const q = this.s.quests[id], after = QUESTS[id].after, need = QUESTS[id].need ?? 0;
     if (q) return q.done ? 'done' : 'active';
-    return after && !this.s.quests[after]?.done ? 'locked' : 'available';
+    return (after && !this.s.quests[after]?.done) || (need && keys(this.s.quests).filter((k) => this.s.quests[k]!.done).length < need) ? 'locked' : 'available';
   }
   active(): [QuestId, QuestState, Stage][] { return keys(this.s.quests).filter((id) => !this.s.quests[id]!.done).map((id) => { const q = this.s.quests[id]!; return [id, q, QUESTS[id].stages[q.stage]!]; }); }
   goalText(id: QuestId): string {
@@ -84,7 +84,16 @@ export class Quests {
     for (const f of keys(r.rep ?? {})) changeRep(s, f, r.rep![f]!);
     if (r.engine) { const v = active(s); if (v.upgrades.engine < 2) v.upgrades.engine++; else s.money += 80; }
   }
-  private finish(id: QuestId) { this.s.quests[id]!.done = true; delete this.s.quests[id]!.ask; if (this.s.track === `q:${id}`) this.s.track = null; this.s.stats.trips++; this.g.gainXp(QUESTS[id].xp); this.g.refit(); this.g.emit({ type: 'save' }); }
+  private open(): QuestId[] { return keys(QUESTS).filter((k) => this.status(k) === 'available'); }
+  /** Кто сегодня предлагает работу: по одному человеку на бар со второго уровня, потом больше. */
+  working(t: TownId): CharId[] {
+    const s = this.s, lvl = CFG.jobLevel as Record<string, number>, turn = (c: CharId) => { let h = s.day * 31 + s.seed; for (const ch of c) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h ^ (h >>> 13)) >>> 0; };
+    return this.present(t).filter((c) => s.level >= (lvl[CHARS[c].job] ?? 1)).sort((a, b) => turn(a) - turn(b)).slice(0, jobSlots(s));
+  }
+  private finish(id: QuestId) {
+    const was = this.open(); this.s.quests[id]!.done = true; delete this.s.quests[id]!.ask; if (this.s.track === `q:${id}`) this.s.track = null; this.s.stats.trips++; this.g.gainXp(QUESTS[id].xp); this.g.refit(); this.g.emit({ type: 'save' });
+    for (const k of this.open()) if (!was.includes(k)) { const c = CHARS[QUESTS[k].giver]; this.g.note(`Новое дело: ${c.name}, бар в ${TOWNS[c.town].name}`, 'good'); }
+  }
 
   // ---------- бар ----------
   /** Кто сегодня в баре: от 4 до 6 человек. Нужные по заданиям сидят всегда. */
@@ -121,7 +130,7 @@ export class Quests {
     for (const id of keys(QUESTS)) if (QUESTS[id].giver === c && this.status(id) === 'available')
       out.push({ label: QUESTS[id].kind === 'story' ? `Сюжет: ${QUESTS[id].title}` : QUESTS[id].title, hint: QUESTS[id].kind === 'story' ? 'Главная история' : 'Дополнительное дело', run: () => { bar.offer = id; this.say(QUESTS[id].intro); } });
     const j = s.jobs[c];
-    if (j) { const cold = s.rep[C.faction] <= -50; out.push({ label: `Работа: ${j.title}`, hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); this.say(no ? `«${no}».` : `«${j.text}»`); g.refit(); } }); }
+    if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: `Работа: ${j.title}`, hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); this.say(no ? `«${no}».` : `«${j.text}»`); g.refit(); } }); }
     if (!isShown(s, C.reveals) || !bar.rumor) out.push({ label: 'Что слышно?', hint: isShown(s, C.reveals) ? 'Слухи' : 'Новое место на карте', run: () => { bar.rumor = true; const fresh = !isShown(s, C.reveals); if (fresh) s.revealed.push(C.reveals); this.say(`«${C.rumor}»${fresh ? ` На карте отмечено: ${POIS[C.reveals].name}.` : ''}`); } });
     if (s.drinks[c] !== s.day) out.push({ label: 'Угостить выпивкой', hint: '−3 $, репутация +2', disabled: s.money < 3, run: () => { s.money -= 3; s.drinks[c] = s.day; changeRep(s, C.faction, 2); this.say(C.again); } });
     return out;

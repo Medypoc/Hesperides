@@ -30,7 +30,7 @@ export class Director {
   }
 
   fire(id?: EventId) {
-    const pick = id ?? this.g.rng.pick(EVENT_IDS.filter((e) => e !== this.last && !(e === 'leak' && this.g.state.leak)));
+    const pick = id ?? this.g.rng.pick(EVENT_IDS.filter((e) => e !== this.last && !(e === 'leak' && this.g.state.leak) && !(e === 'checkpoint' && !this.g.bridgeAhead())));
     this.last = pick;
     if (pick === 'convoy') this.attack(); else this[pick]();
   }
@@ -96,15 +96,16 @@ export class Director {
       text: 'Стрелка топлива падает быстрее, чем вы едете. За кормой блестит дорожка, по которой вас найдёт кто угодно.',
       options: [
         { label: 'Залатать сейчас', hint: '−1 металлолом', disabled: s.scrap < 1, run: () => { s.scrap--; g.gainXp(10); g.note('Заплата держится. Топливо больше не течёт.', 'good'); } },
-        { label: 'Дотянуть до города', hint: 'Расход топлива втрое выше', run: () => { s.leak = true; g.note('Бак течёт. Ремонт в мастерской закроет пробоину.', 'bad'); } },
+        { label: 'Дотянуть до города', hint: 'Расход топлива втрое выше', run: () => { s.leak = true; g.note('Бак течёт. Ремонт в гараже закроет пробоину.', 'bad'); } },
       ],
     });
   }
 
   private checkpoint() {
-    const g = this.g, s = g.spotAhead(160, 0);
+    const g = this.g, s = g.bridgeAhead(); if (!s) return;
+    // Пост стоит только на мосту: в поле его просто объехали бы.
     const t = g.addThing({ kind: 'checkpoint', x: s.x, z: s.z, yaw: s.yaw, r: 17, label: 'Дорожный пост Компании', event: true, life: 120, auto: true });
-    g.emit({ type: 'toast', text: 'Впереди дорожный пост Компании' });
+    g.emit({ type: 'toast', text: 'Впереди на мосту пост Компании' });
     t.use = () => {
       const st = g.state, crates = st.contracts.filter((c) => c.type === 'smuggle' && !c.lost), whiskey = (st.cargo.whiskey ?? 0) + crates.length * 2, hidden = st.skills.trade >= 3, fee = 9;
       const go = () => { g.removeThing(t); };
@@ -119,7 +120,7 @@ export class Director {
           { label: 'Предъявить контракт Компании', hint: 'Нужна репутация 12', disabled: st.rep.company < 12, run: () => { go(); g.gainXp(10); g.note('«Свои, значит. Проезжайте и не звените».', 'good'); } },
           { label: 'Прорваться', hint: 'Репутация −10 и погоня', run: () => {
             go(); changeRep(st, 'company', -10); g.boostPlayer();
-            const n = g.spawnNpc('patrol', 'company', s.x - Math.sin(s.yaw) * 4 + Math.cos(s.yaw) * 14, s.z - Math.cos(s.yaw) * 4 - Math.sin(s.yaw) * 14, s.yaw, 'fight', 1);
+            const n = g.spawnNpc('patrol', 'company', s.x - Math.sin(s.yaw) * 45, s.z - Math.cos(s.yaw) * 45, s.yaw, 'fight', 1);
             n.brain.provoked = true; g.note('За вами погоня.', 'bad');
           } },
         ],

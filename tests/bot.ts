@@ -2,7 +2,7 @@
 import { DT, type Game } from '../src/sim/game';
 import { followRoad, newBrain, steerTo, type Brain } from '../src/sim/ai';
 import { active, cargoFree, learn } from '../src/sim/state';
-import { buyAmmo, buyGood, buyUpgrade, buyVehicle, mountGun, refuel, repair, sellGood, takeContract } from '../src/sim/economy';
+import { buyAmmo, buyGood, buyUpgrade, buyVehicle, mountGun, openOffers, refuel, repair, sellGood, takeContract } from '../src/sim/economy';
 import { dist2 } from '../src/sim/math';
 import { GOODS, TOWNS, keys, otherTown, type GoodId, type TownId } from '../src/sim/data';
 
@@ -43,7 +43,7 @@ export class Bot {
     const only = process.env.BRANCH; for (const k of ['drive', 'shoot', 'mech', 'trade'] as const) if (!only || only === k) while (learn(s, k) && only);
     while (active(s).ammo.mg < 100 && buyAmmo(s, 'mg'));
     refuel(s, t);
-    for (const c of [...s.offers[t]].sort((a, b) => b.pay - a.pay)) if (c.type !== 'salvage' && s.contracts.length < 3 && (c.type !== 'duty' || !s.contracts.length)) takeContract(s, t, c.id);
+    for (const c of [...openOffers(s, t)].sort((a, b) => b.pay - a.pay)) if (c.type !== 'salvage' && s.contracts.length < 3 && (c.type !== 'duty' || !s.contracts.length)) takeContract(s, t, c.id);
     const good = (keys(GOODS).filter((k) => k !== 'whiskey') as GoodId[]).sort((a, b) => (t === 'port' ? GOODS[b].wells - GOODS[b].port - GOODS[a].wells + GOODS[a].port : GOODS[b].port - GOODS[b].wells - GOODS[a].port + GOODS[a].wells))[0]!;
     while (s.money > 15 && cargoFree(s) > 0 && buyGood(s, t, good));
     g.leaveTown(); this.head(otherTown(t));
