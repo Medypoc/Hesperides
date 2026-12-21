@@ -23,7 +23,7 @@ export class Vehicle {
   prevPos: V3; prevRot: Q4; pos: V3; rot: Q4;
   vel: V3 = { x: 0, y: 0, z: 0 }; lastVel: V3 = { x: 0, y: 0, z: 0 };
   speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat = 0; jammed = 0; mineCool = 0;
-  boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; dead = false; surrendered = false;
+  boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 8; dead = false; surrendered = false;
   half: [number, number, number];
   private world: RAPIER.World;
   private wheelY: number;
@@ -81,7 +81,7 @@ export class Vehicle {
     const off = this.surface === 'road' ? 1 : this.gripBonus;
     const engine = 0.35 + 0.65 * p.engine;
     this.boostCool = Math.max(0, this.boostCool - dt); this.boost = Math.max(0, this.boost - dt);
-    if (c.boost && this.boostCool <= 0 && powered && c.throttle > 0) { this.boost = 1.6; this.boostCool = 8; }
+    if (c.boost && this.boostCool <= 0 && powered && c.throttle > 0) { this.boost = 1.6; this.boostCool = this.boostWait; }
     const boosted = this.boost > 0 ? 1.35 : 1;
     const top = (s.vmax / 3.6) * TOP[this.surface] * (0.55 + 0.45 * p.engine) * boosted;
     // Момент с места держит машину живой, у предела скорости тяга сходит на нет.

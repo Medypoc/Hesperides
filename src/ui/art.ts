@@ -1,21 +1,35 @@
-/** Портреты и панорамы: грубые мазки многоугольниками. Край рвётся фильтром #oil. */
-const p = (c: string, pts: string, o = 1) => `<polygon fill="${c}" points="${pts}"${o < 1 ? ` opacity="${o}"` : ''}/>`;
-export const OIL = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="oil" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035 0.06" numOctaves="3" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="9"/></filter></svg>`;
+/** Портреты и панорамы складываются из треугольных граней, как и сам мир игры. */
+import { face, hex, lit, mesher, random, type P } from './face';
+
 export type Face = 'clerkPort' | 'clerkWells' | 'smith' | 'trader' | 'traveler' | 'guard' | 'bandit' | 'none';
-const F: Record<Face, [string, string, string, string, string]> = {
-  clerkPort: ['#24505a', '#d3a07c', '#8b4a3a', '#e6dfcc', '#1c2422'], clerkWells: ['#8a6a2c', '#c98f6a', '#6e2f28', '#2f7391', '#7a3322'], smith: ['#5a3024', '#b8754f', '#5b2b22', '#4b5452', '#22201f'],
-  trader: ['#3e5a4c', '#c99b72', '#7a4030', '#a33f2e', '#e0d6bd'], traveler: ['#4c6a69', '#bd8a68', '#59382f', '#6a5238', '#3b3a36'], guard: ['#1f4f66', '#cf9872', '#70392e', '#2f7391', '#16323f'], bandit: ['#6b2a20', '#b27a58', '#4a211c', '#2a302f', '#a83a28'], none: ['#17393d', '#2b5a5e', '#0f282b', '#d8a02c', '#e6dfcc'],
+/** Безымянные лица: [фон, кожа, тень, одежда, волосы, приметы]. */
+const F: Record<Exclude<Face, 'none'>, string[]> = {
+  clerkPort: ['#24505a', '#d3a07c', '#8b4a3a', '#e6dfcc', '#1c2422', 'mustache tie glasses'], clerkWells: ['#8a6a2c', '#c98f6a', '#6e2f28', '#2f7391', '#7a3322', 'bun soft lips glasses'],
+  smith: ['#4a3a30', '#b8754f', '#5b2b22', '#4b5452', '#22201f', 'goggles stubble wide bald'], trader: ['#3e5a4c', '#c99b72', '#7a4030', '#a33f2e', '#e0d6bd', 'fedora mustache old scarf'],
+  traveler: ['#4c6a69', '#bd8a68', '#59382f', '#6a5238', '#3b3a36', 'fedora sad stubble'], guard: ['#1f4f66', '#cf9872', '#70392e', '#2f7391', '#16323f', 'cap uniform mustache mean'], bandit: ['#6b2a20', '#b27a58', '#4a211c', '#2a302f', '#3a2a22', 'bandana goggles mean scar'],
 };
-/** look задаёт свои цвета и силуэт: [фон, кожа, тень, одежда, волосы, образ]. */
-export function portrait(f: Face, look?: string[]): string {
-  if (look) f = look[5] as Face;
-  const [bg, skin, shade, coat, hair] = (look ?? F[f]) as [string, string, string, string, string];
-  if (f === 'none') return `<svg viewBox="0 0 160 200" preserveAspectRatio="xMidYMid slice"><g filter="url(#oil)">${p(bg, '0,0 160,0 160,200 0,200')}${p(skin, '0,90 60,70 160,96 160,200 0,200')}${p('#c9ad62', '0,130 70,112 160,134 160,200 0,200')}${p('#8a6a3c', '64,200 76,118 84,118 118,200')}${p(coat, '96,30 116,22 128,40 116,58 98,52')}${p(hair, '20,40 70,34 90,44 40,50', 0.5)}${p(shade, '0,150 40,140 60,200 0,200', 0.7)}</g></svg>`;
-  const hat = f === 'guard' ? p(hair, '42,52 80,30 120,50 122,66 40,68') + p('#d8a02c', '74,44 88,44 81,56') : f === 'traveler' || f === 'bandit' ? p(hair, '52,58 60,24 104,22 112,56') + p(hair, '22,62 80,50 140,60 82,72') : p(hair, '46,70 50,38 82,26 112,40 116,72 104,56 62,54');
-  const extra = f === 'bandit' ? p('#a83a28', '50,104 82,112 114,102 104,142 80,152 60,140') : f === 'smith' ? p('#c9a15c', '52,78 78,76 78,90 54,92') + p('#c9a15c', '86,76 112,78 110,92 86,90') + p('#2f4c50', '56,81 74,80 74,87 58,88') + p('#2f4c50', '90,80 108,81 106,88 90,87') : f === 'clerkPort' ? p(hair, '62,116 80,110 100,116 94,124 80,118 68,124') : f === 'clerkWells' ? p(hair, '42,60 54,54 50,120 36,130') + p(hair, '112,54 122,64 126,128 112,118') : p(hair, '60,120 80,114 102,120 92,142 80,146 70,140', 0.75);
-  return `<svg viewBox="0 0 160 200" preserveAspectRatio="xMidYMid slice"><g filter="url(#oil)">${p(bg, '0,0 160,0 160,200 0,200')}${p('#ffffff', '0,20 90,0 160,30 160,70 40,60', 0.09)}${p('#000000', '100,60 160,40 160,200 110,200', 0.2)}${p(coat, '6,200 22,158 62,142 100,142 142,160 156,200')}${p('#000000', '84,144 142,160 156,200 92,200', 0.25)}${p(shade, '66,128 98,128 100,156 80,168 62,154')}${p(skin, '50,62 80,48 112,62 112,104 96,132 80,138 64,132 48,104')}${p(shade, '84,50 112,62 112,104 96,132 82,137 88,104', 0.62)}${p(shade, '56,82 74,80 72,87 58,88')}${p(shade, '88,80 106,82 104,88 90,87')}${p('#f2e6cf', '60,84 66,83 64,87')}${p('#f2e6cf', '94,83 99,84 95,87')}${p('#fff', '54,66 74,58 70,76 54,78', 0.2)}${p(shade, '78,86 86,104 74,106')}${p(shade, '68,118 82,115 96,118 82,123')}${extra}${hat}</g></svg>`;
+/** Кладёт многоугольник гранями: чем он больше, тем крупнее грань. Свет падает слева сверху. */
+function facets(seed: string) {
+  const rnd = random(seed);
+  return (c: string, pts: string, o = 1) => {
+    const poly = pts.trim().split(/\s+/).map((q) => q.split(',').map(Number) as P), xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, out: string[] = [], base = hex(c.length === 4 ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c);
+    mesher(out, rnd).mesh(poly, Math.max(16, Math.min(78, Math.sqrt(w * h) / 5)), (x, y) => lit(base, 0.12 - ((x - x0) / (w || 1)) * 0.14 - ((y - y0) / (h || 1)) * 0.12), [], 0.09);
+    return o < 1 ? `<g opacity="${o}">${out.join('')}</g>` : out.join('');
+  };
 }
+let view = '';
+/** Пустая дорога вместо лица: находки, поломки, письма. */
+function road(): string {
+  if (view) return view; const p = facets('road');
+  const s = p('#c98a52', '0,0 160,0 160,120 0,120') + p('#f0c878', '92,26 108,20 122,30 124,46 112,58 96,56 86,42') + p('#5e6f78', '0,104 34,62 58,82 92,50 130,86 160,70 160,130 0,130') + p('#a88a4a', '0,112 60,100 160,114 160,200 0,200') + p('#6d563f', '48,200 78,108 86,108 126,200') + p('#3a2a22', '20,150 23,72 27,72 30,150') + p('#8b7355', '8,82 44,78 45,86 8,90') + p('#6a4a30', '12,98 40,96 40,103 12,105');
+  view = `<svg viewBox="0 0 160 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`; return view;
+}
+/** look приходит из данных персонажа, f выбирает безымянное лицо. */
+export const portrait = (f: Face, look?: string[]): string => (look ? face(look) : f === 'none' ? road() : face(F[f]));
+const scenes = new Map<string, string>();
 export function panorama(t: 'port' | 'wells' | 'title'): string {
+  const old = scenes.get(t); if (old) return old;
+  const p = facets(t);
   const sky = t === 'wells' ? ['#d9a45f', '#e8c88a', '#b5713f'] : t === 'port' ? ['#7fa3a0', '#b9cbbf', '#4c7475'] : ['#c98a52', '#eac98a', '#8b4f3c'];
   const house = (x: number, y: number, w: number, h: number, a: string, b: string) => p(a, `${x},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}`) + p(b, `${x - 6},${y + 3} ${x + w * 0.4},${y - h * 0.42} ${x + w + 7},${y + 2}`) + p('#e9c46a', `${x + w * 0.2},${y + h * 0.3} ${x + w * 0.36},${y + h * 0.3} ${x + w * 0.36},${y + h * 0.55} ${x + w * 0.2},${y + h * 0.55}`);
   const der = (x: number, y: number, h: number) => `<path d="M${x},${y} L${x + h * 0.15},${y - h} L${x + h * 0.3},${y} M${x + h * 0.04},${y - h * 0.3} L${x + h * 0.26},${y - h * 0.3} L${x + h * 0.08},${y - h * 0.6} L${x + h * 0.21},${y - h * 0.6}" stroke="#3a2a22" stroke-width="5" fill="none"/>`;
@@ -28,5 +42,5 @@ export function panorama(t: 'port' | 'wells' | 'title'): string {
   } else {
     s += p('#8d7a4c', '0,360 300,320 700,350 1200,310 1200,600 0,600') + der(120, 420, 250) + der(330, 400, 190) + der(980, 410, 270) + der(840, 390, 170) + p('#33302e', '1010,150 980,90 1060,30 1180,20 1120,80 1040,150', 0.6) + p('#6a5238', '0,440 1200,410 1200,600 0,600') + house(480, 340, 140, 120, '#bdb39c', '#5c4a48') + house(650, 356, 110, 100, '#97493a', '#4d4843') + p('#9aa39f', '780,350 860,350 860,440 780,440') + p('#b0603c', '780,380 860,380 860,392 780,392');
   }
-  return `<svg class="pano" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g filter="url(#oil)">${s}</g></svg>`;
+  const svg = `<svg class="pano" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`; scenes.set(t, svg); return svg;
 }

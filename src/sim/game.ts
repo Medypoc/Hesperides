@@ -92,7 +92,7 @@ export class Game {
       const p = this.player, yaw = p.yaw; p.free(); this.player = this.makePlayer(p.pos.x, p.pos.z, yaw);
     }
     this.player.spec = specOf(s);
-    this.player.gripBonus = s.skills.drive >= 2 ? 1.2 : 1;
+    this.player.gripBonus = s.skills.drive >= 2 ? 1.35 : 1; this.player.boostWait = s.skills.drive >= 3 ? 5 : 8;
     this.player.setLoad(cargoUsed(s) * this.player.spec.cargoMass + v.fuel * 0.8); this.player.setMass();
     v.hp = Math.min(v.hp, this.player.spec.hp); v.fuel = Math.min(v.fuel, this.player.spec.tank);
     this.emit({ type: 'model' });
@@ -257,11 +257,11 @@ export class Game {
       if (v.state.ammo[gun] <= 0) { if (mine) { v.cool[i] = 0.6; this.emit({ type: 'sound', name: 'empty' }); } continue; }
       if (gun === 'cannon' && mine && off > 0.12) continue; // Пушка ждёт, пока башня довернётся.
       v.state.ammo[gun]--; v.cool[i] = w.interval / (0.5 + 0.5 * v.state.parts.gun);
-      if (w.heat && mine) { v.heat += w.heat * (this.state.skills.shoot >= 3 ? 0.6 : 1); if (v.heat >= 1) { v.jammed = 1.6; this.emit({ type: 'sound', name: 'jam' }); } }
+      if (w.heat && mine) { v.heat += w.heat * (this.state.skills.shoot >= 3 ? 0.75 : 1); if (v.heat >= 1) { v.jammed = 1.6; this.emit({ type: 'sound', name: 'jam' }); } }
       const pos = v.muzzle(i), f = v.toWorld({ x: v.gunMount(i).x + Math.sin(v.turret) * 30, y: v.gunMount(i).y, z: v.gunMount(i).z + Math.cos(v.turret) * 30 });
       const flat = Math.max(3, dist2(pos, c.aim)), yaw = Math.atan2(f.x - pos.x, f.z - pos.z) + (this.rng.next() + this.rng.next() - 1) * w.spread * (mine ? 1.2 : gun === 'mg' ? 3 : 2.5);
       const dy = clamp((c.aim.y - pos.y) / flat, -0.6, 0.4), k = 1 / Math.hypot(1, dy), dir = { x: Math.sin(yaw) * k, y: dy * k, z: Math.cos(yaw) * k };
-      this.shots.push({ id: this.ids++, gun, pos, prev: pos, vel: { x: dir.x * w.speed, y: dir.y * w.speed, z: dir.z * w.speed }, left: w.range / w.speed, owner: v, power: w.power * (gun === 'cannon' && !mine ? 0.72 : 1), partMul: w.partMul * (mine && this.state.skills.shoot >= 2 ? 1.6 : 1) });
+      this.shots.push({ id: this.ids++, gun, pos, prev: pos, vel: { x: dir.x * w.speed, y: dir.y * w.speed, z: dir.z * w.speed }, left: w.range / w.speed, owner: v, power: w.power * (gun === 'cannon' && !mine ? 0.72 : 1), partMul: w.partMul * (mine && this.state.skills.shoot >= 2 ? 1.4 : 1) });
       this.emit({ type: 'shot', gun, pos, dir });
       if (gun === 'cannon') v.body.applyImpulse({ x: -dir.x * 1400, y: 0, z: -dir.z * 1400 }, true);
     }
@@ -345,6 +345,7 @@ export class Game {
     this.emit({ type: 'crash', pos: v.pos, power: dv }); let soft = 1;
     if (v === this.player && other) { const n = this.npcs.find((x) => x.v === other); if (n?.brain.mood === 'travel') { this.traffic.shout(n, 'bump'); soft = 0.35; } }
     if (v !== this.player && other === this.player && this.npcs.find((x) => x.v === v)?.brain.mood === 'travel') soft = 0.35;
+    if (v === this.player && this.state.skills.drive >= 2) soft *= 0.6;
     v.grace = 0.35;
     this.wound(v, (dv - 2.2) * (other ? 4.2 : 2.6) * soft, side, { x: push.x, y: 0.2, z: push.z }, 0.6, other, v.pos, 'crash');
   }
@@ -365,7 +366,7 @@ export class Game {
     v.free();
   }
   private wreck(v: Vehicle, scrap: number, parts: number, money: number) {
-    if (this.state.skills.mech >= 2) parts++;
+    if (this.state.skills.mech >= 2) { parts++; scrap += 2; }
     const t = this.addThing({ kind: 'wreck', x: v.pos.x, z: v.pos.z, yaw: v.yaw, r: 11, label: `Обломки: ${v.spec.name}`, life: 120, vehicle: v.state.kind });
     t.use = () => {
       const s = this.state; s.scrap += scrap; s.parts += parts; s.money += money; this.removeThing(t); this.gainXp(8);

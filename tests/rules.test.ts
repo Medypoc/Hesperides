@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Game } from '../src/sim/game';
+import * as E from '../src/sim/economy';
 import { damage, hitPart } from '../src/sim/combat';
 import { Rng } from '../src/sim/rng';
-import { active, addXp, cargoFree, loadGame, newGame, repTier, xpFor } from '../src/sim/state';
+import { active, addXp, cargoFree, loadGame, newGame, newVehicle, repTier, specOf, xpFor } from '../src/sim/state';
 import { buyGood, collectDebt, dueSum, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, payDebt, repair, repairCost, sellGood, sellPrice, settle, takeContract } from '../src/sim/economy';
-import { CFG } from '../src/sim/data';
+import { CFG, GOODS, keys } from '../src/sim/data';
 
 describe('бой', () => {
   it('урон = max(0,15·A, A − B)', () => { expect(damage(36, 12)).toBe(24); expect(damage(5, 12)).toBeCloseTo(0.75); expect(damage(5, 0)).toBe(5); });
@@ -60,4 +63,23 @@ describe('экономика', () => {
 });
 describe('сохранение', () => {
   it('переживает JSON и отвергает мусор', () => { const s = newGame(5); s.money = 77; expect(loadGame(JSON.parse(JSON.stringify(s)))?.money).toBe(77); for (const bad of [null, 3, {}, { version: 99 }]) expect(loadGame(bad)).toBeNull(); });
+});
+
+describe('правки 0.3', () => {
+  beforeAll(async () => { await RAPIER.init(); });
+  for (const kind of ['light', 'medium'] as const) it(`${kind}: полного бака хватает на 10 минут полного газа без груза`, () => {
+    const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const s = g.state; s.garage[0] = newVehicle(kind); g.refit();
+    const v = s.garage[0]!, sp = specOf(s); v.fuel = sp.tank; const step = (g as unknown as { burnFuel(c: object, on: boolean): void }).burnFuel.bind(g);
+    // Держим предельную скорость, чтобы проверить именно расход, а не дорогу.
+    Object.defineProperty(g.player, 'speed', { get: () => sp.vmax / 3.6, configurable: true });
+    for (let i = 0; i < 600 * 60; i++) step({ throttle: 1 }, true);
+    expect(v.fuel).toBeGreaterThan(0); expect(v.fuel).toBeLessThan(sp.tank * 0.15);
+  });
+  it('обслуживание одной кнопкой чинит, заправляет и берёт деньги один раз', () => {
+    const s = newGame(5), v = active(s); v.hp = 40; v.fuel = 3; s.money = 500; const cost = E.serviceCost(s, 'port');
+    expect(s.money).toBe(500); expect(E.service(s, 'port')).toBe(true); expect(s.money).toBe(500 - cost); expect(v.hp).toBe(specOf(s).hp); expect(v.fuel).toBeCloseTo(specOf(s).tank, 0); expect(E.serviceCost(s, 'port')).toBe(0);
+  });
+  it('торг не даёт зарабатывать, не выезжая из города', () => {
+    const s = newGame(5); s.skills.trade = 3; for (const t of ['port', 'wells'] as const) for (const k of keys(GOODS)) expect(E.sellPrice(s, t, k)).toBeLessThanOrEqual(E.buyPrice(s, t, k));
+  });
 });

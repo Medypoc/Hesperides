@@ -1,39 +1,44 @@
 /** Дым, пыль, искры и трассеры одним набором инстансов. */
 import * as THREE from 'three';
 import type { Game, Shot } from '../sim/game';
-interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; g: number; c: THREE.Color; spin: number }
+interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; g: number; c: THREE.Color; spin: number; soft: number }
 const MAX = 520, R = Math.random;
 export class Fx {
-  root = new THREE.Group(); private list: P[] = []; private mesh: THREE.InstancedMesh; private tracer: THREE.InstancedMesh; private rings: { m: THREE.Mesh; t: number; s: number }[] = [];
+  root = new THREE.Group(); private list: P[] = []; private mesh: THREE.InstancedMesh; private puffs: THREE.InstancedMesh; private fade = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); private tracer: THREE.InstancedMesh; private rings: { m: THREE.Mesh; t: number; s: number }[] = [];
   constructor() {
     const plain = new THREE.MeshLambertMaterial({ flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.12 });
     this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 0), plain, MAX); this.mesh.frustumCulled = false; this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.tracer = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }), 90); this.tracer.frustumCulled = false; this.tracer.setColorAt(0, new THREE.Color(1, 1, 1));
-    this.root.add(this.mesh, this.tracer);
+    // Дым и пыль просвечивают: прозрачность у каждого клуба своя и тает со временем.
+    const haze = new THREE.MeshLambertMaterial({ flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.1, transparent: true, depthWrite: false });
+    haze.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fade; varying float vFade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;'); };
+    const pg = new THREE.IcosahedronGeometry(0.5, 0); pg.setAttribute('fade', this.fade); this.puffs = new THREE.InstancedMesh(pg, haze, MAX); this.puffs.frustumCulled = false; this.puffs.renderOrder = 3; this.puffs.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.root.add(this.mesh, this.puffs, this.tracer);
   }
   add(x: number, y: number, z: number, o: Partial<P> & { color: number }) {
     if (this.list.length >= MAX) this.list.shift();
     const life = o.life ?? 0.8;
-    this.list.push({ x, y, z, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0, life, max: life, size: o.size ?? 0.5, grow: o.grow ?? 0, g: o.g ?? 0, c: new THREE.Color(o.color), spin: R() * 6 });
+    this.list.push({ x, y, z, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0, life, max: life, size: o.size ?? 0.5, grow: o.grow ?? 0, g: o.g ?? 0, c: new THREE.Color(o.color), spin: R() * 6, soft: o.soft ?? 0 });
   }
   burst(p: { x: number; y: number; z: number }, n: number, color: number, speed: number, size: number, life: number, g = 9, up = 1) {
     for (let i = 0; i < n; i++) { const a = R() * 6.28, s = speed * (0.4 + R() * 0.8); this.add(p.x, p.y, p.z, { color, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: R() * speed * up, size: size * (0.6 + R() * 0.8), life: life * (0.6 + R() * 0.7), g }); }
   }
-  smoke(x: number, y: number, z: number, dark: boolean, size = 0.7) { this.add(x + (R() - 0.5) * 0.3, y, z + (R() - 0.5) * 0.3, { color: dark ? 0x3a3a3a : 0xd9d5ca, vx: 0.8 + R() * 0.7, vy: 1.8 + R() * 1.4, vz: (R() - 0.5) * 0.7, size, grow: size * 1.3, life: 1.1 + R() * 0.8 }); }
+  smoke(x: number, y: number, z: number, dark: boolean, size = 0.7) { this.add(x + (R() - 0.5) * 0.3, y, z + (R() - 0.5) * 0.3, { color: dark ? 0x3a3a3a : 0xd9d5ca, vx: 0.8 + R() * 0.7, vy: 1.8 + R() * 1.4, vz: (R() - 0.5) * 0.7, size: size * 0.8, grow: size * 1.1, life: 1 + R() * 0.7, soft: dark ? 0.5 : 0.34 }); }
   boom(p: { x: number; y: number; z: number }, s: number) {
     const q = { x: p.x, y: p.y + 0.5, z: p.z };
     this.burst(q, 16 * s, 0xffd36b, 9 * s, 1.1 * s, 0.35, 2); this.burst(q, 14 * s, 0xe0692c, 7 * s, 1.3 * s, 0.55, 1); this.burst(q, 16 * s, 0x33302e, 4.5 * s, 1.5 * s, 1.3, -1.6); this.burst(q, 14, 0x6b5a48, 11 * s, 0.4, 0.9, 16, 1.4);
     const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 20), new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(p.x, p.y + 0.35, p.z); this.root.add(m); this.rings.push({ m, t: 0, s: 8 * s });
   }
   step(dt: number, shots: Shot[], alpha: number) {
-    let i = 0; const next: P[] = [];
+    let i = 0, h = 0; const next: P[] = [];
     for (const p of this.list) {
       if ((p.life -= dt) <= 0) continue;
       p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.size += p.grow * dt;
       const k = p.life / p.max, s = p.size * Math.min(1, k * 2.2);
-      q.setFromAxisAngle(ax, p.spin + p.life * 2); m4.compose(v.set(p.x, p.y, p.z), q, sc.set(s, s, s)); this.mesh.setMatrixAt(i, m4); this.mesh.setColorAt(i, p.c); i++; next.push(p);
+      q.setFromAxisAngle(ax, p.spin + p.life * 2); m4.compose(v.set(p.x, p.y, p.z), q, sc.set(s, s, s)); if (p.soft) { this.puffs.setMatrixAt(h, m4); this.puffs.setColorAt(h, p.c); this.fade.setX(h, p.soft * Math.min(1, k * 1.6)); h++; } else { this.mesh.setMatrixAt(i, m4); this.mesh.setColorAt(i, p.c); i++; } next.push(p);
     }
     this.list = next; this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.puffs.count = h; this.puffs.instanceMatrix.needsUpdate = this.fade.needsUpdate = true; if (this.puffs.instanceColor) this.puffs.instanceColor.needsUpdate = true;
     const n = Math.min(90, shots.length);
     for (let j = 0; j < n; j++) {
       const b = shots[j]!, big = b.gun === 'cannon', len = big ? 1.6 : 2.6;
@@ -47,9 +52,11 @@ export class Fx {
   trail(g: Game, dt: number) {
     for (const v of [g.player, ...g.npcs.map((n) => n.v)]) {
       const sp = Math.abs(v.speed), dust = v.surface === 'road' ? 0.35 : 1, color = { road: 0xb3a488, track: 0xb09468, grass: 0xb5a26a, sand: 0xe0d3b0, mud: 0x5d4730, water: 0xd5eceb }[v.surface];
-      if (R() < dt * (sp * dust * 1.5 + v.slip * 6)) { const s = R() < 0.5 ? -1 : 1, p = v.toWorld({ x: s * v.spec.track, y: -v.half[1] - 0.4, z: -v.half[2] * 0.8 }); this.add(p.x, p.y + 0.2, p.z, { color, vy: 0.8 + R(), vx: (R() - 0.5) * 1.5, vz: (R() - 0.5) * 1.5, size: 0.45 + v.slip * 0.05, grow: 1.4, life: 0.75, g: v.surface === 'mud' ? 6 : 0 }); }
+      if (R() < dt * (sp * dust * 1.5 + v.slip * 6)) { const s = R() < 0.5 ? -1 : 1, p = v.toWorld({ x: s * v.spec.track, y: -v.half[1] - 0.4, z: -v.half[2] * 0.8 }); this.add(p.x, p.y + 0.2, p.z, { color, vy: 0.8 + R(), vx: (R() - 0.5) * 1.5, vz: (R() - 0.5) * 1.5, size: 0.45 + v.slip * 0.05, grow: 1.1, life: 0.6, soft: 0.38, g: v.surface === 'mud' ? 6 : 0 }); }
       const hurt = v.state.hp / v.spec.hp, big = v.half[2] > 2.3;
-      if (R() < dt * (5 + sp * 0.35 + (hurt < 0.4 ? 9 : 0) + (v.boost > 0 ? 24 : 0))) { const p = v.toWorld({ x: big ? v.half[0] * 0.86 : v.half[0] * 0.55, y: v.half[1] + (big ? 0.8 : 0.3), z: v.half[2] * (big ? 0.42 : 0.36) }); this.smoke(p.x, p.y, p.z, hurt < 0.4 || v.state.parts.engine < 0.4, big ? 0.55 : 0.36); }
+// Выхлоп идёт из трубы у заднего моста, стелется над дорогой и частично тянется за машиной, поэтому не долетает до камеры.
+      const sick = hurt < 0.4 || v.state.parts.engine < 0.4;
+      if (R() < dt * (5 + sp * 0.3 + (sick ? 7 : 0) + (v.boost > 0 ? 20 : 0))) { const p = v.toWorld({ x: v.half[0] * 0.62, y: -v.half[1] + 0.28, z: -v.half[2] - 0.25 }), f = v.forward; this.add(p.x, p.y, p.z, { color: sick ? 0x2f2c2a : 0x8d877b, vx: v.vel.x * 0.45 - f.x * 1.2 + (R() - 0.5) * 0.5, vy: 0.12 + R() * 0.25, vz: v.vel.z * 0.45 - f.z * 1.2 + (R() - 0.5) * 0.5, size: big ? 0.26 : 0.17, grow: big ? 0.6 : 0.45, life: 0.45 + R() * 0.35, soft: sick ? 0.42 : 0.24 }); }
     }
   }
 }

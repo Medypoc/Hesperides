@@ -39,7 +39,8 @@ export class Bot {
     repair(s);
     if (!s.garage.some((v) => v.kind === 'medium')) buyVehicle(s, 'medium');
     if (active(s).kind === 'medium') { if (s.money > 110) mountGun(s, 1, 'cannon'); while (active(s).guns.includes('cannon') && active(s).ammo.cannon < 12 && buyAmmo(s, 'cannon')); for (const u of ['side', 'front', 'engine'] as const) if (s.money > 110) buyUpgrade(s, u); }
-    for (const k of ['drive', 'shoot', 'mech', 'trade'] as const) learn(s, k);
+    // BRANCH=trade и так далее: бот учит только одну ветку, так ветки сравнивают между собой.
+    const only = process.env.BRANCH; for (const k of ['drive', 'shoot', 'mech', 'trade'] as const) if (!only || only === k) while (learn(s, k) && only);
     while (active(s).ammo.mg < 100 && buyAmmo(s, 'mg'));
     refuel(s, t);
     for (const c of [...s.offers[t]].sort((a, b) => b.pay - a.pay)) if (c.type !== 'salvage' && s.contracts.length < 3 && (c.type !== 'duty' || !s.contracts.length)) takeContract(s, t, c.id);

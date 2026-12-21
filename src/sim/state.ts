@@ -63,14 +63,15 @@ export function buildSpec(v: VehicleState, skills?: Record<SkillId, number>): Sp
   const plates = u.front + u.side * 1.4 + u.rear;
   return {
     ...b,
-    accel: b.accel * (1 + 0.16 * u.engine) * (skills && skills.mech >= 3 ? 1.14 : 1),
-    vmax: b.vmax * (1 + 0.07 * u.engine),
+    accel: b.accel * (1 + 0.16 * u.engine) * (skills && skills.mech >= 3 ? 1.18 : 1),
+    vmax: b.vmax * (1 + 0.07 * u.engine) * (skills && skills.drive >= 1 ? 1.08 : 1),
+    hp: Math.round(b.hp * (skills && skills.mech >= 3 ? 1.15 : 1)),
     armor: [b.armor[0]! + 2 * u.front, b.armor[1]! + 2 * u.side, b.armor[2]! + 2 * u.rear],
     mass: b.mass * (1 + 0.05 * plates),
-    burn: b.burn * (1 + 0.04 * plates) * (skills && skills.drive >= 1 ? 0.8 : 1),
+    burn: b.burn * (1 + 0.04 * plates) * (skills && skills.drive >= 1 ? 0.75 : 1),
     tank: Math.round(b.tank * (v.kit === 'tank' ? 1.5 : 1)),
-    cargo: b.cargo + (v.kit === 'rack' ? Math.round(b.cargo / 3) : 0),
-    turretSpeed: b.turretSpeed * (skills && skills.shoot >= 1 ? 1.45 : 1),
+    cargo: b.cargo + (v.kit === 'rack' ? Math.round(b.cargo / 3) : 0) + (skills && skills.trade >= 1 ? 2 : 0),
+    turretSpeed: b.turretSpeed * (skills && skills.shoot >= 1 ? 1.3 : 1),
   };
 }
 export const specOf = (s: GameState) => buildSpec(active(s), s.skills);

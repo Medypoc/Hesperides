@@ -48,7 +48,7 @@ async function boot() {
 
   let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false;
   const frame = (now: number) => {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now; advance(dt); if (!halted) requestAnimationFrame(frame);
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; advance(dt); if (!halted) requestAnimationFrame(frame);
   };
   function advance(dt: number) {
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
@@ -73,6 +73,7 @@ async function boot() {
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
     hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && !input.pad);
     sound.step(g, controls.throttle); view.render(Math.min(1, acc / DT), dt);
+    hud.all = input.info;
     if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
   }
   view.compile(); screens.show('title');

@@ -25,6 +25,22 @@ export class Builder {
   cyl(r1: number, r2: number, h: number, x: number, y: number, z: number, c: number, seg = 8, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.CylinderGeometry(r1, r2, h, seg), x, y, z, c, rx, ry, rz); }
   cone(r: number, h: number, x: number, y: number, z: number, c: number, seg = 6, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.ConeGeometry(r, h, seg), x, y, z, c, rx, ry, rz); }
   ball(r: number, x: number, y: number, z: number, c: number, sx = 1, sy = 1, sz = 1, d = 0) { const g = new THREE.IcosahedronGeometry(r, d); g.scale(sx, sy, sz); return this.put(g, x, y, z, c); }
-  geo(): THREE.BufferGeometry { const g = mergeGeometries(this.parts); for (const p of this.parts) p.dispose(); return g; }
+  private wear: { y0: number; h: number; k: number } | null = null;
+  /** Старит краску: снизу налипает грязь, по граням ползут ржавчина и копоть. */
+  weather(y0: number, h: number, k: number): this { this.wear = { y0, h, k }; return this; }
+  private age(g: THREE.BufferGeometry): THREE.BufferGeometry {
+    const { y0, h, k } = this.wear!, p = g.getAttribute('position').array, n = g.getAttribute('normal').array, c = g.getAttribute('color').array, P: number[] = [], N: number[] = [], K: number[] = [], mud = new THREE.Color(0x6b5236), rust = new THREE.Color(0x74381f), soot = new THREE.Color(0x26221f), grime = new THREE.Color(0x6e5f49);
+    // Крупные грани дробим, иначе ржавчина ложится целыми стенами, а не пятнами.
+    const cut = (t: number[], i: number, deep: number) => {
+      let far = 0, edge = 0; for (let e = 0; e < 3; e++) { const a = e * 3, b = ((e + 1) % 3) * 3, d = Math.hypot(t[a]! - t[b]!, t[a + 1]! - t[b + 1]!, t[a + 2]! - t[b + 2]!); if (d > far) { far = d; edge = e; } }
+      if (far > 0.62 && deep < 5) { const a = t.slice(edge * 3, edge * 3 + 3), b = t.slice(((edge + 1) % 3) * 3, ((edge + 1) % 3) * 3 + 3), o = t.slice(((edge + 2) % 3) * 3, ((edge + 2) % 3) * 3 + 3), m = a.map((v, j) => (v + b[j]!) / 2); cut([...a, ...m, ...o], i, deep + 1); cut([...m, ...b, ...o], i, deep + 1); return; }
+      const x = (t[0]! + t[3]! + t[6]!) / 3, y = (t[1]! + t[4]! + t[7]!) / 3, z = (t[2]! + t[5]! + t[8]!) / 3, r = (Math.abs(Math.sin(x * 41.3 + y * 17.9 + z * 29.7) * 43758.5) % 1), q = (r * 7.3) % 1, low = Math.max(0, 1 - (y - y0) / (h * 0.7));
+      col.setRGB(c[i]!, c[i + 1]!, c[i + 2]!).lerp(grime, 0.16 * k); if (q < 0.26 * k) col.lerp(rust, 0.3 + r * 0.5); else if (q > 1 - 0.16 * k) col.lerp(soot, 0.35); col.lerp(mud, Math.min(0.85, low * (0.35 + r * 0.7) * k));
+      P.push(...t); for (let j = 0; j < 3; j++) { N.push(n[i]!, n[i + 1]!, n[i + 2]!); K.push(col.r, col.g, col.b); }
+    };
+    for (let i = 0; i < p.length; i += 9) cut(Array.from(p.slice(i, i + 9)), i, 0);
+    g.dispose(); const out = new THREE.BufferGeometry(); for (const [name, v] of [['position', P], ['normal', N], ['color', K]] as const) out.setAttribute(name, new THREE.Float32BufferAttribute(v, 3)); return out;
+  }
+  geo(): THREE.BufferGeometry { const g = mergeGeometries(this.parts); for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
   mesh(shadow = true): THREE.Mesh { const m = new THREE.Mesh(this.geo(), flat); m.castShadow = shadow; m.receiveShadow = true; return m; }
 }

@@ -5,16 +5,18 @@ import type { Controls } from '../sim/vehicle';
 export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'apple' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal';
 const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyF: 'apple', KeyJ: 'journal' };
 export class Input {
-  nx = 0; ny = 0; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; private hush = 0; pad = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 }; private look = { x: 0, y: 0 };
+  nx = 0; ny = 0; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; private hush = 0; pad = false; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 }; private look = { x: 0, y: 0 };
   constructor(private canvas: HTMLElement, private act: (a: Action) => void, private lost: () => void) {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       this.pad = false;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !(e.target instanceof HTMLButtonElement)) e.preventDefault();
+      // Tab в дороге показывает все таблички, в меню работает как обычно.
+      if (e.code === 'Tab' && document.body.classList.contains('driving')) { e.preventDefault(); this.info = true; }
       if (!e.repeat) { const a = KEYS[e.code]; if (a) act(a); const d = /^(?:Digit|Numpad)([1-6])$/.exec(e.code); if (d) act(`opt${d[1]}` as Action); }
       this.down.add(e.code);
     });
-    addEventListener('keyup', (e) => this.down.delete(e.code));
+    addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === 'Tab') this.info = false; });
     addEventListener('blur', () => this.clear());
     addEventListener('pointermove', (e) => { this.pad = false; if (performance.now() > this.hush) { this.turnX += e.movementX; this.turnY += e.movementY; } this.nx = (e.clientX / innerWidth) * 2 - 1; this.ny = -(e.clientY / innerHeight) * 2 + 1; });
     canvas.addEventListener('pointerdown', (e) => { this.mouse.add(e.button); }); addEventListener('pointerup', (e) => this.mouse.delete(e.button));
@@ -41,7 +43,7 @@ export class Input {
     if (!this.locked) { const e = (Math.abs(this.nx) - 0.82) / 0.18; if (e > 0) out.yaw -= Math.sign(this.nx) * Math.min(1, e) * dt * 2.2; }
     return out;
   }
-  clear() { this.down.clear(); this.mouse.clear(); }
+  clear() { this.info = false; this.down.clear(); this.mouse.clear(); }
   private k(...c: string[]) { return c.some((x) => this.down.has(x)); }
   read(aim: (nx: number, ny: number) => V3): Controls {
     let throttle = (this.k('KeyW', 'ArrowUp') ? 1 : 0) - (this.k('KeyS', 'ArrowDown') ? 1 : 0), steer = (this.k('KeyA', 'ArrowLeft') ? 1 : 0) - (this.k('KeyD', 'ArrowRight') ? 1 : 0), hand = this.k('Space'), boost = this.k('ShiftLeft', 'ShiftRight'), fire = this.mouse.has(0), device = this.mouse.has(2) || this.k('KeyQ');

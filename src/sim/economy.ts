@@ -14,10 +14,10 @@ export function midPrice(s: GameState, t: TownId, g: GoodId): number {
   return good.base * (t === 'port' ? good.port : good.wells) * (1 + (s.market[t][g] ?? 0));
 }
 export function buyPrice(s: GameState, t: TownId, g: GoodId): number {
-  return Math.max(1, Math.round(midPrice(s, t, g) * (1 + CFG.spread) * (s.skills.trade >= 1 ? 0.95 : 1) * Math.max(1, discount(s))));
+  return Math.max(1, Math.round(midPrice(s, t, g) * (1 + CFG.spread) * (s.skills.trade >= 1 ? 0.96 : 1) * Math.max(1, discount(s))));
 }
 export function sellPrice(s: GameState, t: TownId, g: GoodId): number {
-  return Math.max(1, Math.round(midPrice(s, t, g) * (1 - CFG.spread) * (s.skills.trade >= 1 ? 1.05 : 1)));
+  return Math.max(1, Math.round(midPrice(s, t, g) * (1 - CFG.spread) * (s.skills.trade >= 1 ? 1.04 : 1)));
 }
 export function buyGood(s: GameState, t: TownId, g: GoodId): boolean {
   const p = buyPrice(s, t, g);
@@ -38,7 +38,7 @@ export function sellGood(s: GameState, t: TownId, g: GoodId): boolean {
 export function repairCost(s: GameState): number {
   const v = active(s), spec = specOf(s), p = v.parts;
   const parts = [p.engine, p.wheelL, p.wheelR, p.gun].reduce((n, x) => n + (1 - x) * CFG.partRepair, 0);
-  const raw = Math.max(0, spec.hp - v.hp) * CFG.repairPerHp + parts;
+  const raw = (Math.max(0, spec.hp - v.hp) * CFG.repairPerHp + parts) * (s.skills.mech >= 1 ? 0.6 : 1);
   return raw < 0.05 ? 0 : Math.max(1, Math.round(raw * discount(s)));
 }
 export type PayResult = 'paid' | 'credit' | 'part' | 'no';
@@ -103,6 +103,15 @@ export function mountGun(s: GameState, slot: number, g: GunId): boolean {
   s.money -= cost; v.guns[slot] = g;
   return true;
 }
+/** Полное обслуживание на свои деньги: ремонт, бак и патроны для стоящих орудий. */
+export function serviceCost(s: GameState, t: TownId): number { const c = JSON.parse(JSON.stringify({ ...s, money: 1e6 })) as GameState; service(c, t); return 1e6 - c.money; }
+export function service(s: GameState, t: TownId): boolean {
+  const was = s.money, v = active(s), cost = repairCost(s);
+  if (cost && s.money >= cost) repair(s);
+  refuel(s, t);
+  for (const k of keys(AMMO)) if (k === 'mine' || v.guns.includes(k)) while (buyAmmo(s, k));
+  return s.money < was;
+}
 export const vehiclePrice = (s: GameState, k: VehicleKind) => Math.round(VEHICLES[k].price * discount(s));
 export function buyVehicle(s: GameState, k: VehicleKind): boolean {
   const p = vehiclePrice(s, k);
@@ -156,7 +165,7 @@ const LOADS: [string, string][] = [
   ['Пианино губернатора', 'Расстроено. Дорога его не исправит.'],
 ];
 export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
-  const cap = specOf(s).cargo, to = otherTown(t), pay = (n: number) => Math.round(n * (s.skills.trade >= 2 ? 1.2 : 1) * (1 + Math.min(s.level - 1, 10) * 0.03));
+  const cap = specOf(s).cargo, to = otherTown(t), pay = (n: number) => Math.round(n * (s.skills.trade >= 2 ? 1.25 : 1) * (1 + Math.min(s.level - 1, 10) * 0.03));
   const base = (c: Omit<Contract, 'id' | 'from'>): Contract => ({ id: s.nextId++, from: t, ...c });
   const list: Contract[] = [];
   const dest = TOWNS[to].name;
@@ -185,11 +194,11 @@ export function refuse(s: GameState, c: Contract): string | null {
 }
 /** Работа от посетителя бара: зависит от его фракции и обновляется каждый день. */
 export function makeJob(s: GameState, who: CharId, rng: Rng): Contract {
-  const c = CHARS[who], to = otherTown(c.town), pay = (n: number) => Math.round(n * (s.skills.trade >= 2 ? 1.2 : 1) * (1 + Math.min(s.level - 1, 10) * 0.03));
+  const c = CHARS[who], to = otherTown(c.town), pay = (n: number) => Math.round(n * (s.skills.trade >= 2 ? 1.25 : 1) * (1 + Math.min(s.level - 1, 10) * 0.03));
   const base = { id: s.nextId++, from: c.town, to, giver: who, faction: c.faction };
   switch (c.job) {
     case 'delivery': { const l = rng.pick(LOADS); return { ...base, type: 'delivery', title: l[0], text: l[1], slots: 3, pay: pay(rng.int(38, 44)), xp: 50 }; }
-    case 'smuggle': return { ...base, type: 'smuggle', title: 'Груз без накладной', text: 'Виски под видом микстуры. Дорожный пост может его изъять.', slots: 2, pay: pay(rng.int(50, 60)), xp: 60 };
+    case 'smuggle': return { ...base, type: 'smuggle', title: 'Груз без накладной', text: 'Виски под видом микстуры. Дорожный пост может его изъять.', slots: 2, pay: Math.round(pay(rng.int(50, 60)) * (s.skills.trade >= 3 ? 1.4 : 1)), xp: 60 };
     case 'hunt': { const need = s.level >= 3 ? 2 : 1; return { ...base, type: 'hunt', title: need > 1 ? 'Зачистка дороги' : 'Одним бандитом меньше', text: `Подбить или заставить сдаться: ${need}. Награда ждёт в любом городе.`, slots: 0, pay: pay(26 * need), xp: 45 * need, need, progress: 0 }; }
     case 'raid': return { ...base, type: 'raid', title: 'Привет Компании', text: 'Остановить один грузовик или патруль Компании. Компания этого не забудет.', slots: 0, pay: pay(rng.int(55, 65)), xp: 60, need: 1, progress: 0 };
     case 'scout': return { ...base, type: 'scout', title: 'Белое пятно на карте', text: 'Осмотреть одно место, отмеченное знаком вопроса.', slots: 0, pay: pay(rng.int(26, 32)), xp: 40, need: 1, progress: 0 };

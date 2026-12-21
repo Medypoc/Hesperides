@@ -1,4 +1,4 @@
-/** Приборы в дороге: прочность по сторонам, топливо, патроны, груз, карта и направление к цели. */
+/** Приборы в дороге. Постоянно видны скорость, топливо, прочность, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
 import type { Game, Out } from '../sim/game';
 import { FACTIONS, POIS, TOWNS, WEAPONS, keys, type FactionId } from '../sim/data';
 import { dueSum, isShown } from '../sim/economy';
@@ -7,30 +7,34 @@ import { dist2 } from '../sim/math';
 import type { View } from '../render/view';
 import { groundColor } from '../render/ground';
 import * as THREE from 'three';
+import { DEFS, angle, dial } from './dials';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const tone = (k: number) => (k > 0.7 ? '#e6dfcc' : k > 0.4 ? '#e9b44c' : '#e5533a');
+const tone = (k: number) => (k > 0.7 ? '#cfc3a4' : k > 0.4 ? '#e0a03c' : '#d8452e');
+/** Сколько секунд держится всплывшая табличка. */
+const HOLD = 6;
 
 export class Hud {
+  /** Зажат Tab: показать все таблички. */
+  all = false; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = '';
   private map: HTMLCanvasElement; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); private seen = new Set<string>(); private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
   constructor(private g: Game, private view: View) {
-    $('hud').innerHTML = `
-      <div class="top"><div class="purse"><b id="money"></b><span id="debt"></span><span id="clock"></span></div><div class="lvl"><span id="lvl"></span><i class="bar"><i id="xp"></i></i></div></div>
-      <div class="side"><canvas id="mini" width="196" height="196" aria-label="Карта вокруг машины"></canvas><div id="goal"></div><div id="jobs"></div></div>
+    $('hud').innerHTML = `${DEFS}
+      <div class="top"><div class="tag" id="tMoney"><b id="money"></b><span id="debt"></span></div><div class="tag" id="tDay"><span id="clock"></span></div><div class="tag" id="tLvl"><span id="lvl"></span><i class="bar"><i id="xp"></i></i></div><div class="tag" id="tStock"><span id="stock"></span></div><div class="tag" id="tJobs"><div id="jobs"></div></div></div>
+      <div class="side"><div class="compass"><canvas id="mini" width="200" height="200" aria-label="Карта вокруг машины"></canvas></div><div id="goal"></div></div>
       <div id="chat" aria-live="polite"></div>
       <div id="hint"></div><div id="prompt"></div>
-      <div class="dash">
-        <div class="arm"><svg viewBox="0 0 90 130" aria-label="Состояние машины"><path id="aF" d="M20 14 Q45 4 70 14" /><path id="aL" d="M13 30 V100"/><path id="aR" d="M77 30 V100"/><path id="aB" d="M20 117 H70"/><rect x="24" y="22" width="42" height="86" rx="6" class="hull"/><rect id="pE" x="32" y="27" width="26" height="20" rx="3"/><circle id="pG" cx="45" cy="70" r="10"/><rect id="pL1" x="18" y="32" width="8" height="18" rx="2"/><rect id="pL2" x="18" y="82" width="8" height="18" rx="2"/><rect id="pR1" x="64" y="32" width="8" height="18" rx="2"/><rect id="pR2" x="64" y="82" width="8" height="18" rx="2"/></svg></div>
-        <div class="nums"><div class="hp"><label>Прочность</label><i class="bar"><i id="hp"></i></i><b id="hpn"></b></div><div class="hp"><label>Топливо</label><i class="bar fuel"><i id="fuel"></i></i><b id="fueln"></b></div><div class="row" id="stock"></div></div>
-        <div class="speed"><b id="spd"></b><span>км/ч</span></div>
-        <div id="guns"></div>
-      </div>`;
+      <div class="dash"><div id="dSpeed"></div><div id="dFuel"></div><div id="dHp"></div></div><div id="guns"></div>`;
+    $('dHp').innerHTML = dial({ id: 'hpD', label: 'Прочность и броня', marks: ['', '', ''], minor: 5, warn: [0, 0.3], dark: true, body: '<g class="car" transform="translate(51 38) scale(.64)"><path id="aF" d="M20 14 Q45 4 70 14"/><path id="aL" d="M13 30 V100"/><path id="aR" d="M77 30 V100"/><path id="aB" d="M20 117 H70"/><rect x="24" y="22" width="42" height="86" rx="6" class="hull"/><rect id="pE" x="32" y="27" width="26" height="20" rx="3"/><circle id="pG" cx="45" cy="70" r="10"/><rect id="pL1" x="18" y="32" width="8" height="18" rx="2"/><rect id="pL2" x="18" y="82" width="8" height="18" rx="2"/><rect id="pR1" x="64" y="32" width="8" height="18" rx="2"/><rect id="pR2" x="64" y="82" width="8" height="18" rx="2"/></g><text class="read" id="hpn" x="80" y="138"></text>' });
     this.map = document.createElement('canvas'); this.paintMap();
     for (let i = 0; i < 26; i++) { const e = document.createElement('div'); e.className = 'pop'; this.labels.append(e); this.pool.push(e); }
     this.reticle = document.createElement('div'); this.reticle.className = 'ret'; this.lead = document.createElement('div'); this.lead.className = 'lead'; this.barrel = document.createElement('div'); this.barrel.className = 'barrel'; this.labels.append(this.reticle, this.lead, this.barrel);
   }
-  private set(id: string, v: string) { const e = $(id); if (e.dataset.v !== v) { e.dataset.v = v; e.innerHTML = v; } }
+  private set(id: string, v: string) { const e = $(id); if (e.dataset.v !== v) { e.dataset.v = v; e.innerHTML = v; return true; } return false; }
+  /** Табличка появляется, когда меняется её смысл (key), и сама прячется. */
+  private tag(id: string, key: string, pin = false) { const e = $(id), old = e.dataset.key; if (old !== key) { e.dataset.key = key; if (old !== undefined) this.until[id] = this.clock + HOLD; } e.classList.toggle('on', pin || this.all || (this.until[id] ?? 0) > this.clock); }
+  private needle(id: string, k: number) { $(`${id}N`).style.transform = `rotate(${angle(k).toFixed(1)}deg)`; }
 
   /** Карта рисуется один раз по высотам и цветам земли, потом только сдвигается. */
   private paintMap() {
@@ -77,7 +81,8 @@ export class Hud {
   }
 
   frame(dt: number, mx: number, my: number) {
-    const g = this.g, drive = g.mode === 'drive'; this.labels.hidden = !drive; if (!drive) return;
+    const g = this.g, drive = g.mode === 'drive'; this.labels.hidden = !drive; if (!drive) { if (g.mode === 'town') this.back = true; return; } this.clock += dt;
+    if (this.back) { this.back = false; for (const id of ['tMoney', 'tDay', 'tLvl', 'tStock', 'tJobs']) this.until[id] = this.clock + HOLD; }
     // Полоски соперников следуют за машинами каждый кадр.
     const ids = new Set<number>(); let aimed: (typeof g.npcs)[0] | null = null, best = 1e9;
     for (const n of g.npcs) {
@@ -99,18 +104,25 @@ export class Hud {
 
   private panel() {
     const g = this.g, s = g.state, v = g.player.state, sp = g.player.spec, a = sp.armor, side = g.lastDamage?.side, w = (n: number) => String(2.5 + n * 0.9);
-    this.set('money', `${s.money} $`); this.set('debt', s.debt > 0 ? `Долг ${s.debt} $${dueSum(s) ? `, при въезде спишут ${dueSum(s)} $` : ''}${s.overdue ? ', просрочен' : ''}` : 'Долг выплачен'); $('debt').className = s.overdue ? 'bad' : '';
-    const m = Math.floor(s.time * 1440); this.set('clock', `День ${s.day}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor((m % 60) / 10) * 10).padStart(2, '0')}`);
-    this.set('lvl', `Уровень ${s.level}${s.points ? ` · навык: K` : ''}`); $('xp').style.width = `${(s.xp / xpFor(s.level)) * 100}%`;
-    $('hp').style.width = `${(v.hp / sp.hp) * 100}%`; $('hp').style.background = tone(v.hp / sp.hp); this.set('hpn', `${Math.max(0, Math.ceil(v.hp))}`); $('fuel').style.width = `${(v.fuel / sp.tank) * 100}%`; $('fuel').style.background = v.fuel < 4 ? '#e5533a' : '#c0814a'; this.set('fueln', `${v.fuel.toFixed(0)} л${s.leak ? ' ▼' : ''}`);
-    for (const [id, i, k] of [['aF', 0, 'front'], ['aL', 1, 'side'], ['aR', 1, 'side'], ['aB', 2, 'rear']] as const) { const e = $(id); e.style.strokeWidth = w(a[i]!); e.style.stroke = side === k ? '#ff5a3c' : '#9fc3c2'; }
+    // Шкалы зависят от машины: перерисовываем циферблаты только при её смене.
+    const top = Math.ceil((sp.vmax * 1.15) / 20) * 20, dk = `${top}:${sp.tank}`;
+    if (this.dialKey !== dk) { this.dialKey = dk; $('dSpeed').innerHTML = dial({ id: 'spdD', label: 'Скорость', marks: Array.from({ length: top / 20 + 1 }, (_, i) => String(i * 20)), minor: 4, warn: [sp.vmax / top, 1], body: '<text class="unit" x="80" y="116">км/ч</text><text class="read" id="spd" x="80" y="138"></text>' }); $('dFuel').innerHTML = dial({ id: 'fuelD', label: 'Топливо', marks: ['0', '½', String(Math.round(sp.tank))], minor: 4, warn: [0, 0.2], body: '<text class="unit" x="80" y="116">литры</text><text class="read" id="fueln" x="80" y="138"></text>' }); }
+    const due = dueSum(s), m = Math.floor(s.time * 1440);
+    this.set('money', `${s.money} $`); this.set('debt', s.debt > 0 ? `Долг ${s.debt} $${due ? `, при въезде спишут ${due} $` : ''}${s.overdue ? ', просрочен' : ''}` : 'Долг выплачен'); $('debt').className = s.overdue ? 'bad' : ''; this.tag('tMoney', `${s.money}:${s.debt}:${due}`);
+    this.set('clock', `День ${s.day}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor((m % 60) / 10) * 10).padStart(2, '0')}`); this.tag('tDay', String(s.day));
+    this.set('lvl', `Уровень ${s.level}${s.points ? ` <b class="gold">есть навык</b> <kbd>K</kbd>` : ''}`); $('xp').style.width = `${(s.xp / xpFor(s.level)) * 100}%`; this.tag('tLvl', `${s.level}:${s.points}:${s.xp}`);
+    this.needle('spdD', Math.abs(g.player.speed * 3.6) / top); this.needle('fuelD', v.fuel / sp.tank); this.needle('hpD', v.hp / sp.hp);
+    this.set('spd', String(Math.round(Math.abs(g.player.speed) * 3.6))); this.set('fueln', `${v.fuel.toFixed(0)}${s.leak ? ' ▼' : ''}`); this.set('hpn', `${Math.max(0, Math.ceil(v.hp))}`);
+    $('fuelD').classList.toggle('alarm', v.fuel < sp.tank * 0.15 || !!s.leak); $('hpD').classList.toggle('alarm', v.hp < sp.hp * 0.3);
+    for (const [id, i, k] of [['aF', 0, 'front'], ['aL', 1, 'side'], ['aR', 1, 'side'], ['aB', 2, 'rear']] as const) { const e = $(id); e.style.strokeWidth = w(a[i]!); e.style.stroke = side === k ? '#ff5a3c' : '#b98d3e'; }
     for (const [id, k] of [['pE', v.parts.engine], ['pG', v.parts.gun], ['pL1', v.parts.wheelL], ['pL2', v.parts.wheelL], ['pR1', v.parts.wheelR], ['pR2', v.parts.wheelR]] as const) $(id).style.fill = tone(k);
-    this.set('spd', String(Math.round(Math.abs(g.player.speed) * 3.6)));
-    this.set('stock', `<span>Груз <b>${cargoUsed(s)}/${sp.cargo}</b></span><span>Металлолом <b>${s.scrap}</b></span><span>Запчасти <b>${s.parts}</b></span>${s.apples ? `<span class="apple">Яблоко <b>${s.apples}</b> (F)</span>` : ''}`);
+    this.set('stock', `<span>Груз <b>${cargoUsed(s)}/${sp.cargo}</b></span><span>Металлолом <b>${s.scrap}</b></span><span>Запчасти <b>${s.parts}</b></span>${s.apples ? `<span class="gold">Яблоко <b>${s.apples}</b> <kbd>F</kbd></span>` : ''}`); this.tag('tStock', `${cargoUsed(s)}:${s.scrap}:${s.parts}:${s.apples}`);
     this.set('guns', v.guns.map((k, i) => { const cool = k === 'cannon' ? Math.max(0, g.player.cool[i] ?? 0) / WEAPONS.cannon.interval : g.player.jammed > 0 ? 1 : g.player.heat; return `<div class="gun${g.guns[i] ? '' : ' off'}${v.ammo[k] < (k === 'mg' ? 25 : 3) ? ' low' : ''}"><kbd>${i + 1}</kbd><span>${WEAPONS[k].name}</span><b>${v.ammo[k]}</b><i class="bar"><i style="width:${Math.round(cool * 100)}%"></i></i></div>`; }).join('') + `<div class="gun${v.ammo.mine ? '' : ' off'}"><kbd>ПКМ</kbd><span>Мины</span><b>${v.ammo.mine}</b></div>`);
-    const goal = g.goal(); this.set('goal', goal ? `<b>${esc(goal.name)}</b> ${Math.round(dist2(goal, g.player.pos) / 10) * 10} м` : '');
-    this.set('jobs', s.contracts.map((c) => `<div>${esc(c.title)}${c.lost ? ', груз потерян' : c.type === 'express' ? ` <b class="${c.timeLeft! < 40 ? 'bad' : ''}">${c.timeLeft! > 0 ? `${Math.floor(c.timeLeft! / 60)}:${String(Math.floor(c.timeLeft! % 60)).padStart(2, '0')}` : 'опоздал'}</b>` : c.need && c.progress !== undefined ? ` ${c.progress}/${c.need}` : c.type === 'salvage' ? ` ${Math.min(s.scrap, c.need!)}/${c.need}` : ''}</div>`).join(''));
-    const q = g.quests.active().filter(([id]) => s.track !== `q:${id}`).slice(0, 2); if (q.length) this.set('jobs', $('jobs').dataset.v + q.map(([id]) => `<div class="quest">${esc(g.quests.goalText(id))}</div>`).join(''));
+    const goal = g.goal(); this.set('goal', goal ? `<b>${esc(goal.name)}</b> ${Math.round(dist2(goal, g.player.pos) / 10) * 10}&nbsp;м` : '');
+    const jobs = s.contracts.map((c) => `<div>${esc(c.title)}${c.lost ? ', груз потерян' : c.type === 'express' ? ` <b class="${c.timeLeft! < 40 ? 'bad' : ''}">${c.timeLeft! > 0 ? `${Math.floor(c.timeLeft! / 60)}:${String(Math.floor(c.timeLeft! % 60)).padStart(2, '0')}` : 'опоздал'}</b>` : c.need && c.progress !== undefined ? ` ${c.progress}/${c.need}` : c.type === 'salvage' ? ` ${Math.min(s.scrap, c.need!)}/${c.need}` : ''}</div>`).join('');
+    const q = g.quests.active().filter(([id]) => s.track !== `q:${id}`).slice(0, 2); const html = jobs + q.map(([id]) => `<div class="quest">${esc(g.quests.goalText(id))}</div>`).join(''); this.set('jobs', html);
+    // Срочная доставка держит табличку на виду: там идёт время.
+    const rush = s.contracts.some((c) => c.type === 'express' && !c.lost); this.tag('tJobs', rush ? 'rush' : html, rush); if (!html) $('tJobs').classList.remove('on');
     const t = g.near; this.set('prompt', g.stuck > 3 ? '<kbd>E</kbd> Застряли: вытащить машину лебёдкой' : t && t.use ? `<kbd>E</kbd> ${esc(t.label)}` : g.atTown ? `<kbd>E</kbd> Въехать в ${esc(TOWNS[g.atTown].name)}` : v.fuel <= 0 ? 'Топливо кончилось' : v.hp < sp.hp * 0.35 && s.scrap ? '<kbd>R</kbd> Остановитесь и почините машину металлоломом' : '');
     this.hints(); this.draw($<HTMLCanvasElement>('mini'), 300);
   }
@@ -120,7 +132,7 @@ export class Hud {
     if (s.hint < 1) { h = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем, <kbd>Пробел</kbd> ручник. Порт-Мёрси рядом: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>'; if (g.atTown) s.hint = 1; }
     else if (g.hostiles().length && !this.seen.has('fight')) { h = 'Мышь крутит камеру и наводит орудие, <kbd>ЛКМ</kbd> огонь. Цельтесь в кружок впереди врага, заходите в борт и корму'; if (s.stats.kills) this.seen.add('fight'); }
     else if (s.contracts.length && s.stats.trips === 0) h = 'Белый круг на карте показывает цель. Главная дорога длиннее, тропа короче, но мимо лагеря бандитов';
-    else if (!Object.keys(s.quests).length && s.stats.trips < 4) h = 'В баре Порт-Мёрси сидит мистер Пайк, у него дело к вашему отцу. Журнал заданий: <kbd>J</kbd>';
+    else if (!Object.keys(s.quests).length && s.stats.trips < 4) h = 'В баре Порт-Мёрси сидит мистер Пайк, у него дело к вашему отцу. Журнал заданий: <kbd>J</kbd>, деньги и груз: <kbd>Tab</kbd>';
     this.set('hint', h);
   }
 }
