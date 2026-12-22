@@ -1,8 +1,11 @@
 /** Россыпь одинаковых предметов. На видеокарту уходят только те, что рядом или в кадре, вдали модель проще. */
 import * as THREE from 'three';
-import { HALF, SIZE } from '../sim/terrain';
+import type { Terrain } from '../sim/terrain';
 
-const STEP = 64, SIDE = SIZE / STEP;
+const STEP = 64, MOST = 84;
+/** Сетка клеток для той локации, которую сейчас строят и показывают. */
+let SIDE = 48, X0 = 0, Z0 = 0;
+export const frame = (t: Terrain) => { SIDE = Math.ceil(t.size / STEP); X0 = t.x0; Z0 = t.z0; };
 export interface Spot { x: number; z: number }
 
 /** Общая для всех россыпей сетка: расстояние до каждой клетки и попала ли она в кадр. Считается один раз за кадр. */
@@ -13,12 +16,12 @@ export class Eyes {
   look(cam: THREE.PerspectiveCamera, x: number, z: number) {
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) {
-      const cx = (i + 0.5) * STEP - HALF, cz = (j + 0.5) * STEP - HALF, d = Math.max(0, Math.hypot(cx - x, cz - z) - STEP * 0.7); this.dist[k] = d;
+      const cx = (i + 0.5) * STEP + X0, cz = (j + 0.5) * STEP + Z0, d = Math.max(0, Math.hypot(cx - x, cz - z) - STEP * 0.7); this.dist[k] = d;
       if (d > this.sight) { this.seen[k] = 0; continue; }
       this.ball.center.set(cx, this.height(cx, cz) + 6, cz); this.seen[k] = this.frustum.intersectsSphere(this.ball) ? 1 : 0;
     }
   }
-  static cell(x: number, z: number) { const f = (v: number) => Math.min(SIDE - 1, Math.max(0, Math.floor((v + HALF) / STEP))); return f(z) * SIDE + f(x); }
+  static cell(x: number, z: number) { const f = (v: number) => Math.min(SIDE - 1, Math.max(0, Math.floor(v / STEP))); return f(z - Z0) * SIDE + f(x - X0); }
 }
 
 export interface Style { /** Видно не дальше, метры. */ range?: number; /** Простая модель для дальних. */ far?: THREE.BufferGeometry; /** С какого расстояния она включается. */ swap?: number; shadow?: boolean }
@@ -33,6 +36,7 @@ export class Scatter {
     const make = (g: THREE.BufferGeometry, cast: boolean) => { const im = new THREE.InstancedMesh(g, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = cast; im.receiveShadow = true; im.count = 0; im.visible = false; root.add(im); return im; };
     this.near = make(geo, this.shadow); this.far = make(o.far ?? geo, false);
   }
+  dispose() { for (const m of [this.near, this.far]) { m.removeFromParent(); m.dispose(); } }
   /** Убирает один предмет: его сломали. */
   hide(i: number) { const k = this.at[i]! * 16; for (let j = 0; j < 12; j++) this.mats[k + j] = 0; this.keys = [NaN, NaN]; }
   /** Ближние держим со всех сторон, иначе пропадут тени от того, что за спиной. Дальние только в кадре. */
@@ -53,4 +57,4 @@ export class Scatter {
     m.clearUpdateRanges(); m.addUpdateRange(0, o * 16); m.needsUpdate = true; c.clearUpdateRanges(); c.addUpdateRange(0, o * 3); c.needsUpdate = true;
   }
 }
-const NEAR = new Int32Array(SIDE * SIDE), FAR = new Int32Array(SIDE * SIDE);
+const NEAR = new Int32Array(MOST * MOST), FAR = new Int32Array(MOST * MOST);

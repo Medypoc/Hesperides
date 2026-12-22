@@ -2,9 +2,10 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { BOSSES, CFG, famOf, models, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, SKILLS, TOWNS, WEAPONS, WHEELS, keys, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
-import { CELLS, HALF, N, CELL, Terrain, type PropKind, type Road } from './terrain';
+import { CELL, Terrain, type PropKind, type Road } from './terrain';
+import { LANDS, gateOf, landAt, type Gate } from './lands';
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
-import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, specOf, stock, tied, trait, type GameState, type VehicleState } from './state';
+import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState } from './state';
 import { collectDebt, defeat, dropPile, makeJob, makeOffers, moveItem, newDay, settle, type Place, type Settled } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
@@ -37,7 +38,7 @@ export type Out =
   | { type: 'toast'; text: string; tone?: Tone } | { type: 'shot'; gun: GunId; pos: V3; dir: V3; own: boolean }
   | { type: 'hit'; pos: V3; dmg: number; side: Side; weak: boolean; mine: boolean; own: boolean; cause: 'shot' | 'mine' | 'crash'; part?: string } | { type: 'dirt'; pos: V3; big: boolean }
   | { type: 'boom'; pos: V3; size: number } | { type: 'sound'; name: string } | { type: 'crash'; pos: V3; power: number }
-  | { type: 'level'; level: number } | { type: 'defeat'; text: string } | { type: 'save' } | { type: 'say'; id: number; name: string; faction: Faction; text: string } | { type: 'model' } | { type: 'ending' } | { type: 'break'; i: number; kind: PropKind; pos: V3; vel: V3 };
+  | { type: 'level'; level: number } | { type: 'defeat'; text: string } | { type: 'save' } | { type: 'say'; id: number; name: string; faction: Faction; text: string } | { type: 'model' } | { type: 'ending' } | { type: 'gate' } | { type: 'break'; i: number; kind: PropKind; pos: V3; vel: V3 };
 export interface Option { label: string; hint: string; disabled?: boolean; run: () => void }
 export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; text: string; options: Option[] }
 export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'cache' | 'vein';
@@ -70,17 +71,35 @@ export class Game {
 
   constructor(private api: R, public state: GameState, seed = Date.now()) {
     this.rng = new Rng(seed);
-    this.terrain = new Terrain(state.seed);
-    this.world = new api.World({ x: 0, y: -GRAVITY, z: 0 });
-    this.world.timestep = DT;
-    // Мягких тел в игре нет, а сверка их списка каждый шаг обходит тысячи камней и деревьев и съедает больше половины времени.
-    (this.world as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => {};
+    this.terrain = new Terrain(state.seed, landAt(state.pos.x, state.pos.z)); this.world = this.newWorld();
     this.buildStatics();
     this.player = this.makePlayer(state.pos.x, state.pos.z, state.pos.yaw);
     this.weather = new Weather(this); this.director = new Director(this); this.quests = new Quests(this); this.traffic = new Traffic(this);
-    for (const id of keys(POIS)) this.placePoi(id); this.wilds.plant();
-    if (state.pile) this.placePile();
-    this.refit(); this.refreshOffers(); if (state.intro === 0) this.prologue.begin();
+    this.furnish(); this.refit(); this.refreshOffers(); if (state.intro === 0) this.prologue.begin();
+  }
+  private newWorld(): RAPIER.World {
+    const w = new this.api.World({ x: 0, y: -GRAVITY, z: 0 }); w.timestep = DT;
+    // Мягких тел в игре нет, а сверка их списка каждый шаг обходит тысячи камней и деревьев и съедает больше половины времени.
+    (w as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => {}; return w;
+  }
+  /** Места, тайники и потерянный груз этой локации. */
+  private furnish() { for (const id of this.terrain.places) this.placePoi(id); this.wilds.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); }
+
+  // ---------- переход между локациями ----------
+  /** Тоннель, в который въехала машина. Пока мир не сменился, время стоит. */ leaving: Gate | null = null;
+  /** Точка на здешней карте: цель из другой локации показывает на тоннель. */
+  here(p: { x: number; z: number }): { x: number; z: number } { return this.away(p) ? this.wayOut(p) : p; }
+  /** Лежит ли точка в другой локации. */
+  away(p: { x: number; z: number }) { return this.terrain.outside(p.x, p.z, -60); }
+  /** Тоннель, через который ближе всего до точки в другой локации. */
+  wayOut(p: { x: number; z: number }): Gate { const len = (g: Gate) => dist2(g, this.player.pos) + dist2(gateOf(g.to, g.id), p); return [...this.terrain.gates].sort((a, b) => len(a) - len(b))[0]!; }
+  /** Въезжает в соседнюю локацию: старый мир разбирают, новый собирают, машина выезжает из того же тоннеля с другой стороны. */
+  cross(g: Gate) {
+    const s = this.state, to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);
+    this.world.free(); this.terrain = new Terrain(s.seed, g.to); this.world = this.newWorld(); this.brittle = new Brittle(this); this.camps = new Camps(this); this.giants = new Giants(this); this.buildStatics();
+    s.pos = { x: to.x - Math.sin(to.yaw) * 46, z: to.z - Math.cos(to.yaw) * 46, yaw: to.yaw + Math.PI }; this.player = this.makePlayer(s.pos.x, s.pos.z, s.pos.yaw); this.bodyBed = `${active(s).bed}${active(s).wheels}`;
+    this.stuck = 0; this.near = null; this.atTown = null; this.eye = null; this.furnish(); this.refit(); this.traffic.leg(); this.director.toEvent = Math.max(this.director.toEvent, 25);
+    this.note(`${LANDS[g.to].name}. ${hot ? 'Погоня осталась за горой.' : LANDS[g.to].about}`, 'good'); this.emit({ type: 'save' });
   }
 
   emit(o: Out) { this.out.push(o); }
@@ -95,8 +114,8 @@ export class Game {
 
   // ---------- мир ----------
   private buildStatics() {
-    const A = this.api, t = this.terrain, verts = new Float32Array(N * N * 3), idx = new Uint32Array(CELLS * CELLS * 6);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 3; verts[k] = i * CELL - HALF; verts[k + 1] = t.heights[j * N + i]!; verts[k + 2] = j * CELL - HALF; }
+    const A = this.api, t = this.terrain, N = t.n, CELLS = t.cells, HALF = t.half, verts = new Float32Array(N * N * 3), idx = new Uint32Array(CELLS * CELLS * 6);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 3; verts[k] = i * CELL + t.x0; verts[k + 1] = t.heights[j * N + i]!; verts[k + 2] = j * CELL + t.z0; }
     let n = 0;
     for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) { const a = j * N + i; idx.set([a, a + N, a + N + 1, a, a + N + 1, a + 1], n); n += 6; }
     this.world.createCollider(A.ColliderDesc.trimesh(verts, idx).setFriction(0.6));
@@ -105,8 +124,8 @@ export class Game {
       const [a, b, c] = f(p.s);
       this.brittle.add(k, p, this.world.createCollider(A.ColliderDesc.cuboid(a, b, c).setTranslation(p.x, p.y + b - 0.3, p.z).setRotation(yawQuat(p.rot)).setFriction(0.2)));
     }
-    const w = (x: number, z: number, hx: number, hz: number) => this.world.createCollider(A.ColliderDesc.cuboid(hx, 90, hz).setTranslation(x, 0, z).setFriction(0));
-    w(HALF - 8, 0, 4, HALF); w(0, HALF - 8, HALF, 4); w(0, -HALF + 8, HALF, 4); w(-HALF + 60, 0, 4, HALF);
+    const w = (x: number, z: number, hx: number, hz: number) => this.world.createCollider(A.ColliderDesc.cuboid(hx, 90, hz).setTranslation(t.cx + x, 0, t.cz + z).setFriction(0));
+    w(HALF - 8, 0, 4, HALF); w(0, HALF - 8, HALF, 4); w(0, -HALF + 8, HALF, 4); w(t.lay.sea ? -HALF + 60 : -HALF + 8, 0, 4, HALF);
   }
   private makePlayer(x: number, z: number, yaw: number) { return new Vehicle(this.api, this.world, this.terrain, specOf(this.state), active(this.state), 'player', x, z, yaw); }
   /** Пересобирает машину после покупки, смены груза или навыка. */
@@ -249,8 +268,9 @@ export class Game {
     return null;
   }
   clearSpot(x: number, z: number, yaw: number, dir: number) {
+    const T = this.terrain;
     for (let k = 0; k < 30; k++) {
-      const a = k * 2.4, r = k * 1.8, px = clamp(x + Math.cos(a) * r, -HALF + 150, HALF - 100), pz = clamp(z + Math.sin(a) * r, -HALF + 100, HALF - 100);
+      const a = k * 2.4, r = k * 1.8, px = clamp(x + Math.cos(a) * r, T.cx - T.half + (T.lay.sea ? 150 : 100), T.cx + T.half - 100), pz = clamp(z + Math.sin(a) * r, T.cz - T.half + 100, T.cz + T.half - 100);
       if (this.terrain.height(px, pz) > 0.4 && !this.terrain.props.some((q) => q.r > 0 && Math.hypot(q.x - px, q.z - pz) < q.r * q.s + 4.5)) return { x: px, z: pz, yaw, dir };
     }
     return { x, z, yaw, dir };
@@ -301,7 +321,7 @@ export class Game {
 
   // ---------- шаг ----------
   step(c: Controls) {
-    if (this.mode !== 'drive') return;
+    if (this.mode !== 'drive' || this.leaving) return;
     const s = this.state, p = this.player, v = p.state; this.tick++;
     this.clock();
     if (this.mode !== 'drive') return;
@@ -606,7 +626,9 @@ export class Game {
   private look() {
     const p = this.player; if (this.tick % 60 === 0 && (this.giants.awake || this.forts.alarm !== null)) this.rivals.help();
     if (this.lastDamage && (this.lastDamage.t -= DT) <= 0) this.lastDamage = null;
-    this.atTown = null; for (const t of keys(TOWNS)) if (dist2(TOWNS[t], p.pos) < 27) this.atTown = t;
+    if (!this.prologue.on && this.mode === 'drive') { const g = this.terrain.gates.find((k) => dist2(k, p.pos) < 15); if (g) { this.leaving = g; this.emit({ type: 'gate' }); return; } }
+    this.atTown = null; for (const t of this.terrain.towns) if (dist2(TOWNS[t], p.pos) < 27) this.atTown = t;
+    if (this.tick % 12 === 0) for (const c of this.state.contracts) if (c.via && !c.seen && !c.lost && dist2(POIS[c.via], p.pos) < 36) { c.seen = true; this.note(`${POIS[c.via].name}: отметка есть. Теперь в ${TOWNS[c.to].name}.`, 'good'); this.emit({ type: 'sound', name: 'coin' }); this.emit({ type: 'save' }); }
     this.near = null; let best = 1e9;
     for (const t of this.things) { const d = dist2(t, p.pos); if (d < t.r && d < best) { best = d; this.near = t; } }
     if (this.near?.auto && this.near.use && !this.pending) { const t = this.near; this.pending = true; p.body.setLinvel({ x: p.vel.x * 0.15, y: 0, z: p.vel.z * 0.15 }, true); p.grace = 0.3; t.auto = false; t.use!(); this.pending = false; }
@@ -625,7 +647,7 @@ export class Game {
   }
   enterTown(t: TownId, towed = false) {
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
-    this.fixing = null; this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; this.bar = null; this.clearField();
+    this.fixing = null; this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; if (this.state.trail.at(-1) !== t) this.state.trail = [...this.state.trail, t].slice(-8); this.bar = null; this.clearField();
     this.tales.arrive(); this.prologue.arrive(); const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups);
     // Сначала платят вам, потом Компания берёт своё. После буксира дают отдышаться.
     const owed = this.state.debt > 0; this.charged = towed ? null : collectDebt(this.state); if (owed && !this.state.debt) this.free(); this.refreshOffers(); this.refit();
@@ -674,13 +696,16 @@ export class Game {
   /** Где искать того, кто в розыске: «fort:2» или «boss:whale». */
   wanted(id: string): { x: number; z: number; name: string } | null {
     if (this.state.marks.includes(id)) return null; const [kind, k] = id.split(':') as [string, string];
-    if (kind === 'fort') { const b = this.forts.list()[+k]; return b ? { x: b.x, z: b.z, name: FORTS[+k]!.name } : null; }
+    if (kind === 'fort') { const b = this.forts.list().find((f) => f.fort === +k); return b ? { x: b.x, z: b.z, name: FORTS[+k]!.name } : null; }
     if (kind === 'boss' && k in BOSSES) { const p = this.giants.where(k as BossId); return { x: p.x, z: p.z, name: BOSSES[k as BossId].name }; }
     return null;
   }
   /** Куда ехать: цель активного контракта или потерянный груз. */
   goal(): { x: number; z: number; name: string } | null {
-    const s = this.state, cargo = s.contracts.find((k) => k.item && !k.lost), city = (c: { to: TownId }) => ({ ...TOWNS[c.to], name: TOWNS[c.to].name });
+    const t = this.aimed(); if (!t || !this.away(t)) return t; const g = this.wayOut(t); return { x: g.x, z: g.z, name: `${t.name}: через «${g.name}»` };
+  }
+  private aimed(): { x: number; z: number; name: string } | null {
+    const s = this.state, cargo = s.contracts.find((k) => k.item && !k.lost), city = (c: Contract) => { const p = c.via && !c.seen ? POIS[c.via] : TOWNS[c.to]; return { x: p.x, z: p.z, name: p.name }; };
     if (s.track?.startsWith('q:')) { const t = this.quests.target(s.track.slice(2) as QuestId); if (t) return { x: t.x, z: t.z, name: t.label }; }
     if (s.track?.startsWith('p:')) { const id = s.track.slice(2) as PoiId; if (POIS[id]) return { x: POIS[id].x, z: POIS[id].z, name: POIS[id].name }; }
     if (s.track?.startsWith('w:')) { const w = this.wanted(s.track.slice(2)); if (w) return w; }

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Terrain, N, CELL, HALF } from '../src/sim/terrain';
+import { Terrain, CELL } from '../src/sim/terrain';
+import { LANDS, landAt } from '../src/sim/lands';
 import { Vehicle, idle, GRAVITY, type Controls } from '../src/sim/vehicle';
 import type { Surface } from '../src/sim/terrain';
 import { OWN, type OwnKind } from '../src/sim/data';
@@ -56,14 +57,14 @@ describe('колёса и двигатели', () => {
 
 describe('рельеф', () => {
   it('дороги соединяют города и проходимы', () => {
-    const t = new Terrain();
-    for (const r of t.roads) {
+    const t = new Terrain(), high = new Terrain(1921, 'high'), at = (p: { x: number; z: number }) => (landAt(p.x, p.z) === 'home' ? t : high).height(p.x, p.z);
+    for (const r of [...t.roads, ...high.roads].map((r) => ({ ...r, pts: r.pts.filter((p) => landAt(p.x, p.z) !== 'home' ? p.x > LANDS.high.x + LANDS.high.at.north[0] + 12 : p.x < LANDS.home.at.north[0] - 12) }))) {
       let worst = 0;
-      for (let i = 1; i < r.pts.length; i++) worst = Math.max(worst, Math.abs(t.height(r.pts[i]!.x, r.pts[i]!.z) - t.height(r.pts[i - 1]!.x, r.pts[i - 1]!.z)) / r.step);
+      for (let i = 1; i < r.pts.length; i++) worst = Math.max(worst, Math.abs(at(r.pts[i]!) - at(r.pts[i - 1]!)) / r.step);
       console.log(r.id, 'длина', r.pts.length * r.step, 'уклон', worst.toFixed(2));
       expect(worst).toBeLessThan(0.35);
     }
     const c: Record<string, number> = {}; for (const p of t.props) c[p.kind] = (c[p.kind] ?? 0) + 1;
-    console.log(JSON.stringify(c), N, CELL, HALF, t.heights.reduce((a, b) => Math.min(a, b)), t.heights.reduce((a, b) => Math.max(a, b)));
+    console.log(JSON.stringify(c), t.n, CELL, t.half, t.heights.reduce((a, b) => Math.min(a, b)), t.heights.reduce((a, b) => Math.max(a, b)));
   });
 });

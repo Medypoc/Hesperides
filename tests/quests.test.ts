@@ -16,8 +16,10 @@ const still = (g: Game) => ({ ...idle(), aim: g.aim });
 const options = (g: Game) => (g.mode === 'dialog' ? g.dialog!.options.map((o, i) => ({ ...o, run: () => g.answer(i) })) : g.quests.options());
 /** Закрывает разговор последней доступной репликой. */
 function leave(g: Game) { for (let k = 0; g.dialog; k++) { if (k > 12) throw new Error(`разговор не кончается: ${g.dialog.title}: ${g.dialog.options.map((o) => o.label).join(', ')}`); g.answer(g.dialog.options.findLastIndex((o) => !o.disabled)); } }
+/** Переезжает в ту локацию, где лежит точка. */
+function near(g: Game, p: { x: number; z: number }) { if (g.away(p)) { if (g.mode === 'town') g.leaveTown(); g.cross(g.wayOut(p)); } }
 function approach(g: Game, c: Who) {
-  leave(g);
+  leave(g); near(g, isPlace(c) ? POIS[c] : TOWNS[CHARS[c].town]);
   if (isPlace(c)) { if (g.mode === 'town') g.leaveTown(); g.player.place(POIS[c].x, POIS[c].z, 0, g.terrain); g.quests.visit(c); }
   else { g.enterTown(CHARS[c].town, true); expect(g.quests.present(CHARS[c].town), `${c} не в баре`).toContain(c); g.quests.sit(c); }
 }
@@ -36,12 +38,13 @@ function run(g: Game, id: QuestId, choice: string | number) {
       approach(g, st.who!); press(g, id, Q.title); if (last ? Q.choices : st.choices) press(g, id, choice); leave(g);
     } else {
       leave(g); if (g.mode === 'town') g.leaveTown(); g.player.state.hp = g.player.spec.hp; g.player.state.fuel = g.player.spec.tank;
+      near(g, st.points ? { x: st.points[0]![0]!, z: st.points[0]![1]! } : { x: st.x!, z: st.z! });
       if (st.type === 'race') for (const q of st.points!) { g.player.place(q[0]!, q[1]!, 0, g.terrain); g.step(still(g)); }
       else { g.player.place(st.x! + (st.type === 'goto' ? 0 : 40), st.z!, 0, g.terrain); g.step(still(g)); }
       if (st.type === 'goto') { expect((g.dialog as { title: string } | null)?.title, id).toBe(st.title); press(g, id, st.choices ? choice : 0); }
       if (st.type === 'kill') { expect(mine(), id).toHaveLength(st.enemies!.length); for (const n of mine()) g.wound(n.v, 9999, 'rear', { x: 0, y: 0, z: -1 }, 1, g.player, n.v.pos); }
       if (st.type === 'chase') { const n = mine()[0]!; expect(n, id).toBeTruthy(); g.wound(n.v, n.v.spec.hp * 0.7, 'rear', { x: 0, y: 0, z: -1 }, 1, g.player, n.v.pos); if (g.dialog) press(g, id, st.choices ? choice : 0); }
-      if (st.type === 'escort') { g.player.place(st.x! + 8, st.z!, 0, g.terrain); g.step(still(g)); const n = g.npcs.find((k) => k.brain.quest === id)!; expect(n, id).toBeTruthy(); const r = g.terrain.roads[0]!.pts, a = r[g.gate(st.to!) + (st.to === 'wells' ? -12 : 12)]!; n.v.place(a.x, a.z, 0, g.terrain); n.v.sync(DT); g.player.place(a.x + 12, a.z, 0, g.terrain); g.step(still(g)); }
+      if (st.type === 'escort') { g.player.place(st.x! + 8, st.z!, 0, g.terrain); g.step(still(g)); const n = g.npcs.find((k) => k.brain.quest === id)!; expect(n, id).toBeTruthy(); const r = g.terrain.roads[0]!.pts, a = r[g.gate(st.to!) + (st.to === 'port' ? 12 : -12)]!; n.v.place(a.x, a.z, 0, g.terrain); n.v.sync(DT); g.player.place(a.x + 12, a.z, 0, g.terrain); g.step(still(g)); }
       leave(g);
     }
     expect(s.quests[id]!.done || s.quests[id]!.stage > at, `${id}: этап ${at} (${st.type}) не продвинулся`).toBe(true);
@@ -104,7 +107,7 @@ describe('мирные машины', () => {
       for (let i = 0; i < 420 / DT && dist2(g.player.pos, TOWNS.wells) > 60; i++) {
         g.state.time = 0.5; g.player.state.fuel = specOf(g.state).tank; const old = new Set(g.npcs.map((n) => n.v.id)); g.step(followRoad(g, g.player, bot.b, g.player.spec.vmax / 3.6 * 0.85, DT));
         for (const e of g.drain()) if (e.type === 'say') { said++; who.add(e.faction); }
-        for (const n of g.npcs) { if (!old.has(n.v.id)) expect(dist2(n.v.pos, g.player.pos)).toBeGreaterThan(150); if (n.brain.met) ids.add(n.v.id); if (i % 60 === 0 && !n.v.rail && n.brain.fort === undefined) { all++; if (Math.abs(n.v.speed) > 2) moving++; } }
+        for (const n of g.npcs) { if (!old.has(n.v.id) && !n.brain.camp) expect(dist2(n.v.pos, g.player.pos)).toBeGreaterThan(150); if (n.brain.met) ids.add(n.v.id); if (i % 60 === 0 && !n.v.rail && n.brain.fort === undefined) { all++; if (Math.abs(n.v.speed) > 2) moving++; } }
       }
       expect(dist2(g.player.pos, TOWNS.wells)).toBeLessThan(70); met.push(ids.size);
     }

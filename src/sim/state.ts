@@ -16,7 +16,7 @@ export type ContractType = 'delivery' | 'express' | 'hunt' | 'salvage' | 'duty' 
 export interface QuestState { stage: number; n: number; ask?: boolean; done?: boolean; timer?: number }
 export interface Contract {
   id: number; type: ContractType; from: TownId; to: TownId; title: string; text: string;
-  /** Ящик, который едет в багажнике. Без него работа груза не требует. */ item?: ItemId; pay: number; xp: number; timeLeft?: number; need?: number; progress?: number; lost?: boolean; giver?: CharId; faction?: FactionId; /** На какой машине берут. */ cls?: 'light' | 'heavy';
+  /** Ящик, который едет в багажнике. Без него работа груза не требует. */ item?: ItemId; pay: number; xp: number; timeLeft?: number; need?: number; progress?: number; lost?: boolean; giver?: CharId; faction?: FactionId; /** На какой машине берут. */ cls?: 'light' | 'heavy'; /** Куда заехать по дороге. Без отметки груз не примут. */ via?: PoiId; seen?: boolean;
 }
 export interface CargoPile { x: number; z: number; items: Item[]; hours: number }
 /** Что соперник помнит: встречи, победы над ним и его победы, день следующей встречи. */
@@ -28,7 +28,7 @@ export interface GameState {
   garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на оба города. */ stash: Item[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; apples: number;
   contracts: Contract[]; offers: Record<TownId, Contract[]>; offersDay: number; nextId: number;
   market: Record<TownId, Partial<Record<GoodId, number>>>;
-  /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; dueDays: number; pile: CargoPile | null; leak: boolean; lastTown: TownId;
+  /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; dueDays: number; /** Последние города, через которые вы проехали: по ним контора решает, где вас давно не было. */ trail: TownId[]; pile: CargoPile | null; leak: boolean; lastTown: TownId;
   rivals: Partial<Record<RivalId, RivalState>>; /** Стрелок, который едет с вами. */ gunner: GunnerId | null; /** Когда друг приезжал на помощь. */ friendDay: number;
   sky: 'clear' | 'rain' | 'fog'; /** Секунды до перемены погоды. */ skyLeft: number; lights: boolean; /** В какой день рассказана история. */ tales: Partial<Record<TaleId, number>>; rider: RiderId | null; /** Известные тайники, день последнего слуха в баре и выбранные жилы. */ rumors: number[]; heardDay: Partial<Record<TownId, number>>; dug: Record<number, number>;
   news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Орудия на прилавках, меняются каждый день. */ arms: Partial<Record<TownId, Item[]>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number; loan: Loan | null;
@@ -48,7 +48,7 @@ export function newGame(seed: number): GameState {
     version: SAVE_VERSION, seed, money: CFG.startMoney, debt: CFG.startDebt, overdue: false, missed: 0,
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], owned: [], apples: 0,
-    contracts: [], offers: { port: [], wells: [], crown: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {} },
+    contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
     pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, rumors: [], heardDay: {}, dug: {}, news: [], orders: {}, rare: {}, arms: {}, loan: null,
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };

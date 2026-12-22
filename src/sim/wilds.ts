@@ -14,9 +14,9 @@ export class Wilds {
   constructor(private g: Game) {}
   /** Расставляет тайники и жилы. Тайник виден только вблизи: грядка камней и палка. Жила стоит у подножия горы, up смотрит на склон. */
   plant() {
-    const g = this.g; this.spots = WILDS.caches.map((c) => this.flat(c.x, c.z, 28));
-    this.spots.forEach((p, i) => { if (cacheOf(g.state, i) === 'found') return; const t = g.addThing({ kind: 'cache', x: p.x, z: p.z, yaw: i, r: 8, label: 'Камни сложены нарочно: копать' }); t.use = () => this.open(i, t); });
-    WILDS.digs.forEach((d, i) => { const p = this.flat(d.x, d.z, 14), t = g.addThing({ kind: 'vein', look: d.kind, x: p.x, z: p.z, yaw: d.up + Math.PI, r: 12, label: '' }); t.use = () => this.start(i, t); this.name(i, t); });
+    const g = this.g; this.spots = WILDS.caches.map((c) => (g.away(c) ? c : this.flat(c.x, c.z, 28)));
+    this.spots.forEach((p, i) => { if (g.away(p) || cacheOf(g.state, i) === 'found') return; const t = g.addThing({ kind: 'cache', x: p.x, z: p.z, yaw: i, r: 8, label: 'Камни сложены нарочно: копать' }); t.use = () => this.open(i, t); });
+    WILDS.digs.forEach((d, i) => { if (g.away(d)) return; const p = this.flat(d.x, d.z, 14), t = g.addThing({ kind: 'vein', look: d.kind, x: p.x, z: p.z, yaw: d.up + Math.PI, r: 12, label: '' }); t.use = () => this.start(i, t); this.name(i, t); });
   }
   /** Ровная площадка рядом с точкой: на склоне машина не устоит. */
   private flat(x: number, z: number, reach: number) {
@@ -29,7 +29,8 @@ export class Wilds {
   rest(i: number) { const s = this.g.state, day = s.dug[i]; return day === undefined ? 0 : Math.max(0, day + WILDS.dig.rest - s.day); }
   /** Новый слух: карта или рассказ о тайнике, которого вы ещё не знаете. Ближние к порту всплывают раньше. */
   rumor(): number | null {
-    const s = this.g.state, left = WILDS.caches.map((_, i) => i).filter((i) => cacheOf(s, i) === 'hidden'); if (!left.length) return null;
+    const s = this.g.state, left = WILDS.caches.map((_, i) => i).filter((i) => cacheOf(s, i) === 'hidden' && !this.g.away(WILDS.caches[i]!)); // Слухи местные: про чужую сторону здесь не знают.
+    if (!left.length) return null;
     const far = (i: number) => Math.hypot(WILDS.caches[i]!.x + 860, WILDS.caches[i]!.z - 660), i = new Rng(s.seed + s.rumors.length * 77 + s.day).pick(left.sort((a, b) => far(a) - far(b)).slice(0, 4)); s.rumors.push(i); this.g.note(WILDS.caches[i]!.map ? 'У вас новая карта с крестиком. Смотрите журнал' : 'Новый слух о тайнике. Смотрите журнал', 'good'); return i;
   }
   private open(i: number, t: Thing) {

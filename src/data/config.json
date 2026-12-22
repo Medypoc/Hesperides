@@ -45,7 +45,7 @@
  "meet": { "first": [200, 700], "gap": [900, 1500], "most": 3, "rest": 2600 },
  "lurk": 25,
  "feud": { "share": 0.3, "floor": -40, "aid": 25, "tech": 60, "wait": 7 },
- "news": { "chance": 0.6, "lead": [1, 2] }, "crownLevel": 3,
+ "news": { "chance": 0.6, "lead": [1, 2] }, "fresh": 0.15, "fare": [0.65, 1.7],
  "heat": { "cool": 0.32, "jam": 1.6 },
  "boost": { "sec": [1.6, 2.1], "gap": [5, 2.5], "push": 9, "top": 1.45, "force": 1.35 },
  "loan": { "sums": [120, 260], "over": 1.4, "days": 6, "grow": 0.12, "level": 3 },

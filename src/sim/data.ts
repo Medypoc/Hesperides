@@ -82,7 +82,7 @@ export interface Weapon {
 }
 export interface Cab { name: string; about: string; price: number; hp: number; armor: number; vmax: number; accel: number; mass: number }
 export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number }
-export interface Good { name: string; base: number; port: number; wells: number; crown: number; color: string; illegal?: boolean }
+export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; color: string; illegal?: boolean }
 /** Место с собственной историей: хозяин, его слова и дело. */
 export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Реплики, которые зависят от поступков. */ says?: Line[] }
 export interface Line { if?: string; text: string }
@@ -181,5 +181,5 @@ export const EPILOGUE = epilogue as unknown as { endings: Record<string, { title
 export const isPlace = (w: Who): w is PoiId => w in POIS;
 export const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];
 /** Главный торговый сосед. */
-export const otherTown = (t: TownId): TownId => (t === 'port' ? 'wells' : 'port');
+export const otherTown = (t: TownId): TownId => ({ port: 'wells', wells: 'port', crown: 'port', copper: 'evergreen', evergreen: 'copper' } as const)[t];
 export const townNear = (p: { x: number; z: number }): TownId => keys(TOWNS).reduce((a, b) => (Math.hypot(TOWNS[b].x - p.x, TOWNS[b].z - p.z) < Math.hypot(TOWNS[a].x - p.x, TOWNS[a].z - p.z) ? b : a));

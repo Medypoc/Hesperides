@@ -4,7 +4,7 @@ import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, TOWNS, WEAPONS, W
 import { dueSum } from '../sim/economy';
 import { ROLE_NAME } from '../sim/gang';
 import { count, has, stock, xpFor } from '../sim/state';
-import { HALF, SIZE } from '../sim/terrain';
+import { LANDS, landAt, type LandId } from '../sim/lands';
 import { used } from '../sim/trunk';
 import { dist2 } from '../sim/math';
 import { SKY_NAME } from '../sim/weather';
@@ -18,7 +18,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const tone = (k: number) => (k > 0.7 ? '#cfc3a4' : k > 0.4 ? '#e0a03c' : '#d8452e');
 /** Точек на стороне нарисованной карты. */
-const PX = 1024, M = (v: number) => ((v + HALF) / SIZE) * PX;
+const PX = 1024;
 /** Сколько секунд держится всплывшая табличка. */
 const HOLD = 6;
 /** Имя врага видно вблизи, а прицелом его достают дальше. Метры. */
@@ -32,7 +32,7 @@ const CAR = '<path id="aA" d="M20 15 Q45 5 70 15 Q78 20 78 32 V102 Q78 116 66 11
 export class Hud {
   /** Зажат Tab: показать все таблички. */
   all = false; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = '';
-  private map: HTMLCanvasElement; /** Бумажная карта для большого экрана: рельеф, вода и дороги, ничего лишнего. */ private chart: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); /** Кого и до какой секунды держим под прицелом, и кто сейчас не за холмом. */ private aimed = { id: -1, t: 0 }; private clear = new Map<number, boolean>(); private peek = 0; private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
+  private map!: HTMLCanvasElement; private charts: Partial<Record<LandId, [HTMLCanvasElement, HTMLCanvasElement]>> = {}; private U = (v: number) => ((v - this.g.terrain.x0) / this.g.terrain.size) * PX; private V = (v: number) => ((v - this.g.terrain.z0) / this.g.terrain.size) * PX; /** Бумажная карта для большого экрана: рельеф, вода и дороги, ничего лишнего. */ private chart!: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); /** Кого и до какой секунды держим под прицелом, и кто сейчас не за холмом. */ private aimed = { id: -1, t: 0 }; private clear = new Map<number, boolean>(); private peek = 0; private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
   /** Сглаженная высота подписи над машиной, когда её последний раз было видно, и где подпись стоит на экране. */ private rest = new Map<number, { y: number; saw: number }>(); private spot = new WeakMap<HTMLElement, { x: number; y: number }>();
   constructor(private g: Game, private view: View) {
     $('hud').innerHTML = `${DEFS}
@@ -41,7 +41,7 @@ export class Hud {
       <div class="strip"><i class="seg10" id="hpBar"></i><b id="hpn"></b><svg class="car" viewBox="0 0 116 78" role="img" aria-label="Состояние машины"><g transform="translate(-4 84) rotate(-90)">${CAR}</g></svg><b id="fueln"></b><i class="seg10 fuel" id="fuelBar"></i></div>
       <div id="chat" aria-live="polite"></div>
       <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="hint"></div><div id="prompt"></div><div id="guns"></div>`;
-    this.map = document.createElement('canvas'); this.chart = document.createElement('canvas'); this.paintMap();
+    this.unfold();
     for (let i = 0; i < 26; i++) { const e = document.createElement('div'); e.className = 'pop'; this.labels.append(e); this.pool.push(e); }
     for (let i = 0; i < 14; i++) { const e = document.createElement('div'); e.className = 'seg'; e.innerHTML = '<i></i><span></span>'; e.hidden = true; this.labels.append(e); this.segs.push(e); }
     this.reticle = document.createElement('div'); this.reticle.className = 'ret'; this.lead = document.createElement('div'); this.lead.className = 'lead'; this.barrel = document.createElement('div'); this.barrel.className = 'barrel'; this.labels.append(this.reticle, this.lead, this.barrel);
@@ -51,17 +51,19 @@ export class Hud {
   private tag(id: string, key: string, pin = false) { const e = $(id), old = e.dataset.key; if (old !== key) { e.dataset.key = key; if (old !== undefined) this.until[id] = this.clock + HOLD; } e.classList.toggle('on', pin || this.all || (this.until[id] ?? 0) > this.clock); }
   private needle(id: string, k: number) { $(`${id}N`).style.transform = `rotate(${angle(k).toFixed(1)}deg)`; }
 
+  /** Достаёт карту той локации, где стоит машина. Каждая рисуется один раз. */
+  unfold() { const k = this.g.terrain.land, old = this.charts[k]; [this.map, this.chart] = old ?? (this.charts[k] = [document.createElement('canvas'), document.createElement('canvas')]); if (!old) this.paintMap(); }
   /** Карта рисуется один раз по высотам и цветам земли, потом только сдвигается. */
   private paintMap() {
-    const S = PX, c = this.map, x = c.getContext('2d')!, z = this.chart, y = z.getContext('2d')!, t = this.g.terrain, col = new THREE.Color(); c.width = c.height = z.width = z.height = S;
+    const S = PX, U = this.U, V = this.V, c = this.map, x = c.getContext('2d')!, z = this.chart, y = z.getContext('2d')!, t = this.g.terrain, col = new THREE.Color(); c.width = c.height = z.width = z.height = S;
     const im = x.createImageData(S, S), zi = y.createImageData(S, S);
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-      const wx = (i / S) * SIZE - HALF, wz = (j / S) * SIZE - HALF, h = t.height(wx, wz), sh = (h - t.height(wx + 5, wz + 5)) * 0.055; groundColor(t, wx, wz, 0, col).convertLinearToSRGB(); if (h < -0.2) col.setRGB(0.27, 0.48, 0.5); const k = (0.88 + sh) * 255, o = (j * S + i) * 4;
+      const wx = (i / S) * t.size + t.x0, wz = (j / S) * t.size + t.z0, h = t.height(wx, wz), sh = (h - t.height(wx + 5, wz + 5)) * 0.055; groundColor(t, wx, wz, 0, col).convertLinearToSRGB(); if (h < -0.2) col.setRGB(0.27, 0.48, 0.5); const k = (0.88 + sh) * 255, o = (j * S + i) * 4;
       im.data[o] = col.r * k; im.data[o + 1] = col.g * k; im.data[o + 2] = col.b * k; im.data[o + 3] = 255;
       const w = h < -0.2, e = Math.min(1, Math.max(0, h - 6) / 55), q = 1 + (h - t.height(wx + 9, wz + 9)) * 0.016; for (let c = 0; c < 3; c++) zi.data[o + c] = w ? [142, 176, 172][c]! : ([228, 214, 176][c]! * (1 - e) + [168, 138, 98][c]! * e) * Math.min(1.12, Math.max(0.72, q)); zi.data[o + 3] = 255;
     }
-    x.putImageData(im, 0, 0); y.putImageData(zi, 0, 0); x.fillStyle = 'rgba(40,66,50,.5)'; for (const p of t.props) if (p.kind === 'tree' || p.kind === 'pine') x.fillRect(M(p.x) - 0.8, M(p.z) - 0.8, 1.6, 1.6);
-    const line = (pts: { x: number; z: number }[], c = x) => { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(M(p.x), M(p.z)) : c.moveTo(M(p.x), M(p.z)))); c.stroke(); };
+    x.putImageData(im, 0, 0); y.putImageData(zi, 0, 0); x.fillStyle = 'rgba(40,66,50,.5)'; for (const p of t.props) if (p.kind === 'tree' || p.kind === 'pine') x.fillRect(U(p.x) - 0.8, V(p.z) - 0.8, 1.6, 1.6);
+    const line = (pts: { x: number; z: number }[], c = x) => { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(U(p.x), V(p.z)) : c.moveTo(U(p.x), V(p.z)))); c.stroke(); };
     x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#457a80'; x.lineWidth = 5; line(t.river);
     for (const r of [...t.roads].reverse()) { const main = r.id === 'main'; x.strokeStyle = main ? '#f0e4c4' : r.id === 'spur' || r.id === 'dirt' ? '#7a5a3c' : '#5a2a1c'; x.lineWidth = main ? 3.6 : r.id === 'dirt' ? 1.1 : r.id === 'spur' ? 1.8 : 2.4; x.setLineDash(main ? [] : r.id === 'dirt' ? [2, 4] : [5, 4]); line(r.pts); }
     x.setLineDash([]);
@@ -70,8 +72,8 @@ export class Hud {
   }
   /** Рисует карту: малую вокруг машины или большую целиком. */
   draw(cv: HTMLCanvasElement, span: number) {
-    const x = cv.getContext('2d')!, W = cv.width, g = this.g, p = g.player.pos, full = span >= SIZE, cx = full ? 0 : p.x, cz = full ? 0 : p.z, k = W / span, X = (v: number) => (v - cx) * k + W / 2, Z = (v: number) => (v - cz) * k + W / 2;
-    x.fillStyle = '#2f5b5f'; x.fillRect(0, 0, W, W); x.imageSmoothingEnabled = true; x.drawImage(full ? this.chart : this.map, X(-HALF), Z(-HALF), SIZE * k, SIZE * k);
+    const x = cv.getContext('2d')!, W = cv.width, g = this.g, p = g.player.pos, T = g.terrain, full = !span, cx = full ? T.cx : p.x, cz = full ? T.cz : p.z, k = W / (span || T.size), X = (v: number) => (v - cx) * k + W / 2, Z = (v: number) => (v - cz) * k + W / 2;
+    x.fillStyle = T.lay.sea && p.x < 0 ? '#2f5b5f' : '#4a3a30'; x.fillRect(0, 0, W, W); x.imageSmoothingEnabled = true; x.drawImage(full ? this.chart : this.map, X(T.x0), Z(T.z0), T.size * k, T.size * k);
     const edge = (a: { x: number; z: number }) => { let u = X(a.x), v = Z(a.z); const m = full ? 8 : 12, out = u < m || v < m || u > W - m || v > W - m; if (out) { const dx = u - W / 2, dy = v - W / 2, s = (W / 2 - m) / Math.max(Math.abs(dx), Math.abs(dy)); u = W / 2 + dx * s; v = W / 2 + dy * s; } return [u, v, out] as const; };
     const dot = (a: { x: number; z: number }, c: string, r: number) => { const [u, v] = edge(a); x.beginPath(); x.arc(u, v, r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
     const mark = (u: number, v: number, r: number, c: string) => { x.save(); x.translate(u, v); x.rotate(Math.PI / 4); x.fillStyle = c; x.strokeStyle = '#1c2422'; x.lineWidth = 2.5; x.fillRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.strokeRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.restore(); };
@@ -84,22 +86,24 @@ export class Hud {
         rows.push([u, v, w]); late.push(() => { x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.lineWidth = 6; x.lineJoin = 'round'; x.strokeStyle = 'rgba(240,230,204,.92)'; x.fillStyle = c; x.strokeText(s, u, v); x.fillText(s, u, v); });
       };
       if (goal) { x.strokeStyle = '#b3301c'; x.lineWidth = 3; x.setLineDash([3, 9]); x.beginPath(); x.moveTo(X(p.x), Z(p.z)); x.lineTo(X(goal.x), Z(goal.z)); x.stroke(); x.setLineDash([]); }
-      for (const id of keys(TOWNS)) { const T = TOWNS[id]; x.fillStyle = '#2b2318'; x.fillRect(X(T.x) - 12, Z(T.z) - 12, 24, 24); x.fillStyle = '#f3cf4a'; x.fillRect(X(T.x) - 8, Z(T.z) - 8, 16, 16); text(T, T.name, 36); }
+      for (const q of T.gates) { x.beginPath(); x.arc(X(q.x) - 4 * Math.sign(q.x - T.cx), Z(q.z), 13, 0, 7); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#f2c45a'; x.stroke(); text(q, LANDS[q.to].name, 24, '#4a2c1c'); }
+      for (const id of T.towns) { const T = TOWNS[id]; x.fillStyle = '#2b2318'; x.fillRect(X(T.x) - 12, Z(T.z) - 12, 24, 24); x.fillStyle = '#f3cf4a'; x.fillRect(X(T.x) - 8, Z(T.z) - 8, 16, 16); text(T, T.name, 36); }
       for (const b of g.forts.list()) tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c');
-      for (const id of keys(POIS)) { const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
+      for (const id of T.places) { const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
       for (const t of veins) { x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#2b2318'; x.lineWidth = 2; x.beginPath(); x.rect(X(t.x) - 6, Z(t.z) - 6, 12, 12); x.fill(); x.stroke(); }
       for (const id of keys(BOSSES)) if (g.giants.known(id) && !g.giants.done(id)) { const w = g.giants.where(id); tri(X(w.x), Z(w.z), 14, '#7a3f8c'); text(w, BOSSES[id].name, 23, '#5a2a6a'); }
-      for (const t of g.quests.targets()) mark(X(t.x), Z(t.z), 11, t.story ? '#f3cf4a' : '#8fe0d8');
+      for (const t of g.quests.targets()) if (!g.away(t)) mark(X(t.x), Z(t.z), 11, t.story ? '#f3cf4a' : '#8fe0d8');
       if (goal) { x.strokeStyle = '#b3301c'; x.lineWidth = 4; x.beginPath(); x.arc(X(goal.x), Z(goal.z), 20, 0, 7); x.stroke(); if (!keys(TOWNS).some((t) => dist2(TOWNS[t], goal) < 40) && !keys(POIS).some((k) => g.state.pois.includes(k) && dist2(POIS[k], goal) < 40)) text(goal, goal.name, 25, '#8f2413'); }
       for (const f of late) f();
     } else {
       // Радар: дорога, города и цели, а из машин только те, кого видно или с кем идёт бой.
       const near = (a: { x: number; z: number }) => { const [u, v, out] = edge(a); return out || Math.hypot(u - W / 2, v - W / 2) > W / 2 - 8 ? null : ([u, v] as const); };
-      for (const id of keys(TOWNS)) dot(TOWNS[id], '#f3cf4a', 7);
-      for (const id of keys(POIS)) if (near(POIS[id])) dot(POIS[id], g.state.pois.includes(id) ? '#f4ecd8' : '#6d6250', 6);
+      for (const id of T.towns) dot(TOWNS[id], '#f3cf4a', 7);
+      for (const q of T.gates) if (near(q)) dot(q, '#2b2318', 7);
+      for (const id of T.places) if (near(POIS[id])) dot(POIS[id], g.state.pois.includes(id) ? '#f4ecd8' : '#6d6250', 6);
       for (const t of veins) { const q = near(t); if (!q) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#f4ecd8'; x.lineWidth = 2; x.beginPath(); x.rect(q[0] - 5, q[1] - 5, 10, 10); x.fill(); x.stroke(); }
       for (const b of g.forts.list()) { const q = near(b); if (q) tri(...q, 9, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c'); }
-      for (const t of g.quests.targets()) { const [u, v] = edge(t); mark(u, v, 8, t.story ? '#f3cf4a' : '#8fe0d8'); }
+      for (const t of g.quests.targets()) { const [u, v] = edge(g.here(t)); mark(u, v, 8, t.story ? '#f3cf4a' : '#8fe0d8'); }
       for (const t of g.things) if ((t.event || t.kind === 'pile') && near(t)) dot(t, t.event ? '#ffffff' : '#c9a15c', 6);
       for (const n of g.npcs) { if (!near(n.v.pos)) continue; const bad = n.v.faction === 'bandits' || n.brain.provoked; if (bad && n.brain.mood !== 'fight' && !this.clear.get(n.v.id)) continue; dot(n.v.pos, bad ? '#e5533a' : n.v.faction === 'civil' ? '#d8d2c0' : FACTIONS[n.v.faction as FactionId].color, bad ? 6 : 5); }
       if (goal) { const [u, v] = edge(goal); x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(u, v, 11, 0, 7); x.stroke(); }
@@ -109,7 +113,7 @@ export class Hud {
 
   /** Нарисованная карта: кусок земли, крестик и ни одной подписи. */
   sketch(cv: HTMLCanvasElement, i: number) {
-    const x = cv.getContext('2d')!, W = cv.width, p = this.g.wilds.spots[i]!, span = 420, ox = ((i * 73) % 160) - 80, oz = ((i * 131) % 160) - 80, k = PX / SIZE; x.filter = 'sepia(1) contrast(1.15)'; x.drawImage(this.map, M(p.x + ox) - (span * k) / 2, M(p.z + oz) - (span * k) / 2, span * k, span * k, 0, 0, W, W); x.filter = 'none';
+    const x = cv.getContext('2d')!, W = cv.width, p = this.g.wilds.spots[i]!, k0 = landAt(p.x, p.z), L = LANDS[k0], size = L.cells * 6.4, M = (v: number) => ((v - L.x) / size + 0.5) * PX, N = (v: number) => ((v - L.z) / size + 0.5) * PX, map = this.charts[k0]?.[0], span = 420, ox = ((i * 73) % 160) - 80, oz = ((i * 131) % 160) - 80, k = PX / size; x.filter = 'sepia(1) contrast(1.15)'; if (map) x.drawImage(map, M(p.x + ox) - (span * k) / 2, N(p.z + oz) - (span * k) / 2, span * k, span * k, 0, 0, W, W); x.filter = 'none'; if (!map) { x.fillStyle = '#c9b487'; x.fillRect(0, 0, W, W); x.fillStyle = '#5a3420'; x.font = `700 ${W / 9}px "PT Sans Narrow",sans-serif`; x.textAlign = 'center'; x.fillText(L.name, W / 2, W - 10); }
     const u = W / 2 - (ox / span) * W, v = W / 2 - (oz / span) * W; x.strokeStyle = '#a8281c'; x.lineWidth = 5; x.lineCap = 'round'; x.beginPath(); x.moveTo(u - 9, v - 8); x.lineTo(u + 9, v + 9); x.moveTo(u + 8, v - 9); x.lineTo(u - 9, v + 8); x.stroke();
   }
   /** Реплика встречного: облачко над машиной и строка в ленте слева. */

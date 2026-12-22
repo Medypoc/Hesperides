@@ -4,7 +4,6 @@ import { BOSSES, CFG, TOWNS, VEHICLES, keys, type BossId, type GunId } from './d
 import { newVehicle } from './state';
 import type { Controls, Vehicle } from './vehicle';
 import { idle } from './vehicle';
-import { HALF } from './terrain';
 import { clamp, dist2, wrap, type V3 } from './math';
 import { DT } from './game';
 
@@ -19,7 +18,7 @@ export class Giants {
   constructor(private g: Game) {}
   done(id: BossId) { return this.g.state.marks.includes(`boss:${id}`); }
   /** Живёт ли громадина в мире: появляется, когда о ней уже ходят слухи. */
-  known(id: BossId) { return this.g.state.level >= BOSSES[id].level; }
+  known(id: BossId) { return this.g.terrain.land === 'home' && this.g.state.level >= BOSSES[id].level; }
   cars(id?: BossId): Npc[] { return this.g.npcs.filter((n) => n.brain.giant && (!id || n.brain.giant === id)); }
   /** Где искать. Состав едет сам по себе, даже когда его никто не видит. */
   where(id: BossId): { x: number; z: number } {
@@ -71,7 +70,7 @@ export class Giants {
     // Разбуженный ползёт к вам, но далеко от лежбища не уходит. Спящий топчется на месте.
     const to = up && dist2(home, p) < 170 ? p : home, d = dist2(to, w), want = up ? Math.atan2(to.x - w.x, to.z - w.z) : w.yaw + 0.3, turn = clamp(wrap(want - w.yaw), -1, 1) * (up ? 0.34 : 0.05) * DT; w.yaw = wrap(w.yaw + turn);
     const v = up && d > 9 ? sp : up ? 0 : 0.5, x = w.x + Math.sin(w.yaw) * v * DT, z = w.z + Math.cos(w.yaw) * v * DT;
-    if (T.height(x, z) > 0.4 && T.riverDist(x, z) > 12 && Math.max(Math.abs(x), Math.abs(z)) < HALF - 110 && keys(TOWNS).every((t) => dist2(TOWNS[t], { x, z }) > 170) && dist2(home, { x, z }) < 185) { w.x = x; w.z = z; }
+    if (T.height(x, z) > 0.4 && T.riverDist(x, z) > 12 && !T.outside(x, z, 110) && keys(TOWNS).every((t) => dist2(TOWNS[t], { x, z }) > 170) && dist2(home, { x, z }) < 185) { w.x = x; w.z = z; }
     n.v.speed = v; this.lay(n.v, w.x, w.z, w.yaw);
   }
   /** Башни стреляют, пока целы: очередь, пауза, очередь. */

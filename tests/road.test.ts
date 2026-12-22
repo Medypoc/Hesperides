@@ -50,8 +50,8 @@ describe('истории в дороге', () => {
 });
 describe('глушь', () => {
   it('двенадцать тайников доступны, находятся по слухам и открываются один раз', () => {
-    const g = make(); expect(WILDS.caches).toHaveLength(12); expect(g.wilds.spots.every((p, i) => dist2(p, WILDS.caches[i]!) < 25 && g.terrain.height(p.x, p.z) > 0.3)).toBe(true);
-    for (let i = 0; i < 12; i++) expect(g.wilds.rumor()).not.toBeNull(); expect(g.wilds.rumor()).toBeNull(); expect(new Set(g.state.rumors).size).toBe(12);
+    const g = make(); expect(WILDS.caches).toHaveLength(18); expect(g.wilds.spots.every((p, i) => g.away(p) || dist2(p, WILDS.caches[i]!) < 25 && g.terrain.height(p.x, p.z) > 0.3)).toBe(true);
+    for (let i = 0; i < 12; i++) expect(g.wilds.rumor()).not.toBeNull(); expect(g.wilds.rumor()).toBeNull(); expect(new Set(g.state.rumors).size).toBe(12); expect(g.state.rumors.every((i) => !g.away(WILDS.caches[i]!))).toBe(true);
     const p = g.wilds.spots[1]!; g.player.place(p.x + 4, p.z, 0, g.terrain); run(g, 1, parked); expect(g.near?.kind).toBe('cache'); const m = g.state.money; g.interact(); expect(g.mode).toBe('loot'); expect(g.state.money).toBeGreaterThan(m); expect(g.state.found).toContain('icon'); g.lootAll(); g.closeLoot(); expect(g.things.filter((t) => t.kind === 'cache')).toHaveLength(11);
     const h = new Game(RAPIER, loadGame(JSON.parse(JSON.stringify(g.state)))!, 1); expect(h.things.filter((t) => t.kind === 'cache')).toHaveLength(11);
   });
@@ -60,7 +60,7 @@ describe('глушь', () => {
   });
   it('у жилы набирается груз и приезжают на шум', () => {
     const g = make(5); g.state.level = 5; const t = g.things.find((k) => k.kind === 'vein')!; g.player.place(t.x + 6, t.z, 0, g.terrain); g.state.garage[0]!.hp = 1e5; g.player.spec = { ...g.player.spec, hp: 1e5 }; run(g, 1, parked); g.interact(); expect(g.wilds.dig).not.toBeNull(); let foes = 0; for (let k = 0; k < 60 && g.wilds.dig; k++) { g.state.garage[0]!.hp = 180; run(g, 1, parked); foes = Math.max(foes, g.npcs.length); if (g.mode !== 'drive') g.answer(0); }
-    const got = count(g.state, 'copper'); expect(got).toBeGreaterThan(0); expect(got).toBeLessThanOrEqual(3); expect(foes > 0).toBe(got > 1); expect(g.wilds.rest(0)).toBe(WILDS.dig.rest); expect(keys(TOWNS)).toHaveLength(3);
+    const got = count(g.state, 'copper'); expect(got).toBeGreaterThan(0); expect(got).toBeLessThanOrEqual(3); expect(foes > 0).toBe(got > 1); expect(g.wilds.rest(0)).toBe(WILDS.dig.rest); expect(keys(TOWNS)).toHaveLength(5);
   });
 });
 describe('починка в дороге', () => {

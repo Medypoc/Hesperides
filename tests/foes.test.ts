@@ -16,8 +16,8 @@ function world(level = 12) {
   return { g, s, run };
 }
 describe('1.0: крепости', () => {
-  it('пять крепостей: ворота, турели, охрана, вожак и склад', () => {
-    const { g, s, run } = world(); expect(g.forts.list()).toHaveLength(FORTS.length);
+  it.each(['home', 'high'] as const)('крепости: ворота, турели, охрана, вожак и склад: %s', (land) => {
+    const { g, s, run } = world(); if (land === 'high') g.cross(g.terrain.gates[0]!); expect(FORTS).toHaveLength(8); expect(g.forts.list()).toHaveLength(land === 'home' ? 5 : 3);
     for (const b of g.forts.list()) {
       const n = b.fort!, out = g.forts.at(b, 0, 120), c = g.clearSpot(out.x, out.z, b.yaw + Math.PI, 1); g.player.place(c.x, c.z, b.yaw + Math.PI, g.terrain); run(0.5);
       const crew = g.forts.crew(n); expect(crew.filter((k) => k.v.rail).length, FORTS[n]!.name).toBe(1 + FORTS[n]!.turrets.length); expect(crew.some((k) => k.brain.name === FORTS[n]!.boss)).toBe(true);
@@ -27,7 +27,7 @@ describe('1.0: крепости', () => {
       const gate = crew.find((k) => k.brain.post === 'gate')!; g.wound(gate.v, 5000, 'front', { x: 0, y: 0, z: 0 }, 1, g.player, gate.v.pos); run(0.6); expect(crew.find((k) => k.brain.post === 'boss')!.brain.mood).toBe('fight');
       for (const k of g.forts.crew(n)) g.wound(k.v, 9000, 'side', { x: 0, y: 0, z: 0 }, 1, g.player, k.v.pos); store.use!(); expect(g.mode).toBe('loot'); expect(s.marks).toContain(`fort:${n}`); g.lootAll(); g.closeLoot(); for (const t of [...g.things]) if (t.kind !== 'poi') g.removeThing(t); s.trunk = [];
     }
-    expect(s.deeds.forts).toBe(5); expect(keys(NAMED).filter((k) => NAMED[k].from.startsWith('fort')).every((k) => s.found.includes(k))).toBe(true); const b = g.forts.list()[4]!; expect(g.forts.calm(b)).toBe(true);
+    expect(s.deeds.forts).toBe(g.forts.list().length); if (land === 'home') expect(keys(NAMED).filter((k) => NAMED[k].from.startsWith('fort')).every((k) => s.found.includes(k))).toBe(true); const b = g.forts.list().at(-1)!; expect(g.forts.calm(b)).toBe(true);
   });
   it('в ворота можно въехать тараном', () => {
     const { g, run } = world(), b = g.forts.list()[1]!, p = g.forts.at(b, 0, 50); g.player.place(p.x, p.z, b.yaw + Math.PI, g.terrain); run(0.4); const gate = g.forts.crew(1).find((k) => k.brain.post === 'gate')!, hp = gate.v.state.hp;

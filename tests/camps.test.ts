@@ -48,8 +48,8 @@ describe('1.5: врагов меньше, зон нет', () => {
 });
 describe('1.4: жилы', () => {
   it('лежат у подножия гор, в стороне от дорог', () => {
-    for (const d of WILDS.digs) {
-      expect(Math.min(...T.roads.flatMap((r) => r.pts.map((p) => dist2(p, d)))), `${d.name} ${d.x}`).toBeGreaterThan(45); const up = (r: number) => T.height(d.x + Math.sin(d.up) * r, d.z + Math.cos(d.up) * r) - T.height(d.x, d.z); expect(Math.max(up(48), up(60)), d.name).toBeGreaterThan(14);
+    const high = new Terrain(1921, 'high'); for (const d of WILDS.digs) {
+      const at = d.x > 5000 ? high : T; expect(Math.min(...at.roads.flatMap((r) => r.pts.map((p) => dist2(p, d)))), `${d.name} ${d.x}`).toBeGreaterThan(45); const up = (r: number) => at.height(d.x + Math.sin(d.up) * r, d.z + Math.cos(d.up) * r) - at.height(d.x, d.z); expect(Math.max(up(48), up(60)), d.name).toBeGreaterThan(14);
     }
   });
 });

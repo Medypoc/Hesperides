@@ -1,36 +1,38 @@
 /** Земля, дороги, вода и трава. Земля разбита на участки по 128 м: за кадром они не рисуются, вдали сетка вдвое реже. */
 import * as THREE from 'three';
 import { flat, Builder } from './build';
-import { CELL, CELLS, HALF, N, type Terrain } from '../sim/terrain';
+import { CELL, type Terrain } from '../sim/terrain';
 import { smooth } from '../sim/math';
-import { TOWNS, POIS, keys } from '../sim/data';
+import { TOWNS, POIS } from '../sim/data';
 import { Rng } from '../sim/rng';
 import { Scatter } from './scatter';
 
 const hex = (h: number) => new THREE.Color(h);
 const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAIN2 = hex(0xc9ad62), SAND = hex(0xcfc09a), MUD = hex(0x6a5238), ROCK = hex(0x7f8589), SNOW = hex(0xc9d2d4), DEEP = hex(0x4c6a69), YARD = hex(0xa08c6b), BURNT = hex(0x5b4b40), BANK = hex(0x7f9150), SOIL = hex(0x7a5c3e);
+/** Нагорье: на севере красная глина и охра, на юге тёмная хвоя. */
+const CLAY = hex(0xa5583a), CLAY2 = hex(0xb96b43), OCHRE = hex(0xc08a50), MOSS = hex(0x5f7a4c), MOSS2 = hex(0x728a55), CLIFF = hex(0x8a5040);
 
 export function groundColor(t: Terrain, x: number, z: number, slope: number, out: THREE.Color): THREE.Color {
   const h = t.height(x, z), d = x - t.shore(z), n = t.noise(x / 17, z / 17), m = t.noise(x / 70, z / 70);
-  const k = smooth(180, 1100, d + m * 160);
-  out.copy(n > 0 ? COAST : COAST2).lerp(n > 0.1 ? PLAIN : PLAIN2, k);
+  const high = t.land === 'high';
+  if (high) out.copy(n > 0 ? CLAY : CLAY2).lerp(OCHRE, smooth(-0.1, 0.8, m) * 0.6).lerp(n > 0.1 ? MOSS : MOSS2, smooth(-350, 750, z + m * 420)); else out.copy(n > 0 ? COAST : COAST2).lerp(n > 0.1 ? PLAIN : PLAIN2, smooth(180, 1100, d + m * 160));
   out.multiplyScalar(0.95 + m * 0.09);
   if (d < 52) out.lerp(SAND, smooth(52, 26, d));
   if (h < 0) out.lerp(DEEP, smooth(0, -3, h));
   if (t.mud(x, z) && d > 42) out.lerp(MUD, 0.8);
-  if (slope > 0.42 || h > 52) out.lerp(ROCK, Math.max(smooth(0.42, 0.72, slope), smooth(52, 72, h)));
+  if (slope > 0.42 || h > 52) out.lerp(high ? CLIFF : ROCK, Math.max(smooth(0.42, 0.72, slope), smooth(52, 72, h)));
   if (h > 88) out.lerp(SNOW, smooth(88, 108, h));
   const rv = t.riverDist(x, z); if (rv < 34) out.lerp(BANK, smooth(34, 12, rv) * 0.75); if (rv < 9) out.lerp(MUD, smooth(9, 5, rv) * 0.7);
   for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2) out.lerp(SOIL, 0.75); }
-  for (const id of keys(TOWNS)) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(YARD, smooth(84, 52, q) * 0.85); }
-  const g = Math.hypot(POIS.grove.x - x, POIS.grove.z - z); if (g < 34) out.lerp(BURNT, smooth(34, 24, g));
+  for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(YARD, smooth(84, 52, q) * 0.85); }
+  const g = high ? 1e9 : Math.hypot(POIS.grove.x - x, POIS.grove.z - z); if (g < 34) out.lerp(BURNT, smooth(34, 24, g));
   return out;
 }
 
 export interface Ground { root: THREE.Group; grass: Scatter; step: (x: number, z: number, sight: number) => void }
 export function buildGround(t: Terrain): Ground {
-  const root = new THREE.Group(), n = 24, chunk = CELLS / n, wide = chunk * CELL, c = new THREE.Color(), tiles: { x: number; z: number; swap: number; fine: THREE.Mesh; rough: THREE.Mesh }[] = [];
-  const P = (a: number, b: number) => [a * CELL - HALF, t.heights[b * N + a]!, b * CELL - HALF] as const;
+  const root = new THREE.Group(), N = t.n, chunk = 20, n = t.cells / chunk, wide = chunk * CELL, c = new THREE.Color(), tiles: { ci: number; cj: number; x: number; z: number; swap: number; fine: THREE.Mesh | null; rough: THREE.Mesh | null }[] = [];
+  const P = (a: number, b: number) => [a * CELL + t.x0, t.heights[b * N + a]!, b * CELL + t.z0] as const;
   const patch = (ci: number, cj: number, step: number) => {
     const pos: number[] = [], col: number[] = [], i0 = ci * chunk, j0 = cj * chunk, i1 = i0 + chunk, j1 = j0 + chunk;
     const tri = (A: readonly number[], B: readonly number[], D: readonly number[], k: number) => { pos.push(...A, ...B, ...D); for (let i = 0; i < 3; i++) col.push(c.r * k, c.g * k, c.b * k); };
@@ -48,12 +50,23 @@ export function buildGround(t: Terrain): Ground {
     const m = new THREE.Mesh(g, flat); m.receiveShadow = true; m.matrixAutoUpdate = false; root.add(m); return m;
   };
   for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) {
-    const x = (ci + 0.5) * wide - HALF, z = (cj + 0.5) * wide - HALF; let road = false; for (let a = -2; a <= 2 && !road; a++) for (let b = -2; b <= 2 && !road; b++) road = !!t.nearestRoad(x + a * 30, z + b * 30);
+    const x = (ci + 0.5) * wide + t.x0, z = (cj + 0.5) * wide + t.z0; let road = false; for (let a = -2; a <= 2 && !road; a++) for (let b = -2; b <= 2 && !road; b++) road = !!t.nearestRoad(x + a * 30, z + b * 30);
     // Под дорогой подробная сетка нужна дальше: иначе склон протыкает полотно.
-    tiles.push({ x, z, swap: road ? 330 : 170, fine: patch(ci, cj, 1), rough: patch(ci, cj, 2) });
+    tiles.push({ ci, cj, x, z, swap: road ? 330 : 170, fine: null, rough: null });
   }
   const roads = buildRoads(t), grass = tufts(t, root); root.add(...roads, riverMesh(t));
-  return { root, grass, step: (x, z, sight) => { for (const q of tiles) { const d = Math.max(0, Math.hypot(q.x - x, q.z - z) - wide * 0.7), on = d < sight; q.fine.visible = on && d < q.swap; q.rough.visible = on && d >= q.swap; } } };
+  // Участки собираются по мере подъезда: сначала то, без чего в кадре была бы дыра, и не больше двух заготовок впрок за кадр. Далёкие выбрасываются.
+  const drop = (m: THREE.Mesh | null) => { if (m) { root.remove(m); m.geometry.dispose(); } return null; };
+  return { root, grass, step: (x, z, sight) => {
+    let spare = 2;
+    for (const q of tiles) {
+      const d = Math.max(0, Math.hypot(q.x - x, q.z - z) - wide * 0.7), on = d < sight, near = d < q.swap;
+      if (d > sight + 420) { q.fine = drop(q.fine); q.rough = drop(q.rough); continue; }
+      if (on && near && !q.fine) q.fine = patch(q.ci, q.cj, 1); else if (on && !near && !q.rough) q.rough = patch(q.ci, q.cj, 2);
+      else if (spare > 0 && !near && d < q.swap + 90 && !q.fine) { q.fine = patch(q.ci, q.cj, 1); spare--; } else if (spare > 0 && d < sight + 130 && !q.rough) { q.rough = patch(q.ci, q.cj, 2); spare--; }
+      if (q.fine) q.fine.visible = on && near; if (q.rough) q.rough.visible = on && !near;
+    }
+  } };
 }
 
 function buildRoads(t: Terrain): THREE.Mesh[] {
@@ -80,7 +93,7 @@ function buildRoads(t: Terrain): THREE.Mesh[] {
     flush();
   }
   // Площадь в центре города сводит дороги вместе.
-  for (const id of keys(TOWNS)) for (const [r0, r1, base] of [[0, 6, 0xa08d6f], [6, 11, 0x978669], [11, 15.5, 0x8a7960]] as const) for (let k = 0; k < 20; k++) {
+  for (const id of t.towns) for (const [r0, r1, base] of [[0, 6, 0xa08d6f], [6, 11, 0x978669], [11, 15.5, 0x8a7960]] as const) for (let k = 0; k < 20; k++) {
     const P = (r: number, a: number) => { const q = (a / 20) * Math.PI * 2, x = TOWNS[id].x + Math.cos(q) * r, z = TOWNS[id].z + Math.sin(q) * r; return [x, t.height(x, z) + 0.13, z] as const; };
     for (const tri of [[P(r0, k), P(r1, k + 1), P(r1, k)], [P(r0, k), P(r0, k + 1), P(r1, k + 1)]]) { c.setHex(base).multiplyScalar(0.95 + ((k * 7) % 5) * 0.02); for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); } }
   }
@@ -97,7 +110,7 @@ function riverMesh(t: Terrain): THREE.Mesh {
 /** Мелкая трава: без неё на ровном поле не чувствуется скорость. */
 function tufts(t: Terrain, root: THREE.Group): Scatter {
   const rng = new Rng(77), g = new Builder().cone(0.16, 0.7, 0, 0.3, 0, 0xffffff, 3, 0.2).cone(0.13, 0.5, 0.25, 0.2, 0.1, 0xe8e8e8, 3, -0.2, 0, -0.3).geo(), list: { x: number; z: number }[] = [];
-  for (let i = 0; i < 64000; i++) { const x = rng.range(-1080, 1440), z = rng.range(-1420, 1420), s = t.surface(x, z); if (s === 'grass' || s === 'mud') list.push({ x, z }); }
+  const sea = t.lay.sea, R = t.half - 116; for (let i = 0; i < (sea ? 64000 : 170000); i++) { const x = sea ? rng.range(-1080, 1440) : t.cx + rng.range(-R, R), z = t.cz + rng.range(-R, R), s = t.surface(x, z); if ((s === 'grass' || s === 'mud') && (sea || z > 100 || i % 3 === 0)) list.push({ x, z }); }
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   return new Scatter(root, g, flat, list, (i, m, c) => { const { x, z } = list[i]!, s = rng.range(0.7, 1.7); m.compose(new THREE.Vector3(x, t.height(x, z), z), q.setFromAxisAngle(up, rng.range(0, 6)), new THREE.Vector3(s, s, s)); groundColor(t, x, z, 0, c).multiplyScalar(rng.range(0.72, 1.18)); }, { range: 110, swap: 1e4, shadow: false });
 }
@@ -109,8 +122,8 @@ export class Water {
     // Волну считает видеокарта, процессор только передаёт время.
     const mat = new THREE.MeshLambertMaterial({ color: 0x3f7f86, flatShading: true, transparent: true, opacity: 0.86 });
     mat.onBeforeCompile = (s) => { s.uniforms.clock = this.clock; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float clock;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += sin(position.x * 0.12 + clock * 0.9) * 0.22 + sin(position.z * 0.09 - clock * 0.7 + position.x * 0.05) * 0.2 - 0.1;'); };
-    this.mesh = new THREE.Mesh(g, mat); this.mesh.position.set(-HALF + 180, 0, 0); this.mesh.frustumCulled = false;
+    this.mesh = new THREE.Mesh(g, mat); this.mesh.position.set(-1356, 0, 0); this.mesh.frustumCulled = false;
   }
   /** Плоскость моря едет вдоль берега вслед за игроком. Вдали от берега её не рисуем. */
-  step(t: number, x: number, z: number, sight: number) { this.mesh.visible = x + HALF - 530 < sight; this.mesh.position.z = Math.round(z / 40) * 40; this.clock.value = t; }
+  step(t: number, x: number, z: number, sight: number) { this.mesh.visible = x + 1006 < sight; this.mesh.position.z = Math.round(z / 40) * 40; this.clock.value = t; }
 }

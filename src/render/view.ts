@@ -16,7 +16,7 @@ import { GiantView } from './giants';
 import { Rain, sceneModel } from './scenes';
 import { C } from './palette';
 import { Outline } from './outline';
-import { Eyes, type Scatter } from './scatter';
+import { Eyes, frame, type Scatter } from './scatter';
 import type { Quality } from './quality';
 
 const SKY: [number, number, number, number, number][] = [
@@ -30,26 +30,35 @@ export class View {
   zoom = 64; chase = true; camYaw = 0; camPitch = -0.13; private dist = 12; private beams: THREE.Mesh[] = []; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
   private water = new Water(); private storm = new Rain(); private cars = new Map<Vehicle, VehicleView | GiantView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
   private look = new THREE.Vector3(); private focus = new THREE.Vector3(); private time = 0; private rings: THREE.Mesh[] = []; private first = true; private ray = new THREE.Raycaster();
-  private aimLine: THREE.Line; private land: Ground; private props: Scatter[]; /** Прячет сломанный предмет. */ smash: (i: number) => void; private eyes: Eyes; private count = 0;
+  private aimLine: THREE.Line; private land!: Ground; private props: Scatter[] = []; /** Прячет сломанный предмет. */ smash: (i: number) => void = () => {}; private eyes!: Eyes; private world: THREE.Object3D[] = []; private count = 0;
 
   constructor(canvas: HTMLCanvasElement, private g: Game, private q: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.soft, stencil: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.25;
-    this.renderer.shadowMap.autoUpdate = false; this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z));
-    this.scene.add(this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.land.root, props.root, this.water.mesh, this.fx.root, this.storm.mesh);
+    this.renderer.shadowMap.autoUpdate = false;
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.water.mesh, this.fx.root, this.storm.mesh);
     this.scene.fog = new THREE.Fog(0xffffff, 200, 700); this.scene.background = new THREE.Color();
-    for (const id of keys(TOWNS)) {
-      const t = TOWNS[id], r = new THREE.Mesh(new THREE.RingGeometry(25.4, 26.4, 48), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));
-      r.rotation.x = -Math.PI / 2; r.position.set(t.x, g.terrain.height(t.x, t.z) + 0.3, t.z); this.scene.add(r); this.rings.push(r);
-      // Флаг над площадью показывает, кто держит город. В Порт-Мёрси его убрали по отзыву: он стоял посреди проезда.
-      if (id === 'port') continue;
-      const pole = new Builder().cyl(0.12, 0.16, 15, 0, 7.5, 0, C.wood, 6).mesh(), cloth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), new THREE.MeshLambertMaterial()), at = [t.x + 16, t.z + 16] as const; pole.position.set(at[0], g.terrain.height(...at), at[1]); cloth.position.set(0, 13.4, 2.3); pole.add(cloth); this.scene.add(pole); this.flags.push([id, cloth]);
-    }
+    this.settle();
     this.aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), new THREE.LineBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.85 })); this.aimLine.frustumCulled = false; this.scene.add(this.aimLine);
     for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 60, 20, 1, true), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.visible = false; this.scene.add(m); this.beams.push(m); }
     q.onChange = () => this.tune(); this.faceCar(); this.tune();
   }
+  /** Строит землю той локации, в которой стоит игрок, а прежнюю убирает. */
+  settle() {
+    const g = this.g; for (const o of this.world) { o.removeFromParent(); o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); } for (const p of this.props) p.dispose(); this.land?.grass.dispose(); this.world = []; this.rings = []; this.flags = [];
+    frame(g.terrain); this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z)); this.world.push(this.land.root, props.root); this.scene.add(this.land.root, props.root);
+    for (const id of g.terrain.towns) {
+      const t = TOWNS[id], r = new THREE.Mesh(new THREE.RingGeometry(25.4, 26.4, 48), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));
+      r.rotation.x = -Math.PI / 2; r.position.set(t.x, g.terrain.height(t.x, t.z) + 0.3, t.z); this.scene.add(r); this.rings.push(r); this.world.push(r);
+      // Флаг над площадью показывает, кто держит город. В Порт-Мёрси его убрали по отзыву: он стоял посреди проезда.
+      if (id === 'port') continue;
+      const pole = new Builder().cyl(0.12, 0.16, 15, 0, 7.5, 0, C.wood, 6).mesh(), cloth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), new THREE.MeshLambertMaterial()), at = [t.x + 16, t.z + 16] as const; pole.position.set(at[0], g.terrain.height(...at), at[1]); cloth.position.set(0, 13.4, 2.3); pole.add(cloth); this.scene.add(pole); this.world.push(pole); this.flags.push([id, cloth]);
+    }
+    this.dirty = true; this.first = true;
+  }
+  /** После смены локации: новая земля, прежний вид. */
+  move() { this.settle(); this.faceCar(); this.tune(); }
   /** Применяет ступень качества: размер картинки, дальность, тени и густоту мелочи. */
   private tune() {
     const l = this.q.level, S = this.sun.shadow; this.sun.castShadow = l.shadow > 0; if (l.shadow && S.mapSize.x !== l.shadow) { S.mapSize.set(l.shadow, l.shadow); S.map?.dispose(); S.map = null; }
@@ -97,7 +106,7 @@ export class View {
   /** Враг под прицелом: его обводит контур, и над ним видна полоска прочности. */ mark: Vehicle | null = null; private outline = new Outline();
   dirty = true; private flags: [TownId, THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>][] = [];
   /** Видимая поверхность: полотно дороги и площади лежит выше сетки земли. */
-  private ground = (x: number, z: number) => { const t = this.g.terrain, r = t.nearestRoad(x, z), on = (r && r.d < r.road.width / 2 + 0.3) || keys(TOWNS).some((id) => dist2(TOWNS[id], { x, z }) < 16); return t.height(x, z) + (on ? 0.13 : 0.02); };
+  private ground = (x: number, z: number) => { const t = this.g.terrain, r = t.nearestRoad(x, z), on = (r && r.d < r.road.width / 2 + 0.3) || t.towns.some((id) => dist2(TOWNS[id], { x, z }) < 16); return t.height(x, z) + (on ? 0.13 : 0.02); };
 
   private thingModel(t: Thing): THREE.Object3D {
     const g = new THREE.Group();

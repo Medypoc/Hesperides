@@ -117,7 +117,7 @@ describe('правки 0.4', () => {
     const g = new Game(RAPIER, newGame(5), 5), s = g.state; g.refreshOffers(); const free = () => keys(QUESTS).filter((id) => g.quests.status(id) === 'available' && !isPlace(QUESTS[id].giver));
     expect(E.openOffers(s, 'port').map((c) => c.type).sort()).toEqual(['delivery', 'express']); expect(free()).toEqual(['signature']); expect(g.quests.working('port')).toHaveLength(0);
     s.money = 5; expect(E.openOffers(s, 'port').some((c) => c.type === 'duty')).toBe(true); s.money = 50;
-    s.level = 2; expect(E.openOffers(s, 'port')).toHaveLength(3); expect(g.quests.working('port').length).toBeLessThanOrEqual(1);
+    s.level = 2; expect(E.openOffers(s, 'port')).toHaveLength(4); expect(g.quests.working('port').length).toBeLessThanOrEqual(1);
     s.quests.signature = { stage: 0, n: 0, done: true }; expect(free()).toContain('caravan'); expect(free().length).toBeLessThanOrEqual(5); for (const p of keys(POIS)) expect(isPlace(p)).toBe(true);
   });
 });

@@ -3,7 +3,6 @@ import type { Game } from './game';
 import { idle, type Controls, type Vehicle } from './vehicle';
 import { clamp, dist2, wrap } from './math';
 import { TOWNS, WEAPONS, famOf, keys, type BossId, type QuestId, type RivalId } from './data';
-import { HALF } from './terrain';
 import { trait } from './state';
 import { ROLE, type Role } from './gang';
 import { patrol, sortie } from './camps';
@@ -105,8 +104,8 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   if (v.faction === 'bandits' && !b.quest && !b.tag && b.age > 90 * (1 - trait(g.state, 'hidden'))) b.mood = 'flee';
   for (const id of keys(TOWNS)) if (v.faction === 'bandits' && !v.ally && dist2(TOWNS[id], v.pos) < 125) b.mood = 'flee';
   if (b.mood === 'flee') {
-    const home = Math.atan2(-v.pos.x, -v.pos.z);
-    const a = Math.hypot(v.pos.x, v.pos.z) > HALF * 0.72 ? home : away;
+    const home = Math.atan2(g.terrain.cx - v.pos.x, g.terrain.cz - v.pos.z);
+    const a = Math.hypot(v.pos.x - g.terrain.cx, v.pos.z - g.terrain.cz) > g.terrain.half * 0.72 ? home : away;
     return steerTo(g, v, b, v.pos.x + Math.sin(a) * 60, v.pos.z + Math.cos(a) * 60, 40, dt);
   }
 

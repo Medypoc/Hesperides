@@ -13,6 +13,7 @@ import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
 import { idle } from './sim/vehicle';
 import { famOf } from './sim/data';
+import { LANDS } from './sim/lands';
 
 const say = (t: string) => { const e = document.getElementById('loadline'); if (e) e.textContent = t; };
 const breathe = () => new Promise((r) => setTimeout(r, 20));
@@ -53,11 +54,17 @@ async function boot() {
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
 
+  /** Тоннель: пока соседняя локация строится, экран закрыт. */
+  const tunnel = () => {
+    const t = g.leaving; if (!t) return; input.clear(); hudEl.hidden = true; const dark = document.getElementById('dark')!; dark.innerHTML = `<b>${t.name}</b><span>${LANDS[t.to].name}</span>`; dark.hidden = false;
+    setTimeout(() => { g.cross(t); view.move(); hud.unfold(); view.render(1, 0); last = performance.now(); acc = 0; dark.hidden = true; hudEl.hidden = false; }, 60);
+  };
   let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false, still = 0;
   const frame = (now: number) => {
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; advance(dt); if (!halted) requestAnimationFrame(frame);
   };
   function advance(dt: number) {
+    if (g.leaving) return;
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
     const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (running && view.chase) view.turn(look.yaw, look.pitch);
     controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };
@@ -81,6 +88,7 @@ async function boot() {
         case 'save': save(); break;
         case 'defeat': screens.lose(e.text); break;
         case 'ending': input.clear(); screens.show('ending'); break;
+        case 'gate': tunnel(); break;
       }
     }
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'loot') { input.clear(); screens.show('loot'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
