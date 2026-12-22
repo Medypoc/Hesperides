@@ -1,7 +1,8 @@
 /** Сюжет, ветви героев, дела мест и поручения. Содержание лежит в src/data/quests.json и src/data/pois.json. */
 import type { Game, Npc, Option } from './game';
-import { CFG, CHARS, POIS, QUESTS, TOWNS, isPlace, keys, type CharId, type Choice, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
-import { active, changeRep, count, give, holds, keep, mark as remember, room, stock, take, type QuestState } from './state';
+import { CFG, CHARS, POIS, QUESTS, SKILLS, TOWNS, WILDS, isPlace, keys, type CharId, type Choice, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
+import { itemName } from './gear';
+import { active, changeRep, count, give, holds, keep, mark as remember, odds, room, stock, take, type QuestState } from './state';
 import { jobHint, jobSlots, takeJob } from './economy';
 import type { Vehicle } from './vehicle';
 import { dist2 } from './math';
@@ -91,11 +92,17 @@ export class Quests {
   private scene(id: QuestId, st: Stage) {
     const g = this.g, face = 'none' as const, who = st.who, look = who ? (isPlace(who) ? POIS[who].look : CHARS[who].look) : undefined, base = { title: st.title!, speaker: st.speaker ?? (who ? this.name(who) : QUESTS[id].title), face, look };
     const last = this.s.quests[id]!.stage >= QUESTS[id].stages.length - 1, go = () => { if (last) this.finish(id); else this.advance(id); g.gainXp(15); };
-    g.ask({ ...base, text: this.told(st.text), options: st.choices ? this.pick(st.choices, (c) => { go(); g.ask({ ...base, text: c.text, options: [{ label: 'Дальше', hint: '', run: () => { if (last && QUESTS[id].ending) g.emit({ type: 'ending' }); } }] }); }) : [{ label: 'Дальше', hint: '', run: go }] });
+    g.ask({ ...base, text: this.told(st.text), options: st.choices ? this.pick(st.choices, (c, text) => { go(); g.ask({ ...base, text, options: [{ label: 'Дальше', hint: '', run: () => { if (last && QUESTS[id].ending) g.emit({ type: 'ending' }); } }] }); }) : [{ label: 'Дальше', hint: '', run: go }] });
   }
   /** Варианты выбора: награда и отметка о поступке применяются сразу. */
-  private pick(list: Choice[], then: (c: Choice) => void): Option[] {
-    return list.filter((c) => holds(this.s, c.if)).map((c) => { const poor = (c.money ?? 0) < 0 && this.s.money < -c.money! || (c.apples ?? 0) < 0 && this.s.apples < -c.apples!; return { label: c.label, hint: c.hint, disabled: poor, run: () => { this.reward(c); then(c); } }; });
+  pick(list: Choice[], then: (c: Choice, text: string) => void): Option[] {
+    const s = this.s; return list.filter((c) => holds(s, c.if)).map((c) => {
+      const poor = (c.money ?? 0) < 0 && s.money < -c.money! || (c.apples ?? 0) < 0 && s.apples < -c.apples! || (c.scrap ?? 0) < 0 && s.scrap < -c.scrap! || !!c.cost && !stock(s, c.cost), k = c.check && odds(s, c.check);
+      return { label: c.label, hint: k ? `${SKILLS[c.check!.skill].name}: шанс ${Math.round(k * 100)} %. ${c.hint}` : c.hint, disabled: poor, run: () => {
+        if (k !== undefined && !this.g.rng.chance(k)) { this.reward(c.fail!); this.g.emit({ type: 'sound', name: 'fail' }); then(c, c.fail!.text); return; }
+        this.reward(c); then(c, c.text);
+      } };
+    });
   }
 
   private spawn(id: QuestId, q: QuestState, st: Stage) {
@@ -174,7 +181,9 @@ export class Quests {
     if (r.gun && keep(s, r.gun) === 'stash') this.g.note('Орудие отправлено на полку в гараж.');
     for (const f of keys(r.rep ?? {})) changeRep(s, f, r.rep![f]!);
     if (r.engine) { const v = active(s); if (v.upgrades.engine < 3) v.upgrades.engine++; else s.money += 120; }
-    remember(s, r.mark);
+    remember(s, r.mark); s.scrap = Math.max(0, s.scrap + (r.scrap ?? 0)); if (r.xp) this.g.gainXp(r.xp); if (r.deed) this.g.deed(r.deed); if (r.rider) this.g.tales.seat(r.rider); if (r.cost) take(s, r.cost);
+    if (r.odd) { const o = this.g.odd(r.odd); this.g.note(`${itemName(o)}${keep(s, o.id, o.trim) === 'stash' ? ': отправлено на полку' : ''}`, 'good'); }
+    for (let i = r.rumor ?? 0; i > 0; i--) this.g.wilds.rumor(); if (r.ambush) this.g.director.ambush(r.ambush); if (r.hurt) active(s).hp = Math.max(8, active(s).hp - r.hurt);
   }
   private open(): QuestId[] { return keys(QUESTS).filter((k) => this.status(k) === 'available'); }
   /** Кто сегодня предлагает работу: по одному человеку на бар со второго уровня, потом больше. */
@@ -225,7 +234,7 @@ export class Quests {
     const c = bar.char, C = CHARS[c], out = this.lines(c, bar); if (bar.offer || this.active().some(([, q, st]) => q.ask && st.who === c)) return out;
     const j = s.jobs[c];
     if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: `Работа: ${j.title}`, hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); bar.line = no ? `«${no}».` : `«${j.text}»`; g.refit(); } }); }
-    if (!bar.rumor) out.push({ label: 'Что слышно?', hint: 'Слухи', run: () => { bar.rumor = true; bar.line = `«${C.rumor}»`; } });
+    if (!bar.rumor) out.push({ label: 'Что слышно?', hint: 'Слухи', run: () => { bar.rumor = true; const at = s.heardDay[C.town] !== s.day && s.level > 1 ? g.wilds.rumor() : null; if (at !== null) s.heardDay[C.town] = s.day; bar.line = at === null ? `«${C.rumor}»` : WILDS.caches[at]!.map ? `«Слухи не по моей части. Зато вот, под стаканом лежало». ${WILDS.caches[at]!.hint}` : WILDS.caches[at]!.hint; } });
     if (s.drinks[c] !== s.day) out.push({ label: 'Угостить выпивкой', hint: '−3 $, репутация +2', disabled: s.money < 3, run: () => { s.money -= 3; s.drinks[c] = s.day; changeRep(s, C.faction, 2); bar.line = this.greet(c, false); } });
     return out;
   }
@@ -237,7 +246,7 @@ export class Quests {
     }
     for (const [id, q, st] of this.active()) {
       if (st.who !== c || st.type === 'goto') continue; const Q = QUESTS[id], last = q.stage >= Q.stages.length - 1, picks = last ? Q.choices : st.choices, text = last ? Q.outro : st.text;
-      if (q.ask) return this.pick(picks!, (ch) => { delete q.ask; if (last) this.finish(id); else this.advance(id); say(ch.text); });
+      if (q.ask) return this.pick(picks!, (_, text) => { delete q.ask; if (last) this.finish(id); else this.advance(id); say(text); });
       const lack = st.type === 'bring' && this.have(st) < st.n!;
       out.push({ label: Q.title, hint: lack ? this.goalText(id) : last ? 'Завершить' : 'Рассказать', disabled: lack, run: () => {
         if (st.type === 'bring') { if (st.what === 'parts') take(s, 'part', st.n!); else s.scrap -= st.n!; }

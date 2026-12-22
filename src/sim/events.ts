@@ -14,7 +14,7 @@ export class Director {
   convoy: { truck: number; foes: number[]; joined: boolean; wait: boolean; asked: boolean } | null = null; /** Сколько бандиты уже ждут, пока игрок отвернётся или подъедет к логову. */ private lurk = 0; private look = 0;
   constructor(private g: Game) {}
 
-  busy(): boolean { return !!this.convoy || !!this.g.giants.awake || this.g.forts.alarm !== null || !!this.g.rivals.car() || this.g.things.some((t) => t.event) || this.g.hostiles().length > 0; }
+  busy(): boolean { return !!this.convoy || !!this.g.wilds.dig || !!this.g.giants.awake || this.g.forts.alarm !== null || !!this.g.rivals.car() || this.g.things.some((t) => t.event) || this.g.hostiles().length > 0; }
 
   step(dt: number) {
     const g = this.g, p = g.player;
@@ -23,7 +23,7 @@ export class Director {
       if (!this.busy()) {
         this.toEvent -= dt;
         // Груз, ночь и дикие земли привлекают внимание: бандиты появляются чаще.
-        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (g.forts.calm(p.pos) ? 0.5 : 1) * (1 + g.danger(p.pos.x, p.pos.z) * 0.22 + (count(g.state, 'whiskey') ? 0.25 : 0) + (g.isNight() ? 0.3 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 170) ? 0.5 : 0));
+        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (g.forts.calm(p.pos) ? 0.5 : 1) * g.weather.lure * (1 + g.danger(p.pos.x, p.pos.z) * 0.22 + (count(g.state, 'whiskey') ? 0.25 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 170) ? 0.5 : 0));
       }
       if (this.toEvent <= 0) { this.toEvent = g.rng.range(CFG.eventMin, CFG.eventMax); this.fire(); }
       else if (this.toBandit <= 0 && g.rng.chance(trait(g.state, 'spot') * dt * 4)) { this.toBandit = 45; this.lurk = 0; g.note('«Засада за поворотом. Берите левее», — говорит сержант Сингх. Объехали.', 'good'); }
@@ -33,6 +33,8 @@ export class Director {
   }
 
   fire(id?: EventId) {
+    // Начатая история важнее случайной встречи, а половина встреч короткие сценки.
+    if (!id) { const T = this.g.tales, more = T.ready('chain'), small = T.ready('event'); if (more.length && this.g.rng.chance(0.4)) { this.last = null; T.place(this.g.rng.pick(more)); return; } if (small.length && this.g.rng.chance(0.5)) { this.last = null; T.place(this.g.rng.pick(small)); return; } }
     const pick = id ?? this.g.rng.pick(EVENT_IDS.filter((e) => e !== this.last && !(e === 'leak' && this.g.state.leak) && !(e === 'checkpoint' && !this.postSpot()) && !((e === 'stalled' || e === 'convoy') && this.g.traffic.full)));
     this.last = pick;
     if (pick === 'convoy') this.attack(); else this[pick]();
@@ -41,7 +43,7 @@ export class Director {
   /** Пост ставим только на мосту, которого ещё не видно: шлагбаум не вырастает на глазах. */
   private postSpot() { const s = this.g.bridgeAhead(); return s && !this.g.sees(s) ? s : null; }
   /** Место для находки или беды впереди: дальше, если близко всё на виду. */
-  private spot(off: number) { let s = this.g.spotAhead(150, off); for (let d = 190; d <= 430 && this.g.sees(s); d += 40) s = this.g.spotAhead(d, off); return s; }
+  spot(off: number) { let s = this.g.spotAhead(150, off); for (let d = 190; d <= 430 && this.g.sees(s); d += 40) s = this.g.spotAhead(d, off); return s; }
   /** Бандиты выезжают из ближнего логова. Если логова рядом долго нет, приезжают из-за холма. */
   private raid(): boolean {
     const g = this.g, p = g.player.pos, f = g.player.forward;

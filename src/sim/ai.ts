@@ -15,7 +15,7 @@ export interface Brain {
   /** Хозяин: громадина, соперник или крепость, и место в ней. */ giant?: BossId; rival?: RivalId; fort?: number; post?: string;
   grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
-  truce?: number; warned?: boolean; tier?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Уже разъехался с игроком. */ met?: boolean;
+  truce?: number; warned?: boolean; tier?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Видит врага прямо сейчас. */ sure?: boolean; /** Уже разъехался с игроком. */ met?: boolean;
 }
 export const newBrain = (mood: Mood, orbit = 1): Brain => ({
   mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,

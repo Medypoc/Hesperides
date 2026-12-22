@@ -37,7 +37,7 @@ export class Forts {
       const n = b.fort!; if (this.taken(n)) continue; const d = dist2(b, p), here = g.things.some((t) => t.kind === 'store' && dist2(t, b) < 30);
       if (!here) { if (d < CFG.far) this.build(b); continue; }
       if (d > CFG.far + 160) { for (const k of this.crew(n)) g.drop(k); for (const t of g.things.filter((t) => t.kind === 'store' && dist2(t, b) < 30)) g.removeThing(t); if (this.alarm === n) this.alarm = null; continue; }
-      const gate = this.at(b, 0, FORT_R); if (this.alarm !== n && dist2(gate, p) < 88) this.raise(n);
+      const gate = this.at(b, 0, FORT_R); if (this.alarm !== n && dist2(gate, p) < Math.min(88, g.weather.reach * 0.5)) this.raise(n);
       if (this.alarm === n) { const inner = this.crew(n).filter((k) => k.brain.mood === 'parked' && !k.v.rail); if (inner.length && !this.crew(n).some((k) => k.brain.post === 'gate')) { for (const k of inner) k.brain.mood = 'fight'; g.note(`${FORTS[n]!.boss} выезжает лично`, 'bad'); } if (d > 330) this.alarm = null; }
     }
   }

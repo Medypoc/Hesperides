@@ -46,7 +46,7 @@ async function boot() {
     if (a === 'journal') { if (screens.open === 'journal') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('journal'); return; }
     if (a === 'trunk') { if (screens.open === 'trunk') screens.escape(); else if (!screens.open) screens.show('trunk'); return; }
     if (screens.open) return;
-    if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
+    if (a === 'lights') g.weather.toggle(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
     else if (a === 'opt1' || a === 'opt2') { const i = +a[3]! - 1; if (g.state.garage[g.state.active]!.guns[i]) g.guns[i] = !g.guns[i]; }
   };
   const input = new Input(canvas, act, () => { if (!screens.open && g.mode === 'drive') screens.show('menu'); });

@@ -26,6 +26,8 @@ import bosses from '../data/bosses.json';
 import forts from '../data/forts.json';
 import rivals from '../data/rivals.json';
 import gunners from '../data/gunners.json';
+import tales from '../data/tales.json';
+import wilds from '../data/wilds.json';
 import chatter from '../data/chatter.json';
 import epilogue from '../data/epilogue.json';
 import config from '../data/config.json';
@@ -52,6 +54,8 @@ export type TrophyId = keyof typeof style.trophies;
 export type BossId = keyof typeof bosses;
 export type RivalId = keyof typeof rivals;
 export type GunnerId = keyof typeof gunners;
+export type TaleId = keyof typeof tales.tales;
+export type RiderId = keyof typeof tales.riders;
 export type AmmoId = keyof typeof ammo;
 export type GoodId = keyof typeof goods;
 export type UpgradeId = keyof typeof upgrades;
@@ -130,8 +134,11 @@ export type CharId = keyof typeof characters;
 export type QuestId = keyof typeof quests;
 export type JobType = 'delivery' | 'hunt' | 'salvage' | 'courier' | 'smuggle' | 'raid';
 export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; says?: Line[]; /** Условие, после которого человека в баре больше нет. */ gone?: string }
-export interface Reward { money?: number; debt?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string }
-export interface Choice extends Reward { label: string; hint: string; text: string; /** Условие, при котором выбор виден. */ if?: string }
+export interface Reward { money?: number; debt?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string;
+  scrap?: number; xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Сколько слухов о тайниках. */ rumor?: number; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
+/** Проверка навыка: шанс виден заранее, провал ведёт к своей сцене. */
+export interface Check { skill: SkillId; base: number }
+export interface Choice extends Reward { label: string; hint: string; text: string; /** Условие, при котором выбор виден. */ if?: string; check?: Check; fail?: Reward & { text: string } }
 export type Who = CharId | PoiId;
 /** Текст задания: строка или варианты по поступкам, первый подходящий побеждает. */
 export type Told = string | Line[];
@@ -150,6 +157,10 @@ export interface Quest {
 export const FACTIONS = factions as Record<FactionId, { name: string; short: string; color: string; perk: string }>;
 export const CHARS = characters as unknown as Record<CharId, Character>;
 export const QUESTS = quests as unknown as Record<QuestId, Quest>;
+export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; after?: TaleId; wait?: number; if?: string; look: 'people' | 'cart' | 'barrier' | 'crate' | 'bear' | 'camp'; label: string; notice: string; title: string; speaker: string; face?: string[]; text: Told; choices: Choice[] }
+export const TALES = tales.tales as unknown as Record<TaleId, Tale>;
+export const RIDERS = tales.riders as unknown as Record<RiderId, Reward & { name: string; line: string; arrive: string }>;
+export const WILDS = wilds;
 export const CHATTER = chatter;
 export const EPILOGUE = epilogue as unknown as { endings: Record<string, { title: string; text: string }>; heroes: Line[][] };
 export const isPlace = (w: Who): w is PoiId => w in POIS;

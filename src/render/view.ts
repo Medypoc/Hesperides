@@ -12,6 +12,7 @@ import { Fx } from './fx';
 import { VehicleView, lookOf, type Look } from './vehicles';
 import { Builder } from './build';
 import { GiantView } from './giants';
+import { Rain, sceneModel } from './scenes';
 import { C } from './palette';
 import { Eyes, type Scatter } from './scatter';
 import type { Quality } from './quality';
@@ -25,7 +26,7 @@ const SKY: [number, number, number, number, number][] = [
 export class View {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 1, 1500); fx = new Fx();
   zoom = 64; chase = true; camYaw = 0; camPitch = -0.13; private dist = 12; private beams: THREE.Mesh[] = []; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
-  private water = new Water(); private cars = new Map<Vehicle, VehicleView | GiantView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
+  private water = new Water(); private storm = new Rain(); private cars = new Map<Vehicle, VehicleView | GiantView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
   private look = new THREE.Vector3(); private focus = new THREE.Vector3(); private time = 0; private rings: THREE.Mesh[] = []; private first = true; private ray = new THREE.Raycaster();
   private aimLine: THREE.Line; private land: Ground; private props: Scatter[]; /** Прячет сломанный предмет. */ smash: (i: number) => void; private eyes: Eyes; private count = 0;
 
@@ -34,7 +35,7 @@ export class View {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.25;
     this.renderer.shadowMap.autoUpdate = false; this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z));
-    this.scene.add(this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.land.root, props.root, this.water.mesh, this.fx.root);
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.land.root, props.root, this.water.mesh, this.fx.root, this.storm.mesh);
     this.scene.fog = new THREE.Fog(0xffffff, 200, 700); this.scene.background = new THREE.Color();
     for (const id of keys(TOWNS)) {
       const t = TOWNS[id], r = new THREE.Mesh(new THREE.RingGeometry(25.4, 26.4, 48), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));
@@ -99,6 +100,7 @@ export class View {
       g.add(w.root);
     } else if (t.kind === 'checkpoint') g.add(new Builder().box(0.5, 1.5, 0.5, -6, 0.7, 0, C.company).box(11, 0.28, 0.28, 0, 1.35, 0, C.bone).box(1.6, 0.3, 0.3, -3, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 0, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 3, 1.35, 0, 0xb3402a).box(3, 2.6, 3, -9, 1.2, 1, C.company).box(3.6, 0.3, 3.6, -9, 2.6, 1, C.companyDark).cyl(0.08, 0.08, 6, -7, 3, -1, C.wood, 5).box(0.06, 1.1, 1.8, -7, 5.4, -0.1, C.bone).box(0.08, 0.35, 1.8, -7, 5.4, -0.1, C.company).mesh());
     else if (t.kind === 'store') { const b = new Builder().box(4.4, 0.3, 3.4, 0, 0.15, 0, C.wood).box(4.2, 2.2, 0.14, 0, 1.3, -1.6, 0x8a5a42).box(0.14, 2.2, 3.2, -2.1, 1.3, 0, 0x6a4a36).box(0.14, 2.2, 3.2, 2.1, 1.3, 0, 0x6a4a36).box(4.8, 0.14, 3.9, 0, 2.5, 0, 0x7c4632, 0.12); for (const [x, y, z, c] of [[-1.3, 0.8, -0.7, 0xc9a15c], [-0.2, 0.8, -0.8, 0x5b8a94], [1, 0.8, -0.7, 0xb0603c], [-0.8, 1.7, -0.8, 0x6d6a4c], [0.4, 1.7, -0.8, 0xc9a15c]] as const) b.box(1, 0.9, 0.9, x, y, z, c, 0, x * 0.1); g.add(b.cyl(0.4, 0.4, 1, 1.4, 0.8, 0.6, 0xb3402a, 9).cyl(0.4, 0.4, 1, -1.4, 0.8, 0.7, C.company, 9).box(0.5, 0.6, 0.1, 0, 2.1, 1.9, C.brass).mesh()); }
+    else if (t.kind === 'tale' || t.kind === 'cache' || t.kind === 'vein') g.add(sceneModel(t.kind === 'cache' ? 'cache' : t.look!).mesh());
     else if (t.kind === 'junk') g.add(new Builder().cyl(0.5, 0.5, 0.26, 0, 0.3, 0, C.tyre, 10, 0.5).cyl(0.28, 0.28, 0.3, 0, 0.32, 0, C.brass, 8, 0.5).box(0.6, 0.3, 0.4, 0.7, 0.2, 0.3, C.iron, 0, 0.6).box(0.08, 1.6, 0.08, 0, 1, 0, 0xf3cf4a).mesh());
     else if (t.kind === 'pile') g.add(new Builder().box(1.2, 1, 1.2, 0, 0.5, 0, 0xc9a15c).box(1, 0.9, 1, 1.4, 0.45, 0.3, 0x5b8a94, 0, 0.5).box(1, 0.9, 1, 0.5, 1.4, 0.1, 0xb0603c, 0, 0.3).mesh());
     g.position.set(t.x, t.y, t.z); g.rotation.y = t.yaw; return g;
@@ -119,6 +121,8 @@ export class View {
       if (!this.things.has(t.id)) { const o = this.thingModel(t); this.scene.add(o); this.things.set(t.id, o); }
       if (t.kind === 'wreckSmoke' && Math.random() < dt * 14) this.fx.add(t.x, t.y + 1.5, t.z, { color: 0x2f2d2c, vx: 2 + Math.random(), vy: 5 + Math.random() * 2, vz: (Math.random() - 0.5) * 1.2, size: 1.4, grow: 1.5, life: 4 });
       if (t.kind === 'wreck' && Math.random() < dt * 6) this.fx.smoke(t.x, t.y + 1.4, t.z, true, 0.8);
+      if (t.look === 'camp' && Math.random() < dt * 9) this.fx.smoke(t.x, t.y + 1, t.z, false, 0.5);
+      if (t.kind === 'vein' && this.g.wilds.dig?.thing === t && Math.random() < dt * 12) this.fx.smoke(t.x + 0.8, t.y + 3.4, t.z, true, 0.9);
       if (t.kind === 'stalled' && Math.random() < dt * 4) this.fx.smoke(t.x, t.y + 1.8, t.z, false, 0.6);
     }
     const ids = new Set(this.g.mines.map((m) => m.id));
@@ -158,15 +162,17 @@ export class View {
     const t = this.g.state.time; let i = 0; while (i < SKY.length - 2 && SKY[i + 1]![0] < t) i++;
     const a = SKY[i]!, b = SKY[i + 1]!, k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1), sky = c1.setHex(a[1]).lerp(c2.setHex(b[1]), k);
     (this.scene.background as THREE.Color).copy(sky); const fog = this.scene.fog as THREE.Fog; fog.color.copy(sky); const far = this.q.level.sight; fog.near = this.chase ? far * 0.22 : this.zoom + 60; fog.far = this.chase ? far : this.zoom + Math.min(330, far); this.cam.far = Math.max(440, fog.far + 30);
-    this.sun.color.setHex(a[2]).lerp(c2.setHex(b[2]), k); this.sun.intensity = lerp(a[3], b[3], k); this.hemi.intensity = lerp(a[4], b[4], k);
+    // Дождь сереет небо, туман съедает даль, ночью без фар почти ничего не видно.
+    const W = this.g.weather, gray = Math.max(W.rain * 0.7, W.fog * 0.75), dim = 0.3 + 0.7 * smooth(0.18, 0.32, t) * (1 - smooth(0.76, 0.9, t)); sky.lerp(c2.setHex(W.fog > W.rain ? 0xc9ccc4 : 0x7d8a8c).multiplyScalar(dim), gray); (this.scene.background as THREE.Color).copy(sky); fog.color.copy(sky); fog.far *= W.view; fog.near *= 1 - 0.85 * W.fog; const murk = 1 - 0.45 * gray;
+    this.sun.color.setHex(a[2]).lerp(c2.setHex(b[2]), k); this.sun.intensity = lerp(a[3], b[3], k) * murk * (W.dark ? 0.62 : 1); this.hemi.intensity = lerp(a[4], b[4], k) * (1 - 0.12 * gray) * (W.dark ? 0.55 : 1);
     const day = clamp((t - 0.24) / 0.6, 0.12, 0.88), ang = Math.PI * day, P = this.g.player.pos, ahead = this.chase ? 26 : 0, f = { x: P.x + Math.sin(this.camYaw) * ahead, y: P.y, z: P.z + Math.cos(this.camYaw) * ahead }, R = 52 + this.zoom * 0.35, cam = this.sun.shadow.camera;
     this.sun.target.position.set(f.x + this.look.x, f.y, f.z + this.look.z); this.sun.position.set(f.x + this.look.x + Math.cos(ang) * 90, f.y + 35 + Math.sin(ang) * 85, f.z + this.look.z - 45); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = 5; cam.far = 260; cam.updateProjectionMatrix();
-    const v = this.g.player, dark = 1 - smooth(0.2, 0.3, t) * (1 - smooth(0.76, 0.85, t)), h = v.toWorld({ x: 0, y: 0.6, z: v.half[2] }), e = v.toWorld({ x: 0, y: -1.2, z: 24 }); this.lamp.intensity = dark * 260; this.lamp.position.set(h.x, h.y, h.z); this.lamp.target.position.set(e.x, e.y, e.z);
+    const v = this.g.player, dark = 1 - smooth(0.2, 0.3, t) * (1 - smooth(0.76, 0.85, t)), h = v.toWorld({ x: 0, y: 0.6, z: v.half[2] }), e = v.toWorld({ x: 0, y: -1.2, z: 24 }); this.lamp.intensity = (this.g.state.lights ? dark : 0) * 420; this.lamp.position.set(h.x, h.y, h.z); this.lamp.target.position.set(e.x, e.y, e.z);
   }
   render(alpha: number, dt: number) {
     this.time += dt; const driving = this.g.mode === 'drive';
     this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
-    if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
+    this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;
     if (bull) { const m = bull.v.muzzle(0), p = bull.brain.aimLock!, at = this.aimLine.geometry.getAttribute('position') as THREE.BufferAttribute; at.setXYZ(0, m.x, m.y, m.z); at.setXYZ(1, p.x, p.y, p.z); at.needsUpdate = true; }

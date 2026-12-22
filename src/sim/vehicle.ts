@@ -1,6 +1,6 @@
 /** Машина: корпус Rapier и лучевой контроллер подвески. Одинакова для игрока и соперников. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ENGINES, WHEELS, type FactionId, type Spec } from './data';
+import { CFG, ENGINES, WHEELS, type FactionId, type Spec } from './data';
 import type { VehicleState } from './state';
 import { clamp, conj, lerp, rotate, wrap, yawQuat, type Q4, type V3 } from './math';
 import type { Surface, Terrain } from './terrain';
@@ -117,7 +117,7 @@ export class Vehicle {
     let contacts = 0;
     for (let i = 0; i < 4; i++) {
       const left = i % 2 === 0, frontW = i < 2, wear = left ? p.wheelL : p.wheelR;
-      const grip = GRIP[this.surface] * off * (0.55 + 0.45 * wear);
+      const grip = GRIP[this.surface] * (1 - terrain.damp * CFG.weather.wet[this.surface]) * off * (0.55 + 0.45 * wear);
       this.ctrl.setWheelSteering(i, frontW ? this.steer : 0);
       this.ctrl.setWheelEngineForce(i, F / 4);
       const hb = c.handbrake && !frontW;
@@ -127,7 +127,7 @@ export class Vehicle {
       if (this.ctrl.wheelIsInContact(i)) contacts++;
     }
     if (contacts && DRAG[this.surface]) {
-      const k = DRAG[this.surface] * W.drag * this.mass * dt;
+      const k = DRAG[this.surface] * (1 + terrain.damp * (land === 2 ? 0.45 : 0)) * W.drag * this.mass * dt;
       this.body.applyImpulse({ x: -this.vel.x * k, y: 0, z: -this.vel.z * k }, true);
     }
     const right = rotate(this.rot, { x: 1, y: 0, z: 0 });

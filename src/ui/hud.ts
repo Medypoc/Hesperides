@@ -1,6 +1,6 @@
 /** Приборы в дороге. Постоянно видны скорость, топливо, прочность, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
 import type { Game, Out } from '../sim/game';
-import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, TOWNS, WEAPONS, keys, type BossId, type FactionId } from '../sim/data';
+import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId } from '../sim/data';
 import { dueSum } from '../sim/economy';
 import { ROLE_NAME } from '../sim/gang';
 import { stock, xpFor } from '../sim/state';
@@ -8,6 +8,7 @@ import { bandAt } from '../sim/danger';
 import { HALF, SIZE } from '../sim/terrain';
 import { used } from '../sim/trunk';
 import { dist2 } from '../sim/math';
+import { SKY_NAME } from '../sim/weather';
 import type { View } from '../render/view';
 import { groundColor } from '../render/ground';
 import * as THREE from 'three';
@@ -74,6 +75,8 @@ export class Hud {
       dot(P, seen ? '#f4ecd8' : '#6d6250', full ? 6 : 5); if (full) { x.font = '700 24px "PT Sans Narrow",sans-serif'; text(P, `${P.name}${seen && g.quests.mark(id) === '!' ? ' !' : ''}`); }
     }
     const skull = (a: { x: number; z: number }, c: string, big: boolean) => { const [u, v, out] = edge(a); if (out && !full) return; const r = big ? 12 : 8; x.beginPath(); x.moveTo(u, v - r); x.lineTo(u + r, v + r * 0.8); x.lineTo(u - r, v + r * 0.8); x.closePath(); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
+    // Добычу наносим на карту, когда её уже видели вблизи. Тайники на карту никто не наносит.
+    for (const t of g.things) if (t.kind === 'vein' && (g.state.dug[WILDS.digs.findIndex((d) => dist2(d, t) < 140)] !== undefined || dist2(t, p) < 260)) { const [u, v, out] = edge(t); if (out && !full) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#f4ecd8'; x.lineWidth = 2; x.beginPath(); x.rect(u - 5, v - 5, 10, 10); x.fill(); x.stroke(); }
     for (const b of g.forts.list()) skull(b, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c', full);
     for (const id of keys(BOSSES)) if (g.giants.known(id) && !g.giants.done(id)) { const w = g.giants.where(id); skull(w, '#7a3f8c', true); if (full) text(w, BOSSES[id].name); }
     for (const t of g.quests.targets()) { const [u, v] = edge(t), r = full ? 11 : 7; x.save(); x.translate(u, v); x.rotate(Math.PI / 4); x.fillStyle = t.story ? '#f3cf4a' : '#8fe0d8'; x.strokeStyle = '#1c2422'; x.lineWidth = 2.5; x.fillRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.strokeRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.restore(); }
@@ -83,6 +86,11 @@ export class Hud {
     x.save(); x.translate(X(p.x), Z(p.z)); x.rotate(-g.player.yaw + Math.PI); x.beginPath(); x.moveTo(0, -9); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fillStyle = '#fff'; x.fill(); x.strokeStyle = '#1c2422'; x.lineWidth = 2; x.stroke(); x.restore();
   }
 
+  /** Нарисованная карта: кусок земли, крестик и ни одной подписи. */
+  sketch(cv: HTMLCanvasElement, i: number) {
+    const x = cv.getContext('2d')!, W = cv.width, p = this.g.wilds.spots[i]!, span = 420, ox = ((i * 73) % 160) - 80, oz = ((i * 131) % 160) - 80, k = PX / SIZE; x.filter = 'sepia(1) contrast(1.15)'; x.drawImage(this.map, M(p.x + ox) - (span * k) / 2, M(p.z + oz) - (span * k) / 2, span * k, span * k, 0, 0, W, W); x.filter = 'none';
+    const u = W / 2 - (ox / span) * W, v = W / 2 - (oz / span) * W; x.strokeStyle = '#a8281c'; x.lineWidth = 5; x.lineCap = 'round'; x.beginPath(); x.moveTo(u - 9, v - 8); x.lineTo(u + 9, v + 9); x.moveTo(u + 8, v - 9); x.lineTo(u - 9, v + 8); x.stroke();
+  }
   /** Реплика встречного: облачко над машиной и строка в ленте слева. */
   say(e: Extract<Out, { type: 'say' }>) {
     const color = e.faction === 'civil' || e.faction === 'player' ? '#e6dfcc' : FACTIONS[e.faction as FactionId].color, who = e.faction === 'player' ? '' : e.faction === 'civil' ? 'Мирный' : FACTIONS[e.faction as FactionId].short;
@@ -137,7 +145,7 @@ export class Hud {
     if (this.dialKey !== dk) { this.dialKey = dk; $('dSpeed').innerHTML = dial({ id: 'spdD', label: 'Скорость', marks: Array.from({ length: top / 20 + 1 }, (_, i) => String(i * 20)), minor: 4, warn: [sp.vmax / top, 1], body: '<text class="unit" x="80" y="116">км/ч</text><text class="read" id="spd" x="80" y="138"></text>' }); $('dFuel').innerHTML = dial({ id: 'fuelD', label: 'Топливо', marks: ['0', '½', String(Math.round(sp.tank))], minor: 4, warn: [0, 0.2], body: '<text class="unit" x="80" y="116">литры</text><text class="read" id="fueln" x="80" y="138"></text>' }); }
     const due = dueSum(s), m = Math.floor(s.time * 1440);
     this.set('money', `${s.money} $`); this.set('debt', s.debt > 0 ? `Долг ${s.debt} $${due ? `, при въезде спишут ${due} $` : ''}${s.overdue ? ', просрочен' : ''}` : 'Долг выплачен'); $('debt').className = s.overdue ? 'bad' : ''; this.tag('tMoney', `${s.money}:${s.debt}:${due}`);
-    this.set('clock', `День ${s.day}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor((m % 60) / 10) * 10).padStart(2, '0')}`); this.tag('tDay', String(s.day));
+    this.set('clock', `День ${s.day}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor((m % 60) / 10) * 10).padStart(2, '0')}, ${SKY_NAME[s.sky]}${g.weather.dark ? `<br>${s.lights ? 'Фары горят, вас видно издалека' : 'Без огней, вас почти не видно'} <kbd>L</kbd>` : ''}`); this.tag('tDay', `${s.day}:${s.sky}:${s.lights}:${g.weather.dark}`);
     this.set('lvl', `Уровень ${s.level}${s.points ? ` <b class="gold">есть навык</b> <kbd>K</kbd>` : ''}`); $('xp').style.width = `${(s.xp / xpFor(s.level)) * 100}%`; this.tag('tLvl', `${s.level}:${s.points}:${s.xp}`);
     this.needle('spdD', Math.abs(g.player.speed * 3.6) / top); this.needle('fuelD', v.fuel / sp.tank); this.needle('hpD', v.hp / sp.hp);
     this.set('spd', String(Math.round(Math.abs(g.player.speed) * 3.6))); this.set('fueln', `${v.fuel.toFixed(0)}${s.leak ? ' ▼' : ''}`); this.set('hpn', `${Math.max(0, Math.ceil(v.hp))}`);

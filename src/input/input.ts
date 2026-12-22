@@ -2,8 +2,8 @@
 import { clamp } from '../sim/math';
 import type { V3 } from '../sim/math';
 import type { Controls } from '../sim/vehicle';
-export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk';
-const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk' };
+export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk' | 'lights';
+const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk', KeyL: 'lights' };
 export class Input {
   nx = 0; ny = 0; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; private hush = 0; pad = false; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 }; private look = { x: 0, y: 0 };
   constructor(private canvas: HTMLElement, private act: (a: Action) => void, private lost: () => void) {

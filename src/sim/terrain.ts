@@ -72,7 +72,7 @@ function spline(ctrl: number[][], step: number): P2[] {
 }
 
 export class Terrain {
-  heights = new Float32Array(N * N);
+  heights = new Float32Array(N * N); /** Насколько земля мокрая, от 0 до 1. */ damp = 0;
   roads: Road[] = [];
   props: Prop[] = []; fields: Field[] = []; river: RoadPoint[] = []; bridges: { x: number; z: number; y: number; yaw: number; width: number }[] = []; wires: number[][] = []; bases: Base[] = [];
   private seed: number;

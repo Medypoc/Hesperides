@@ -1,6 +1,6 @@
 /** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
 import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
-import { STASH, active, addXp, ammoMax, buildSpec, changeRep, deed, give, has, keep, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
+import { STASH, active, addXp, ammoMax, buildSpec, changeRep, deed, give, has, keep, newVehicle, nightAt, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, canStow, fits, repack, stow, type Item, type ItemId, type Size } from './trunk';
 import { trimWorth, type Trim } from './gear';
 import { clamp } from './math';
@@ -335,21 +335,21 @@ export function takeContract(s: GameState, t: TownId, id: number): string | null
   }
   return null;
 }
-export interface Settled { contract: Contract; pay: number; late: boolean }
+export interface Settled { contract: Contract; pay: number; late: boolean; /** С ночной надбавкой. */ night?: boolean }
 /** Приём контрактов при въезде в город. */
 export function settle(s: GameState, t: TownId): { done: Settled[]; ups: number } {
-  const done: Settled[] = []; let ups = 0;
+  const done: Settled[] = [], night = nightAt(s.time); let ups = 0;
   s.contracts = s.contracts.filter((c) => {
     if (c.lost) return true;
     const ok = c.type === 'hunt' || c.type === 'raid' ? (c.progress ?? 0) >= (c.need ?? 1) : c.type === 'salvage' ? s.scrap >= (c.need ?? 0) : c.to === t;
     if (!ok) return true;
     if (c.type === 'salvage') s.scrap -= c.need!;
     s.trunk = s.trunk.filter((i) => i.contract !== c.id);
-    const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = Math.round((late ? c.pay / 2 : c.pay) * (1 - (s.gunner ? GUNNERS[s.gunner].share : 0)));
+    const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = Math.round((late ? c.pay / 2 : c.pay) * (1 + (night && !late ? CFG.nightPay : 0)) * (1 - (s.gunner ? GUNNERS[s.gunner].share : 0)));
     s.money += pay; s.stats.earned += pay; s.stats.trips++; deed(s, 'trip'); if (c.type === 'smuggle') deed(s, 'smuggle');
     ups += addXp(s, late ? c.xp / 2 : c.xp);
     changeRep(s, c.faction ?? 'company', late ? 0 : c.type === 'duty' ? 1 : c.giver ? 5 : 3);
-    done.push({ contract: c, pay, late });
+    done.push({ contract: c, pay, late, night: night && !late });
     return false;
   });
   return { done, ups };
