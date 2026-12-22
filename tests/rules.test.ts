@@ -95,8 +95,8 @@ describe('правки 0.4', () => {
   const shoot = (g: Game, n: Game['npcs'][0], dmg = 9999) => g.wound(n.v, dmg, 'rear', { x: 0, y: 0, z: -1 }, 1, g.player, n.v.pos);
   it('убивать сдавшегося невыгодно: репутация падает, добычи и опыта нет', () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const s = g.state, p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 9, p.z, 0, 'surrender', 1); n.v.surrendered = true; g.surrendered(n.v);
-    for (let i = 0; i < 100 && !g.dialog; i++) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, device: false, aim: g.aim });
-    expect(g.dialog?.title).toBe('Белый платок'); g.answer(0); while (g.tick - n.brain.truce! <= 91) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, device: false, aim: g.aim });
+    for (let i = 0; i < 100 && !g.dialog; i++) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, fire2: false, device: false, aim: g.aim });
+    expect(g.dialog?.title).toBe('Белый платок'); g.answer(0); while (g.tick - n.brain.truce! <= 91) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, fire2: false, device: false, aim: g.aim });
     const rep = { ...s.rep }, xp = s.xp, kills = s.stats.kills, things = g.things.length; shoot(g, n);
     expect(n.v.dead).toBe(true); expect(s.rep.bandits).toBe(rep.bandits - 25); for (const f of ['company', 'british', 'prospectors'] as const) expect(s.rep[f]).toBe(rep[f] - 10);
     expect(s.xp).toBe(xp); expect(s.stats.kills).toBe(kills); expect(g.things.length).toBe(things);
@@ -162,10 +162,10 @@ describe('кабины, кузова и орудия', () => {
     expect(mountGun(s, 1, 'shotgun')).toBe(true); const m = s.money; expect(E.setBody(s, 'bed', 'van')).toBe(true); expect(s.money).toBe(m); expect(active(s).guns).toEqual(['mg']); expect(s.trunk.map((i) => i.id)).toEqual(['shotgun']);
   });
   it('миноукладчик покупается отдельно, без него мины не падают', () => {
-    const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const s = g.state, c = { throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, device: true, aim: g.aim }; active(s).ammo.mine = 3; g.step(c); expect(g.mines).toHaveLength(0); s.money = 100; expect(E.setBody(s, 'gadget', 'mines')).toBe(true); g.refit(); g.step(c); expect(g.mines).toHaveLength(1);
+    const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const s = g.state, c = { throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, fire2: false, device: true, aim: g.aim }; active(s).ammo.mine = 3; g.step(c); expect(g.mines).toHaveLength(0); s.money = 100; expect(E.setBody(s, 'gadget', 'mines')).toBe(true); g.refit(); g.step(c); expect(g.mines).toHaveLength(1);
   });
   for (const gun of ['mg', 'hmg', 'shotgun', 'cannon', 'rocket'] as const) it(`${gun}: стреляет и ранит цель вблизи`, () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; g.state.garage[0]!.guns = [gun]; for (const a of keys(active(g.state).ammo)) active(g.state).ammo[a] = 200; g.refit(); const f = g.player.forward, n = g.spawnNpc('jackal', 'bandits', g.player.pos.x + f.x * 17, g.player.pos.z + f.z * 17, 0, 'parked', 1), hp = n.v.state.hp; n.brain.decided = true;
-    for (let i = 0; i < 300; i++) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: true, device: false, aim: { ...n.v.pos } }); expect(n.v.state.hp).toBeLessThan(hp - 30); if (gun === 'rocket') expect(g.player.state.hp).toBeGreaterThan(100);
+    for (let i = 0; i < 300; i++) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: true, fire2: false, device: false, aim: { ...n.v.pos } }); expect(n.v.state.hp).toBeLessThan(hp - 30); if (gun === 'rocket') expect(g.player.state.hp).toBeGreaterThan(100);
   });
 });

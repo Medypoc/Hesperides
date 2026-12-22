@@ -97,7 +97,7 @@ export const ENGINES = engines as Record<EngineId, Engine>;
 export const PAINTS = paints as Record<PaintId, { name: string; main: string; dark: string; price: number; gang?: boolean }>;
 /** Таран: во сколько раз больнее чужому и своему борту. */
 export interface Ram { name: string; about: string; price: Record<OwnKind, number>; deal: number; take: number; part: number; push: number; mass: number; vmax: number }
-/** Оснастка на правой кнопке. */
+/** Оснастка на клавише Q. */
 export interface Gadget { name: string; about: string; price: Record<OwnKind, number>; ammo: AmmoId | null; cool: number }
 export const RAMS = rams as Record<RamId, Ram>;
 export const GADGETS = gadgets as Record<GadgetId, Gadget>;
@@ -159,7 +159,7 @@ export interface Quest {
 }
 export const FACTIONS = factions as unknown as Record<FactionId, { name: string; short: string; color: string; perk: string; aid: string; tech: string; shop: TownId; foes: FactionId[] }>;
 /** След поступка: что изменилось и почему. */
-export interface Echo { id: string; if: string; title: string; text: string; town?: TownId; owner?: FactionId; clerk?: [string, string]; about?: string; fx?: { goods?: Partial<Record<TownId, Partial<Record<GoodId, number>>>>; fuel?: Partial<Record<TownId, number>>; mix?: Record<string, number>; pay?: number; late?: number; lure?: number; smuggle?: number; repair?: number; due?: number; toll?: number } }
+export interface Echo { id: string; if: string; title: string; text: string; town?: TownId; owner?: FactionId; about?: string; fx?: { goods?: Partial<Record<TownId, Partial<Record<GoodId, number>>>>; fuel?: Partial<Record<TownId, number>>; mix?: Record<string, number>; pay?: number; late?: number; lure?: number; smuggle?: number; repair?: number; due?: number; toll?: number } }
 export const ECHOES = echoesRaw as unknown as Echo[];
 export const CHARS = characters as unknown as Record<CharId, Character>;
 export const QUESTS = quests as unknown as Record<QuestId, Quest>;

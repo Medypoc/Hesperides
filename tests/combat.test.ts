@@ -32,6 +32,15 @@ describe('0.11: новые орудия', () => {
   });
 });
 
+describe('1.5.4: у каждого орудия свой спуск', () => {
+  it('ЛКМ стреляет из первого, ПКМ из второго, а бандит из всех сразу', () => {
+    const { g, run } = arena({ guns: ['mg', 'shotgun'], kind: 'medium' }, 'jackal', 24), a = active(g.state).ammo, spent = (c: Partial<Controls>) => { const was = { ...a }; run(1.2, { handbrake: true, ...c }); return [was.mg - a.mg, was.shotgun - a.shotgun]; };
+    let [one, two] = spent({ fire: true }); expect(one).toBeGreaterThan(0); expect(two).toBe(0); [one, two] = spent({ fire2: true }); expect(one).toBe(0); expect(two).toBeGreaterThan(0); [one, two] = spent({ fire: true, fire2: true }); expect(one).toBeGreaterThan(0); expect(two).toBeGreaterThan(0);
+const E = arena({}, 'jackal', 24, { mood: 'fight' }), seen = new Set<string>(); E.n.v.state.guns = ['mg', 'shotgun']; E.n.v.state.ammo.mg = E.n.v.state.ammo.shotgun = 200;
+    for (let i = 0; i < 900; i++) { E.g.player.state.hp = E.g.player.spec.hp; E.run(1 / 60, { handbrake: true }); for (const s of E.g.shots) if (s.owner === E.n.v) seen.add(s.gun); } expect([...seen].sort()).toEqual(['mg', 'shotgun']);
+  });
+});
+
 describe('0.11: оснастка', () => {
   it('в дыму бандиты теряют цель', () => {
     const { g, n, run } = arena({ gadget: 'smoke' }, 'jackal', 26, { mood: 'fight', role: 'flank' }); run(1 / 60, { device: true, handbrake: true }); expect(g.field.spills.length).toBeGreaterThan(2); run(0.6, { handbrake: true }); expect(g.field.smoked(n.v.pos, g.player.pos)).toBe(true); const hp = g.player.state.hp; g.shots = []; run(3, { handbrake: true }); expect(g.player.state.hp).toBeGreaterThan(hp - 8); run(9, { handbrake: true }); expect(g.field.spills).toHaveLength(0);

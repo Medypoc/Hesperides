@@ -25,7 +25,7 @@ export class Prologue {
   step(c: Controls, dt: number) {
     if (!this.on) return; const g = this.g, s = g.state, S = this.step_; if (!S) { s.intro = -1; return; } this.hush -= dt; this.lone += dt;
     if (this.told !== s.intro) { if (this.hush > 0) return; this.told = s.intro; this.say(S.say); this.enter(S.id); return; }
-    if (this.hush < -16 && S.id !== 'fight' && this.chatter < PROLOGUE.chat.length) this.say(PROLOGUE.chat[this.chatter++]!.replace('<T>', 'T'));
+    if (this.hush < -16 && S.id !== 'fight' && this.chatter < PROLOGUE.chat.length) this.say(PROLOGUE.chat[this.chatter++]!);
     if (this.check(S.id, c, dt)) this.next();
   }
   private enter(id: string) { const g = this.g; if (id === 'shoot') this.target(); if (id === 'repair') { if (!count(g.state, 'part')) give(g.state, 'part'); g.player.state.hp = Math.min(g.player.state.hp, g.player.spec.hp - 20); } if (id === 'repair' || id === 'trunk' || id === 'loot') this.done.delete(id); }

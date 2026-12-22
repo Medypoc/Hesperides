@@ -42,7 +42,8 @@ export class View {
     for (const id of keys(TOWNS)) {
       const t = TOWNS[id], r = new THREE.Mesh(new THREE.RingGeometry(25.4, 26.4, 48), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));
       r.rotation.x = -Math.PI / 2; r.position.set(t.x, g.terrain.height(t.x, t.z) + 0.3, t.z); this.scene.add(r); this.rings.push(r);
-      // Флаг над площадью показывает, кто держит город.
+      // Флаг над площадью показывает, кто держит город. В Порт-Мёрси его убрали по отзыву: он стоял посреди проезда.
+      if (id === 'port') continue;
       const pole = new Builder().cyl(0.12, 0.16, 15, 0, 7.5, 0, C.wood, 6).mesh(), cloth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), new THREE.MeshLambertMaterial()), at = [t.x + 16, t.z + 16] as const; pole.position.set(at[0], g.terrain.height(...at), at[1]); cloth.position.set(0, 13.4, 2.3); pole.add(cloth); this.scene.add(pole); this.flags.push([id, cloth]);
     }
     this.aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), new THREE.LineBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.85 })); this.aimLine.frustumCulled = false; this.scene.add(this.aimLine);
@@ -147,6 +148,8 @@ export class View {
     if (this.chase && d.y > -0.03) return { x: o.x + d.x * 90, y: o.y + d.y * 90, z: o.z + d.z * 90 };
     const q = this.g.terrain.raycast(o, d); return { x: q.x, y: q.y + 0.9, z: q.z };
   }
+  /** Где машина нарисована в этом кадре: между двумя шагами физики. */
+  at(v: Vehicle): V3 { const a = this.part; return { x: lerp(v.prevPos.x, v.pos.x, a), y: lerp(v.prevPos.y, v.pos.y, a), z: lerp(v.prevPos.z, v.pos.z, a) }; } private part = 1;
   project(p: V3): { x: number; y: number; on: boolean } { const v = new THREE.Vector3(p.x, p.y, p.z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 }; }
 
   /** Насколько камера растянута рывком. */ private rush = 0;
@@ -177,6 +180,7 @@ export class View {
     const v = this.g.player, dark = 1 - smooth(0.2, 0.3, t) * (1 - smooth(0.76, 0.85, t)), h = v.toWorld({ x: 0, y: 0.6, z: v.half[2] }), e = v.toWorld({ x: 0, y: -1.2, z: 24 }); this.lamp.intensity = (this.g.state.lights ? dark : 0) * 420; this.lamp.position.set(h.x, h.y, h.z); this.lamp.target.position.set(e.x, e.y, e.z);
   }
   render(alpha: number, dt: number) {
+    this.part = alpha;
     this.time += dt; const driving = this.g.mode === 'drive';
     this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
     this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }

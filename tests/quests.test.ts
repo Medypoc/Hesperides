@@ -4,7 +4,7 @@ import { DT, Game } from '../src/sim/game';
 import { give, keep, newGame, specOf } from '../src/sim/state';
 import { CHARS, EPILOGUE, POIS, QUESTS, TOWNS, isPlace, keys, type QuestId, type Who } from '../src/sim/data';
 import { idle } from '../src/sim/vehicle';
-import { makeJob, takeJob, settle } from '../src/sim/economy';
+import { makeJob, openOffers, takeJob, settle } from '../src/sim/economy';
 import { Rng } from '../src/sim/rng';
 import { Bot } from './bot';
 import { followRoad } from '../src/sim/ai';
@@ -72,6 +72,15 @@ describe('задания', () => {
     const g = new Game(RAPIER, newGame(1921), 5), seen = new Set<string>();
     for (let d = 1; d < 25; d++) { g.state.day = d; for (const t of keys(TOWNS)) { const p = g.quests.present(t); expect(p.length).toBeGreaterThanOrEqual(3); expect(p.length).toBeLessThanOrEqual(6); expect(p.filter((c) => g.quests.mark(c)).length).toBe(keys(CHARS).filter((c) => CHARS[c].town === t && g.quests.mark(c)).length); if (t === 'port') seen.add(p.join()); } }
     expect(seen.size).toBeGreaterThan(2);
+  });
+  it('каждый открытый контракт можно взять в разговоре, и только в нём', () => {
+    for (let d = 1; d < 13; d++) { const s = newGame(1921); s.level = 1 + (d % 5); s.day = d; const g = new Game(RAPIER, s, d);
+      for (const t of keys(TOWNS)) {
+        g.town = t; const all = openOffers(s, t).map((c) => c.id), had = g.quests.present(t).flatMap((c) => g.quests.deals(t, c).map((k) => k.id)); expect(all.length).toBeGreaterThan(0); expect(had.sort()).toEqual(all.sort());
+        const who = g.quests.present(t).find((c) => g.quests.deals(t, c).length)!, k = g.quests.deals(t, who)[0]!; expect(CHARS[who].faction).not.toBe('bandits'); s.contracts = []; s.trunk = [];
+        g.quests.sit(who); const say = (l: string) => g.quests.options().find((o) => o.label.startsWith(l))!; say(`Контракт: ${k.title}`).run(); expect(g.bar!.line).toContain(k.title); say('Не сегодня').run(); expect(s.contracts).toHaveLength(0);
+        say(`Контракт: ${k.title}`).run(); const yes = say('По рукам'); if (yes.disabled) { expect(yes.hint).toMatch(/Нужна|места/); continue; } yes.run(); expect(s.contracts.map((c) => c.id)).toEqual([k.id]); expect(openOffers(s, t).some((c) => c.id === k.id)).toBe(false); expect(g.quests.options().some((o) => o.label.includes('выпивк'))).toBe(false);
+      } }
   });
   it('работа из бара берётся и оплачивается репутацией своей фракции', () => {
     for (const c of keys(CHARS)) { const s = newGame(1); s.jobs[c] = makeJob(s, c, new Rng(2)); expect(takeJob(s, c)).toBeNull(); const k = s.contracts[0]!, r = s.rep[CHARS[c].faction]; if (k.progress !== undefined) k.progress = k.need; if (k.type === 'salvage') for (let i = 0; i < k.need!; i++) keep(s, 'part'); expect(settle(s, k.to).done, c).toHaveLength(1); expect(s.rep[CHARS[c].faction]).toBe(r + 5); }

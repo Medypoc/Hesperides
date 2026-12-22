@@ -26,7 +26,7 @@ export class Bot {
       if (d < 90) c = steerTo(g, p, this.b, foe.v.pos.x + Math.sin(a) * 24, foe.v.pos.z + Math.cos(a) * 24, 14, DT);
       // Человек целится хуже машины: добавляем медленно гуляющую ошибку.
       const e = Math.sin(g.tick / 23) * 1.3 + Math.sin(g.tick / 71) * 1.4;
-      c.aim = { x: foe.v.pos.x + foe.v.vel.x * t + e, y: foe.v.pos.y, z: foe.v.pos.z + foe.v.vel.z * t - e }; c.fire = d < 60 && (p.heat[0] ?? 0) < 0.8;
+      c.aim = { x: foe.v.pos.x + foe.v.vel.x * t + e, y: foe.v.pos.y, z: foe.v.pos.z + foe.v.vel.z * t - e }; c.fire = c.fire2 = d < 60 && (p.heat[0] ?? 0) < 0.8;
       this.lost = true;
     } else {
       if (this.fight > 2) this.fights.push(this.fight); this.fight = 0;

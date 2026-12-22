@@ -1,7 +1,7 @@
 /** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
 import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
 import { STASH, active, addXp, ammoMax, buildSpec, changeRep, deed, give, has, keep, newVehicle, nightAt, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
-import { ITEMS, canStow, fits, repack, stow, type Item, type ItemId, type Size } from './trunk';
+import { ITEMS, area, canStow, fits, repack, stow, type Item, type ItemId, type Size } from './trunk';
 import { trimWorth, type Trim } from './gear';
 import { clamp } from './math';
 import { creditDay, running } from './ledger';
@@ -339,7 +339,7 @@ export function takeJob(s: GameState, who: CharId): string | null {
   delete s.jobs[who]; s.contracts.push(c); if (c.item) give(s, c.item, { contract: c.id });
   return null;
 }
-export const jobHint = (c: Contract) => `${c.pay} $${c.item ? `, груз: ${ITEMS[c.item].name.toLowerCase()}` : ''}, ${FACTIONS[c.faction ?? 'company'].short}`;
+export const jobHint = (c: Contract) => `${c.pay} $${c.item ? `, груз: ${ITEMS[c.item].name.toLowerCase()}, клеток ${area(c.item)}` : ''}, ${FACTIONS[c.faction ?? 'company'].short}`;
 
 export function takeContract(s: GameState, t: TownId, id: number): string | null {
   const i = s.offers[t].findIndex((c) => c.id === id), c = s.offers[t][i];

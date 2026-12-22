@@ -11,7 +11,7 @@ import { SKY_NAME } from '../sim/weather';
 import type { View } from '../render/view';
 import { groundColor } from '../render/ground';
 import * as THREE from 'three';
-import { DEFS, angle, dial } from './dials';
+import { DEFS, angle, gauge } from './dials';
 import { art } from './cells';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -33,11 +33,12 @@ export class Hud {
   /** Зажат Tab: показать все таблички. */
   all = false; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = '';
   private map: HTMLCanvasElement; /** Бумажная карта для большого экрана: рельеф, вода и дороги, ничего лишнего. */ private chart: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); /** Кого и до какой секунды держим под прицелом, и кто сейчас не за холмом. */ private aimed = { id: -1, t: 0 }; private clear = new Map<number, boolean>(); private peek = 0; private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
+  /** Сглаженная высота подписи над машиной, когда её последний раз было видно, и где подпись стоит на экране. */ private rest = new Map<number, { y: number; saw: number }>(); private spot = new WeakMap<HTMLElement, { x: number; y: number }>();
   constructor(private g: Game, private view: View) {
     $('hud').innerHTML = `${DEFS}
       <div class="top"><div class="tag" id="tMoney"><b id="money"></b><span id="debt"></span></div><div class="tag" id="tDay"><span id="clock"></span></div><div class="tag" id="tLvl"><span id="lvl"></span><i class="bar"><i id="xp"></i></i></div><div class="tag" id="tStock"><span id="stock"></span></div><div class="tag" id="tJobs"><div id="jobs"></div></div></div>
-      <div class="radar"><div class="compass"><canvas id="mini" width="200" height="200" aria-label="Карта вокруг машины"></canvas></div><div class="reads"><div id="goal"></div><div id="town"></div></div></div>
-      <div class="strip"><i class="seg10" id="hpBar"></i><b id="hpn"></b><svg class="car" viewBox="0 0 116 78" role="img" aria-label="Состояние машины"><g transform="translate(-4 84) rotate(-90)">${CAR}</g></svg><b id="fueln"></b><i class="seg10 fuel" id="fuelBar"></i></div><div id="dSpeed"></div>
+      <div class="radar"><div class="compass"><div id="dSpeed"></div><canvas id="mini" width="200" height="200" aria-label="Карта вокруг машины"></canvas></div><div class="reads"><div id="goal"></div><div id="town"></div></div></div>
+      <div class="strip"><i class="seg10" id="hpBar"></i><b id="hpn"></b><svg class="car" viewBox="0 0 116 78" role="img" aria-label="Состояние машины"><g transform="translate(-4 84) rotate(-90)">${CAR}</g></svg><b id="fueln"></b><i class="seg10 fuel" id="fuelBar"></i></div>
       <div id="chat" aria-live="polite"></div>
       <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="hint"></div><div id="prompt"></div><div id="guns"></div>`;
     this.map = document.createElement('canvas'); this.chart = document.createElement('canvas'); this.paintMap();
@@ -114,10 +115,15 @@ export class Hud {
   /** Реплика встречного: облачко над машиной и строка в ленте слева. */
   say(e: Extract<Out, { type: 'say' }>) {
     const color = e.faction === 'civil' || e.faction === 'player' ? '#e6dfcc' : FACTIONS[e.faction as FactionId].color, who = e.faction === 'player' ? '' : e.faction === 'civil' ? 'Мирный' : FACTIONS[e.faction as FactionId].short;
-    let b = this.talk.get(e.id); if (e.faction !== 'player') { if (!b) { b = { el: document.createElement('div'), t: 0 }; b.el.className = 'bubble'; this.labels.append(b.el); this.talk.set(e.id, b); } b.el.textContent = e.text; b.el.style.borderColor = color; b.t = 3 + e.text.length * 0.045; }
+    let b = this.talk.get(e.id); if (e.faction !== 'player') { if (!b) { b = { el: document.createElement('div'), t: 0 }; b.el.className = 'bubble'; b.el.append(document.createElement('p')); this.labels.append(b.el); this.talk.set(e.id, b); } const p = b.el.firstElementChild as HTMLElement; p.textContent = e.text; p.style.borderColor = color; b.el.hidden = false; p.style.left = `${-Math.round(p.offsetWidth / 2)}px`; b.t = 3 + e.text.length * 0.045; }
     const line = document.createElement('p'), n = document.createElement('b'), box = $('chat'); n.textContent = `${e.name}${who && `, ${who}`}: `; n.style.color = color; line.append(n, e.text); box.append(line); while (box.children.length > 5) box.firstChild!.remove(); setTimeout(() => line.classList.add('old'), 14000);
   }
 
+  /** Ставит подпись ровно на пиксель экрана: между пикселями буквы плывут. Сдвиг меньше пикселя не замечает, поэтому подпись не дрожит. */
+  private stick(el: HTMLElement, x: number, y: number) {
+    const o = this.spot.get(el); if (o && Math.abs(o.x - x) < 0.9 && Math.abs(o.y - y) < 0.9) return;
+    const q = devicePixelRatio || 1, n = { x: Math.round(x * q) / q, y: Math.round(y * q) / q }; this.spot.set(el, n); el.style.transform = `translate(${n.x}px,${n.y}px)`;
+  }
   pop(e: Extract<Out, { type: 'hit' }>) {
     if (!e.mine && !e.own) return; const p = this.view.project(e.pos); if (!p.on) return;
     const now = performance.now(), u = this.sum; if (u.el && !e.part && !e.own && now - u.t < 90 && Math.hypot(e.pos.x - u.x, e.pos.z - u.z) < 5) { u.dmg += e.dmg; u.t = now; u.el.textContent = String(Math.round(u.dmg)); return; } // Картечь складывается в одно число.
@@ -136,16 +142,18 @@ export class Hud {
     for (const n of g.npcs) { const d = dist2(n.v.pos, g.player.pos); if (!foe(n) || !this.clear.get(n.v.id)) continue; const c = this.view.project(n.v.pos), k = this.view.project({ x: n.v.pos.x, y: n.v.pos.y + n.v.half[2], z: n.v.pos.z }); if (!c.on) continue; const e = Math.hypot(c.x - mx, c.y - my), r = Math.max(26, Math.abs(k.y - c.y) * 1.25); if (e < r && d < close) { close = d; over = n; } }
     if (over) this.aimed = { id: over.v.id, t: this.clock + 0.7 }; const lit = this.aimed.t > this.clock ? this.aimed.id : -1; this.view.mark = g.npcs.find((n) => n.v.id === lit)?.v ?? null;
     for (const n of g.npcs) {
-      const v = n.v, p = this.view.project({ x: v.pos.x, y: v.pos.y + v.half[1] + 2, z: v.pos.z }); ids.add(v.id); let el = this.bars.get(v.id);
-      if (!el) { el = document.createElement('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.innerHTML = `<span>${esc(n.brain.name ?? v.spec.name)}${!n.brain.name && v.faction === 'bandits' && n.brain.tier ? `, ${CFG.grade.names[n.brain.tier]}` : ''}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small>`; this.labels.append(el); this.bars.set(v.id, el); }
-      const calm = v.ally || (v.faction !== 'bandits' && !n.brain.provoked); const away = dist2(v.pos, g.player.pos), hot = v.id === lit, show = p.on && !v.segs && (hot || (v.state.kind !== 'gate' && !!this.clear.get(v.id) && away < (calm ? CALM : NEAR))); el.hidden = !show; const b = this.talk.get(v.id); if (b) { b.t -= dt; b.el.hidden = !p.on || away > 110; b.el.style.transform = `translate(${p.x}px,${p.y - 34}px) translate(-50%,-100%)`; } if (!show) continue; el.classList.toggle('calm', !hot && !v.ally); el.classList.toggle('hot', hot); el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-100%)`; (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
+      // Подпись стоит там же, где нарисована машина, а не где её посчитала физика, и не подпрыгивает вместе с рессорами.
+      const v = n.v, at = this.view.at(v), up = at.y + v.half[1] + 2, R = this.rest.get(v.id) ?? { y: up, saw: -9 }; R.y += (up - R.y) * (1 - Math.exp(-dt * 7)); R.y = Math.min(up + 0.4, Math.max(up - 0.4, R.y)); if (this.clear.get(v.id)) R.saw = this.clock; this.rest.set(v.id, R);
+      const p = this.view.project({ x: at.x, y: R.y, z: at.z }); ids.add(v.id); let el = this.bars.get(v.id);
+      if (!el) { el = document.createElement('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.hidden = true; el.innerHTML = `<div><span>${esc(n.brain.name ?? v.spec.name)}${!n.brain.name && v.faction === 'bandits' && n.brain.tier ? `, ${CFG.grade.names[n.brain.tier]}` : ''}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small></div>`; this.labels.append(el); this.bars.set(v.id, el); }
+      const calm = v.ally || (v.faction !== 'bandits' && !n.brain.provoked); const away = dist2(v.pos, g.player.pos), hot = v.id === lit, show = p.on && !v.segs && (hot || (v.state.kind !== 'gate' && this.clock - R.saw < 0.7 && away < (calm ? CALM : NEAR) + (el.hidden ? 0 : 8))); el.hidden = !show; const b = this.talk.get(v.id); if (b) { b.t -= dt; b.el.hidden = !p.on || away > 110; this.stick(b.el, p.x, p.y - 34); } if (!show) continue; el.classList.toggle('calm', !hot && !v.ally); el.classList.toggle('hot', hot); this.stick(el, p.x, p.y); (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
       const st = v.state.parts, note = v.surrendered ? 'сдаётся' : v.fire > 0 ? 'горит' : n.brain.mood === 'flee' ? 'уходит' : st.gun <= 0.12 ? 'орудие разбито' : Math.min(st.wheelL, st.wheelR) < 0.4 ? 'пробито колесо' : st.engine < 0.4 ? 'двигатель повреждён' : ''; const s = el.querySelector('small')!; if (s.textContent !== note) s.textContent = note;
       const d = Math.hypot(p.x - mx, p.y - my); if (foe(n) && show && d < 330 && d < best) { best = d; aimed = n; }
     }
-    for (const [id, el] of this.bars) if (!ids.has(id)) { el.remove(); this.bars.delete(id); }
+    for (const [id, el] of this.bars) if (!ids.has(id)) { el.remove(); this.bars.delete(id); this.rest.delete(id); }
     for (const [id, b] of this.talk) if (b.t <= 0 || !ids.has(id)) { b.el.remove(); this.talk.delete(id); }
     const pl = g.player, off = Math.abs(((Math.atan2(pl.toLocal(g.aim).x, pl.toLocal(g.aim).z) - pl.turret + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    this.reticle.style.transform = `translate(${mx}px,${my}px)`; const live = pl.state.guns.map((k, i) => (k && g.guns[i] ? i : -1)).filter((i) => i >= 0), hot = live.length > 0 && live.every((i) => (pl.jammed[i] ?? 0) > 0), heat = Math.max(0, ...live.map((i) => pl.heat[i] ?? 0));
+    this.reticle.style.transform = `translate(${mx}px,${my}px)`; const live = pl.state.guns.map((k, i) => (k ? i : -1)).filter((i) => i >= 0), hot = live.length > 0 && live.every((i) => (pl.jammed[i] ?? 0) > 0), heat = Math.max(0, ...live.map((i) => pl.heat[i] ?? 0));
     this.reticle.className = `ret${hot ? ' hot' : off < 0.08 ? ' on' : ''}`; this.reticle.style.setProperty('--heat', String(hot ? 1 : Math.min(1, heat)));
     // В виде от третьего лица отдельная метка показывает, куда уже довернулась башня.
     const R = Math.max(12, dist2(g.aim, pl.pos)), yaw = pl.yaw + pl.turret, gp = this.view.project({ x: pl.pos.x + Math.sin(yaw) * R, y: g.aim.y, z: pl.pos.z + Math.cos(yaw) * R }); this.barrel.hidden = !this.view.chase || !gp.on || off < 0.03; this.barrel.style.transform = `translate(${gp.x}px,${gp.y}px)`;
@@ -165,14 +173,14 @@ export class Hud {
   }
   private panel() {
     const g = this.g, s = g.state, v = g.player.state, sp = g.player.spec, room = sp.grid[0] * sp.grid[1], full = used(s.trunk), parts = count(s, 'part'), spare = stock(s, 'part') - parts;
-    // Шкалы зависят от машины: перерисовываем циферблаты только при её смене.
+    // Шкалы зависят от машины: перерисовываем циферблат только при её смене.
     const top = Math.ceil((sp.vmax * 1.15) / 20) * 20, dk = `${top}:${sp.tank}`;
-    if (this.dialKey !== dk) { this.dialKey = dk; $('dSpeed').innerHTML = dial({ id: 'spdD', label: 'Скорость', marks: Array.from({ length: top / 20 + 1 }, (_, i) => String(i * 20)), minor: 4, warn: [sp.vmax / top, 1], body: '<text class="unit" x="80" y="116">км/ч</text><text class="read" id="spd" x="80" y="138"></text>' }); }
+    if (this.dialKey !== dk) { this.dialKey = dk; $('dSpeed').innerHTML = gauge(top, sp.vmax); }
     const due = dueSum(s), m = Math.floor(s.time * 1440);
     this.set('money', `${s.money} $`); this.set('debt', s.debt > 0 ? `Долг ${s.debt} $${due ? `, при въезде спишут ${due} $` : ''}${s.overdue ? ', просрочен' : ''}` : 'Долг выплачен'); $('debt').className = s.overdue ? 'bad' : ''; this.tag('tMoney', `${s.money}:${s.debt}:${due}`);
     this.set('clock', `День ${s.day}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor((m % 60) / 10) * 10).padStart(2, '0')}, ${SKY_NAME[s.sky]}${g.weather.dark ? `<br>${s.lights ? 'Фары горят, вас видно издалека' : 'Без огней, вас почти не видно'} <kbd>L</kbd>` : ''}`); this.tag('tDay', `${s.day}:${s.sky}:${s.lights}:${g.weather.dark}`);
     this.set('lvl', `Уровень ${s.level}${s.points ? ` <b class="gold">есть навык</b> <kbd>K</kbd>` : ''}`); $('xp').style.width = `${(s.xp / xpFor(s.level)) * 100}%`; this.tag('tLvl', `${s.level}:${s.points}:${s.xp}`);
-    this.needle('spdD', Math.abs(g.player.speed * 3.6) / top); $('hpBar').style.setProperty('--k', String(Math.max(0, v.hp / sp.hp))); $('fuelBar').style.setProperty('--k', String(v.fuel / sp.tank));
+    this.needle('spd', Math.abs(g.player.speed * 3.6) / top); $('hpBar').style.setProperty('--k', String(Math.max(0, v.hp / sp.hp))); $('fuelBar').style.setProperty('--k', String(v.fuel / sp.tank));
     this.set('spd', String(Math.round(Math.abs(g.player.speed) * 3.6))); this.set('fueln', `${v.fuel.toFixed(0)}<small>л${s.leak ? ' ▼' : ''}</small>`); this.set('hpn', `${Math.max(0, Math.ceil(v.hp))}`);
     $('fuelBar').classList.toggle('alarm', v.fuel < sp.tank * 0.15 || !!s.leak); $('hpBar').classList.toggle('alarm', v.hp < sp.hp * 0.3);
     const plate = $('aA'); plate.style.strokeWidth = String(2 + sp.armor * 1.1); plate.style.stroke = g.lastDamage ? '#ff5a3c' : '#b98d3e';
@@ -180,7 +188,7 @@ export class Hud {
     this.set('stock', `<span>Багажник <b>${full}/${room}</b></span><span>Запчасти <b>${parts}</b>${spare ? ` и ${spare} на складе` : ''}</span>${s.apples ? `<span class="gold">Золотое яблоко <b>${s.apples}</b></span>` : ''}`); this.tag('tStock', `${full}:${room}:${parts}:${s.apples}`);
     // Орудия: рисунок, остаток патронов числом и столбиком, перегрев или перезарядка темнит рисунок снизу вверх.
     const cell = (key: string, pic: string, n: number, max: number, low: number, cool: number, on: boolean) => `<div class="gun${on ? '' : ' off'}${n < low ? ' low' : ''}"><kbd>${key}</kbd><span class="ico">${pic}<i style="height:${Math.round(Math.min(1, cool) * 100)}%"></i></span><b>${n}</b><u style="--k:${Math.min(1, n / max).toFixed(2)}"></u></div>`;
-    const G = GADGETS[v.gadget]; this.set('guns', v.guns.map((k, i) => { if (!k) return ''; const w = WEAPONS[k], A = AMMO[w.ammo], jam = (g.player.jammed[i] ?? 0) > 0; return cell(String(i + 1), art(k), v.ammo[w.ammo], A.max, A.low, w.heat ? (jam ? 1 : g.player.heat[i] ?? 0) : (g.player.cool[i] ?? 0) / w.interval, !!g.guns[i]); }).join('') + (G.ammo ? cell('ПКМ', GEAR[G.ammo] ?? '', v.ammo[G.ammo], AMMO[G.ammo].max, 1, g.player.mineCool / G.cool, v.ammo[G.ammo] > 0) : '') + (has(s, 'boost') ? `<div class="gun rush${g.player.boost > 0 ? ' go' : ''}"><kbd>Shift</kbd><span class="ico"><svg viewBox="0 0 50 32"><path d="M6 6l10 10L6 26h7l10-10L13 6zM22 6l10 10-10 10h7l10-10L29 6z" fill="#2b2318"/></svg><i style="height:${Math.round(Math.min(1, g.player.boostCool / g.player.boostWait) * 100)}%"></i></span></div>` : ''));
+    const G = GADGETS[v.gadget]; this.set('guns', v.guns.map((k, i) => { if (!k) return ''; const w = WEAPONS[k], A = AMMO[w.ammo], jam = (g.player.jammed[i] ?? 0) > 0; return cell(i ? 'ПКМ' : 'ЛКМ', art(k), v.ammo[w.ammo], A.max, A.low, w.heat ? (jam ? 1 : g.player.heat[i] ?? 0) : (g.player.cool[i] ?? 0) / w.interval, true); }).join('') + (G.ammo ? cell('Q', GEAR[G.ammo] ?? '', v.ammo[G.ammo], AMMO[G.ammo].max, 1, g.player.mineCool / G.cool, v.ammo[G.ammo] > 0) : '') + (has(s, 'boost') ? `<div class="gun rush${g.player.boost > 0 ? ' go' : ''}"><kbd>Shift</kbd><span class="ico"><svg viewBox="0 0 50 32"><path d="M6 6l10 10L6 26h7l10-10L13 6zM22 6l10 10-10 10h7l10-10L29 6z" fill="#2b2318"/></svg><i style="height:${Math.round(Math.min(1, g.player.boostCool / g.player.boostWait) * 100)}%"></i></span></div>` : ''));
     const goal = g.goal(); const far = (a: { x: number; z: number }) => { const d = dist2(a, g.player.pos); return d < 1000 ? `${Math.round(d / 10) * 10} м` : `${(d / 1000).toFixed(1).replace('.', ',')} км`; }; this.set('goal', goal ? `<b>${far(goal)}</b>${esc(goal.name)}` : '');
     const home = keys(TOWNS).sort((a, b) => dist2(TOWNS[a], g.player.pos) - dist2(TOWNS[b], g.player.pos))[0]!; this.set('town', goal && dist2(goal, TOWNS[home]) < 40 ? '' : `<b>${far(TOWNS[home])}</b>${TOWNS[home].name}`);
     const jobs = s.contracts.map((c) => `<div>${esc(c.title)}${c.lost ? ', груз потерян' : c.type === 'express' ? ` <b class="${c.timeLeft! < 40 ? 'bad' : ''}">${c.timeLeft! > 0 ? `${Math.floor(c.timeLeft! / 60)}:${String(Math.floor(c.timeLeft! % 60)).padStart(2, '0')}` : 'опоздал'}</b>` : c.need && c.progress !== undefined ? ` ${c.progress}/${c.need}` : c.type === 'salvage' ? ` ${Math.min(parts + spare, c.need!)}/${c.need}` : ''}</div>`).join('');
@@ -195,7 +203,7 @@ export class Hud {
     const g = this.g, s = g.state; let h = '';
     const L = g.prologue.step_; if (L) { this.set('hint', `${L.goal}<small>Урок ${s.intro + 1} из ${PROLOGUE.steps.length}. Пропустить можно в паузе, <kbd>Esc</kbd></small>`); return; }
     if (s.hint < 1) { h = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем, <kbd>Пробел</kbd> ручник. Порт-Мёрси рядом: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>'; if (g.atTown) s.hint = 1; }
-    else if (g.hostiles().length && !this.seen.has('fight')) { h = 'Мышь крутит камеру и наводит орудие, <kbd>ЛКМ</kbd> огонь. Цельтесь в кружок впереди врага, а толстую броню берите пушкой или крупным калибром'; if (s.stats.kills) this.seen.add('fight'); }
+    else if (g.hostiles().length && !this.seen.has('fight')) { h = 'Мышь крутит камеру и наводит орудия: <kbd>ЛКМ</kbd> огонь из первого, <kbd>ПКМ</kbd> из второго. Цельтесь в кружок впереди врага, а толстую броню берите пушкой или крупным калибром'; if (s.stats.kills) this.seen.add('fight'); }
     else if (s.contracts.length && s.stats.trips === 0) h = 'Круг на карте показывает цель. Большая дорога длиннее и спокойнее, тропа короче, но мимо лагеря бандитов';
     else if (!Object.keys(s.quests).length && s.stats.trips < 4) h = 'В баре Порт-Мёрси сидит мистер Пайк, у него дело к вашему отцу. Журнал заданий: <kbd>J</kbd>, багажник: <kbd>I</kbd>, деньги: <kbd>Tab</kbd>';
     this.set('hint', h);

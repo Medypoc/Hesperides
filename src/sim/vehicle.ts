@@ -10,8 +10,8 @@ export type R = typeof RAPIER;
 export type Faction = 'player' | 'civil' | FactionId;
 /** Куда смотрит камера: направление, половина угла обзора и дальность. */
 export interface Eye { yaw: number; half: number; far: number }
-export interface Controls { throttle: number; steer: number; handbrake: boolean; boost: boolean; aim: V3; fire: boolean; device: boolean; eye?: Eye }
-export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, boost: false, aim: { x: 0, y: 0, z: 0 }, fire: false, device: false });
+export interface Controls { throttle: number; steer: number; handbrake: boolean; boost: boolean; aim: V3; /** Первое орудие. */ fire: boolean; /** Второе орудие. */ fire2: boolean; device: boolean; eye?: Eye }
+export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, boost: false, aim: { x: 0, y: 0, z: 0 }, fire: false, fire2: false, device: false });
 
 const GRIP: Record<Surface, number> = { road: 1, track: 0.86, grass: 0.74, sand: 0.6, mud: 0.42, water: 0.4 };
 const DRAG: Record<Surface, number> = { road: 0, track: 0.05, grass: 0.12, sand: 0.3, mud: 0.62, water: 1.0 };

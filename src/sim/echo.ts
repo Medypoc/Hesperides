@@ -16,7 +16,6 @@ const HOME: Record<TownId, FactionId> = { port: 'company', wells: 'company', cro
 export const owner = (s: GameState, t: TownId): FactionId => echoes(s).findLast((e) => e.town === t && e.owner)?.owner ?? HOME[t];
 /** Чья контора даёт работу. В форте контора всегда при Компании. */
 export const office = (s: GameState, t: TownId): FactionId => (t === 'crown' ? 'company' : owner(s, t));
-export const clerk = (s: GameState, t: TownId) => echoes(s).findLast((e) => e.town === t && e.clerk)?.clerk;
 export const about = (s: GameState, t: TownId) => echoes(s).findLast((e) => e.town === t && e.about)?.about;
 
 /** Долг погашен: Компания это запомнит и придумает новый способ вас удержать. */

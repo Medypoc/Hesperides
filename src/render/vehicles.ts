@@ -30,14 +30,35 @@ function wheelGeo(r: number, w: number, kind: number, type: WheelId = 'road') {
   else { b.cyl(r * 0.74, r * 0.74, w + 0.03, 0, 0, 0, 0x3a3029, 9, 0, 0, X).cyl(r * 0.2, r * 0.2, w + 0.16, 0, 0, 0, C.brass, 6, 0, 0, X); for (let i = 0; i < 4; i++) b.box(w + 0.08, r * 1.42, 0.08, 0, 0, 0, kind ? 0x8f918a : 0x9b7a50, i * 0.785); }
   return b.weather(-r, r * 2, 0.7).geo();
 }
-/** Гусеница вместо заднего колеса: лента из траков вокруг катков. Не крутится целиком, поэтому стоит ровно. */
-function trackGeo(r: number, w: number) {
-  const X = Math.PI / 2, b = new Builder(), L = r * 1.5, W = w * 1.35;
-  for (const [z, q] of [[-L, r * 0.62], [L, r * 0.62], [-L * 0.36, r * 0.42], [L * 0.36, r * 0.42]] as const) b.cyl(q, q, W * 0.8, 0, z === L || z === -L ? -r * 0.36 : -r * 0.56, z, 0x3a3029, 9, 0, 0, X).cyl(q * 0.4, q * 0.4, W * 1.06, 0, z === L || z === -L ? -r * 0.36 : -r * 0.56, z, C.brass, 6, 0, 0, X);
-  b.box(W * 0.5, r * 0.5, L * 1.9, 0, -r * 0.4, 0, 0x4d565a);
-  for (let i = 0; i < 9; i++) { const z = (i - 4) * L * 0.25; b.box(W, r * 0.13, L * 0.2, 0, -r * 0.98, z, 0x2b2927).box(W, r * 0.13, L * 0.2, 0, r * 0.28, z, 0x34312d); }
-  for (const s of [-1, 1]) for (let i = 1; i < 6; i++) { const a = (i / 6) * Math.PI; b.box(W, r * 0.13, r * 0.3, 0, -r * 0.35 + Math.cos(a) * r * 0.64, s * (L + Math.sin(a) * r * 0.64), 0x2b2927, s * (a - Math.PI) * -1); }
-  return b.weather(-r, r * 2, 0.8).geo();
+/** Гусеница вместо заднего колеса: рама стоит, а траки и катки бегут. Кадров столько, сколько нужно на два трака, дальше рисунок повторяется. */
+const FRAMES = 8, PADS = 26;
+/** Длина ленты в радиусах колеса: две прямые и две полуокружности. */
+const LOOP = 6 + Math.PI * 2 * 0.64;
+function trackGeo(r: number, w: number) { return new Builder().box(w * 0.68, r * 0.46, r * 2.7, 0, -r * 0.36, 0, 0x4d565a).box(w * 0.72, r * 0.1, r * 1.5, 0, -r * 0.2, 0, C.brass).weather(-r, r * 2, 0.8).geo(); }
+/** Точка ленты на расстоянии s от переднего нижнего края, если идти назад по земле. a это поворот трака. */
+function belt(s: number, r: number): { y: number; z: number; a: number } {
+  const L = 1.5, q = 0.64, half = Math.PI * q; s = ((s % LOOP) + LOOP) % LOOP;
+  if (s < 2 * L) return { y: -0.99 * r, z: (L - s) * r, a: 0 }; s -= 2 * L;
+  if (s < half) { const f = s / q; return { y: (-0.35 - Math.cos(f) * q) * r, z: (-L - Math.sin(f) * q) * r, a: f }; } s -= half;
+  if (s < 2 * L) return { y: 0.29 * r, z: (s - L) * r, a: Math.PI }; s -= 2 * L;
+  const f = s / q; return { y: (-0.35 + Math.cos(f) * q) * r, z: (L + Math.sin(f) * q) * r, a: Math.PI + f };
+}
+/** Кадры бегущей ленты. Траки через один светлее, иначе движения не видно. У одинаковых машин кадры общие. */
+const reels = new Map<string, THREE.BufferGeometry[]>();
+function treads(r: number, w: number): THREE.BufferGeometry[] {
+  const key = `${r}:${w}`, old = reels.get(key); if (old) return old; const X = Math.PI / 2, W = w * 1.35, step = LOOP / PADS;
+  const list = Array.from({ length: FRAMES }, (_, k) => {
+    const b = new Builder(), run = (k / FRAMES) * step * 2;
+    for (let i = 0; i < PADS; i++) { const p = belt(i * step + run, r); b.box(W, r * 0.11, r * step * 0.8, 0, p.y, p.z, i % 2 ? 0x24211f : 0x5d5850, p.a).box(W * 0.9, r * 0.07, r * step * 0.2, 0, p.y - Math.cos(p.a) * r * 0.07, p.z - Math.sin(p.a) * r * 0.07, i % 2 ? 0x3a3530 : 0x8a8172, p.a); }
+    for (const [z, y, q] of [[-1.5, -0.35, 0.54], [1.5, -0.35, 0.54], [-0.54, -0.52, 0.38], [0.54, -0.52, 0.38]] as const) {
+      // Спиц столько, чтобы за два трака каток повернулся ровно на одну спицу: тогда и он крутится без рывка.
+      const n = Math.max(3, Math.round((2 * Math.PI * q) / (step * 2))), turn = (k / FRAMES) * ((2 * Math.PI) / n);
+      b.cyl(q * r, q * r, W * 0.8, 0, y * r, z * r, 0x3a3029, 12, 0, 0, X).cyl(q * r * 0.3, q * r * 0.3, W * 1.0, 0, y * r, z * r, C.brass, 6, 0, 0, X);
+      for (let i = 0; i < n; i++) { const f = turn + (i / n) * Math.PI * 2; b.box(W * 0.88, q * r * 0.62, q * r * 0.2, 0, y * r + Math.cos(f) * q * r * 0.56, z * r + Math.sin(f) * q * r * 0.56, 0x9b7a50, f); }
+    }
+    return b.geo();
+  });
+  reels.set(key, list); return list;
 }
 /** Пять орудий, пять силуэтов: щиток, кожух с кассетой, раструб, длинный ствол, рама с ракетами. */
 export function gunMesh(g: GunId) {
@@ -145,22 +166,26 @@ function spoils(b: Builder, l: Look, F: VehicleKind) {
 }
 export class VehicleView {
   root = new THREE.Group(); wheels: THREE.Mesh[] = []; guns: THREE.Mesh[] = []; spin = 0; flag: THREE.Mesh | null = null; key = ''; age = 0;
-  private bodyMesh: THREE.Mesh; /** Пятно под машиной, когда настоящих теней нет. */ blob: THREE.Mesh;
+  private bodyMesh: THREE.Mesh; /** Ленты гусениц и их кадры. */ private belts: THREE.Mesh[] = []; private reel: THREE.BufferGeometry[] = []; /** Пятно под машиной, когда настоящих теней нет. */ blob: THREE.Mesh;
   constructor(public v: Vehicle | null, public look: Look) {
     this.bodyMesh = body(look); this.root.add(this.bodyMesh);
     const F = frameOf(look), s = VEHICLES[F], light = LIGHT.has(F), wide = light ? 0.26 : 0.4, track = look.wheels === 'track', geos = track ? [wheelGeo(s.wheelRadius, wide, 0), trackGeo(s.wheelRadius, wide)] : [0, 1, 2].map((k) => wheelGeo(s.wheelRadius, wide, k, look.wheels));
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[track ? (i < 2 ? 0 : 1) : [0, 1, 2, 0][(i + look.kind.length) % 4]!]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
+    if (track) { this.reel = treads(s.wheelRadius, wide); for (const i of [2, 3]) { const m = new THREE.Mesh(this.reel[0]!, this.bodyMesh.material); m.castShadow = true; this.wheels[i]!.add(m); this.belts.push(m); } }
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(1, 14), blobMat); this.blob.rotation.x = -Math.PI / 2; this.blob.scale.set(s.size[0]! * 0.72, s.size[2]! * 0.62, 1); this.blob.position.y = -s.size[1]! / 2 - 0.3 - s.wheelRadius + 0.1; this.blob.visible = false; this.root.add(this.blob);
     look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i); m.position.set(at.x, at.y, at.z); if (light && k !== 'mg' && k) { const q = k === 'shotgun' ? 0.78 : 0.62; m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; } this.root.add(m); this.guns.push(m); });
   }
   /** Задние колёса лёгких машин крупнее передних: отсюда посадка кузнечика. */
   private fit(i: number) { const F = frameOf(this.look); return F === 'buggy' ? (this.look.wheels === 'track' ? 1 : i < 2 ? 0.86 : 1.12) : !LIGHT.has(F) || F === 'light' ? 1 : i < 2 ? 0.92 : 1.16; }
+  /** Прокручивает ленты на столько же, на сколько повернулись колёса. */
+  roll() { if (!this.belts.length) return; const k = Math.floor((this.spin / ((LOOP / PADS) * 2)) * FRAMES) % FRAMES; for (const m of this.belts) m.geometry = this.reel[(k + FRAMES) % FRAMES]!; }
   /** ground даёт видимую высоту дороги: колесо не должно в неё уходить. */
   sync(a: number, dt: number, ground?: (x: number, z: number) => number) {
     const v = this.v!; this.age += dt;
     this.root.position.set(v.prevPos.x + (v.pos.x - v.prevPos.x) * a, v.prevPos.y + (v.pos.y - v.prevPos.y) * a, v.prevPos.z + (v.pos.z - v.prevPos.z) * a);
     qa.set(v.prevRot.x, v.prevRot.y, v.prevRot.z, v.prevRot.w); qb.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w); this.root.quaternion.slerpQuaternions(qa, qb, a);
     this.spin += (v.speed / v.spec.wheelRadius) * dt;
+    this.roll();
     const broken = v.state.parts;
     for (let i = 0; i < 4; i++) {
       const w = v.wheel(i), m = this.wheels[i]!, worn = (i % 2 ? broken.wheelR : broken.wheelL) < 0.4;

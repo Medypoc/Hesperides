@@ -15,7 +15,7 @@ export class Field {
   constructor(private g: Game) {}
   clear() { this.spills = []; this.ropes = []; }
 
-  /** Оснастка на правой кнопке. Возвращает правду, если сработала. */
+  /** Оснастка на клавише Q. Возвращает правду, если сработала. */
   use(v: Vehicle, cool = 0): boolean {
     const g = this.g, id = v.state.gadget as GadgetId, G = GADGETS[id], own = v === g.player, a = G.ammo; if (!a || v.mineCool > 0) return false;
     if (v.state.ammo[a] <= 0) { if (own) { v.mineCool = 0.6; g.note(`${G.name}: запас кончился`, 'bad'); g.emit({ type: 'sound', name: 'empty' }); } return false; }

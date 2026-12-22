@@ -4,9 +4,9 @@ import { CFG, CHARS, POIS, QUESTS, SKILLS, TOWNS, WILDS, isPlace, keys, type Cha
 import { hearNews, loanLate, loanTerms, payLoan, takeLoan } from './ledger';
 import { itemName } from './gear';
 import { stow } from './trunk';
-import { STASH, active, changeRep, count, give, holds, keep, mark as remember, odds, room, stock, take, tied, type QuestState } from './state';
+import { STASH, active, count, give, holds, keep, mark as remember, odds, room, stock, take, tied, type Contract, type QuestState } from './state';
 import { clean, favor } from './echo';
-import { jobHint, jobSlots, takeJob } from './economy';
+import { jobHint, jobSlots, openOffers, refuse, takeContract, takeJob } from './economy';
 import type { Vehicle } from './vehicle';
 import { dist2 } from './math';
 import type { Road } from './terrain';
@@ -197,6 +197,11 @@ export class Quests {
     const s = this.s, lvl = CFG.jobLevel as Record<string, number>, turn = (c: CharId) => { let h = s.day * 31 + s.seed; for (const ch of c) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h ^ (h >>> 13)) >>> 0; };
     return this.present(t).filter((c) => s.level >= (lvl[CHARS[c].job] ?? 1)).sort((a, b) => turn(a) - turn(b)).slice(0, jobSlots(s));
   }
+  /** Контракты города раздают люди в баре, по кругу. Братство чужие грузы не раздаёт, а враги с вами дел не ведут, пока есть кто-то ещё. */
+  deals(t: TownId, who: CharId): Contract[] {
+    const s = this.s, here = this.present(t), sober = here.filter((c) => CHARS[c].faction !== 'bandits'), warm = sober.filter((c) => s.rep[CHARS[c].faction] > -50), list = warm.length ? warm : sober.length ? sober : here;
+    return openOffers(s, t).filter((k) => list[k.id % list.length] === who);
+  }
   private finish(id: QuestId) {
     const was = this.open(), Q = QUESTS[id]; this.s.quests[id]!.done = true; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); delete this.s.quests[id]!.ask; if (this.s.track === `q:${id}`) this.s.track = null; this.s.stats.trips++;
     this.g.gainXp(Q.xp); this.g.refit(); this.g.emit({ type: 'save' }); if (Q.ending) { this.s.ending = this.s.marks.filter((m) => m.startsWith('end:')).at(-1) ?? 'end'; }
@@ -234,10 +239,17 @@ export class Quests {
     ] });
     g.bar = bar; show();
   }
-  /** Реплики бара: свои варианты плюс работа, слухи и выпивка. */
+  /** Реплики бара: свои варианты плюс контракты, работа и слухи. */
   options(): Option[] {
     const g = this.g, bar = g.bar, s = this.s; if (!bar) return [];
     const c = bar.char, C = CHARS[c], out = this.lines(c, bar); if (bar.offer || this.active().some(([, q, st]) => q.ask && st.who === c)) return out;
+    // Контракт рассказывают словами, а берут его вторым ответом.
+    const deals = this.deals(C.town, c), deal = deals.find((k) => k.id === bar.deal);
+    if (deal) {
+      const no = refuse(s, deal), when = deal.timeLeft ? `, ${Math.floor(deal.timeLeft / 60)}:${String(deal.timeLeft % 60).padStart(2, '0')} мин` : '';
+      return [{ label: 'По рукам', hint: no ?? `${jobHint(deal)}${when}`, disabled: !!no, run: () => { bar.deal = undefined; const e = takeContract(s, C.town, deal.id); bar.line = e ? `«${e}».` : `«Договорились». ${deal.item ? `Груз в багажнике, везём в ${TOWNS[deal.to].name}.` : 'Записано в журнал.'}`; g.refit(); } }, { label: 'Не сегодня', hint: '', run: () => { bar.deal = undefined; bar.line = this.greet(c, false); } }];
+    }
+    for (const k of deals) out.push({ label: `Контракт: ${k.title}`, hint: `${k.type === 'express' ? 'Срочно, ' : ''}${k.pay} $${k.item ? `, в ${TOWNS[k.to].name}` : ''}`, run: () => { bar.deal = k.id; bar.line = `«${k.title}. ${k.text.replace(/\.$/, '')}».${k.item && k.type !== 'express' ? ` Везти в ${TOWNS[k.to].name}.` : ''} Сдадите ночью, заплатят на ${Math.round(CFG.nightPay * 100)} % больше.`; } });
     const j = s.jobs[c];
     if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: `Работа: ${j.title}`, hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); bar.line = no ? `«${no}».` : `«${j.text}»`; g.refit(); } }); }
     if (!bar.rumor) out.push({ label: 'Что слышно?', hint: 'Слухи', run: () => { bar.rumor = true; const fresh = s.heardDay[C.town] !== s.day && s.level > 1, price = fresh ? hearNews(s) : null, at = fresh && !price ? g.wilds.rumor() : null; if (at !== null || price) s.heardDay[C.town] = s.day; bar.line = price ? `«${price}»` : at === null ? `«${C.rumor}»` : WILDS.caches[at]!.map ? `«Слухи не по моей части. Зато вот, под стаканом лежало». ${WILDS.caches[at]!.hint}` : WILDS.caches[at]!.hint; } });
@@ -245,7 +257,6 @@ export class Quests {
       if (!s.loan) for (const n of CFG.loan.sums) { const T = loanTerms(n); out.push({ label: `Занять ${n} $`, hint: s.level < CFG.loan.level ? `С уровня ${CFG.loan.level}` : `Вернуть ${T.back} $ за ${T.days} дней, иначе приедут сборщики`, disabled: s.level < CFG.loan.level, run: () => { takeLoan(s, n); bar.line = '«Пересчитывать не надо, я обидчивый. Срок запомните, а то запомнят за вас».'; } }); }
       else { const l = s.loan; for (const n of new Set([Math.min(50, l.left), l.left])) out.push({ label: n === l.left ? 'Вернуть всё' : `Вернуть ${n} $`, hint: `Осталось ${l.left} $, ${loanLate(s) ? 'срок вышел' : `срок до дня ${l.until}`}`, disabled: s.money < n, run: () => { payLoan(s, n); bar.line = s.loan ? '«Частями тоже красиво».' : '«Вот видите. А говорили, у вас нет принципов»'; } }); }
     }
-    if (s.drinks[c] !== s.day) out.push({ label: 'Угостить выпивкой', hint: '−3 $, репутация +2', disabled: s.money < 3, run: () => { s.money -= 3; s.drinks[c] = s.day; changeRep(s, C.faction, 2); bar.line = this.greet(c, false); } });
     return out;
   }
   private lines(c: Who, bar: { offer?: QuestId; line: string }): Option[] {

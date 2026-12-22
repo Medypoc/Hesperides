@@ -47,17 +47,17 @@ export class Input {
   clear() { this.info = false; this.down.clear(); this.mouse.clear(); }
   private k(...c: string[]) { return c.some((x) => this.down.has(x)); }
   read(aim: (nx: number, ny: number) => V3): Controls {
-    let throttle = (this.k('KeyW', 'ArrowUp') ? 1 : 0) - (this.k('KeyS', 'ArrowDown') ? 1 : 0), steer = (this.k('KeyA', 'ArrowLeft') ? 1 : 0) - (this.k('KeyD', 'ArrowRight') ? 1 : 0), hand = this.k('Space'), boost = this.k('ShiftLeft', 'ShiftRight'), fire = this.mouse.has(0), device = this.mouse.has(2) || this.k('KeyQ');
+    let throttle = (this.k('KeyW', 'ArrowUp') ? 1 : 0) - (this.k('KeyS', 'ArrowDown') ? 1 : 0), steer = (this.k('KeyA', 'ArrowLeft') ? 1 : 0) - (this.k('KeyD', 'ArrowRight') ? 1 : 0), hand = this.k('Space'), boost = this.k('ShiftLeft', 'ShiftRight'), fire = this.mouse.has(0), fire2 = this.mouse.has(2), device = this.k('KeyQ');
     const p = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === 'standard');
     if (p) {
       const b = p.buttons.map((x) => x.pressed), dz = (v: number) => (Math.abs(v) < 0.24 ? 0 : v), edge = (i: number) => b[i] && !this.prev[i];
       const lt = p.buttons[6]?.value ?? 0, rt = p.buttons[7]?.value ?? 0, sx = dz(p.axes[0] ?? 0), rx = dz(p.axes[2] ?? 0), ry = dz(p.axes[3] ?? 0);
       if (lt || rt || sx || rx || ry || b.some(Boolean)) this.pad = true;
-      throttle = clamp(throttle + rt - lt, -1, 1); steer = clamp(steer - sx, -1, 1); hand ||= !!b[0]; boost ||= !!b[1]; fire ||= !!b[5]; device ||= !!b[4];
+      throttle = clamp(throttle + rt - lt, -1, 1); steer = clamp(steer - sx, -1, 1); hand ||= !!b[0]; boost ||= !!b[1]; fire ||= !!b[5]; fire2 ||= !!b[4]; device ||= !!b[12];
       this.look = { x: rx, y: ry }; if (rx || ry) this.stick = { x: rx, y: ry }; if (this.pad) { this.nx = this.stick.x * 0.6; this.ny = -this.stick.y * 0.75; }
       if (edge(2)) this.act('interact'); if (edge(11)) this.act('view'); if (edge(8)) this.act('map'); if (edge(9)) this.act('menu'); if (edge(3)) this.act('repair');
       [12, 15, 13, 14].forEach((n, i) => { if (edge(n)) this.act(`opt${i + 1}` as Action); }); this.prev = b;
     }
-    return { throttle, steer, handbrake: hand, boost, fire, device, aim: aim(this.nx, this.ny) };
+    return { throttle, steer, handbrake: hand, boost, fire, fire2, device, aim: aim(this.nx, this.ny) };
   }
 }

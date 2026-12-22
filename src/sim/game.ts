@@ -61,8 +61,8 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
-  near: Thing | null = null; atTown: TownId | null = null; tick = 0; guns: boolean[] = [true, true];
+  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; charged: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
+  near: Thing | null = null; atTown: TownId | null = null; tick = 0;
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
   private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Подсказали, что рывок ещё не изучен. */ private told = false; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
@@ -378,7 +378,7 @@ export class Game {
       v.cool[i] = Math.max(0, (v.cool[i] ?? 0) - DT); v.heat[i] = Math.max(0, (v.heat[i] ?? 0) - DT * CFG.heat.cool); v.jammed[i] = Math.max(0, (v.jammed[i] ?? 0) - DT);
       const gun = v.state.guns[i], mine = v === this.player; if (!gun) continue;
       const w = weaponOf(gun, v.state.trims?.[i]), slow = w.wait > 0, P = (id: string) => mine && has(this.state, id);
-      if (!c.fire || v.cool[i]! > 0 || (mine && !this.guns[i])) continue;
+      if (!(mine && i ? c.fire2 : c.fire) || v.cool[i]! > 0) continue; // У водителей под управлением ИИ один спуск на все орудия.
       if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: остановитесь и нажмите R, или гараж в городе.', 'bad'); continue; }
       if (v.jammed[i]! > 0) continue;
       if (v.state.ammo[w.ammo] <= 0) { if (mine) { v.cool[i] = 0.6; this.emit({ type: 'sound', name: 'empty' }); } continue; }
@@ -583,7 +583,7 @@ export class Game {
   }
   /** Починка идёт, пока машина стоит и в неё не попадают. Газ или выстрел её прерывают, запчасть уходит только в конце. */
   private mend(c: Controls): Controls {
-    if (Math.abs(this.player.speed) > 2 || Math.abs(c.throttle) > 0.15 || c.fire || c.device) { this.dropFix('Починка прервана'); return c; }
+    if (Math.abs(this.player.speed) > 2 || Math.abs(c.throttle) > 0.15 || c.fire || c.fire2 || c.device) { this.dropFix('Починка прервана'); return c; }
     const was = this.fixing!; this.fixing = was - DT; if (this.fixing > 0) { if (Math.ceil(this.fixing) < Math.ceil(was)) this.emit({ type: 'sound', name: 'repair' }); } else this.patch();
     return { ...c, throttle: 0, handbrake: true, boost: false };
   }
