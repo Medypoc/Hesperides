@@ -12,7 +12,7 @@ import { ITEMS, area, cells, fits, repack, spin, stow, used, type Item, type Ite
 
 describe('бой', () => {
   it('урон = max(0,15·A, A − B)', () => { expect(damage(36, 12)).toBe(24); expect(damage(5, 12)).toBeCloseTo(0.75); expect(damage(5, 0)).toBe(5); });
-  it('толстую броню пулемёт почти не берёт, а пушка берёт', () => { const a = specOf({ ...newGame(1), garage: [newVehicle('medium')] }).armor; expect(damage(WEAPONS.mg.power, a) / WEAPONS.mg.power).toBeLessThan(0.5); expect(damage(WEAPONS.cannon.power, a) / WEAPONS.cannon.power).toBeGreaterThan(0.9); });
+  it('броню грузовика вражеский пулемёт почти не берёт, а пушка берёт', () => { const a = specOf({ ...newGame(1), garage: [newVehicle('medium')] }).armor; expect(damage(WEAPONS.mg.foe!, a) / WEAPONS.mg.foe!).toBeLessThan(0.5); expect(damage(WEAPONS.cannon.power, a) / WEAPONS.cannon.power).toBeGreaterThan(0.9); });
   it('борт бьёт по колёсам', () => { const r = new Rng(3); const c = Array.from({ length: 60 }, () => hitPart('side', 1, -0.4, 1.5, [1, 1, 2], r)); expect(c.filter((x) => x === 'wheelL').length).toBeGreaterThan(25); });
 });
 describe('прокачка', () => {

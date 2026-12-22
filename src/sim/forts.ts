@@ -20,7 +20,7 @@ export class Forts {
   private build(b: Base) {
     const g = this.g, n = b.fort!, F = FORTS[n]!, mem = this.lost[n]?.day === g.state.day ? this.lost[n]!.who : (this.lost[n] = { day: g.state.day, who: [] }).who;
     const post = (id: string, kind: VehicleKind, a: number, f: number, turn: number, gun: GunId | null, hp: number) => {
-      if (mem.includes(id)) return; const st = newVehicle(kind, [gun]), spec = { ...VEHICLES[kind] }; spec.hp = st.hp = Math.round(spec.hp * hp); const p = this.at(b, a, f), k = g.addNpc(kind, 'bandits', p.x, p.z, b.yaw + turn, 'parked', { st, spec }); k.v.anchor(g.rapier); k.v.power = CFG.danger.power[Math.min(3, n)]!; if (gun) { k.v.mounts = [{ x: 0, y: k.v.half[1] + 0.35, z: 0 }]; }
+      if (mem.includes(id)) return; const st = newVehicle(kind, [gun]), spec = { ...VEHICLES[kind] }; spec.hp = st.hp = Math.round(spec.hp * hp); const p = this.at(b, a, f), k = g.addNpc(kind, 'bandits', p.x, p.z, b.yaw + turn, 'parked', { st, spec }); k.v.anchor(g.rapier); k.v.power = CFG.grade.power[Math.min(3, n)]!; if (gun) { k.v.mounts = [{ x: 0, y: k.v.half[1] + 0.35, z: 0 }]; }
       Object.assign(k.brain, { fort: n, tag: 'fort', post: id, decided: true, tier: Math.min(3, n) });
     };
     const car = (id: string, i: number, kind: VehicleKind, a: number, f: number, gun: GunId, tough: number, name?: string) => {

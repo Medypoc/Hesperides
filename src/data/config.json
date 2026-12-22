@@ -34,7 +34,7 @@
  "eventMin": 65,
  "eventMax": 100,
  "meet": { "first": [200, 700], "gap": [900, 1500], "most": 3, "rest": 2600 },
- "lurk": 35,
+ "lurk": 25,
  "feud": { "share": 0.3, "floor": -40, "aid": 25, "tech": 60, "wait": 7 },
  "news": { "chance": 0.6, "lead": [1, 2] }, "crownLevel": 3,
  "credit": { "trips": 6, "over": 1.6, "daily": 28, "misses": 3 },
@@ -42,7 +42,7 @@
  "order": { "pay": 1.5, "days": 3 }, "bribe": { "base": 14, "tier": 9, "reach": 95 },
 
  "weather": { "clear": [170, 330], "rain": [90, 170], "fog": [80, 140], "wet": { "road": 0.14, "track": 0.26, "grass": 0.24, "sand": 0.04, "mud": 0.42, "water": 0 } },
- "camp": { "wake": 300, "gate": 45, "spot": 48, "chase": 380, "raid": 330, "fort": 85 },
+ "camp": { "live": 0.25, "crew": 5, "wake": 230, "gate": 45, "spot": 48, "chase": 380, "raid": 330, "fort": 85 },
  "sight": { "day": 260, "dark": 95, "lit": 235, "shot": 170, "fog": 0.62, "rain": 0.2 }, "nightPay": 0.3,
 
  "classLevel": 4, "far": 620, "calm": 480,
@@ -50,21 +50,9 @@
  "banditMin": 60,
  "banditMax": 100,
  "maxLevel": 16, "xpSlow": 0.02,
- "danger": {
-  "step": 640, "wells": 450,
-  "road": 1,
-  "names": [
-   "Спокойные земли",
-   "Неспокойные земли",
-   "Дикие земли",
-   "Ничья земля"
-  ],
-  "colors": [
-   "#7f9150",
-   "#d9a441",
-   "#cf6a34",
-   "#a8281c"
-  ],
+ "grade": {
+  "share": [0.5, 0.3, 0.15, 0.05], "green": 3,
+  "names": ["рядовой", "бывалый", "отборный", "головорез"], "many": ["Рядовые", "Бывалые", "Отборные", "Головорезы"],
   "hp": [
    1,
    1.12,

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { Terrain } from '../src/sim/terrain';
 import { CHARS, FACTIONS, POIS, QUESTS, TOWNS, isPlace, keys, type Who } from '../src/sim/data';
 import { dist2 } from '../src/sim/math';
-import { bandAt, dangerAt } from '../src/sim/danger';
 const t = new Terrain();
 describe('карта', () => {
   it('восемь мест, каждое доступно и у каждого есть хозяин', () => {
@@ -21,12 +20,6 @@ describe('логова', () => {
     console.log('логова', t.bases.length, t.bases.map((b) => `${b.kind}:${Math.round(b.x)},${Math.round(b.z)}`).join(' ')); expect(t.bases.length).toBeGreaterThan(12);
     const forts = t.bases.filter((b) => b.kind === 'fort'); expect(forts.map((b) => b.fort).sort()).toEqual([0, 1, 2, 3, 4]); for (const a of forts) for (const b of forts) if (a !== b) expect(dist2(a, b)).toBeGreaterThan(450);
     for (const b of t.bases) { expect(t.nearestRoad(b.x, b.z, true)).toBeNull(); for (const id of keys(TOWNS)) expect(dist2(TOWNS[id], b)).toBeGreaterThan(280); for (const id of keys(POIS)) expect(dist2(POIS[id], b), id).toBeGreaterThan(80); }
-  });
-});
-describe('опасность', () => {
-  it('растёт от Порт-Мёрси, на большой дороге на ступень ниже', () => {
-    expect(bandAt(TOWNS.port.x, TOWNS.port.z)).toBe(0); expect(bandAt(1400, -1400)).toBe(3);
-    for (const p of t.roads[0]!.pts) expect(dangerAt(t, p.x, p.z)).toBe(Math.max(0, bandAt(p.x, p.z) - 1));
   });
 });
 describe('люди и задания', () => {

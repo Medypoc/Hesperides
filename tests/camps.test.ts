@@ -4,12 +4,12 @@ import { Game } from '../src/sim/game';
 import { newGame } from '../src/sim/state';
 import { idle } from '../src/sim/vehicle';
 import { WILDS } from '../src/sim/data';
-import { Terrain, yard } from '../src/sim/terrain';
+import { CAMP, Terrain, yard } from '../src/sim/terrain';
 import { dist2 } from '../src/sim/math';
 await RAPIER.init();
 const T = new Terrain();
 function world() {
-  const s = newGame(1921); s.level = 6; const g = new Game(RAPIER, s, 7); g.player.spec.hp = 5000; g.player.state.hp = 5000; g.traffic.step = () => {}; g.director.step = () => {}; g.rivals.step = () => {}; g.giants.step = () => {}; g.player.state.fuel = 1e6;
+  const s = newGame(1921); s.level = 6; const g = new Game(RAPIER, s, 7); g.player.spec.hp = 5000; g.player.state.hp = 5000; g.traffic.step = () => {}; g.director.step = () => {}; g.rivals.step = () => {}; g.giants.step = () => {}; g.player.state.fuel = 1e6; g.camps.live = () => g.camps.list();
   const run = (sec: number, each?: (t: number) => void) => { for (let i = 0; i < sec * 60; i++) { if (g.mode === 'loot') g.closeLoot(); if (g.mode === 'dialog') g.answer(0); g.player.state.hp = 5000; g.step({ ...idle(), aim: { x: 0, y: 0, z: 0 }, handbrake: true }); each?.(i / 60); } };
   return { g, s, run };
 }
@@ -34,6 +34,17 @@ describe('1.4: лагеря', () => {
     }
     console.log(bad.join('\n')); expect(bad.length).toBeLessThan(3);
   }, 240000);
+});
+describe('1.5: врагов меньше, зон нет', () => {
+  it('обитаема примерно четверть лагерей, каждый день свои', () => {
+    const g = new Game(RAPIER, newGame(1921), 7), all = g.camps.list().length, seen = new Set<unknown>(); let sum = 0;
+    for (let d = 1; d <= 30; d++) { g.state.day = d; const l = g.camps.live(); sum += l.length; l.forEach((b) => seen.add(b)); expect(l.some((b) => dist2(b, CAMP) < 1)).toBe(true); }
+    expect(sum / 30).toBeGreaterThan(2); expect(sum / 30).toBeLessThan(all * 0.45); expect(seen.size).toBe(all);
+  });
+  it('выучка бандитов не зависит от места, новичку попадаются рядовые', () => {
+    const g = new Game(RAPIER, newGame(1921), 7); for (let i = 0; i < 50; i++) expect(g.grade({ x: 1400, z: -1400 })).toBe(0);
+    g.state.level = 5; const mean = (x: number, z: number) => { let n = 0; for (let i = 0; i < 4000; i++) n += g.grade({ x, z }); return n / 4000; }; expect(Math.abs(mean(-800, 700) - mean(1400, -1400))).toBeLessThan(0.1);
+  });
 });
 describe('1.4: жилы', () => {
   it('лежат у подножия гор, в стороне от дорог', () => {

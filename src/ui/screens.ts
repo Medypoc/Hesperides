@@ -8,7 +8,6 @@ import { HALF, SIZE } from '../sim/terrain';
 import { loanLate, payLease, payLoan } from '../sim/ledger';
 import { about as townAbout, clerk, echo, echoes, office, owner } from '../sim/echo';
 import { cacheOf } from '../sim/wilds';
-import { bandAt } from '../sim/danger';
 import { Drag, art } from './cells';
 import { Bay, btn, pips } from './bay';
 import { panorama, portrait } from './art';
@@ -109,7 +108,7 @@ export class Screens {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Отец оставил вам долг в ${CFG.startDebt} $ и машину с дырой в полу. Торговая компания купила и то и другое. Вместе с вами.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> огонь <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 1.4.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> огонь <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 1.5.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   private menu() {
     const s = this.g.state, st = s.stats, m = (n: number) => `${Math.floor(n / 60)} мин`;
@@ -120,7 +119,10 @@ export class Screens {
       <h3>Звук</h3><div class="acts">${btn('mute', this.cb.muted() ? 'Включить звук' : 'Выключить звук')}${btn('new', this.confirmNew ? 'Точно стереть всё?' : 'Начать заново')}</div><p class="small">${this.cb.savedOk() ? 'Игра сохраняется сама: в городах и каждые 15 секунд пути.' : 'Браузер не даёт сохранять игру. Прогресс исчезнет, когда вы закроете вкладку.'}</p></section></div></div>`;
   }
   private map() {
-    const D = CFG.danger; return `<div class="sheet"><header><h2>Гесперида, западный берег</h2>${btn('close', 'Закрыть', false, 'main')}</header><div class="mapbox"><canvas width="1000" height="1000" aria-label="Карта местности"></canvas><div class="legend">${D.names.map((n, i) => `<p><i class="sw" style="background:${D.colors[i]}"></i><b>${n}</b><small>${i ? `враги прочнее на ${Math.round((D.hp[i]! - 1) * 100)} %, добыча ×${String(D.loot[i]).replace('.', ',')}` : 'бандиты редкие и бедные'}</small></p>`).join('')}<p class="small">Сплошная линия: большая дорога, на ней всегда спокойнее. Тёмный пунктир: короткая тропа мимо лагеря бандитов. Светлые кружки: места, где вы уже были. Красные треугольники: крепости бандитов, зелёные уже взяты. Лиловые: громадины. Ромбы: цели заданий, жёлтые сюжетные.</p><p class="small">Щёлкните по месту или цели, чтобы вести к ним.${this.mapGoal()}</p></div></div></div>`;
+    const key = (pic: string, name: string) => `<p><svg viewBox="0 0 28 28" aria-hidden="true">${pic}</svg><span>${name}</span></p>`, ink = 'stroke="#1c2422" stroke-width="2"';
+    return `<div class="sheet"><header><h2>Гесперида, западный берег</h2>${btn('close', 'Закрыть', false, 'main')}</header><div class="mapbox"><canvas width="1000" height="1000" aria-label="Карта местности"></canvas><div class="legend">
+      ${key(`<path d="M14 3l8 21-8-5-8 5z" fill="#2f86cf" ${ink}/>`, 'Вы')}${key('<circle cx="14" cy="14" r="10" fill="none" stroke="#ef5a40" stroke-width="3.5"/>', 'Куда ведём')}${key(`<path d="M14 3l11 11-11 11L3 14z" fill="#f3cf4a" ${ink}/>`, 'Цель задания')}${key('<path d="M5 5h18v18H5z" fill="#f3cf4a" stroke="#1c2422" stroke-width="4"/>', 'Город')}${key('<circle cx="14" cy="14" r="8" fill="#fff6dc" stroke="#8a7048" stroke-width="3"/>', 'Место, где вы были')}${key('<circle cx="14" cy="14" r="8" fill="none" stroke="#b3ab96" stroke-width="3"/>', 'Ещё не разведано')}${key(`<path d="M14 4l11 20H3z" fill="#c8402c" ${ink}/>`, 'Крепость бандитов')}${keys(BOSSES).some((id) => this.g.giants.known(id)) ? key(`<path d="M14 4l11 20H3z" fill="#7a3f8c" ${ink}/>`, 'Громадина') : ''}${key('<path d="M2 14h24" stroke="#f2c45a" stroke-width="6"/>', 'Большая дорога')}${key('<path d="M2 14h24" stroke="#c08a64" stroke-width="4" stroke-dasharray="6 4"/>', 'Короткая тропа, опаснее')}
+      <p class="small">Щёлкните по месту, чтобы вести к нему.${this.mapGoal()}</p></div></div></div>`;
   }
   private mapGoal() { const g = this.g.goal(); return g ? ` Сейчас ведём к: <b>${esc(g.name)}</b>.` : ''; }
   private journal() {
@@ -138,7 +140,7 @@ export class Screens {
     const known = keys(RIVALS).filter((id) => s.level >= RIVALS[id].level || s.rivals[id]?.met), boss = keys(BOSSES).filter((id) => g.giants.known(id));
     const mood = (id: RivalId) => { const r = s.rivals[id]; return s.marks.includes(`friend:${id}`) ? 'Ваш должник, приедет на помощь' : s.marks.includes(`rival:${id}`) ? 'Больше не помеха' : !r?.met ? 'Ещё не встречались' : `Встреч: ${r.met}, побед ваших ${r.beat}, его ${r.lost}`; };
     return `<h3>Розыск</h3>${known.map((id) => `<div class="card foe-card"><span class="mug">${portrait('none', RIVALS[id].look)}</span><div><small>${mood(id)}</small><b>${RIVALS[id].name}</b><p>${esc(RIVALS[id].rumor)}</p></div></div>`).join('')}${boss.map((id) => `<div class="card"><div><small>${g.giants.done(id) ? 'Громадина повержена' : 'Громадина'}</small><b>${BOSSES[id].name}</b><p>${esc(g.giants.done(id) ? BOSSES[id].end : BOSSES[id].rumor)}</p></div>${g.giants.done(id) ? '' : lead(`boss:${id}`)}</div>`).join('')}
-      <div class="places">${g.forts.list().map((b) => { const F = FORTS[b.fort!]!, on = g.forts.taken(b.fort!), k = `w:fort:${b.fort}`; return `<button data-act="track:${k}" aria-pressed="${s.track === k}"${on ? ' disabled' : ''} title="${esc(F.about)}"><b>${F.name}</b><small>${on ? 'взята, дорога рядом спокойнее' : `вожак ${F.boss}, ${CFG.danger.names[bandAt(b.x, b.z)]!.toLowerCase()}`}</small></button>`; }).join('')}</div>${boss.length < keys(BOSSES).length ? '<p class="small">О других громадинах заговорят, когда вы наберётесь опыта.</p>' : ''}`;
+      <div class="places">${g.forts.list().map((b) => { const F = FORTS[b.fort!]!, on = g.forts.taken(b.fort!), k = `w:fort:${b.fort}`; return `<button data-act="track:${k}" aria-pressed="${s.track === k}"${on ? ' disabled' : ''} title="${esc(F.about)}"><b>${F.name}</b><small>${on ? 'взята, дорога рядом спокойнее' : `вожак ${F.boss}, стрелки: ${CFG.grade.many[Math.min(3, b.fort!)]!.toLowerCase()}`}</small></button>`; }).join('')}</div>${boss.length < keys(BOSSES).length ? '<p class="small">О других громадинах заговорят, когда вы наберётесь опыта.</p>' : ''}`;
   }
   /** Что ваши поступки сделали с континентом. */
   private changes() {

@@ -112,7 +112,7 @@ export class Quests {
     st.enemies!.forEach((kind, i) => {
       if (i < q.n) return;
       const a = i * 2.4 + 0.6, spot = g.clearSpot(st.x! + Math.sin(a) * 16, st.z! + Math.cos(a) * 16, a, 1);
-      const n = g.spawnNpc(kind, st.side ?? 'bandits', spot.x, spot.z, spot.yaw, 'fight', i % 2 ? -1 : 1, { gun: st.guns?.[i], tough: i === st.enemies!.length - 1 ? st.tough ?? 1 : 1 });
+      const n = g.spawnNpc(kind, st.side ?? 'bandits', spot.x, spot.z, spot.yaw, 'fight', i % 2 ? -1 : 1, { tier: g.state.level < CFG.grade.green ? 0 : 1, gun: st.guns?.[i], tough: i === st.enemies!.length - 1 ? st.tough ?? 1 : 1 });
       n.v.spec = { ...n.v.spec, name: st.names?.[i] ?? n.v.spec.name }; n.brain.quest = id; n.brain.provoked = true; n.brain.name = n.v.spec.name; if (st.tough || st.side) n.brain.decided = true;
       const home = g.terrain.bases.find((b) => b.kind !== 'fort' && dist2(b, { x: st.x!, z: st.z! }) < 60); if (home && !st.side) { n.brain.camp = home; n.brain.beat = i % 2 ? 'lane' : 'yard'; }
     });

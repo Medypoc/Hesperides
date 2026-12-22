@@ -4,7 +4,7 @@ import { CFG, TOWNS, keys } from './data';
 import { type Controls, type Vehicle } from './vehicle';
 import { clamp, dist2, wrap } from './math';
 import { steerTo, type Brain } from './ai';
-import { yard, type Base } from './terrain';
+import { CAMP, yard, type Base } from './terrain';
 
 /** Круг по двору. */
 function ring(g: Game, v: Vehicle, b: Brain, speed: number, dt: number): Controls { const h = b.camp!, a = Math.atan2(v.pos.x - h.x, v.pos.z - h.z) + b.orbit * 0.75; return steerTo(g, v, b, h.x + Math.sin(a) * 13, h.z + Math.cos(a) * 13, speed, dt); }
@@ -40,19 +40,21 @@ export class Camps {
   /** День, когда лагерь опустел. */ private empty = new Map<Base, number>();
   constructor(private g: Game) {}
   list() { return this.g.terrain.bases.filter((b) => b.kind !== 'fort'); }
+  /** Где сегодня кто-то живёт: каждый день примерно треть лагерей, остальные пустуют. Лагерь за тропой обитаем всегда. */
+  live() { const day = this.g.state.day, seed = this.g.state.seed; return this.list().filter((b, i) => dist2(b, CAMP) < 1 || (Math.abs(Math.sin((i + 1) * 12.9898 + (day + seed) * 78.233) * 43758.5453) % 1) < CFG.camp.live); }
   crew(b: Base): Npc[] { return this.g.npcs.filter((n) => n.brain.camp === b && n.brain.fort === undefined && ['parked', 'fight'].includes(n.brain.mood)); }
   step() {
     const g = this.g, p = g.player.pos; if (g.tick % 20 || g.state.rep.bandits >= 25) return; const C = CFG.camp;
-    for (const b of this.list()) {
-      const d = dist2(b, p); if (d > C.wake) continue; const crew = this.crew(b), idle = crew.filter((n) => n.brain.mood === 'parked');
+    const live = this.live(); for (const b of this.list()) {
+      const d = dist2(b, p); if (d > C.wake) continue; const crew = this.crew(b), idle = crew.filter((n) => n.brain.mood === 'parked'); if (!crew.length && !live.includes(b)) continue;
       if (!crew.length && d > 70 && this.empty.get(b) !== g.state.day && !g.quests.targets().some((t) => dist2(t, b) < 70)) this.fill(b);
       // Чужого заметили у ворот, у дозорной машины или по выстрелам.
       if (idle.length && (d < yard(b) + C.gate || idle.some((n) => dist2(n.v.pos, p) < C.spot || n.v.state.hp < n.v.spec.hp))) this.send(b, 'Лагерь поднят по тревоге');
     }
   }
   private fill(b: Base) {
-    const g = this.g, n = g.state.level < 3 ? 1 : 1 + Math.min(1, g.danger(b.x, b.z));
-    for (let i = 0; i < n; i++) { const s = g.hide(b.x, b.z, 9, 17); if (!s) return; const c = g.spawnNpc(i ? 'miner' : 'jackal', 'bandits', s.x, s.z, b.yaw, 'parked', i ? -1 : 1); Object.assign(c.brain, { camp: b, beat: i ? 'yard' : 'lane' }); }
+    const g = this.g, n = g.state.level < CFG.camp.crew ? 1 : 2, tier = g.grade(b);
+    for (let i = 0; i < n; i++) { const s = g.hide(b.x, b.z, 9, 17); if (!s) return; const c = g.spawnNpc(i ? 'miner' : 'jackal', 'bandits', s.x, s.z, b.yaw, 'parked', i ? -1 : 1, { tier }); Object.assign(c.brain, { camp: b, beat: i ? 'yard' : 'lane' }); }
   }
   /** Все, кто в лагере, выезжают. */
   send(b: Base, why: string): boolean {

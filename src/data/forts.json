@@ -28,7 +28,7 @@
    "mg",
    "mg"
   ],
-  "guards": 2,
+  "guards": 1,
   "kind": "bull",
   "bossGun": "shotgun",
   "money": 130,
@@ -47,7 +47,7 @@
    "hmg",
    "mg"
   ],
-  "guards": 2,
+  "guards": 1,
   "kind": "bull",
   "bossGun": "cannon",
   "money": 170,
@@ -85,7 +85,7 @@
    "hmg",
    "cannon"
   ],
-  "guards": 3,
+  "guards": 2,
   "kind": "bull",
   "bossGun": "rocket",
   "money": 280,

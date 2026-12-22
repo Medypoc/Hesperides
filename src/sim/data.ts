@@ -74,7 +74,7 @@ export interface Spec {
 }
 export interface Weapon {
   name: string; about: string; price: number; power: number; interval: number; speed: number; range: number;
-  spread: number; heat: number; partMul: number; ammo: AmmoId; blast: number;
+  spread: number; heat: number; partMul: number; ammo: AmmoId; blast: number; /** Сила того же орудия в чужих руках, если она другая. */ foe?: number;
   /** Снарядов за выстрел, отдача, и насколько башня должна довернуться до выстрела (0: не ждёт). */
   pellets: number; kick: number; wait: number;
 }

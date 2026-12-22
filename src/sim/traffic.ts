@@ -40,7 +40,7 @@ export class Traffic {
       if (g.isNight()) extra.push(...CHATTER.night); if (g.player.state.hp < g.player.spec.hp * 0.45) extra.push(...CHATTER.hurt); if (count(s, 'whiskey')) extra.push(...CHATTER.whiskey); if (s.stats.kills >= 5) extra.push(...CHATTER.fame);
       // О ваших делах говорят чаще, чем о погоде.
       const deeds = CHATTER.deeds.filter((l) => (!('who' in l) || l.who === f) && holds(s, l.if)).map((l) => l.text); if (deeds.length && g.rng.chance(0.45)) return g.rng.pick(fresh(deeds));
-      if (g.danger(n.v.pos.x, n.v.pos.z) >= 2) extra.push(...CHATTER.wild);
+      if (keys(TOWNS).every((t) => dist2(TOWNS[t], n.v.pos) > 550)) extra.push(...CHATTER.wild);
       if (f !== 'civil' && s.rep[f as 'company'] <= -10) extra.push(...CHATTER.disliked);
     }
     return g.rng.pick(fresh(extra.length && g.rng.chance(0.4) ? extra : CHATTER[f]));

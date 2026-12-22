@@ -35,7 +35,7 @@ export function assemble(kind: VehicleKind, faction: Faction, tier: number, gun:
   Object.assign(st, { frame, cab: pick(R.cab), bed: pick(R.bed), wheels: pick(R.wheels), engine: pick(R.engine), upgrades: { engine: 0, armor: tier > 1 ? rng.int(0, tier) : 0 } });
   st.ram = role === 'ram' ? (kind === 'bull' ? 'plow' : 'spikes') : 'none'; st.gadget = role === 'mine' ? (tier > 0 && rng.chance(0.4) ? 'oil' : 'mines') : role === 'far' && tier > 0 ? 'smoke' : 'none';
   if (faction === 'bandits') st.paint = rng.pick(keys(PAINTS).filter((p) => PAINTS[p].gang)) as PaintId;
-  // На кузове с турелью в диких землях стоит второе орудие.
+  // У отборных на кузове с турелью стоит второе орудие.
   if (BEDS[frame][st.bed].guns && tier >= 2 && kind !== 'miner') st.guns.push('mg');
   return { st, spec: specFrom(b, st, frame) };
 }
