@@ -205,7 +205,7 @@ export class Hud {
   private hints() {
     const g = this.g, s = g.state; let h = '';
     const L = g.prologue.step_; if (L) { this.set('hint', `${L.goal}<small>Урок ${s.intro + 1} из ${PROLOGUE.steps.length}. Пропустить можно в паузе, <kbd>Esc</kbd></small>`); return; }
-    if (s.hint < 1) { h = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем, <kbd>Пробел</kbd> ручник. Главная история ждёт на кладбище над Порт-Мёрси. Город: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>'; if (g.atTown || g.state.quests.grave?.done) s.hint = 1; }
+    if (s.hint < 1) { h = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем, <kbd>Пробел</kbd> ручник. Основной сюжет начинается на кладбище над Порт-Мёрси. Город: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>'; if (g.atTown || g.state.quests.grave?.done) s.hint = 1; }
     else if (g.hostiles().length && !this.seen.has('fight')) { h = 'Мышь крутит камеру и наводит орудия: <kbd>ЛКМ</kbd> огонь из первого, <kbd>ПКМ</kbd> из второго. Цельтесь в кружок впереди врага, а толстую броню берите пушкой или крупным калибром'; if (s.stats.kills) this.seen.add('fight'); }
     else if (s.contracts.length && s.stats.trips === 0) h = 'Круг на карте показывает цель. Большая дорога длиннее и спокойнее, тропа короче, но мимо лагеря бандитов';
     else if (!Object.keys(s.quests).length && s.stats.trips < 4) h = 'За портом, на кладбище, вас ждёт мистер Пайк. Там стоит доска с именем вашего отца. Журнал заданий: <kbd>J</kbd>, багажник: <kbd>I</kbd>, деньги: <kbd>Tab</kbd>';

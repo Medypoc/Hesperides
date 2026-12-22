@@ -6,7 +6,7 @@ import { itemName } from './gear';
 import { stow } from './trunk';
 import { STASH, active, count, give, holds, keep, mark as remember, odds, room, stock, take, tied, type Contract, type QuestState } from './state';
 import { favor } from './echo';
-import { jobHint, jobSlots, openOffers, refuse, takeContract, takeJob } from './economy';
+import { jobHint, jobSlots, openOffers, ready, refuse, settle, takeContract, takeJob, type Settled } from './economy';
 import type { Vehicle } from './vehicle';
 import { dist2 } from './math';
 import type { Road } from './terrain';
@@ -16,6 +16,11 @@ export interface Target { id: QuestId; x: number; z: number; label: string; stor
 /** Начало или конец дороги. */
 const pts0 = (r: Road, end: 0 | 1) => r.pts[end ? r.pts.length - 1 : 0]!;
 export const HEROES: CharId[] = ['doe', 'marta', 'osip', 'ruth'];
+
+/** Тип задания: так его подписывают в разговоре и в журнале. */
+export const KIND = { story: 'Основной сюжет', branch: 'Доп. задание', place: 'Доп. задание', side: 'Доп. задание' } as const;
+/** Строка разговора: тип, название и что сейчас произойдёт. */
+const title = (kind: string, name: string, act: string) => `${kind}: ${name} — ${act}`;
 
 export class Quests {
   constructor(private g: Game) {}
@@ -214,6 +219,8 @@ export class Quests {
     if (r.odd) { const o = this.g.odd(r.odd); this.g.note(`${itemName(o)}${keep(s, o.id, o.trim) === 'stash' ? ': отправлено на склад' : ''}`, 'good'); }
     for (let i = r.rumor ?? 0; i > 0; i--) this.g.wilds.rumor(); if (r.ambush) this.g.director.ambush(r.ambush); if (r.hurt) active(s).hp = Math.max(8, active(s).hp - r.hurt);
   }
+  /** Последний ли это этап: дальше остались только пропускаемые. */
+  private ends(id: QuestId) { return !QUESTS[id].stages.slice(this.s.quests[id]!.stage + 1).some((k) => holds(this.s, k.if)); }
   private open(): QuestId[] { return keys(QUESTS).filter((k) => !QUESTS[k].lvl && this.status(k) === 'available'); }
   /** Кто сегодня предлагает работу: по одному человеку на бар со второго уровня, потом больше. */
   working(t: TownId): CharId[] {
@@ -225,6 +232,17 @@ export class Quests {
     const s = this.s, here = this.present(t), sober = here.filter((c) => CHARS[c].faction !== 'bandits'), warm = sober.filter((c) => s.rep[CHARS[c].faction] > -50), list = warm.length ? warm : sober.length ? sober : here;
     return openOffers(s, t).filter((k) => list[k.id % list.length] === who);
   }
+  /** Какие контракты примет этот человек: свои берёт тот, кто их дал, если он здесь, остальные делят между собой люди бара. */
+  due(t: TownId, who: CharId): Contract[] {
+    const s = this.s, done = s.contracts.filter((k) => ready(s, t, k)); if (!done.length) return [];
+    const here = this.present(t), sober = here.filter((c) => CHARS[c].faction !== 'bandits'), list = sober.length ? sober : here;
+    return done.filter((k) => (k.giver && here.includes(k.giver) ? k.giver : list[k.id % list.length]) === who);
+  }
+  /** Сдать контракт человеку в баре. */
+  hand(id: number): Settled | null {
+    const g = this.g, r = settle(this.s, g.town, id), d = r.done[0]; if (!d) return null;
+    g.levelUp(r.ups); g.refreshOffers(); g.refit(); g.emit({ type: 'sound', name: 'coin' }); g.emit({ type: 'save' }); return d;
+  }
   private finish(id: QuestId) {
     const was = this.open(), Q = QUESTS[id]; this.s.quests[id]!.done = true; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); delete this.s.quests[id]!.ask; if (this.s.track === `q:${id}`) this.s.track = null; this.s.stats.trips++;
     this.g.gainXp(Q.xp); this.g.refit(); this.g.emit({ type: 'save' }); if (Q.ending) { this.s.ending = this.s.marks.filter((m) => m.startsWith('act2:')).at(-1) ?? null; }
@@ -235,7 +253,7 @@ export class Quests {
   // ---------- разговор ----------
   /** Кто сегодня в баре: от 4 до 6 человек. Нужные по заданиям сидят всегда. */
   present(t: TownId): CharId[] {
-    const all = keys(CHARS).filter((c) => CHARS[c].town === t && !(CHARS[c].gone && holds(this.s, CHARS[c].gone))), must = (c: CharId) => this.mark(c) !== '';
+    const all = keys(CHARS).filter((c) => CHARS[c].town === t && !(CHARS[c].gone && holds(this.s, CHARS[c].gone))), must = (c: CharId) => this.mark(c) !== '' || this.s.contracts.some((k) => k.giver === c && ready(this.s, t, k));
     const luck = (c: CharId) => { let h = this.s.day * 7919 + this.s.seed; for (const ch of c) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return ((h ^ (h >>> 15)) >>> 0) % 100; };
     const here = [...all].sort((a, b) => Number(must(b)) - Number(must(a)) || luck(a) - luck(b)), size = Math.max(4 + (this.s.day % 3), all.filter(must).length);
     const pick = new Set(here.slice(0, Math.min(6, size)));
@@ -243,7 +261,8 @@ export class Quests {
   }
   /** «!» — есть новое дело, «?» — ждёт результата. */
   mark(c: Who): '' | '!' | '?' {
-    if (this.active().some(([, , st]) => st.who === c && st.type !== 'goto')) return '?';
+    if (this.active().some(([id, q, st]) => st.who === c && st.type !== 'goto' && (q.stage || !QUESTS[id].lvl))) return '?';
+    if (this.active().some(([, , st]) => st.who === c && st.type !== 'goto')) return '!';
     return keys(QUESTS).some((id) => QUESTS[id].giver === c && !QUESTS[id].lvl && this.status(id) === 'available') ? '!' : '';
   }
   /** Чем вас встречают: самое свежее из того, что о вас помнят, иначе обычные слова. */
@@ -268,29 +287,34 @@ export class Quests {
   options(): Option[] {
     const g = this.g, bar = g.bar, s = this.s; if (!bar) return [];
     const c = bar.char, C = CHARS[c], out = this.lines(c, bar); if (bar.offer || this.active().some(([, q, st]) => q.ask && st.who === c)) return out;
+    for (const k of this.due(C.town, c)) out.push({ label: title('Контракт', k.title, 'сдать'), hint: `${k.type === 'express' && (k.timeLeft ?? 0) <= 0 ? 'С опозданием, половина платы' : `${k.pay} $`}`, run: () => {
+      const d = this.hand(k.id); bar.line = !d ? '«Этот контракт ещё не выполнен».' : d.late ? `«Вы опоздали, поэтому плачу половину: ${d.pay} $».` : `«Всё верно, контракт выполнен. Вот ваши ${d.pay} $».${d.night ? ' Ночью платят больше.' : ''}`;
+    } });
     // Контракт рассказывают словами, а берут его вторым ответом.
     const deals = this.deals(C.town, c), deal = deals.find((k) => k.id === bar.deal);
     if (deal) {
       const no = refuse(s, deal), when = deal.timeLeft ? `, ${Math.floor(deal.timeLeft / 60)}:${String(deal.timeLeft % 60).padStart(2, '0')} мин` : '';
       return [{ label: 'По рукам', hint: no ?? `${jobHint(deal)}${when}`, disabled: !!no, run: () => { bar.deal = undefined; const e = takeContract(s, C.town, deal.id); bar.line = e ? `«${e}».` : `«Договорились». ${deal.item ? `Груз в багажнике, везём в ${TOWNS[deal.to].name}.` : 'Записано в журнал.'}`; g.refit(); } }, { label: 'Не сегодня', hint: '', run: () => { bar.deal = undefined; bar.line = this.greet(c, false); } }];
     }
-    for (const k of deals) out.push({ label: `Контракт: ${k.title}`, hint: `${k.type === 'express' ? 'Срочно, ' : ''}${k.pay} $${k.item ? `, в ${TOWNS[k.to].name}` : ''}`, run: () => { bar.deal = k.id; bar.line = `«${k.title}. ${k.text.replace(/\.$/, '')}».${k.item && k.type !== 'express' ? ` Везти в ${TOWNS[k.to].name}.` : ''} Сдадите ночью, заплатят на ${Math.round(CFG.nightPay * 100)} % больше.`; } });
+    for (const k of deals) out.push({ label: title('Контракт', k.title, 'взять'), hint: `${k.type === 'express' ? 'Срочно, ' : ''}${k.pay} $${k.item ? `, в ${TOWNS[k.to].name}` : ''}`, run: () => { bar.deal = k.id; bar.line = `«${k.title}. ${k.text.replace(/\.$/, '')}».${k.item && k.type !== 'express' ? ` Везти в ${TOWNS[k.to].name}.` : ''} Сдадите ночью, заплатят на ${Math.round(CFG.nightPay * 100)} % больше.`; } });
     const j = s.jobs[c];
-    if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: `Работа: ${j.title}`, hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); bar.line = no ? `«${no}».` : `«${j.text}»`; g.refit(); } }); }
+    if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: title('Контракт', j.title, 'взять'), hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); bar.line = no ? `«${no}».` : `«${j.text}»`; g.refit(); } }); }
+    // Сверху основной сюжет, потом то, что можно сдать, потом новое.
+    const rank = (o: Option) => (o.label.startsWith(KIND.story) ? 0 : o.label.endsWith('взять') ? 2 : 1); out.sort((a, b) => rank(a) - rank(b));
     if (!bar.rumor) out.push({ label: 'Что слышно?', hint: 'Слухи', run: () => { bar.rumor = true; const fresh = s.heardDay[C.town] !== s.day && s.level > 1, price = fresh ? hearNews(s) : null, at = fresh && !price ? g.wilds.rumor() : null; if (at !== null || price) s.heardDay[C.town] = s.day; bar.line = price ? `«${price}»` : at === null ? `«${C.rumor}»` : WILDS.caches[at]!.map ? `«Слухи не по моей части. Зато вот, под стаканом лежало». ${WILDS.caches[at]!.hint}` : WILDS.caches[at]!.hint; } });
     return out;
   }
   private lines(c: Who, bar: { offer?: QuestId; line: string }): Option[] {
-    const g = this.g, s = this.s, out: Option[] = [], say = (t: string) => { bar.line = t; };
+    const s = this.s, out: Option[] = [], say = (t: string) => { bar.line = t; };
     if (bar.offer) {
       const id = bar.offer, Q = QUESTS[id], box = Q.stages[0]!.cargo, no = !!box && !room(s, box, true);
-      return [{ label: 'Взяться', hint: no ? 'Не хватает места в багажнике' : Q.stages[0]!.goal, disabled: no, run: () => { this.accept(id); bar.offer = undefined; say(Q.kind === 'side' || Q.kind === 'place' ? '«Договорились. Удачи не желаю, она денег стоит».' : `Записано в журнал: ${this.goalText(id).toLowerCase()}.`); } }, { label: 'Не сейчас', hint: '', run: () => { bar.offer = undefined; say(this.greet(c, false)); } }];
+      return [{ label: 'Взяться', hint: no ? 'Не хватает места в багажнике' : Q.stages[0]!.goal, disabled: no, run: () => { this.accept(id); bar.offer = undefined; say(Q.kind === 'side' || Q.kind === 'place' ? '«Договорились. Буду ждать».' : `Записано в журнал: ${this.goalText(id).toLowerCase()}.`); } }, { label: 'Не сейчас', hint: '', run: () => { bar.offer = undefined; say(this.greet(c, false)); } }];
     }
     for (const [id, q, st] of this.active()) {
-      if (st.who !== c || st.type === 'goto') continue; if (st.talk) { out.unshift({ label: st.talk.title, hint: 'Главная история', run: () => this.converse(id) }); continue; } const Q = QUESTS[id], last = q.stage >= Q.stages.length - 1, picks = last ? Q.choices : st.choices, text = last ? Q.outro : st.text;
+      if (st.who !== c || st.type === 'goto') continue; if (st.talk) { out.unshift({ label: title(KIND[QUESTS[id].kind], QUESTS[id].title, !q.stage ? 'взять' : this.ends(id) ? 'завершить' : 'продолжить'), hint: '', run: () => this.converse(id) }); continue; } const Q = QUESTS[id], last = q.stage >= Q.stages.length - 1, picks = last ? Q.choices : st.choices, text = last ? Q.outro : st.text;
       if (q.ask) return this.pick(picks!, (_, text) => { delete q.ask; if (last) this.finish(id); else this.advance(id); say(text); });
       const lack = st.type === 'bring' && this.have() < st.n!;
-      out.push({ label: Q.title, hint: lack ? this.goalText(id) : last ? 'Завершить' : 'Рассказать', disabled: lack, run: () => {
+      out.push({ label: title(KIND[Q.kind], Q.title, last ? 'завершить' : 'продолжить'), hint: lack ? this.goalText(id) : '', disabled: lack, run: () => {
         if (st.type === 'bring') take(s, 'part', st.n!);
         say(this.told(text)); if (picks) { q.ask = true; return; }
         if (!last) { this.advance(id); return; }
@@ -298,8 +322,8 @@ export class Quests {
       } });
     }
     for (const id of keys(QUESTS)) if (QUESTS[id].giver === c && !QUESTS[id].lvl && this.status(id) === 'available') { const Q = QUESTS[id];
-      out.push({ label: Q.kind === 'story' ? `Сюжет: ${Q.title}` : Q.title, hint: { story: 'Главная история', branch: `История героя: ${this.name(c)}`, place: 'Дело этого места', side: 'Поручение' }[Q.kind], run: () => { bar.offer = id; say(this.told(Q.intro)); } }); }
-    void g; return out;
+      out.push({ label: title(KIND[Q.kind], Q.title, 'взять'), hint: '', run: () => { bar.offer = id; say(this.told(Q.intro)); } }); }
+    return out;
   }
   /** Сколько запчастей при себе: для подсказок. */
   parts() { return count(this.s, 'part'); }

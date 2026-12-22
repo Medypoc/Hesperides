@@ -387,13 +387,13 @@ export function takeContract(s: GameState, t: TownId, id: number): string | null
   return null;
 }
 export interface Settled { contract: Contract; pay: number; late: boolean; /** С ночной надбавкой. */ night?: boolean }
-/** Приём контрактов при въезде в город. */
-export function settle(s: GameState, t: TownId): { done: Settled[]; ups: number } {
+/** Выполнен ли контракт: можно ли сдать его в этом городе. */
+export const ready = (s: GameState, t: TownId, c: Contract): boolean => !c.lost && (c.type === 'hunt' || c.type === 'raid' ? (c.progress ?? 0) >= (c.need ?? 1) : c.type === 'salvage' ? stock(s, 'part') >= (c.need ?? 0) : c.to === t && (!c.via || !!c.seen));
+/** Приём выполненных контрактов: одного, если назван номер, иначе всех. В игре их сдают человеку в разговоре. */
+export function settle(s: GameState, t: TownId, id?: number): { done: Settled[]; ups: number } {
   const done: Settled[] = [], night = nightAt(s.time); let ups = 0;
   s.contracts = s.contracts.filter((c) => {
-    if (c.lost) return true;
-    const ok = c.type === 'hunt' || c.type === 'raid' ? (c.progress ?? 0) >= (c.need ?? 1) : c.type === 'salvage' ? stock(s, 'part') >= (c.need ?? 0) : c.to === t && (!c.via || !!c.seen);
-    if (!ok) return true;
+    if ((id !== undefined && c.id !== id) || !ready(s, t, c)) return true;
     if (c.type === 'salvage') take(s, 'part', c.need!);
     s.trunk = s.trunk.filter((i) => i.contract !== c.id);
     const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = Math.round((late ? c.pay / 2 : c.pay) * (1 + (night && !late ? CFG.nightPay : 0)) * (1 - (s.gunner ? GUNNERS[s.gunner].share : 0)));

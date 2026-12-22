@@ -4,7 +4,7 @@ import { DT, Game } from '../src/sim/game';
 import { give, keep, newGame, specOf } from '../src/sim/state';
 import { CFG, CHARS, EPILOGUE, POIS, QUESTS, TOWNS, isPlace, keys, type QuestId, type Who } from '../src/sim/data';
 import { idle } from '../src/sim/vehicle';
-import { makeJob, openOffers, takeJob, settle } from '../src/sim/economy';
+import { makeJob, openOffers, takeContract, takeJob, settle } from '../src/sim/economy';
 import { Rng } from '../src/sim/rng';
 import { Bot } from './bot';
 import { followRoad } from '../src/sim/ai';
@@ -44,7 +44,7 @@ function run(g: Game, id: QuestId, choice: string | number) {
     const at = s.quests[id]!.stage, st = Q.stages[at]!, last = at === Q.stages.length - 1, mine = () => g.npcs.filter((n) => n.brain.quest === id && !n.v.ally);
     if (st.type === 'talk' || st.type === 'bring') {
       if (st.type === 'bring') for (let i = 0; i < st.n!; i++) keep(s, 'part');
-      if (st.talk) { approach(g, st.who!); if (g.mode === 'town') press(g, id, st.talk.title); converse(g, id, choice); leave(g); expect(s.quests[id]!.done || s.quests[id]!.stage > at, `${id}: этап ${at}`).toBe(true); continue; }
+      if (st.talk) { approach(g, st.who!); if (g.mode === 'town') press(g, id, QUESTS[id].title); converse(g, id, choice); leave(g); expect(s.quests[id]!.done || s.quests[id]!.stage > at, `${id}: этап ${at}`).toBe(true); continue; }
       approach(g, st.who!); press(g, id, Q.title); if (last ? Q.choices : st.choices) press(g, id, choice); leave(g);
     } else {
       leave(g); if (g.mode === 'town') g.leaveTown(); g.player.state.hp = g.player.spec.hp; g.player.state.fuel = g.player.spec.tank;
@@ -108,6 +108,17 @@ describe('задания', () => {
         g.quests.sit(who); const say = (l: string) => g.quests.options().find((o) => o.label.startsWith(l))!; say(`Контракт: ${k.title}`).run(); expect(g.bar!.line).toContain(k.title); say('Не сегодня').run(); expect(s.contracts).toHaveLength(0);
         say(`Контракт: ${k.title}`).run(); const yes = say('По рукам'); if (yes.disabled) { expect(yes.hint).toMatch(/Нужна|места/); continue; } yes.run(); expect(s.contracts.map((c) => c.id)).toEqual([k.id]); expect(openOffers(s, t).some((c) => c.id === k.id)).toBe(false); expect(g.quests.options().some((o) => o.label.includes('выпивк'))).toBe(false);
       } }
+  });
+  it('выполненный контракт не закрывается сам: его сдают человеку в баре', () => {
+    const g = new Game(RAPIER, newGame(1921), 5), s = g.state, k = openOffers(s, 'port').find((c) => c.item && !c.via)!, cash = s.money; expect(takeContract(s, 'port', k.id)).toBeNull();
+    g.enterTown(k.to); expect(s.contracts).toHaveLength(1); expect(s.money).toBe(cash);
+    const who = g.quests.present(k.to).filter((c) => g.quests.due(k.to, c).length); expect(who).toHaveLength(1); g.quests.sit(who[0]!);
+    g.quests.options().find((o) => o.label === `Контракт: ${k.title} — сдать`)!.run(); expect(s.contracts).toHaveLength(0); expect(s.money).toBeGreaterThan(cash); expect(s.trunk.some((i) => i.contract === k.id)).toBe(false);
+  });
+  it('в баре подписан тип задания, а каждое задание кончается разговором с человеком', () => {
+    const s = newGame(1921), g = new Game(RAPIER, s, 5); g.town = 'wells'; s.quests.grave = { stage: 0, n: 0, done: true }; s.quests.well = { stage: 1, n: 0 }; g.quests.sit('doe');
+    expect(g.quests.options()[0]!.label).toBe(`Основной сюжет: ${QUESTS.well.title} — завершить`);
+    for (const id of keys(QUESTS)) { const l = QUESTS[id].stages.at(-1)!; expect(!!l.who || !!l.talk?.lines.some((x) => x[0] && x[0] !== 'you'), id).toBe(true); }
   });
   it('работа из бара берётся и оплачивается репутацией своей фракции', () => {
     for (const c of keys(CHARS)) { const s = newGame(1); s.jobs[c] = makeJob(s, c, new Rng(2)); expect(takeJob(s, c)).toBeNull(); const k = s.contracts[0]!, r = s.rep[CHARS[c].faction]; if (k.progress !== undefined) k.progress = k.need; if (k.type === 'salvage') for (let i = 0; i < k.need!; i++) keep(s, 'part'); expect(settle(s, k.to).done, c).toHaveLength(1); expect(s.rep[CHARS[c].faction]).toBe(r + 5); }

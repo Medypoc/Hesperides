@@ -28,7 +28,7 @@ describe('тоннели', () => {
   it('цель за горой ведёт к тоннелю, а груз принимают на той стороне', () => {
     const g = make(), s = g.state, c: Contract = { id: 900, type: 'delivery', from: 'wells', to: 'copper', title: 'Проба', text: '', item: 'crate', pay: 100, xp: 10, via: 'semaphore' }; s.contracts = [c]; s.track = 'cargo'; const at = g.goal()!; expect(g.terrain.gates.some((k) => dist2(k, at) < 1)).toBe(true); expect(at.name).toContain(POIS.semaphore.name);
     g.cross(g.wayOut(POIS.semaphore)); expect(dist2(g.goal()!, POIS.semaphore)).toBeLessThan(1); g.enterTown('copper'); expect(s.contracts).toHaveLength(1); g.leaveTown();
-    g.player.place(POIS.semaphore.x, POIS.semaphore.z, 0, g.terrain); for (let i = 0; i < 30; i++) g.step(idle()); expect(c.seen).toBe(true); expect(dist2(g.goal()!, TOWNS.copper)).toBeLessThan(1); if (g.dialog) g.answer(g.dialog.options.length - 1); g.enterTown('copper'); expect(s.contracts).toHaveLength(0);
+    g.player.place(POIS.semaphore.x, POIS.semaphore.z, 0, g.terrain); for (let i = 0; i < 30; i++) g.step(idle()); expect(c.seen).toBe(true); expect(dist2(g.goal()!, TOWNS.copper)).toBeLessThan(1); if (g.dialog) g.answer(g.dialog.options.length - 1); g.enterTown('copper'); expect(s.contracts).toHaveLength(1); g.quests.hand(c.id); expect(s.contracts).toHaveLength(0);
   });
   it('на нагорье стреляют, проигрывают и возвращаются в ближний город', () => {
     const g = make(); g.cross(g.terrain.gates[1]!); g.player.place(TOWNS.evergreen.x + 300, TOWNS.evergreen.z + 300, 0, g.terrain); g.player.state.hp = 0; g.step(idle()); expect(g.mode).toBe('town'); expect(g.town).toBe('evergreen'); expect(keys(TOWNS)).toContain(g.state.lastTown);

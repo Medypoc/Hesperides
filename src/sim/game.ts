@@ -6,7 +6,7 @@ import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
 import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState } from './state';
-import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, settle, type Place, type Settled } from './economy';
+import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
 import { Traffic } from './traffic';
@@ -67,7 +67,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
+  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port';
   near: Thing | null = null; atTown: TownId | null = null; tick = 0;
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
@@ -591,7 +591,7 @@ export class Game {
       if (t.items!.length) this.openLoot(t, `Обломки: ${v.spec.name}`, 'Хозяину уже не нужно. Вам, может быть, тоже, но это выяснится в городе.'); else this.removeThing(t);
     };
   }
-  private huntDone() { for (const c of this.state.contracts) if (c.type === 'hunt' && c.progress! < c.need!) { c.progress!++; this.note('Охота выполнена. Награда ждёт в городе.', 'good'); break; } }
+  private huntDone() { for (const c of this.state.contracts) if (c.type === 'hunt' && c.progress! < c.need!) { c.progress!++; this.note('Охота выполнена. Сдайте контракт в городе, в баре.', 'good'); break; } }
   surrendered(v: Vehicle) {
     const n = this.npcs.find((x) => x.v === v); if (n) n.brain.truce = this.tick;
     this.note(`${v.spec.name} бросает оружие. Подъедьте к нему.`, 'good');
@@ -657,7 +657,7 @@ export class Game {
   enterTown(t: TownId, towed = false) {
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
     this.fixing = null; this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; if (this.state.trail.at(-1) !== t) this.state.trail = [...this.state.trail, t].slice(-8); this.bar = null; this.clearField();
-    this.tales.arrive(); this.prologue.arrive(); this.quests.chain(); const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups);
+    this.tales.arrive(); this.prologue.arrive(); this.quests.chain();
     this.refreshOffers(); this.refit();
     this.parkIn(t); this.emit({ type: 'save' });
   }
@@ -672,7 +672,7 @@ export class Game {
     this.state.pos = { x: a.x, z: a.z, yaw: this.player.yaw };
   }
   leaveTown() {
-    this.refit(); this.parkIn(this.town); this.mode = 'drive'; this.crew.say('start'); this.report = []; this.spared = false; this.traffic.leg();
+    this.refit(); this.parkIn(this.town); this.mode = 'drive'; this.crew.say('start'); this.spared = false; this.traffic.leg();
     this.director.toEvent = Math.min(this.director.toEvent, 40); this.emit({ type: 'save' });
   }
   private clearField() {

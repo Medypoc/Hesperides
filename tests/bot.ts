@@ -61,7 +61,7 @@ head(t: TownId) {
   town() {
     const g = this.g, s = g.state, t = g.town; this.log.push(`${s.stats.seconds.toFixed(0)}с ГОРОД ${TOWNS[t].name}: ${s.money}$ hp ${s.garage[s.active]!.hp.toFixed(0)} топливо ${active(s).fuel.toFixed(1)} ур ${s.level}`);
     for (const i of [...s.trunk]) if (i.id !== 'part') sellItem(s, t, i.uid);
-    repair(s);
+    repair(s); for (const c of g.quests.present(t)) for (const k of g.quests.due(t, c)) g.quests.hand(k.id);
     if (!s.garage.some((v) => v.kind === 'medium')) buyVehicle(s, 'medium');
     if (active(s).kind === 'medium') { if (s.money > 110) mountGun(s, 1, 'cannon'); while (active(s).guns.includes('cannon') && active(s).ammo.cannon < 12 && buyAmmo(s, 'cannon')); for (const u of ['armor', 'engine'] as const) if (s.money > 110) buyUpgrade(s, u); }
     // BRANCH=trade и так далее: бот учит только одну ветку, так ветки сравнивают между собой.

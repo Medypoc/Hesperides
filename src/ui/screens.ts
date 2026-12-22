@@ -1,4 +1,5 @@
 /** Экраны города, диалоги, навыки, карта и пауза. */
+import { KIND } from '../sim/quests';
 import { LANDS, landAt } from '../sim/lands';
 import type { Dialog, Game } from '../sim/game';
 import { BOSSES, FORTS, GUNNERS, RIVALS, WILDS, type GunnerId, type RivalId, CFG, CHARS, EPILOGUE, FACTIONS, PROLOGUE, POIS, QUESTS, SKILLS, TOWNS, TRAITS, isPlace, keys, type CharId, type QuestId, type SkillId, type TownId, type Who } from '../sim/data';
@@ -19,7 +20,6 @@ type Tab = 'bar' | 'market';
 const TABS: [Tab, string][] = [['bar', 'Бар'], ['market', 'Гараж и торговля']];
 /** Как хозяева города зовут вас за глаза. */
 const WARM: Record<string, string> = { Враг: 'враг', Подозрение: 'подозрительный тип', Нейтралитет: 'никто', Союзник: 'друг', Свой: 'свой' };
-const KIND = { story: 'Главная история', branch: 'История героя', place: 'Дело места', side: 'Поручение' };
 const cellsOf = ([w, h]: Size) => w * h;
 const box = () => document.getElementById('screen')!;
 /** Подсказка для тех, у кого браузер не пускает игру к видеокарте. */
@@ -101,9 +101,9 @@ export class Screens {
 
   private title() {
     const s = this.g.state, played = s.stats.seconds > 5;
-    return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Отец пропал в холмах и оставил вам долг и грузовик с дырой в полу. Торговая компания говорит, что он умер. Могила есть. Она пустая.</p>
+    return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Ваш отец пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Q</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 1.8.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Q</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 1.9.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   private menu() {
     const s = this.g.state, st = s.stats, m = (n: number) => `${Math.floor(n / 60)} мин`;
@@ -130,7 +130,7 @@ export class Screens {
       <h3>Репутация</h3>${keys(FACTIONS).map((f) => { const F = FACTIONS[f], r = s.rep[f]; return `<div class="rep"><b><i class="sw" style="background:${F.color}"></i>${F.name}</b><span>${repTier(r).name.toLowerCase()}, ${r}</span><i class="bar scale"><i style="left:${Math.min(50, 50 + r / 2)}%;width:${Math.abs(r) / 2}%;background:${F.color}"></i></i><p class="small ${r >= 25 ? 'good' : ''}">С 25: ${F.perk}. ${F.aid}.</p><p class="small ${r >= 60 ? 'good' : ''}">С 60: ${F.tech}.</p><p class="small">Их враги: ${F.foes.map((x) => FACTIONS[x].short).join(', ')}. Помощь одним портит отношения с другими.</p></div>`; }).join('')}${s.apples ? `<h3>Находки</h3><p><b>Золотое яблоко${s.apples > 1 ? `, ${s.apples}` : ''}.</b> Тёплое и чуть тяжелее, чем должно быть. Убирать его за пазуху приходится всё чаще, а вынимать всё реже.</p>` : ''}${s.ending ? btn('endingOpen', 'Перечитать развязку') : ''}${this.changes()}</section></div></div>`;
   }
   /** Что держит следующую главу. */
-  private chapter() { const id = this.g.quests.coming(); return id ? `<p class="tip"><b>${esc(QUESTS[id].title)}</b> следующая глава главной истории, начнётся с ${QUESTS[id].lvl}-го уровня</p>` : ''; }
+  private chapter() { const id = this.g.quests.coming(); return id ? `<p class="tip"><b>${esc(QUESTS[id].title)}</b> следующая глава основного сюжета, начнётся с ${QUESTS[id].lvl}-го уровня</p>` : ''; }
   /** Розыск: соперники, крепости и громадины с тем, что о них известно. */
   private wanted() {
     const g = this.g, s = g.state, lead = (id: string) => btn(`track:w:${id}`, s.track === `w:${id}` ? 'Ведём' : 'Вести', false, s.track === `w:${id}` ? 'main' : '');
@@ -160,10 +160,10 @@ export class Screens {
     return `<div class="chatwith"><div class="face">${portrait('none', P.look)}</div><div><h2>${P.name}</h2><p class="who">Стрелок: ${P.perk}</p><p class="line">${esc(P.about)}</p><p>Задаток ${P.fee} $, потом ${Math.round(P.share * 100)} % с каждого контракта. Едет с вами в машине, места в багажнике не занимает.${s.gunner && !mine ? ` ${GUNNERS[s.gunner].name} уступит место.` : ''}</p><div class="acts">${mine ? btn('dismiss', 'Попрощаться') : btn(`hire:${id}`, `Нанять за ${P.fee} $`, s.money < P.fee, 'main')}</div></div></div>`;
   }
   private bar(t: TownId) {
-    const g = this.g, here = g.quests.present(t); if (!g.bar || !here.includes(g.bar.char)) { const c = here.find((x) => g.quests.mark(x)) ?? here[0]!; g.quests.sit(c); }
+    const g = this.g, here = g.quests.present(t); if (!g.bar || !here.includes(g.bar.char)) { const c = here.find((x) => g.quests.due(t, x).length) ?? here.find((x) => g.quests.mark(x)) ?? here[0]!; g.quests.sit(c); }
     const pals = g.crew.inBar(t), pal = this.pal && pals.includes(this.pal) ? this.pal : null;
     const c = pal ? null! : g.bar!.char, C = CHARS[g.bar!.char], F = FACTIONS[C.faction], r = g.state.rep[C.faction];
-    return `<div class="pub"><div class="crowd">${here.map((id) => { const P = CHARS[id], m = g.quests.mark(id), deal = g.quests.deals(t, id).length; return `<button data-act="person:${id}" aria-pressed="${id === c}" style="--f:${FACTIONS[P.faction].color}"><span class="mug">${portrait('none', P.look)}</span><span><b>${P.name}</b><small>${FACTIONS[P.faction].short}</small></span>${deal ? '<em class="deal" title="Есть контракт">$</em>' : ''}${m ? `<em>${m}</em>` : ''}</button>`; }).join('')}${pals.map((id) => `<button data-act="gunner:${id}" aria-pressed="${id === pal}" style="--f:#b98d3e"><span class="mug">${portrait('none', GUNNERS[id].look)}</span><span><b>${GUNNERS[id].name}</b><small>${g.state.gunner === id ? 'едет с вами' : 'стрелок'}</small></span></button>`).join('')}<p class="small">${here.some((c) => g.quests.deals(t, c).length) ? '«$» значит контракт, «!» новое дело.' : 'Контракты на сегодня разобрали, новые будут завтра.'}${g.state.level < 3 ? ` С ${g.state.level + 1}-го уровня здесь предложат больше работы.` : ''}</p></div>
+    return `<div class="pub"><div class="crowd">${here.map((id) => { const P = CHARS[id], m = g.quests.due(t, id).length ? '?' : g.quests.mark(id), deal = g.quests.deals(t, id).length; return `<button data-act="person:${id}" aria-pressed="${id === c}" style="--f:${FACTIONS[P.faction].color}"><span class="mug">${portrait('none', P.look)}</span><span><b>${P.name}</b><small>${FACTIONS[P.faction].short}</small></span>${deal ? '<em class="deal" title="Есть контракт">$</em>' : ''}${m ? `<em>${m}</em>` : ''}</button>`; }).join('')}${pals.map((id) => `<button data-act="gunner:${id}" aria-pressed="${id === pal}" style="--f:#b98d3e"><span class="mug">${portrait('none', GUNNERS[id].look)}</span><span><b>${GUNNERS[id].name}</b><small>${g.state.gunner === id ? 'едет с вами' : 'стрелок'}</small></span></button>`).join('')}<p class="small">${here.some((c) => g.quests.deals(t, c).length) ? '«$» есть контракт, ' : 'Новых контрактов сегодня нет. '}«!» можно взять задание, «?» можно сдать или продолжить.${g.state.level < 3 ? ` С ${g.state.level + 1}-го уровня здесь предложат больше работы.` : ''}</p></div>
       ${pal ? `${this.mate(pal)}</div>` : `<div class="chatwith"><div class="face">${portrait('none', C.look)}</div><div><h2>${C.name}</h2><p class="who">${C.role}. <i class="sw" style="background:${F.color}"></i>${F.short}: ${repTier(r).name.toLowerCase()} (${r})</p><p class="line">${esc(g.bar!.line)}</p><div class="opts">${g.quests.options().map((o, i) => `<button data-act="talk:${i}"${o.disabled ? ' disabled' : ''}><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div></div>`}`;
   }
   private dialog() {
@@ -186,9 +186,9 @@ export class Screens {
       <h3>Черты характера</h3><div class="traits">${list.map((t) => `<div class="card"><div><b>${TRAITS[t].name}</b><p class="good">${TRAITS[t].plus}</p><p class="bad">${TRAITS[t].minus}</p></div></div>`).join('') || '<p>Пока вы никакой. Черты появляются сами: дорога запоминает, что вы делаете чаще всего.</p>'}</div></div></div>`;
   }
   private town() {
-    const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), fix = E.serviceCost(s, t), done = g.report, news = g.quests.present(t).some((c) => g.quests.mark(c));
+    const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), fix = E.serviceCost(s, t), here = g.quests.present(t), done = here.flatMap((c) => g.quests.due(t, c).map((k) => ({ who: CHARS[c].name, title: k.title }))), news = done.length > 0 || here.some((c) => g.quests.mark(c));
     return `${panorama(t)}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${T.name}</h1><p>${townAbout(s, t) ?? T.about}</p></div><div class="wallet"><b>${s.money} $</b><span class="boss"><i class="sw" style="background:${FACTIONS[boss].color}"></i>Город держат: ${FACTIONS[boss].short}. Вы для них ${WARM[rep.name]} (${s.rep[boss]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
-      ${done.length ? `<div class="report">${done.map((d) => `<p>${d.late ? 'С опозданием' : d.night ? 'Готово, с ночной надбавкой' : 'Готово'}: ${esc(d.contract.title)} <b>+${d.pay} $</b></p>`).join('')}</div>` : ''}
+      ${done.length ? `<div class="report">${done.map((d) => `<p>Контракт «${esc(d.title)}» выполнен. Чтобы получить деньги, сдайте его в баре: <b>${esc(d.who)}</b></p>`).join('')}</div>` : ''}
       ${s.stats.trips || !s.marks.includes('amos') || s.contracts.length ? '' : `<div class="report amos">${g.prologue.farewell ? `<p>${esc(g.prologue.farewell)}</p>` : ''}${PROLOGUE.tips.map((x) => `<p class="tip">${x}</p>`).join('')}</div>`}
       <nav>${TABS.map(([id, n]) => `<button data-act="tab:${id}" aria-pressed="${this.tab === id}">${n}${id === 'bar' && news ? ' <em>!</em>' : ''}</button>`).join('')}${btn('rest', nightAt(s.time) ? 'Ждать утра' : 'Ждать ночи')}${btn('journalOpen', 'Журнал')}${btn('skillsOpen', `Навыки${s.points ? ` (${s.points})` : ''}`)}</nav>
       <div class="panel${this.tab === 'market' ? ' flush' : ''}">${this[this.tab](t)}</div>
