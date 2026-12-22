@@ -32,7 +32,7 @@ function run(g: Game, id: QuestId, choice: string | number) {
   for (let guard = 0; g.quests.status(id) === 'active' && guard < 14; guard++) {
     const at = s.quests[id]!.stage, st = Q.stages[at]!, last = at === Q.stages.length - 1, mine = () => g.npcs.filter((n) => n.brain.quest === id && !n.v.ally);
     if (st.type === 'talk' || st.type === 'bring') {
-      if (st.type === 'bring') { if (st.what === 'parts') for (let i = 0; i < st.n!; i++) keep(s, 'part'); else s.scrap += st.n!; }
+      if (st.type === 'bring') for (let i = 0; i < st.n!; i++) keep(s, 'part');
       approach(g, st.who!); press(g, id, Q.title); if (last ? Q.choices : st.choices) press(g, id, choice); leave(g);
     } else {
       leave(g); if (g.mode === 'town') g.leaveTown(); g.player.state.hp = g.player.spec.hp; g.player.state.fuel = g.player.spec.tank;
@@ -74,7 +74,7 @@ describe('задания', () => {
     expect(seen.size).toBeGreaterThan(2);
   });
   it('работа из бара берётся и оплачивается репутацией своей фракции', () => {
-    for (const c of keys(CHARS)) { const s = newGame(1); s.jobs[c] = makeJob(s, c, new Rng(2)); expect(takeJob(s, c)).toBeNull(); const k = s.contracts[0]!, r = s.rep[CHARS[c].faction]; if (k.progress !== undefined) k.progress = k.need; s.scrap = 9; expect(settle(s, k.to).done, c).toHaveLength(1); expect(s.rep[CHARS[c].faction]).toBe(r + 5); }
+    for (const c of keys(CHARS)) { const s = newGame(1); s.jobs[c] = makeJob(s, c, new Rng(2)); expect(takeJob(s, c)).toBeNull(); const k = s.contracts[0]!, r = s.rep[CHARS[c].faction]; if (k.progress !== undefined) k.progress = k.need; if (k.type === 'salvage') for (let i = 0; i < k.need!; i++) keep(s, 'part'); expect(settle(s, k.to).done, c).toHaveLength(1); expect(s.rep[CHARS[c].faction]).toBe(r + 5); }
   });
 });
 describe('груз по заданию', () => {

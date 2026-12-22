@@ -30,10 +30,10 @@ export class Bot {
       this.lost = true;
     } else {
       if (this.fight > 2) this.fights.push(this.fight); this.fight = 0;
-      // Человек выехал бы из тупика задним ходом, бот четверть минуты топчется и зовёт лебёдку.
-      if (g.tick % 900 === 0) { if (dist2(this.was, p.pos) < 10) g.stuck = 4; this.was = { x: p.pos.x, z: p.pos.z }; }
       if (g.stuck > 3 || (g.near?.use && g.near.kind === 'wreck')) g.interact();
     }
+    // Человек выехал бы из тупика задним ходом, бот четверть минуты топчется и зовёт лебёдку. В бою тоже: врага может заслонять дерево.
+    if (g.tick % 900 === 0) { if (dist2(this.was, p.pos) < 10) { g.stuck = 4; if (foe) g.interact(); } this.was = { x: p.pos.x, z: p.pos.z }; }
     g.step(c);
     if (g.atTown === this.to && !foe) g.interact();
   }

@@ -231,7 +231,7 @@ export class Bay {
   /** Багажник в дороге: справа запасы машины. */
   trunk(): string {
     const s = this.h.g.state, v = active(s), sp = specOf(s), row = (n: string, a: number, b: number, u = '') => `<div class="stock"><span>${n}</span><i class="bar"><i style="width:${Math.min(100, (a / b) * 100)}%"></i></i><b>${Math.round(a)} из ${b}${u}</b></div>`, P = v.parts, pc = (x: number) => x * 100;
-    return `<div class="sheet yardbox"><header><h2>Машина и багажник</h2><p>День ${s.day}. ${s.money} $</p>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel"><div class="yard">${this.left()}<section class="right">${this.about()}<div class="shelf"><h3>Состояние</h3>${row('Прочность', v.hp, sp.hp)}${row('Топливо', v.fuel, sp.tank, ' л')}${row('Двигатель', pc(P.engine), 100, ' %')}${row('Колёса', pc(Math.min(P.wheelL, P.wheelR)), 100, ' %')}${row('Орудия', pc(P.gun), 100, ' %')}<h3>Запасы</h3>${keys(AMMO).filter((k) => E.usesAmmo(v, k)).map((k) => row(AMMO[k].name, v.ammo[k], ammoMax(k))).join('') || '<p class="note">Стрелять не из чего, патроны не нужны.</p>'}<p class="note">Металлолом: ${s.scrap}. Запчасти: ${stock(s, 'part')}. На стоянке R чинит машину металлоломом.</p><p class="note">Орудия и приборы из багажника можно переставить прямо здесь. Кабины, кузова и колёса меняют только в городе.</p></div></section></div></div></div>`;
+    return `<div class="sheet yardbox"><header><h2>Машина и багажник</h2><p>День ${s.day}. ${s.money} $</p>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel"><div class="yard">${this.left()}<section class="right">${this.about()}<div class="shelf"><h3>Состояние</h3>${row('Прочность', v.hp, sp.hp)}${row('Топливо', v.fuel, sp.tank, ' л')}${row('Двигатель', pc(P.engine), 100, ' %')}${row('Колёса', pc(Math.min(P.wheelL, P.wheelR)), 100, ' %')}${row('Орудия', pc(P.gun), 100, ' %')}<h3>Запасы</h3>${keys(AMMO).filter((k) => E.usesAmmo(v, k)).map((k) => row(AMMO[k].name, v.ammo[k], ammoMax(k))).join('') || '<p class="note">Стрелять не из чего, патроны не нужны.</p>'}<p class="note">Запчасти: ${count(s, 'part')} в багажнике, всего ${stock(s, 'part')}. Чтобы починить машину в дороге, остановитесь и нажмите R: уйдёт одна запчасть и ${CFG.fix.sec} секунды.</p><p class="note">Орудия и приборы из багажника можно переставить прямо здесь. Кабины, кузова и колёса меняют только в городе.</p></div></section></div></div></div>`;
   }
 
   // ---------- карточка выбранного ----------
@@ -252,7 +252,7 @@ export class Bay {
   }
   private itemText(i: Item): string {
     const s = this.h.g.state, d = ITEMS[i.id], c = s.contracts.find((k) => k.id === i.contract); if (tied(i)) return c ? `По контракту «${c.title}». Везём в ${TOWNS[c.to].name}.` : `По заданию «${QUESTS[i.quest as QuestId].title}».`;
-    if (i.trim?.named) return NAMED[i.trim.named].story; if (d.kind === 'gun') return WEAPONS[i.id as GunId].about; if (d.kind === 'gear') return 'Ставится в розетку «Прибор» на машине.'; if (d.kind === 'part') return 'Нужна для улучшений, доработок и заданий.';
+    if (i.trim?.named) return NAMED[i.trim.named].story; if (d.kind === 'gun') return WEAPONS[i.id as GunId].about; if (d.kind === 'gear') return 'Ставится в розетку «Прибор» на машине.'; if (d.kind === 'part') return 'Нужна для починки в дороге, улучшений, доработок и заданий.';
     const G = GOODS[i.id as GoodId]; return `Обычно около ${G.base} $.${(G as { illegal?: boolean }).illegal ? ' Контрабанда: пост Компании может изъять.' : ''}`;
   }
   private prices(i: Item): string {

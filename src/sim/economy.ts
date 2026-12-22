@@ -291,7 +291,7 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
     list.push(base({ type: 'express', to, title: 'Срочный пакет', text: `Довезти в ${dest} до истечения времени. Опоздание съедает половину оплаты.`, item: 'packet', pay: pay(rng.int(78, 90)), xp: 65, timeLeft: 300 }));
     list.push(rng.chance(0.55)
       ? base({ type: 'hunt', to, title: 'Охота на бандита', text: 'Подбить или заставить сдаться одну бандитскую машину. Награда ждёт в любом городе.', pay: pay(rng.int(38, 46)), xp: 55, need: 1, progress: 0 })
-      : base({ type: 'salvage', to, title: 'Металл для верфи', text: 'Привезти 5 металлолома в любой город. Он лежит там, где кому-то не повезло.', pay: pay(30), xp: 40, need: 5 }));
+      : base({ type: 'salvage', to, title: 'Запчасти для верфи', text: 'Привезти 3 запчасти в любой город. Они лежат там, где кому-то не повезло.', pay: pay(58), xp: 40, need: 3 }));
   }
   // Работа под машину: где-то пролезет только лёгкая, где-то вытянет только тяжёлая.
   if (s.level >= CFG.classLevel && warm) list.push(rng.chance(0.5)
@@ -330,7 +330,7 @@ export function makeJob(s: GameState, who: CharId, rng: Rng): Contract {
     case 'hunt': { const need = s.level >= 3 ? 2 : 1; return { ...base, type: 'hunt', title: need > 1 ? 'Зачистка дороги' : 'Одним бандитом меньше', text: `Подбить или заставить сдаться: ${need}. Награда ждёт в любом городе.`, pay: pay(40 * need), xp: 50 * need, need, progress: 0 }; }
     case 'raid': return { ...base, type: 'raid', title: 'Привет Компании', text: 'Остановить один грузовик или патруль Компании. Компания этого не забудет.', pay: pay(rng.int(92, 106)), xp: 70, need: 1, progress: 0 };
     case 'courier': return { ...base, type: 'express', title: 'Письмо, которое не читали', text: 'Довезти быстро и не заглядывать. Опоздание съедает половину оплаты.', item: 'packet', pay: pay(rng.int(80, 94)), xp: 65, timeLeft: 290 };
-    default: return { ...base, type: 'salvage', title: 'Железо для своих', text: 'Привезти 4 металлолома в любой город.', pay: pay(rng.int(30, 36)), xp: 40, need: 4 };
+    default: return { ...base, type: 'salvage', title: 'Железо для своих', text: 'Привезти 3 запчасти в любой город.', pay: pay(rng.int(56, 64)), xp: 40, need: 3 };
   }
 }
 export function takeJob(s: GameState, who: CharId): string | null {
@@ -360,9 +360,9 @@ export function settle(s: GameState, t: TownId): { done: Settled[]; ups: number 
   const done: Settled[] = [], night = nightAt(s.time); let ups = 0;
   s.contracts = s.contracts.filter((c) => {
     if (c.lost) return true;
-    const ok = c.type === 'hunt' || c.type === 'raid' ? (c.progress ?? 0) >= (c.need ?? 1) : c.type === 'salvage' ? s.scrap >= (c.need ?? 0) : c.to === t;
+    const ok = c.type === 'hunt' || c.type === 'raid' ? (c.progress ?? 0) >= (c.need ?? 1) : c.type === 'salvage' ? stock(s, 'part') >= (c.need ?? 0) : c.to === t;
     if (!ok) return true;
-    if (c.type === 'salvage') s.scrap -= c.need!;
+    if (c.type === 'salvage') take(s, 'part', c.need!);
     s.trunk = s.trunk.filter((i) => i.contract !== c.id);
     const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = Math.round((late ? c.pay / 2 : c.pay) * (1 + (night && !late ? CFG.nightPay : 0)) * (1 - (s.gunner ? GUNNERS[s.gunner].share : 0)));
     s.money += pay; s.stats.earned += pay; s.stats.trips++; deed(s, 'trip'); if (c.type === 'smuggle') deed(s, 'smuggle');

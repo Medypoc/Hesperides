@@ -138,7 +138,7 @@ export type QuestId = keyof typeof quests;
 export type JobType = 'delivery' | 'hunt' | 'salvage' | 'courier' | 'smuggle' | 'raid';
 export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; says?: Line[]; /** Условие, после которого человека в баре больше нет. */ gone?: string }
 export interface Reward { money?: number; debt?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string;
-  scrap?: number; xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Сколько слухов о тайниках. */ rumor?: number; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
+  xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Сколько слухов о тайниках. */ rumor?: number; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
 /** Проверка навыка: шанс виден заранее, провал ведёт к своей сцене. */
 export interface Check { skill: SkillId; base: number }
 export interface Choice extends Reward { label: string; hint: string; text: string; /** Условие, при котором выбор виден. */ if?: string; check?: Check; fail?: Reward & { text: string } }
@@ -150,7 +150,7 @@ export interface Stage {
   /** Этап пропускают, если условие не выполнено. */
   if?: string; choices?: Choice[];
   enemies?: VehicleKind[]; names?: string[]; guns?: GunId[]; side?: FactionId; tough?: number; allies?: { if: string; kind: VehicleKind; name: string; gun: GunId }[];
-  what?: 'parts' | 'scrap'; n?: number; time?: number; points?: number[][]; to?: TownId;
+  n?: number; time?: number; points?: number[][]; to?: TownId;
 }
 export type QuestKind = 'story' | 'branch' | 'place' | 'side';
 export interface Quest {

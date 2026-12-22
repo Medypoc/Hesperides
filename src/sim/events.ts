@@ -1,7 +1,7 @@
 /** Режиссёр дороги: пять случайных событий, бандиты и находки. Следит, чтобы пауза без решения не затягивалась. */
 import type { Game } from './game';
 import { CFG, GOODS, TOWNS, keys, type GoodId, type ItemId, type VehicleKind } from './data';
-import { addXp, changeRep, count, has, keep, trait } from './state';
+import { addXp, changeRep, count, has, keep, take, trait } from './state';
 import { echo, favor } from './echo';
 import { ROLE_NAME, type Role } from './gang';
 import { CAMP, type Base } from './terrain';
@@ -82,16 +82,16 @@ export class Director {
     g.emit({ type: 'toast', text: 'На дороге заглохшая машина' });
     t.use = () => g.ask({
       title: 'Заглохшая машина', face: 'traveler', speaker: 'Человек в мокрой шляпе',
-      text: '«Котёл цел, терпение тоже. Кончился металл на заплату. Вы ведь поедете мимо? Все едут мимо».',
+      text: '«Котёл цел, терпение тоже. Кончились запчасти. Вы ведь поедете мимо? Все едут мимо».',
       options: [
-        { label: 'Помочь', hint: '−1 металлолом', disabled: g.state.scrap < 1, run: () => {
-          g.state.scrap--; g.removeThing(t); g.gainXp(20); g.deed('help');
+        { label: 'Помочь', hint: '−1 запчасть', disabled: !count(g.state, 'part'), run: () => {
+          take(g.state, 'part'); g.refit(); g.removeThing(t); g.gainXp(20); g.deed('help');
           if (g.rng.chance(0.25)) { g.note('Пока вы чинили котёл, шляпа свистнула в два пальца. Это засада.', 'bad'); this.ambush(1); }
-          else { favor(g.state, 'company', 4); g.state.money += 18; g.note('Он платит 18 $ и обещает рассказать о вас хорошее. Репутация +4.', 'good'); }
+          else { favor(g.state, 'company', 4); g.state.money += 26; g.note('Он платит 26 $ и обещает рассказать о вас хорошее. Репутация +4.', 'good'); }
         } },
         { label: 'Ограбить', hint: 'Репутация Компании −12', run: () => {
-          const m = g.rng.int(20, 36); g.state.money += m; g.state.scrap += 2; g.deed('rob'); changeRep(g.state, 'company', -12); changeRep(g.state, 'bandits', 6); g.removeThing(t);
-          g.note(`${m} $ и 2 металлолома. Шляпу вы ему оставили. Благородно.`, 'bad');
+          const m = g.rng.int(20, 36); g.state.money += m; keep(g.state, 'part'); g.refit(); g.deed('rob'); changeRep(g.state, 'company', -12); changeRep(g.state, 'bandits', 6); g.removeThing(t);
+          g.note(`${m} $ и запчасть. Шляпу вы ему оставили. Благородно.`, 'bad');
         } },
         { label: 'Проехать мимо', hint: '', run: () => { g.removeThing(t); } },
       ],
@@ -103,13 +103,13 @@ export class Director {
     const t = g.addThing({ kind: 'wreckSmoke', x: s.x, z: s.z, yaw: g.rng.range(0, 6), r: 13, label: 'Дымящиеся обломки', event: true, life: 130 });
     g.emit({ type: 'toast', text: 'Дым на горизонте, в стороне от дороги' });
     const trap = g.rng.chance(0.45);
-    const tier = g.grade(s), ids: ItemId[] = []; let scrap = g.rng.int(2, 4) + tier;
-    for (let i = g.rng.int(0, 1) + tier; i > 0; i--) ids.push('part');
+    const tier = g.grade(s), ids: ItemId[] = []; let fresh = true;
+    for (let i = g.rng.int(1, 2) + tier; i > 0; i--) ids.push('part');
     for (let i = g.rng.int(1, 2) + (tier > 1 ? 1 : 0); i > 0; i--) ids.push(g.rng.pick(keys(GOODS)) as GoodId);
     const extra = g.rng.chance(0.05 + tier * 0.12) ? [g.odd(g.rng.pick(['mg', 'shotgun', 'hmg', 'cannon', 'harpoon'] as const))] : g.rng.chance(0.1 + tier * 0.06) ? [g.odd('gizmo')] : [];
     t.items = g.bundle([...ids, ...extra]);
     t.use = () => {
-      if (scrap) { g.state.scrap += scrap; g.gainXp(15); g.note(`Обломки: металлолом +${scrap}`, 'good'); scrap = 0; if (trap) { g.note('Мародёры тоже видели дым.', 'bad'); this.ambush(1); } }
+      if (fresh) { fresh = false; g.gainXp(15); if (trap) { g.note('Мародёры тоже видели дым.', 'bad'); this.ambush(1); } }
       g.openLoot(t, 'Дымящиеся обломки', 'Мотор ещё тёплый. Водитель, судя по следам, ушёл пешком и быстро.');
     };
   }
@@ -120,7 +120,7 @@ export class Director {
       title: 'Течёт бак', face: 'none', speaker: 'Приборная доска',
       text: 'Стрелка топлива падает быстрее, чем вы едете. За кормой блестит дорожка, по которой вас найдёт кто угодно.',
       options: [
-        { label: 'Залатать сейчас', hint: '−1 металлолом', disabled: s.scrap < 1, run: () => { s.scrap--; g.gainXp(10); g.note('Заплата держится. Топливо больше не течёт.', 'good'); } },
+        { label: 'Залатать сейчас', hint: '−1 запчасть', disabled: !count(s, 'part'), run: () => { take(s, 'part'); g.refit(); g.gainXp(10); g.note('Заплата держится. Топливо больше не течёт.', 'good'); } },
         { label: 'Дотянуть до города', hint: 'Расход топлива втрое выше', run: () => { s.leak = true; g.note('Бак течёт. Ремонт в гараже закроет пробоину.', 'bad'); } },
       ],
     });

@@ -3,7 +3,7 @@ import { AMMO, BEDS, CABS, CFG, ENGINES, GUNNERS, PERKS, RAMS, SKILLS, STOCK, TR
 import { trimFx, type Fx, type Trim } from './gear';
 import { clamp } from './math';
 import type { Lease, Loan, NewsState, Order, Rarity } from './ledger';
-import { canStow, mend, stow, type Item, type ItemId, type Size } from './trunk';
+import { ITEMS, canStow, mend, stow, type Item, type ItemId, type Size } from './trunk';
 
 export const SAVE_VERSION = 2;
 export interface Parts { engine: number; wheelL: number; wheelR: number; gun: number }
@@ -25,7 +25,7 @@ export interface GameState {
   version: number; seed: number; money: number; debt: number; overdue: boolean; missed: number;
   day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; paints: PaintId[];
   rep: Record<FactionId, number>;
-  garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на оба города. */ stash: Item[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; scrap: number; apples: number;
+  garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на оба города. */ stash: Item[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; apples: number;
   contracts: Contract[]; offers: Record<TownId, Contract[]>; offersDay: number; nextId: number;
   market: Record<TownId, Partial<Record<GoodId, number>>>;
   /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; drinks: Partial<Record<CharId, number>>; dueDays: number; pile: CargoPile | null; leak: boolean; lastTown: TownId;
@@ -47,8 +47,8 @@ export function newGame(seed: number): GameState {
   return {
     version: SAVE_VERSION, seed, money: CFG.startMoney, debt: CFG.startDebt, overdue: false, missed: 0,
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
-    rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [], stash: [], owned: [], scrap: 1, apples: 0,
-    contracts: [], offers: { port: [], wells: [], crown: [] }, offersDay: 0, nextId: 1, market: { port: {}, wells: {}, crown: {} },
+    rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], owned: [], apples: 0,
+    contracts: [], offers: { port: [], wells: [], crown: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {} },
     pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, drinks: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, rumors: [], heardDay: {}, dug: {}, news: [], orders: {}, rare: {}, lease: null, lapsed: false, loan: null,
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
@@ -66,7 +66,16 @@ export function loadGame(raw: unknown): GameState | null {
   // Раньше ветка состояла из трёх ступеней без развилок: берём первый вариант.
   s.picks ??= []; for (const k of keys(SKILLS)) SKILLS[k].steps.forEach((o, i) => { if (o.length > 1 && i < (s.skills[k] ?? 0) && !o.some((p) => s.picks.includes(p.id))) s.picks.push(o[0]!.id); });
   s.level = Math.min(s.level, CFG.maxLevel);
+  melt(s);
   return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats }, offers: { ...base.offers, ...s.offers }, market: { ...base.market, ...s.market } };
+}
+
+/** До 1.5.2 в игре был металлолом: два куска становятся запчастью, а что не поместилось, деньгами по цене лавки. */
+function melt(s: GameState & { scrap?: number }) {
+  for (const c of [...(s.contracts ?? []), ...Object.values(s.offers ?? {}).flat(), ...Object.values(s.jobs ?? {})]) if (c?.type === 'salvage' && /металл/i.test(c.title + c.text)) { c.need = Math.min(3, c.need ?? 3); c.title = c.title.replace('Металл', 'Запчасти'); c.text = `Привезти ${c.need} запчасти в любой город.`; }
+  const grid = buildSpec(active(s), perks(s)).grid, put = (list: Item[], size: Size) => stow(list, size, { uid: s.nextId++, id: 'part', x: 0, y: 0, rot: 0 });
+  for (let n = Math.ceil((s.scrap ?? 0) / 2), i = 0; i < n; i++) if (!(i < 3 && put(s.trunk, grid)) && !put(s.stash, STASH)) s.money += ITEMS.part.price!;
+  delete s.scrap;
 }
 
 export const active = (s: GameState) => s.garage[s.active]!;

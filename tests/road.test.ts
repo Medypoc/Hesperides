@@ -1,10 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DT, Game } from '../src/sim/game';
-import { RIDERS, TALES, TOWNS, WILDS, keys } from '../src/sim/data';
+import { CFG, RIDERS, TALES, TOWNS, WILDS, keys } from '../src/sim/data';
 import { holds, loadGame, newGame, odds } from '../src/sim/state';
 import { settle } from '../src/sim/economy';
-import { count } from '../src/sim/state';
+import { count, keep, stock } from '../src/sim/state';
 import { idle } from '../src/sim/vehicle';
 import { dist2 } from '../src/sim/math';
 
@@ -38,7 +38,7 @@ describe('истории в дороге', () => {
     }
   });
   it('каждую сценку можно открыть, выбрать и поехать дальше', () => {
-    const g = make(9); g.state.money = 500; g.state.scrap = 9;
+    const g = make(9); g.state.money = 500; keep(g.state, 'part');
     for (const id of keys(TALES)) { g.state.marks = []; const n = TALES[id].choices.length; for (let i = 0; i < n; i++) { const p = g.player.pos, t = g.tales.place(id, { x: p.x + 5, z: p.z, yaw: 0, dir: 1 }); t.use!(); expect(g.mode, id).toBe('dialog'); const o = g.dialog!.options[i]; if (!o || o.disabled) { g.removeThing(t); g.dialog = null; g.mode = 'drive'; continue; } g.answer(i); expect(g.dialog!.text.length).toBeGreaterThan(20); g.answer(0); expect(g.mode).toBe('drive'); expect(g.things.includes(t)).toBe(false); g.state.rider = null; for (const k of [...g.npcs]) g.drop(k); } }
   });
   it('продолжение приходит только через несколько дней', () => {
@@ -58,5 +58,22 @@ describe('глушь', () => {
   it('у жилы набирается груз и приезжают на шум', () => {
     const g = make(5); g.state.level = 5; const t = g.things.find((k) => k.kind === 'vein')!; g.player.place(t.x + 6, t.z, 0, g.terrain); g.state.garage[0]!.hp = 1e5; g.player.spec = { ...g.player.spec, hp: 1e5 }; run(g, 1, parked); g.interact(); expect(g.wilds.dig).not.toBeNull(); let foes = 0; for (let k = 0; k < 60 && g.wilds.dig; k++) { g.state.garage[0]!.hp = 180; run(g, 1, parked); foes = Math.max(foes, g.npcs.length); if (g.mode !== 'drive') g.answer(0); }
     expect(count(g.state, 'copper')).toBeGreaterThan(3); expect(foes).toBeGreaterThan(0); expect(g.wilds.rest(0)).toBe(WILDS.dig.rest); expect(keys(TOWNS)).toHaveLength(3);
+  });
+});
+describe('починка в дороге', () => {
+  const hurt = () => { const g = make(); g.state.trunk = []; keep(g.state, 'part'); g.state.garage[0]!.hp = 60; run(g, 1, parked); g.state.garage[0]!.hp = 60; return g; };
+  it('длится три секунды и берёт запчасть только в конце', () => {
+    const g = hurt(); g.fieldRepair(); run(g, CFG.fix.sec - 0.2); expect(g.state.garage[0]!.hp).toBe(60); expect(count(g.state, 'part')).toBe(1); g.fieldRepair(); run(g, 0.4); expect(g.state.garage[0]!.hp).toBe(60 + CFG.fix.hp); expect(count(g.state, 'part')).toBe(0); expect(g.fixing).toBeNull(); expect(CFG.fix.sec).toBe(3);
+    g.fieldRepair(); expect(g.fixing).toBeNull();
+  });
+  it('срывается от попадания, газа и выстрела, запчасть остаётся', () => {
+    const hit = hurt(); hit.fieldRepair(); run(hit, 2); hit.wound(hit.player, 10, 'rear', { x: 0, y: 0, z: -2 }, 1, null, { ...hit.player.pos }); expect(hit.fixing).toBeNull(); run(hit, 2); expect(count(hit.state, 'part')).toBe(1); expect(hit.state.garage[0]!.hp).toBeLessThan(60);
+    for (const c of [{ throttle: 1 }, { fire: true }]) { const g = hurt(); g.fieldRepair(); run(g, 2); run(g, 0.1, c); expect(g.fixing).toBeNull(); run(g, 2, parked); expect(count(g.state, 'part')).toBe(1); expect(g.state.garage[0]!.hp).toBe(60); }
+  });
+  it('тушит горящую машину: огонь починку не срывает', () => { const g = hurt(); g.state.garage[0]!.hp = 100; g.ignite(g.player, 9, null); g.fieldRepair(); run(g, 3.1); expect(g.player.fire).toBe(0); expect(count(g.state, 'part')).toBe(0); });
+  it('металлолом из старого сохранения становится запчастями, лишнее деньгами', () => {
+    const old = (scrap: number) => { const s = JSON.parse(JSON.stringify(newGame(1))); s.trunk = []; s.scrap = scrap; s.contracts = [{ id: 90, type: 'salvage', from: 'port', to: 'wells', title: 'Металл для верфи', text: 'Привезти 5 металлолома в любой город.', pay: 30, xp: 40, need: 5 }]; return loadGame(s)!; };
+    const a = old(9); expect(count(a, 'part')).toBe(3); expect(stock(a, 'part')).toBe(5); expect('scrap' in a).toBe(false); expect(a.contracts[0]!.need).toBe(3); expect(a.contracts[0]!.title).toBe('Запчасти для верфи'); expect(stock(loadGame(JSON.parse(JSON.stringify(a)))!, 'part')).toBe(5);
+    const b = old(200); expect(stock(b, 'part')).toBe(63); expect(b.money).toBe(newGame(1).money + 37 * 16); expect(settle(a, 'port').done).toHaveLength(1); expect(stock(a, 'part')).toBe(2);
   });
 });

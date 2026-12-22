@@ -2,6 +2,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Game } from './game';
 import { WEAPONS } from './data';
+import { give } from './state';
 import type { Prop, PropKind } from './terrain';
 import type { Vehicle } from './vehicle';
 import type { V3 } from './math';
@@ -26,7 +27,7 @@ export class Brittle {
       if (Math.abs(p.x - v.pos.x) > 12 || Math.abs(p.z - v.pos.z) > 12) continue; const l = v.toLocal({ x: p.x, y: v.pos.y, z: p.z }), run = sp * 0.05;
       if (Math.abs(l.x) > v.half[0] + r * 0.8 + 0.1 || Math.abs(l.z) > v.half[2] + r * 0.8 + run + 0.15) continue; if (!big && sp < F![0]) continue;
       this.smash(i, v.vel); if (!big) { const k = F![1] * Math.min(1.2, 1500 / v.mass) * v.mass; v.body.applyImpulse({ x: -v.vel.x * k, y: 0, z: -v.vel.z * k }, true); v.grace = Math.max(v.grace, 0.05); }
-      if (v === this.g.player && (p.kind === 'crates' || p.kind === 'cart') && this.g.rng.chance(0.2)) { this.g.state.scrap++; this.g.note('Среди щепок нашёлся металлолом', 'good'); }
+      if (v === this.g.player && (p.kind === 'crates' || p.kind === 'cart') && this.g.rng.chance(0.12) && give(this.g.state, 'part')) { this.g.refit(); this.g.note('Среди щепок нашлась запчасть', 'good'); }
     }
   }
   smash(i: number, vel: V3) {

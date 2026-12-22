@@ -34,7 +34,7 @@ describe('экономика', () => {
   });
   it('в одном городе нельзя заработать на перепродаже', () => { const s = newGame(1); for (const t of ['port', 'wells'] as const) for (const g of ['tins', 'tools', 'oil', 'copper', 'whiskey'] as const) expect(sellPrice(s, t, g)).toBeLessThan(buyPrice(s, t, g) + 0.5); });
   it('контракт: взять, довезти, получить деньги', () => {
-    const s = newGame(1); s.offers.port = makeOffers(s, 'port', new Rng(1));
+    const s = newGame(1); s.trunk = []; s.offers.port = makeOffers(s, 'port', new Rng(1));
     const c = s.offers.port.find((x) => x.type === 'delivery')!, m = s.money;
     expect(takeContract(s, 'port', c.id)).toBeNull(); expect(used(s.trunk)).toBe(4); expect(sellItem(s, 'port', s.trunk[0]!.uid)).toBe(false);
     expect(settle(s, 'port').done).toHaveLength(0); expect(settle(s, 'wells').done).toHaveLength(1);
@@ -55,7 +55,7 @@ describe('экономика', () => {
   });
   it('ремонт в кредит увеличивает долг', () => { const s = newGame(1); s.money = 0; active(s).hp = 40; const c = repairCost(s), d = s.debt; expect(repair(s)).toBe('credit'); expect(s.debt).toBe(d + c); });
   it('поражение оставляет машину и детали, но не груз', () => {
-    const s = newGame(1); s.money = 100; for (let i = 0; i < 3; i++) give(s, 'oil'); give(s, 'part'); active(s).upgrades.armor = 1; active(s).hp = 0;
+    const s = newGame(1); s.trunk = []; s.money = 100; for (let i = 0; i < 3; i++) give(s, 'oil'); give(s, 'part'); active(s).upgrades.armor = 1; active(s).hp = 0;
     const r = defeat(s, 0, 0); expect(s.trunk.map((i) => i.id)).toEqual(['part']); expect(s.pile?.items.map((i) => i.id)).toEqual(['oil', 'oil', 'oil']); expect(active(s).upgrades.armor).toBe(1); expect(s.money).toBe(100 - r.cost); expect(active(s).hp).toBeGreaterThan(0);
   });
   it('грузовик продаётся без второго орудия, оно ставится отдельно', () => {
@@ -127,7 +127,7 @@ describe('багажник', () => {
     const again = repack(list, [9, 6]) ?? list; for (const set of [list, again]) { const seen = new Set<string>(); for (const i of set) for (const [x, y] of cells(i.id, i.rot)) { const k = `${x + i.x}:${y + i.y}`; expect(seen.has(k)).toBe(false); seen.add(k); expect(x + i.x).toBeLessThan(9); expect(y + i.y).toBeLessThan(6); } }
     expect(again.map((i) => i.uid).sort()).toEqual(list.map((i) => i.uid).sort()); expect(used(list)).toBeGreaterThan(40);
   });
-  it('купленная вещь ложится туда, куда её положили', () => { const s = newGame(1); s.money = 200; expect(buyItem(s, 'port', 'copper', { x: 4, y: 0, rot: 1 })).toBe(true); expect(s.trunk[0]).toMatchObject({ x: 4, y: 0, rot: 1 }); expect(buyItem(s, 'port', 'tins', { x: 3, y: 0, rot: 0 })).toBe(false); expect(E.moveItem(s.trunk, s.trunk, specOf(s).grid, s.trunk[0]!.uid, { x: 0, y: 0, rot: 0 })).toBe(true); });
+  it('купленная вещь ложится туда, куда её положили', () => { const s = newGame(1); s.trunk = []; s.money = 200; expect(buyItem(s, 'port', 'copper', { x: 4, y: 0, rot: 1 })).toBe(true); expect(s.trunk[0]).toMatchObject({ x: 4, y: 0, rot: 1 }); expect(buyItem(s, 'port', 'tins', { x: 3, y: 0, rot: 0 })).toBe(false); expect(E.moveItem(s.trunk, s.trunk, specOf(s).grid, s.trunk[0]!.uid, { x: 0, y: 0, rot: 0 })).toBe(true); });
   it('добыча: берёшь, что влезло, остальное ждёт на месте', () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const t = g.addThing({ kind: 'wreck', x: g.player.pos.x + 5, z: g.player.pos.z, yaw: 0, r: 11, label: '', items: g.bundle(['whiskey', 'whiskey', 'whiskey', 'whiskey', 'part']) });
     g.openLoot(t, '', ''); g.lootAll(); expect(g.state.trunk.length).toBeGreaterThan(2); expect(g.loot!.items.length).toBeGreaterThan(0); const u = g.state.trunk[0]!.uid; expect(g.lootLeave(u)).toBe(true); expect(g.lootTake(u)).toBe(true); g.closeLoot(); expect(g.mode).toBe('drive'); expect(g.things).toContain(t);

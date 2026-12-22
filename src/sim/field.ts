@@ -76,7 +76,9 @@ export class Field {
       return s.life > 0;
     });
     for (const t of g.things) if (t.kind === 'junk' && !t.used && dist2(t, g.player.pos) < 5) {
-      g.removeThing(t); g.state.scrap++; const part = !!give(g.state, 'part'); if (part) g.refit(); g.note(part ? 'Подобрана запчасть и металлолом' : 'Подобран металлолом', 'good'); g.emit({ type: 'sound', name: 'loot' }); break;
+      // Деталь остаётся лежать, если багажник полон: место можно освободить и вернуться.
+      if (!give(g.state, 'part')) { if (g.tick % 180 === 0) g.note('Для запчасти нет места в багажнике', 'bad'); continue; }
+      g.removeThing(t); g.refit(); g.note('Подобрана запчасть', 'good'); g.emit({ type: 'sound', name: 'loot' }); break;
     }
   }
 }

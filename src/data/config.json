@@ -24,7 +24,7 @@
  "fuelPrice": 0.9,
  "repairPerHp": 0.08,
  "partRepair": 3,
- "scrapHeal": 28,
+ "fix": { "sec": 3, "hp": 45, "part": 0.4 },
  "towToTownFee": 10,
  "defeatRepairFee": 18,
  "salvageHours": 24,

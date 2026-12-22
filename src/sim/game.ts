@@ -4,7 +4,7 @@ import { BOSSES, CFG, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, WEAPONS, WHEELS,
 import { Rng } from './rng';
 import { CELLS, HALF, N, CELL, Terrain, type PropKind, type Road } from './terrain';
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
-import { active, addXp, changeRep, deed, gearFx, has, keep, nightAt, noAmmo, specOf, tied, trait, type GameState, type VehicleState } from './state';
+import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, specOf, stock, tied, trait, type GameState, type VehicleState } from './state';
 import { collectDebt, defeat, dropPile, makeJob, makeOffers, moveItem, newDay, settle, type Place, type Settled } from './economy';
 import { ITEMS, area, stow, used, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
@@ -65,7 +65,7 @@ export class Game {
   near: Thing | null = null; atTown: TownId | null = null; tick = 0; guns: boolean[] = [true, true];
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
-  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0;
+  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
 
   constructor(private api: R, public state: GameState, seed = Date.now()) {
     this.rng = new Rng(seed);
@@ -298,7 +298,7 @@ export class Game {
     const s = this.state, p = this.player, v = p.state; this.tick++;
     this.clock();
     if (this.mode !== 'drive') return;
-    const powered = v.fuel > 0;
+    const powered = v.fuel > 0; if (this.fixing !== null) c = this.mend(c);
     const boostOk = has(s, 'boost');
     if (has(s, 'nurse') && p.fire <= 0 && v.hp < p.spec.hp * 0.6 && this.tick % 30 === 0 && !this.hostiles().length) v.hp = Math.min(p.spec.hp * 0.6, v.hp + p.spec.hp * 0.004);
     p.drive({ ...c, boost: c.boost && boostOk }, DT, this.terrain, powered);
@@ -378,7 +378,7 @@ export class Game {
       const gun = v.state.guns[i], mine = v === this.player; if (!gun) continue;
       const w = weaponOf(gun, v.state.trims?.[i]), slow = w.wait > 0, P = (id: string) => mine && has(this.state, id);
       if (!c.fire || v.cool[i]! > 0 || (mine && !this.guns[i])) continue;
-      if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: R или гараж в городе.', 'bad'); continue; }
+      if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: остановитесь и нажмите R, или гараж в городе.', 'bad'); continue; }
       if (v.jammed[i]! > 0) continue;
       if (v.state.ammo[w.ammo] <= 0) { if (mine) { v.cool[i] = 0.6; this.emit({ type: 'sound', name: 'empty' }); } continue; }
       if (gun === 'harpoon' && this.field.release(v)) { v.cool[i] = 1.2; continue; }
@@ -445,7 +445,7 @@ export class Game {
       if (before >= 0.4 && v.state.parts[part] < 0.4) broke = { engine: 'Двигатель', wheelL: 'Левое колесо', wheelR: 'Правое колесо', gun: 'Орудие' }[part];
     }
     this.emit({ type: 'hit', pos, dmg, side, weak: dmg < power * 0.45, mine: by === this.player, part: broke, own: v === this.player, cause });
-    if (v === this.player) { this.lastDamage = { side, t: 0.8 }; if (broke) this.note(`Повреждено: ${broke.toLowerCase()}`, 'bad'); }
+    if (v === this.player) { if (this.fixing !== null) this.dropFix('Починка сорвалась: в вас попали'); this.lastDamage = { side, t: 0.8 }; if (broke) this.note(`Повреждено: ${broke.toLowerCase()}`, 'bad'); }
     else if (by === this.player && !this.quests.tamed(v)) {
       const n = this.npcs.find((x) => x.v === v);
       // Авария или случайная пуля ещё не война: мирные злятся после заметного урона огнём.
@@ -511,7 +511,7 @@ export class Game {
     this.emit({ type: 'boom', pos: v.pos, size: 1.7 });
     if (n.brain.tag === 'convoy' && v.faction === 'company') this.director.convoyLost();
     if (n.brain.fort !== undefined) this.forts.gone(n); this.camps.gone(n);
-    if (v.rail && !v.segs) { if (by === this.player) this.gainXp(v.state.kind === 'turret' ? 25 : 15); this.state.scrap++; v.free(); return; }
+    if (v.rail && !v.segs) { if (by === this.player) this.gainXp(v.state.kind === 'turret' ? 25 : 15); v.free(); return; }
     const extra: { id: ItemId; trim?: Trim }[] = []; if (n.brain.giant) { if (this.giants.fell(n)) extra.push(...this.spoils(`boss:${n.brain.giant}`), this.odd('gizmo')); } if (n.brain.rival && !this.betrays(n) && n.brain.tag !== 'friend') { this.rivals.close(n); extra.push(...this.spoils(`rival:${n.brain.rival}`)); }
     if (by === this.player && this.betrays(n)) {
       // Ни добычи, ни опыта, ни зачёта охоты: убивать сдавшихся невыгодно.
@@ -529,25 +529,25 @@ export class Game {
     const p = v.state.parts, whole = [p.engine, p.gun, Math.min(p.wheelL, p.wheelR)].filter((x) => x > 0.45).length;
     const heavy = v.state.kind === 'bull' || v.state.kind === 'hauler';
     if (v.ally) { v.free(); return; }
-    this.wreck(v, n.brain.tier ?? 0, 1 + (heavy ? 2 : 1), whole >= 3 ? 2 : whole >= 1 ? 1 : 0, this.rng.int(8, heavy ? 24 : 15), extra); if (by === this.player) this.crew.say('kill');
+    this.wreck(v, n.brain.tier ?? 0, (whole >= 3 ? 3 : whole >= 1 ? 2 : 1) + (heavy ? 1 : 0), this.rng.int(8, heavy ? 24 : 15), extra); if (by === this.player) this.crew.say('kill');
     v.free();
   }
-  private wreck(v: Vehicle, tier: number, scrap: number, parts: number, money: number, extra: { id: ItemId; trim?: Trim }[] = []) {
-    if (has(this.state, 'strip')) { parts++; scrap += 2; }
+  private wreck(v: Vehicle, tier: number, parts: number, money: number, extra: { id: ItemId; trim?: Trim }[] = []) {
+    if (has(this.state, 'strip')) parts += 2;
     const rng = this.rng, k = CFG.grade.loot[tier]!, gun = v.state.guns[0], ids: (ItemId | { id: ItemId; trim?: Trim })[] = [], goods = keys(GOODS);
-    for (let i = 0; i < Math.round(parts * k); i++) ids.push('part');
+    for (let i = 0; i < Math.max(1, Math.round(parts * k * (1 + trait(this.state, 'parts')))); i++) ids.push('part');
     if (gun && v.state.parts.gun > 0.45 && rng.chance(0.22 + tier * 0.08)) ids.push(rng.chance(0.3 + tier * 0.12) ? this.odd(gun) : gun);
     if (rng.chance(0.07 + tier * 0.05)) ids.push(this.odd('gizmo'));
     if (tier >= 2 && rng.chance(0.05)) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && !this.state.found.includes(k)); if (left.length) ids.push(this.unique(rng.pick(left))); }
     for (let i = v.state.kind === 'hauler' ? rng.int(3, 5) : rng.int(0, 1) + (rng.chance(tier * 0.3) ? 1 : 0); i > 0; i--) ids.push(rng.pick(goods));
     // Огонь не разбирает, где враг, а где добыча.
-    const burnt = v.fire > 0; if (burnt) { const n = ids.length; for (let i = ids.length; i-- > 0;) if (rng.chance(0.55)) ids.splice(i, 1); if (ids.length < n) scrap++; money = Math.round(money * 0.5); }
+    const burnt = v.fire > 0; if (burnt) { for (let i = ids.length; i-- > 0;) if (rng.chance(0.55)) ids.splice(i, 1); if (!ids.includes('part')) ids.push('part'); money = Math.round(money * 0.5); }
     ids.unshift(...extra); if (v.state.kind === 'cargowagon') for (let i = 0; i < 5; i++) ids.push(rng.pick(goods));
-    money = Math.round(money * k * (1 + trait(this.state, 'ransom') * (trait(this.state, 'pay') < 0 ? 1 : 0))); scrap = Math.max(1, Math.round((scrap + (tier > 1 ? 1 : 0)) * (1 + trait(this.state, 'scrap'))));
+    money = Math.round(money * k * (1 + trait(this.state, 'ransom') * (trait(this.state, 'pay') < 0 ? 1 : 0)));
     const t = this.addThing({ kind: 'wreck', x: v.pos.x, z: v.pos.z, yaw: v.yaw, r: 11, label: `${burnt ? 'Обгоревшие обломки' : 'Обломки'}: ${v.spec.name}`, life: 240, vehicle: v.state.kind, build: v.state, items: this.bundle(ids) });
     t.use = () => {
       const s = this.state;
-      if (money || scrap) { s.scrap += scrap; s.money += money; this.gainXp(8); this.note(`Снято: ${money} $, металлолом +${scrap}`, 'good'); this.emit({ type: 'sound', name: 'loot' }); money = scrap = 0; }
+      if (money) { s.money += money; this.gainXp(8); this.note(`Снято: ${money} $`, 'good'); this.emit({ type: 'sound', name: 'loot' }); money = 0; }
       for (const i of t.items!) if (i.trim?.named) this.note(`Именная вещь: ${itemName(i)}`, 'good');
       if (t.items!.length) this.openLoot(t, `Обломки: ${v.spec.name}`, 'Хозяину уже не нужно. Вам, может быть, тоже, но это выяснится в городе.'); else this.removeThing(t);
     };
@@ -559,11 +559,11 @@ export class Game {
   }
   private parley(n: Npc) {
     if (n.brain.rival) return this.rivals.parley(n);
-    const s = this.state, cash = Math.round(this.rng.int(16, 30) * CFG.grade.loot[n.brain.tier ?? 0]! * (1 + trait(s, 'ransom')) * (has(s, 'tongue') ? 1.5 : 1)); n.brain.ransomed = true; this.quests.beaten(n);
+    const s = this.state, bits = has(s, 'strip') ? 5 : 3, cash = Math.round(this.rng.int(16, 30) * CFG.grade.loot[n.brain.tier ?? 0]! * (1 + trait(s, 'ransom')) * (has(s, 'tongue') ? 1.5 : 1)); n.brain.ransomed = true; this.quests.beaten(n);
     const leave = () => { n.brain.mood = 'flee'; n.v.surrendered = false; };
     this.ask({ title: 'Белый платок', speaker: `Водитель, ${n.v.spec.name}`, face: 'bandit', text: '«Начальник, давай без нервов. У меня мать, у матери огород, в огороде деньги. Часть с собой».', options: [
       { label: 'Взять откуп', hint: `+${cash} $`, run: () => { s.money += cash; this.gainXp(30); this.huntDone(); s.stats.kills++; leave(); } },
-      { label: 'Снять детали и отпустить', hint: 'Запчасти +2, металлолом +1', run: () => { for (let i = has(s, 'strip') ? 3 : 2; i > 0; i--) keep(s, 'part'); s.scrap++; this.gainXp(30); this.huntDone(); s.stats.kills++; leave(); n.v.state.parts.gun = 0; } },
+      { label: 'Снять детали и отпустить', hint: `Запчасти +${bits}`, run: () => { for (let i = bits; i > 0; i--) keep(s, 'part'); this.refit(); this.gainXp(30); this.huntDone(); s.stats.kills++; leave(); n.v.state.parts.gun = 0; } },
       { label: 'Просто отпустить', hint: 'Братство запомнит: репутация +8', run: () => { this.deed('mercy'); changeRep(s, 'bandits', 8); this.gainXp(35); this.huntDone(); s.stats.kills++; leave(); } },
     ] });
   }
@@ -574,12 +574,23 @@ export class Game {
   fieldRepair() {
     const s = this.state, v = this.player.state, sp = this.player.spec, p = v.parts;
     if (this.mode !== 'drive') return;
-    if (s.scrap < 1) return this.note('Нет металлолома для ремонта', 'bad');
+    if (this.fixing !== null) return;
+    if (!count(s, 'part')) return this.note(stock(s, 'part') ? 'Все запчасти на складе, в багажнике ни одной' : 'Нет запчастей для починки', 'bad');
     if (Math.abs(this.player.speed) > 2) return this.note('Для ремонта нужно остановиться');
     if (this.player.fire <= 0 && v.hp >= sp.hp && Math.min(p.engine, p.wheelL, p.wheelR, p.gun) >= 1) return this.note('Чинить нечего');
-    const k = has(s, 'field') ? 2 : 1; s.scrap--; this.prologue.seen('repair');
-    v.hp = Math.min(sp.hp, v.hp + CFG.scrapHeal * k); this.player.fire = 0;
-    for (const q of keys(p)) p[q] = Math.min(1, p[q] + 0.3 * k);
+    this.fixing = CFG.fix.sec; this.emit({ type: 'sound', name: 'repair' });
+  }
+  /** Починка идёт, пока машина стоит и в неё не попадают. Газ или выстрел её прерывают, запчасть уходит только в конце. */
+  private mend(c: Controls): Controls {
+    if (Math.abs(this.player.speed) > 2 || Math.abs(c.throttle) > 0.15 || c.fire || c.device) { this.dropFix('Починка прервана'); return c; }
+    const was = this.fixing!; this.fixing = was - DT; if (this.fixing > 0) { if (Math.ceil(this.fixing) < Math.ceil(was)) this.emit({ type: 'sound', name: 'repair' }); } else this.patch();
+    return { ...c, throttle: 0, handbrake: true, boost: false };
+  }
+  private dropFix(why: string) { this.fixing = null; this.note(`${why}. Запчасть цела.`, 'bad'); }
+  private patch() {
+    const s = this.state, v = this.player.state, sp = this.player.spec, p = v.parts, k = has(s, 'field') ? 2 : 1; this.fixing = null; if (!count(s, 'part')) return;
+    take(s, 'part'); this.refit(); this.prologue.seen('repair'); v.hp = Math.min(sp.hp, v.hp + CFG.fix.hp * k); this.player.fire = 0;
+    for (const q of keys(p)) p[q] = Math.min(1, p[q] + CFG.fix.part * k);
     this.emit({ type: 'sound', name: 'repair' }); this.note(`Починка: прочность ${Math.round(v.hp)}`, 'good');
   }
   private look() {
@@ -604,7 +615,7 @@ export class Game {
   }
   enterTown(t: TownId, towed = false) {
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
-    this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; this.bar = null; this.clearField();
+    this.fixing = null; this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; this.bar = null; this.clearField();
     this.tales.arrive(); this.prologue.arrive(); const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups);
     // Сначала платят вам, потом Компания берёт своё. После буксира дают отдышаться.
     const owed = this.state.debt > 0; this.charged = towed ? null : collectDebt(this.state); if (owed && !this.state.debt) this.free(); this.leased = towed ? null : collectLease(this.state); this.refreshOffers(); this.refit();
@@ -632,7 +643,7 @@ export class Game {
     for (const t of [...this.things]) if (!['poi', 'pile', 'cache', 'vein'].includes(t.kind)) this.removeThing(t);
   }
   private lose() {
-    this.rivals.won(); const p = this.player, r = defeat(this.state, p.pos.x, p.pos.z); this.emit({ type: 'boom', pos: p.pos, size: 1.6 });
+    this.fixing = null; this.rivals.won(); const p = this.player, r = defeat(this.state, p.pos.x, p.pos.z); this.emit({ type: 'boom', pos: p.pos, size: 1.6 });
     const old = this.things.find((t) => t.kind === 'pile'); if (old) this.removeThing(old);
     if (this.state.pile) this.placePile();
     const text = `Буксир притащил вас в ${TOWNS[r.town].name}. Буксир и ремонт: ${r.cost} $${r.debt ? `, из них ${r.debt} $ ушло в долг` : ''}. ${r.lostGoods ? 'Груз остался на месте боя, у вас есть один игровой день, чтобы за ним вернуться.' : 'Груза не было, терять было нечего.'}`;

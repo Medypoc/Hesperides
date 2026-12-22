@@ -32,11 +32,11 @@ export class Quests {
     return 'available';
   }
   active(): [QuestId, QuestState, Stage][] { return keys(this.s.quests).filter((id) => !this.s.quests[id]!.done).map((id) => { const q = this.s.quests[id]!; return [id, q, QUESTS[id].stages[q.stage]!]; }); }
-  private have(st: Stage) { return st.what === 'parts' ? stock(this.s, 'part') : this.s.scrap; }
+  private have() { return stock(this.s, 'part'); }
   goalText(id: QuestId): string {
     const q = this.s.quests[id]!, st = QUESTS[id].stages[q.stage]!;
     if (q.ask) return `Решить в разговоре: ${this.name(st.who!)}`;
-    return st.goal + (st.type === 'kill' && st.enemies!.length > 1 ? ` ${q.n}/${st.enemies!.length}` : st.type === 'bring' ? ` ${Math.min(this.have(st), st.n!)}/${st.n}` : st.type === 'race' ? ` ${q.n}/${st.points!.length}${q.n ? `, ${Math.ceil(q.timer ?? 0)} с` : ''}` : '');
+    return st.goal + (st.type === 'kill' && st.enemies!.length > 1 ? ` ${q.n}/${st.enemies!.length}` : st.type === 'bring' ? ` ${Math.min(this.have(), st.n!)}/${st.n}` : st.type === 'race' ? ` ${q.n}/${st.points!.length}${q.n ? `, ${Math.ceil(q.timer ?? 0)} с` : ''}` : '');
   }
   target(id: QuestId): Target | null {
     const q = this.s.quests[id]; if (!q || q.done) return null;
@@ -102,7 +102,7 @@ export class Quests {
   /** Варианты выбора: награда и отметка о поступке применяются сразу. */
   pick(list: Choice[], then: (c: Choice, text: string) => void): Option[] {
     const s = this.s; return list.filter((c) => holds(s, c.if)).map((c) => {
-      const poor = (c.money ?? 0) < 0 && s.money < -c.money! || (c.apples ?? 0) < 0 && s.apples < -c.apples! || (c.scrap ?? 0) < 0 && s.scrap < -c.scrap! || !!c.cost && !stock(s, c.cost), k = c.check && odds(s, c.check);
+      const poor = (c.money ?? 0) < 0 && s.money < -c.money! || (c.apples ?? 0) < 0 && s.apples < -c.apples! || !!c.cost && !stock(s, c.cost), k = c.check && odds(s, c.check);
       return { label: c.label, hint: k ? `${SKILLS[c.check!.skill].name}: шанс ${Math.round(k * 100)} %. ${c.hint}` : c.hint, disabled: poor, run: () => {
         if (k !== undefined && !this.g.rng.chance(k)) { this.reward(c.fail!); this.g.emit({ type: 'sound', name: 'fail' }); then(c, c.fail!.text); return; }
         this.reward(c); then(c, c.text);
@@ -187,7 +187,7 @@ export class Quests {
     if (r.gun && keep(s, r.gun) === 'stash') this.g.note('Орудие отправлено на склад.');
     for (const f of keys(r.rep ?? {})) favor(s, f, r.rep![f]!, keys(r.rep!));
     if (r.engine) { const v = active(s); if (v.upgrades.engine < 3) v.upgrades.engine++; else s.money += 120; }
-    remember(s, r.mark); if (clean(s)) this.g.free(); s.scrap = Math.max(0, s.scrap + (r.scrap ?? 0)); if (r.xp) this.g.gainXp(r.xp); if (r.deed) this.g.deed(r.deed); if (r.rider) this.g.tales.seat(r.rider); if (r.cost) take(s, r.cost);
+    remember(s, r.mark); if (clean(s)) this.g.free(); if (r.xp) this.g.gainXp(r.xp); if (r.deed) this.g.deed(r.deed); if (r.rider) this.g.tales.seat(r.rider); if (r.cost) take(s, r.cost);
     if (r.odd) { const o = this.g.odd(r.odd); this.g.note(`${itemName(o)}${keep(s, o.id, o.trim) === 'stash' ? ': отправлено на склад' : ''}`, 'good'); }
     for (let i = r.rumor ?? 0; i > 0; i--) this.g.wilds.rumor(); if (r.ambush) this.g.director.ambush(r.ambush); if (r.hurt) active(s).hp = Math.max(8, active(s).hp - r.hurt);
   }
@@ -257,9 +257,9 @@ export class Quests {
     for (const [id, q, st] of this.active()) {
       if (st.who !== c || st.type === 'goto') continue; const Q = QUESTS[id], last = q.stage >= Q.stages.length - 1, picks = last ? Q.choices : st.choices, text = last ? Q.outro : st.text;
       if (q.ask) return this.pick(picks!, (_, text) => { delete q.ask; if (last) this.finish(id); else this.advance(id); say(text); });
-      const lack = st.type === 'bring' && this.have(st) < st.n!;
+      const lack = st.type === 'bring' && this.have() < st.n!;
       out.push({ label: Q.title, hint: lack ? this.goalText(id) : last ? 'Завершить' : 'Рассказать', disabled: lack, run: () => {
-        if (st.type === 'bring') { if (st.what === 'parts') take(s, 'part', st.n!); else s.scrap -= st.n!; }
+        if (st.type === 'bring') take(s, 'part', st.n!);
         say(this.told(text)); if (picks) { q.ask = true; return; }
         if (!last) { this.advance(id); return; }
         this.reward(Q.reward ?? {}); this.finish(id);

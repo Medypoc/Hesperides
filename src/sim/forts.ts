@@ -57,9 +57,9 @@ export class Forts {
   private open(n: number, t: Thing) {
     const g = this.g, F = FORTS[n]!, rest = this.rest(n); if (rest) return g.note(`Сначала разберитесь с хозяевами: осталось ${rest}`, 'bad');
     if (!this.taken(n)) {
-      const s = g.state, ids: (ItemId | { id: ItemId; trim?: Trim })[] = [...g.spoils(`fort:${n}`), g.odd(g.rng.pick(F.guns.concat(F.bossGun)) as GunId), 'part', 'part']; if (n > 1) ids.push(g.odd('gizmo'), 'part'); for (let i = 0; i < 2 + n; i++) ids.push(g.rng.pick(keys(GOODS)));
-      t.items = g.bundle(ids); s.marks.push(`fort:${n}`); s.money += F.money; s.stats.earned += F.money; s.scrap += 4 + n; for (const k of this.crew(n)) if (k.brain.post === 'gate') g.drop(k); this.alarm = null;
-      g.note(`${F.name} взята. Касса: ${F.money} $, металлолом +${4 + n}. Дороги рядом станут спокойнее`, 'good'); g.gainXp(F.xp); g.deed('forts'); g.emit({ type: 'sound', name: 'quest' });
+      const s = g.state, ids: (ItemId | { id: ItemId; trim?: Trim })[] = [...g.spoils(`fort:${n}`), g.odd(g.rng.pick(F.guns.concat(F.bossGun)) as GunId), 'part', 'part', 'part', 'part']; if (n > 1) ids.push(g.odd('gizmo'), 'part'); for (let i = 0; i < 2 + n; i++) ids.push(g.rng.pick(keys(GOODS)));
+      t.items = g.bundle(ids); s.marks.push(`fort:${n}`); s.money += F.money; s.stats.earned += F.money; for (const k of this.crew(n)) if (k.brain.post === 'gate') g.drop(k); this.alarm = null;
+      g.note(`${F.name} взята. Касса: ${F.money} $. Дороги рядом станут спокойнее`, 'good'); g.gainXp(F.xp); g.deed('forts'); g.emit({ type: 'sound', name: 'quest' });
     }
     g.openLoot(t, `Склад: ${F.name}`, F.about);
   }
