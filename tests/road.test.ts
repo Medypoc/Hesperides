@@ -55,9 +55,12 @@ describe('глушь', () => {
     const p = g.wilds.spots[1]!; g.player.place(p.x + 4, p.z, 0, g.terrain); run(g, 1, parked); expect(g.near?.kind).toBe('cache'); const m = g.state.money; g.interact(); expect(g.mode).toBe('loot'); expect(g.state.money).toBeGreaterThan(m); expect(g.state.found).toContain('icon'); g.lootAll(); g.closeLoot(); expect(g.things.filter((t) => t.kind === 'cache')).toHaveLength(11);
     const h = new Game(RAPIER, loadGame(JSON.parse(JSON.stringify(g.state)))!, 1); expect(h.things.filter((t) => t.kind === 'cache')).toHaveLength(11);
   });
+  it('жила даёт от одной до трёх единиц, каждый раз по-разному', () => {
+    const g = make(9); g.bandits = false; const t = g.things.find((k) => k.kind === 'vein')!, seen = new Set<number>(); g.player.place(t.x + 6, t.z, 0, g.terrain); for (let i = 0; i < 40; i++) { g.wilds.dig = null; g.wilds.start(0, t); seen.add(g.wilds.dig!.all); } expect([...seen].sort()).toEqual([1, 2, 3]);
+  });
   it('у жилы набирается груз и приезжают на шум', () => {
     const g = make(5); g.state.level = 5; const t = g.things.find((k) => k.kind === 'vein')!; g.player.place(t.x + 6, t.z, 0, g.terrain); g.state.garage[0]!.hp = 1e5; g.player.spec = { ...g.player.spec, hp: 1e5 }; run(g, 1, parked); g.interact(); expect(g.wilds.dig).not.toBeNull(); let foes = 0; for (let k = 0; k < 60 && g.wilds.dig; k++) { g.state.garage[0]!.hp = 180; run(g, 1, parked); foes = Math.max(foes, g.npcs.length); if (g.mode !== 'drive') g.answer(0); }
-    expect(count(g.state, 'copper')).toBeGreaterThan(3); expect(foes).toBeGreaterThan(0); expect(g.wilds.rest(0)).toBe(WILDS.dig.rest); expect(keys(TOWNS)).toHaveLength(3);
+    const got = count(g.state, 'copper'); expect(got).toBeGreaterThan(0); expect(got).toBeLessThanOrEqual(3); expect(foes > 0).toBe(got > 1); expect(g.wilds.rest(0)).toBe(WILDS.dig.rest); expect(keys(TOWNS)).toHaveLength(3);
   });
 });
 describe('починка в дороге', () => {
@@ -74,6 +77,6 @@ describe('починка в дороге', () => {
   it('металлолом из старого сохранения становится запчастями, лишнее деньгами', () => {
     const old = (scrap: number) => { const s = JSON.parse(JSON.stringify(newGame(1))); s.trunk = []; s.scrap = scrap; s.contracts = [{ id: 90, type: 'salvage', from: 'port', to: 'wells', title: 'Металл для верфи', text: 'Привезти 5 металлолома в любой город.', pay: 30, xp: 40, need: 5 }]; return loadGame(s)!; };
     const a = old(9); expect(count(a, 'part')).toBe(3); expect(stock(a, 'part')).toBe(5); expect('scrap' in a).toBe(false); expect(a.contracts[0]!.need).toBe(3); expect(a.contracts[0]!.title).toBe('Запчасти для верфи'); expect(stock(loadGame(JSON.parse(JSON.stringify(a)))!, 'part')).toBe(5);
-    const b = old(200); expect(stock(b, 'part')).toBe(63); expect(b.money).toBe(newGame(1).money + 37 * 16); expect(settle(a, 'port').done).toHaveLength(1); expect(stock(a, 'part')).toBe(2);
+    const b = old(800); expect(stock(b, 'part')).toBe(303); expect(b.money).toBe(newGame(1).money + 97 * 16); expect(settle(a, 'port').done).toHaveLength(1); expect(stock(a, 'part')).toBe(2);
   });
 });

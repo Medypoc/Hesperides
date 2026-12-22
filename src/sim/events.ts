@@ -1,6 +1,6 @@
 /** Режиссёр дороги: пять случайных событий, бандиты и находки. Следит, чтобы пауза без решения не затягивалась. */
 import type { Game } from './game';
-import { CFG, GOODS, TOWNS, keys, type GoodId, type ItemId, type VehicleKind } from './data';
+import { CFG, TOWNS, keys, type ItemId, type VehicleKind } from './data';
 import { addXp, changeRep, count, has, keep, take, trait } from './state';
 import { echo, favor } from './echo';
 import { ROLE_NAME, type Role } from './gang';
@@ -105,7 +105,7 @@ export class Director {
     const trap = g.rng.chance(0.45);
     const tier = g.grade(s), ids: ItemId[] = []; let fresh = true;
     ids.push('part'); if (tier > 1) ids.push('part');
-    for (let i = g.rng.int(1, 2) + (tier > 1 ? 1 : 0); i > 0; i--) ids.push(g.rng.pick(keys(GOODS)) as GoodId);
+    for (let i = tier > 1 ? 2 : 1; i > 0; i--) ids.push(g.swag());
     const extra = g.rng.chance(0.05 + tier * 0.12) ? [g.odd(g.rng.pick(['mg', 'shotgun', 'hmg', 'cannon', 'harpoon'] as const))] : g.rng.chance(0.1 + tier * 0.06) ? [g.odd('gizmo')] : [];
     t.items = g.bundle([...ids, ...extra]);
     t.use = () => {

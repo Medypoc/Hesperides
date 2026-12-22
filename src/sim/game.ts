@@ -6,7 +6,7 @@ import { CELLS, HALF, N, CELL, Terrain, type PropKind, type Road } from './terra
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
 import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, specOf, stock, tied, trait, type GameState, type VehicleState } from './state';
 import { collectDebt, defeat, dropPile, makeJob, makeOffers, moveItem, newDay, settle, type Place, type Settled } from './economy';
-import { ITEMS, area, stow, used, type Item, type ItemId, type Size } from './trunk';
+import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
 import { Traffic } from './traffic';
 import { CHARS, FACTIONS } from './data';
@@ -44,6 +44,7 @@ export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pil
 export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
+const PLAIN = keys(GOODS).filter((k) => k !== 'tools');
 export interface Loot { title: string; text: string; items: Item[]; size: Size; thing: Thing }
 export interface Mine { id: number; pos: V3; arm: number; owner: Vehicle }
 export interface Npc { v: Vehicle; brain: Brain }
@@ -117,7 +118,7 @@ export class Game {
     }
     this.player.spec = sp; const P = this.player;
     P.gripBonus = p('drift') ? 1.35 : 1; P.gripMul = 1 + (f.grip ?? 0); P.wheelTough = 1 + (f.tough ?? 0); P.partTough = p('tough') ? 1.67 : 1; P.boostWait = CFG.boost.gap[p('wind') ? 1 : 0]!; P.boostTime = CFG.boost.sec[p('wind') ? 1 : 0]!; P.feel = p('feel'); P.tops = [p('asphalt') ? 1.1 : 1, p('mudder') ? 1.2 : 1];
-    this.player.setLoad(used(s.trunk) * this.player.spec.cargoMass + v.fuel * 0.8); this.player.setMass();
+    this.player.setLoad(heft(s.trunk, CFG.stackWeight) * this.player.spec.cargoMass + v.fuel * 0.8); this.player.setMass();
     v.hp = Math.min(v.hp, this.player.spec.hp); v.fuel = Math.min(v.fuel, this.player.spec.tank);
     this.emit({ type: 'model' });
   }
@@ -173,7 +174,7 @@ export class Game {
   }
   /** Берёт всё, что поместится, сначала чужие ящики и дорогое. */
   lootAll() {
-    const worth = (i: Item) => (tied(i) ? 1e3 : ITEMS[i.id].kind === 'gear' ? 200 : ITEMS[i.id].kind === 'gun' ? (WEAPONS[i.id as GunId].price / 2) * trimWorth(i.trim) : ITEMS[i.id].price ?? GOODS[i.id as GoodId]?.base ?? 0) / area(i.id);
+    const worth = (i: Item) => (tied(i) ? 1e3 : ITEMS[i.id].kind === 'gear' ? 200 : ITEMS[i.id].kind === 'gun' ? (WEAPONS[i.id as GunId].price / 2) * trimWorth(i.trim) : ITEMS[i.id].price ?? GOODS[i.id as GoodId]?.base ?? 0) * qty(i) / area(i.id);
     for (const i of [...(this.loot?.items ?? [])].sort((a, b) => worth(b) - worth(a))) this.lootTake(i.uid);
   }
   closeLoot() {
@@ -533,16 +534,19 @@ export class Game {
   }
   /** Нашлась ли на машине целая запчасть. Навык «Снятие деталей» прибавляет к шансу. */
   partLuck() { const s = this.state; return this.rng.chance((CFG.part.drop + (has(s, 'strip') ? CFG.part.skill : 0)) * (1 + trait(s, 'scraps'))); }
+  /** Случайный товар из находки. Инструменты попадаются реже всего остального. */
+  swag(): GoodId { return this.rng.chance(CFG.loot.tools) ? 'tools' : this.rng.pick(PLAIN); }
   private wreck(v: Vehicle, tier: number, money: number, extra: { id: ItemId; trim?: Trim }[] = []) {
-    const rng = this.rng, k = CFG.grade.loot[tier]!, gun = v.state.guns[0], ids: (ItemId | { id: ItemId; trim?: Trim })[] = [], goods = keys(GOODS);
+    const rng = this.rng, k = CFG.grade.loot[tier]!, gun = v.state.guns[0], ids: (ItemId | { id: ItemId; trim?: Trim })[] = [], L = CFG.loot;
     if (this.partLuck()) ids.push('part');
     if (gun && v.state.parts.gun > 0.45 && rng.chance(0.22 + tier * 0.08)) ids.push(rng.chance(0.3 + tier * 0.12) ? this.odd(gun) : gun);
     if (rng.chance(0.07 + tier * 0.05)) ids.push(this.odd('gizmo'));
     if (tier >= 2 && rng.chance(0.05)) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && !this.state.found.includes(k)); if (left.length) ids.push(this.unique(rng.pick(left))); }
-    for (let i = v.state.kind === 'hauler' ? rng.int(3, 5) : rng.int(0, 1) + (rng.chance(tier * 0.3) ? 1 : 0); i > 0; i--) ids.push(rng.pick(goods));
+    if (v.state.kind === 'hauler') for (let i = rng.int(L.hauler[0]!, L.hauler[1]!); i > 0; i--) ids.push(this.swag());
+    else { if (rng.chance(L.tools)) ids.push('tools'); if (rng.chance(L.goods + tier * L.tier)) ids.push(rng.pick(PLAIN)); }
     // Огонь не разбирает, где враг, а где добыча.
     const burnt = v.fire > 0; if (burnt) { for (let i = ids.length; i-- > 0;) if (rng.chance(0.55)) ids.splice(i, 1); money = Math.round(money * 0.5); }
-    ids.unshift(...extra); if (v.state.kind === 'cargowagon') for (let i = 0; i < 5; i++) ids.push(rng.pick(goods));
+    ids.unshift(...extra); if (v.state.kind === 'cargowagon') for (let i = 0; i < L.wagon; i++) ids.push(this.swag());
     money = Math.round(money * k * (1 + trait(this.state, 'ransom') * (trait(this.state, 'pay') < 0 ? 1 : 0)));
     const t = this.addThing({ kind: 'wreck', x: v.pos.x, z: v.pos.z, yaw: v.yaw, r: 11, label: `${burnt ? 'Обгоревшие обломки' : 'Обломки'}: ${v.spec.name}`, life: 240, vehicle: v.state.kind, build: v.state, items: this.bundle(ids) });
     t.use = () => {

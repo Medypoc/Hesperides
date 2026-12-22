@@ -51,7 +51,7 @@ export class Quests {
 
   accept(id: QuestId): string | null {
     if (this.status(id) !== 'available') return 'Это дело уже закрыто';
-    const box = QUESTS[id].stages[0]!.cargo; if (box && !room(this.s, box)) return 'Не хватает места в багажнике';
+    const box = QUESTS[id].stages[0]!.cargo; if (box && !room(this.s, box, true)) return 'Не хватает места в багажнике';
     this.s.quests[id] = { stage: -1, n: 0 }; this.next(id); this.s.track = `q:${id}`; this.g.refit();
     return null;
   }
@@ -262,7 +262,7 @@ export class Quests {
   private lines(c: Who, bar: { offer?: QuestId; line: string }): Option[] {
     const g = this.g, s = this.s, out: Option[] = [], say = (t: string) => { bar.line = t; };
     if (bar.offer) {
-      const id = bar.offer, Q = QUESTS[id], box = Q.stages[0]!.cargo, no = !!box && !room(s, box);
+      const id = bar.offer, Q = QUESTS[id], box = Q.stages[0]!.cargo, no = !!box && !room(s, box, true);
       return [{ label: 'Взяться', hint: no ? 'Не хватает места в багажнике' : Q.stages[0]!.goal, disabled: no, run: () => { this.accept(id); bar.offer = undefined; say(Q.kind === 'side' || Q.kind === 'place' ? '«Договорились. Удачи не желаю, она денег стоит».' : `Записано в журнал: ${this.goalText(id).toLowerCase()}.`); } }, { label: 'Не сейчас', hint: '', run: () => { bar.offer = undefined; say(this.greet(c, false)); } }];
     }
     for (const [id, q, st] of this.active()) {

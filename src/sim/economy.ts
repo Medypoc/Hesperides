@@ -1,7 +1,7 @@
 /** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
 import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
 import { STASH, active, addXp, ammoMax, buildSpec, changeRep, deed, give, has, keep, newVehicle, nightAt, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
-import { ITEMS, area, canStow, fits, repack, stow, type Item, type ItemId, type Size } from './trunk';
+import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
 import { trimWorth, type Trim } from './gear';
 import { clamp } from './math';
 import { creditDay, running } from './ledger';
@@ -43,27 +43,43 @@ export interface Place { x: number; y: number; rot: number }
 /** Покупает предмет. С местом кладёт ровно туда, без места ищет свободное. */
 export function buyItem(s: GameState, t: TownId, id: ItemId, at?: Place): boolean {
   const p = askPrice(s, t, id), size = specOf(s).grid;
-  if (s.money < p || (at ? !fits(s.trunk, size, id, at.x, at.y, at.rot) : !canStow(s.trunk, size, id))) return false;
-  if (at) s.trunk.push({ uid: s.nextId++, id, ...at }); else give(s, id);
+  if (s.money < p || (at ? !fits(s.trunk, size, id, at.x, at.y, at.rot) && !under(s.trunk, { uid: -2, id, ...at }, at.x, at.y, at.rot) : !canStow(s.trunk, size, id))) return false;
+  if (!at) give(s, id); else if (fits(s.trunk, size, id, at.x, at.y, at.rot)) s.trunk.push({ uid: s.nextId++, id, ...at }); else { const to = under(s.trunk, { uid: -2, id, ...at }, at.x, at.y, at.rot)!; to.n = qty(to) + 1; }
   s.money -= p;
   if (ITEMS[id].kind === 'good') { const g = id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) + sway(s), -0.6, 0.6); }
   return true;
 }
-export function sellItem(s: GameState, t: TownId, uid: number): boolean {
-  const i = s.trunk.findIndex((x) => x.uid === uid), it = s.trunk[i]; if (!it || tied(it)) return false;
-  const p = bidPrice(s, t, it.id, it.trim); s.trunk.splice(i, 1); s.money += p; s.stats.earned += p;
-  if (ITEMS[it.id].kind === 'good') { const g = it.id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) - sway(s), -0.6, 0.6); }
+/** Продаёт стопку целиком или n штук из неё. Каждая штука сбивает цену следующей. */
+export function sellItem(s: GameState, t: TownId, uid: number, n = Infinity): boolean {
+  const i = s.trunk.findIndex((x) => x.uid === uid), it = s.trunk[i]; if (!it || tied(it) || n < 1) return false;
+  const k = Math.min(n, qty(it)); for (let j = 0; j < k; j++) {
+    const p = bidPrice(s, t, it.id, it.trim); s.money += p; s.stats.earned += p;
+    if (ITEMS[it.id].kind === 'good') { const g = it.id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) - sway(s), -0.6, 0.6); }
+  }
+  if (k === qty(it)) s.trunk.splice(i, 1); else it.n = qty(it) - k;
   return true;
 }
+/** Сколько дадут за всю стопку: тем же счётом, что и при продаже. */
+export function bidStack(s: GameState, t: TownId, it: Item): number { const c = { ...s, trunk: [{ ...it }], stats: { ...s.stats }, market: { ...s.market, [t]: { ...s.market[t] } } }, was = s.money; return sellItem(c, t, it.uid) ? c.money - was : 0; }
 /** Перекладывает предмет внутри сетки или между багажником и полкой. */
 export function moveItem(from: Item[], to: Item[], size: Size, uid: number, at?: Place): boolean {
   const i = from.findIndex((x) => x.uid === uid), it = from[i]; if (!it) return false;
-  if (from === to) { if (!at || !fits(to, size, it.id, at.x, at.y, at.rot, uid)) return false; Object.assign(it, at); return true; }
-  if (at) { if (!fits(to, size, it.id, at.x, at.y, at.rot)) return false; to.push({ ...it, ...at }); } else if (!stow(to, size, it)) return false;
+  const pile = (list: Item[]) => { const left = pour(list, it); if (left === qty(it)) return false; if (left) it.n = left; else from.splice(from.indexOf(it), 1); return true; };
+  if (at && !fits(to, size, it.id, at.x, at.y, at.rot, from === to ? uid : -1)) {
+    // Поворот на месте не повод сложить вещь к соседке.
+    const u = from === to && at.x === it.x && at.y === it.y ? undefined : under(to, it, at.x, at.y, at.rot); return !!u && pile([u]); }
+  if (from === to) { if (!at) return false; Object.assign(it, at); return true; }
+  // Вся стопка не вошла: берём, сколько войдёт в начатые.
+  if (at) to.push({ ...it, ...at }); else if (!stow(to, size, it)) return pile(to);
   from.splice(i, 1); return true;
 }
+/** Отделяет половину стопки на свободное место рядом. */
+export function split(s: GameState, list: Item[], size: Size, uid: number): boolean {
+  const it = list.find((x) => x.uid === uid), p = it && qty(it) > 1 ? spot(list, size, it.id) : null; if (!it || !p) return false;
+  const k = Math.floor(qty(it) / 2); it.n = qty(it) - k; list.push({ uid: s.nextId++, id: it.id, n: k, ...p }); return true;
+}
 /** Раскладывает багажник плотно. */
-export function tidy(s: GameState): boolean { const l = repack(s.trunk, specOf(s).grid); if (l) s.trunk = l; return !!l; }
+export function tidy(s: GameState): boolean { const l = repack(gather(s.trunk), specOf(s).grid); if (l) s.trunk = l; return !!l; }
 
 export function repairCost(s: GameState): number {
   const v = active(s), spec = specOf(s), p = v.parts;
@@ -130,7 +146,7 @@ function rebuild(s: GameState, change: Partial<VehicleState>): boolean {
   while (v.guns.length < spec.guns) v.guns.push(null);
   return true;
 }
-const repackIf = (list: Item[], size: Size) => (list.every((i) => fits(list, size, i.id, i.x, i.y, i.rot, i.uid)) ? list : repack(list, size));
+const repackIf = (list: Item[], size: Size) => (list.every((i) => fits(list, size, i.id, i.x, i.y, i.rot, i.uid)) ? list : repack(gather(list), size));
 export function setKit(s: GameState, kit: Kit): boolean {
   const v = active(s), cost = kitCost(s, kit);
   if (v.kit === kit || s.money < cost || !rebuild(s, { kit })) return false;
@@ -309,7 +325,7 @@ export function refuse(s: GameState, c: Contract): string | null {
   if (isCargo(c) && s.contracts.some((k) => isCargo(k) && !k.lost)) return 'Вы уже везёте чужой груз. Один груз за рейс';
   if (!isCargo(c) && s.contracts.filter((k) => !isCargo(k)).length >= 3) return 'Не больше трёх поручений сразу';
   if (c.cls && (c.cls === 'heavy') !== (active(s).kind === 'medium')) return c.cls === 'heavy' ? 'Нужна тяжёлая машина: «Мул»' : 'Нужна лёгкая машина: «Кузнечик» или «Стрекоза»';
-  if (c.item && !room(s, c.item)) return 'Не хватает места в багажнике';
+  if (c.item && !room(s, c.item, true)) return 'Не хватает места в багажнике';
   return null;
 }
 /** Работа от посетителя бара: зависит от его фракции и обновляется каждый день. */
@@ -377,7 +393,7 @@ export function settle(s: GameState, t: TownId): { done: Settled[]; ups: number 
 export function defeat(s: GameState, x: number, z: number): { town: TownId; cost: number; debt: number; lostGoods: number } {
   const town = townNear({ x, z });
   // Запчасти и вещи по заданиям остаются у вас, остальное лежит на месте боя.
-  const left = s.trunk.filter((i) => i.quest === undefined && ITEMS[i.id].kind !== 'part'), lostGoods = left.length;
+  const left = s.trunk.filter((i) => i.quest === undefined && ITEMS[i.id].kind !== 'part'), lostGoods = left.reduce((n, i) => n + qty(i), 0);
   if (lostGoods) {
     // Старая потерянная поклажа пропадает: на карте лежит только последняя.
     if (s.pile) dropPile(s);

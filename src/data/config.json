@@ -26,6 +26,8 @@
  "partRepair": 3,
  "fix": { "sec": 3, "hp": 45, "part": 0.4 },
  "part": { "drop": 0.25, "skill": 0.25 },
+ "loot": { "tools": 0.1, "goods": 0.25, "tier": 0.1, "hauler": [2, 3], "wagon": 3 },
+ "stackWeight": 0.35,
  "towToTownFee": 10,
  "defeatRepairFee": 18,
  "salvageHours": 24,

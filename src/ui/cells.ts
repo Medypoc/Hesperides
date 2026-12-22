@@ -1,6 +1,6 @@
 /** Клетки багажника на экране: рисунки предметов и перетаскивание мышью. Правила лежат в src/sim/trunk.ts. */
 import { itemName } from '../sim/gear';
-import { ITEMS, box, cells, fits, spin, turns, type Item, type ItemId, type Size } from '../sim/trunk';
+import { ITEMS, box, cells, fits, qty, spin, turns, under, type Item, type ItemId, type Size } from '../sim/trunk';
 
 const U = 40, ink = '#1d1a14';
 /** Рисунок поверх формы. Координаты даны для неповёрнутого предмета, клетка 40 × 40. */
@@ -39,7 +39,7 @@ export interface Mark { price?: string; off?: boolean }
 const at = (i: { x: number; y: number }, [w, h]: Size) => `left:calc(var(--c)*${i.x});top:calc(var(--c)*${i.y});width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
 /** Сетка с предметами. name говорит, чья она: trunk, goods, guns, stash или loot. */
 export function grid(name: string, list: Item[], size: Size, chosen: number | null, note: (i: Item) => Mark = () => ({})): string {
-  return `<div class="cells" data-grid="${name}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${own ? ' tied' : ''}${i.trim?.named ? ' rare' : i.trim ? ' fine' : ''}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${itemName(i)}">${art(i.id, i.rot)}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
+  return `<div class="cells" data-grid="${name}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${own ? ' tied' : ''}${i.trim?.named ? ' rare' : i.trim ? ' fine' : ''}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${itemName(i)}${qty(i) > 1 ? `, ${qty(i)} шт.` : ''}">${art(i.id, i.rot)}${qty(i) > 1 ? `<b class="pile">${qty(i)}</b>` : ''}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 
 export interface Held { from: string; item: Item }
@@ -86,7 +86,7 @@ export class Drag {
   stop() { this.held?.ghost.remove(); this.held = null; this.clear(); this.mark(() => false); }
   private size(el: HTMLElement) { return el.closest<HTMLElement>('.cells')!.clientWidth / +el.closest<HTMLElement>('.cells')!.style.getPropertyValue('--w'); }
   private turn() { const h = this.held; if (!h?.moved || turns(h.item.id) < 2) return; h.item.rot = spin(h.item.id, h.item.rot + 1); [h.dx, h.dy] = [h.dy, h.dx]; this.paint(); this.show(); }
-  private paint() { const h = this.held!, [w, b] = box(h.item.id, h.item.rot); h.ghost.style.width = `calc(var(--c)*${w})`; h.ghost.style.height = `calc(var(--c)*${b})`; h.ghost.innerHTML = art(h.item.id, h.item.rot); }
+  private paint() { const h = this.held!, [w, b] = box(h.item.id, h.item.rot); h.ghost.style.width = `calc(var(--c)*${w})`; h.ghost.style.height = `calc(var(--c)*${b})`; h.ghost.innerHTML = art(h.item.id, h.item.rot) + (qty(h.item) > 1 ? `<b class="pile">${qty(h.item)}</b>` : ''); }
   private over(): { name: string; at?: { el: HTMLElement; x: number; y: number; rot: number } } | null {
     const h = this.held!, slot = this.slotAt((s) => this.cb.suits(h.item.id, s)); if (slot) return { name: slot === 'car' ? 'car' : `slot:${slot}` };
     for (const el of this.root.querySelectorAll<HTMLElement>('.cells')) {
@@ -100,6 +100,8 @@ export class Drag {
     const h = this.held!, c = parseFloat(h.ghost.style.getPropertyValue('--c')); h.ghost.style.transform = `translate(${this.mx - h.dx * c}px,${this.my - h.dy * c}px)`; this.clear();
     const to = this.over(), o = to?.at; if (!to || !o) return; const look = this.cb.look(to.name); if (!look) { const s = document.createElement('i'); s.className = 'spot all'; o.el.append(s); return; }
     const ok = fits(look.list, look.size, h.item.id, o.x, o.y, o.rot, to.name === h.from ? h.item.uid : -1);
+    // Такой же предмет ложится в стопку: подсвечиваем её целиком.
+    const pile = ok ? undefined : under(look.list, h.item, o.x, o.y, o.rot); if (pile) { const s = document.createElement('i'); s.className = 'spot onto'; s.style.cssText = at(pile, box(pile.id, pile.rot)); o.el.append(s); return; }
     for (const [x, y] of cells(h.item.id, o.rot)) { const u = x + o.x, v = y + o.y; if (u < 0 || v < 0 || u >= look.size[0] || v >= look.size[1]) continue; const s = document.createElement('i'); s.className = `spot${ok ? '' : ' no'}`; s.style.cssText = at({ x: u, y: v }, [1, 1]); o.el.append(s); }
   }
 }

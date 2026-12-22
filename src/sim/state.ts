@@ -3,7 +3,7 @@ import { AMMO, BEDS, CABS, CFG, ENGINES, GUNNERS, PERKS, RAMS, SKILLS, STOCK, TR
 import { trimFx, type Fx, type Trim } from './gear';
 import { clamp } from './math';
 import type { Loan, NewsState, Order, Rarity } from './ledger';
-import { ITEMS, canStow, mend, stow, type Item, type ItemId, type Size } from './trunk';
+import { ITEMS, canStow, gather, mend, qty, stow, type Item, type ItemId, type Size } from './trunk';
 
 export const SAVE_VERSION = 2;
 export interface Parts { engine: number; wheelL: number; wheelR: number; gun: number }
@@ -63,6 +63,8 @@ export function loadGame(raw: unknown): GameState | null {
   s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ammo: { ...noAmmo(), ...v.ammo }, ...((v.kit as string) === 'mines' ? { kit: 'none' as Kit, gadget: 'mines' as GadgetId } : {}) })); s.stash ??= [];
   for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!, (p) => p === 'haggle' && s.skills.trade > 0).grid)) if (!stow(s.stash, STASH, i) && tied(i)) s.trunk.push(i);
   mend(s.stash, STASH);
+  // До 1.5.6 каждая вещь лежала отдельно: собираем одинаковые в стопки.
+  s.trunk = gather(s.trunk); s.stash = gather(s.stash);
   // Раньше ветка состояла из трёх ступеней без развилок: берём первый вариант.
   s.picks ??= []; for (const k of keys(SKILLS)) SKILLS[k].steps.forEach((o, i) => { if (o.length > 1 && i < (s.skills[k] ?? 0) && !o.some((p) => s.picks.includes(p.id))) s.picks.push(o[0]!.id); });
   s.level = Math.min(s.level, CFG.maxLevel);
@@ -127,9 +129,9 @@ export const trophies = (s: GameState): TrophyId[] => keys(TROPHIES).filter((t) 
 
 // ---------- багажник ----------
 /** Свободные предметы: ящики по контрактам и заданиям не в счёт. */
-export const count = (s: GameState, id: ItemId) => s.trunk.filter((i) => i.id === id && !tied(i)).length;
+export const count = (s: GameState, id: ItemId) => s.trunk.reduce((n, i) => n + (i.id === id && !tied(i) ? qty(i) : 0), 0);
 export const tied = (i: Item) => i.contract !== undefined || i.quest !== undefined;
-export const room = (s: GameState, id: ItemId) => canStow(s.trunk, specOf(s).grid, id);
+export const room = (s: GameState, id: ItemId, whole = false) => canStow(s.trunk, specOf(s).grid, id, whole);
 export function give(s: GameState, id: ItemId, extra: Pick<Item, 'contract' | 'quest' | 'trim'> = {}): boolean {
   return stow(s.trunk, specOf(s).grid, { uid: s.nextId++, id, x: 0, y: 0, rot: 0, ...extra });
 }
@@ -137,11 +139,11 @@ export function give(s: GameState, id: ItemId, extra: Pick<Item, 'contract' | 'q
 export const keep = (s: GameState, id: ItemId, trim?: Trim) => (give(s, id, trim ? { trim } : {}) ? 'trunk' : stow(s.stash, STASH, { uid: s.nextId++, id, x: 0, y: 0, rot: 0, ...(trim ? { trim } : {}) }) ? 'stash' : null);
 export function take(s: GameState, id: ItemId, n = 1): boolean {
   if (stock(s, id) < n) return false;
-  for (const list of [s.trunk, s.stash]) for (let i = list.length - 1; i >= 0 && n > 0; i--) if (list[i]!.id === id && !tied(list[i]!)) { list.splice(i, 1); n--; }
+  for (const list of [s.trunk, s.stash]) for (let i = list.length - 1; i >= 0 && n > 0; i--) { const it = list[i]!; if (it.id !== id || tied(it)) continue; const k = Math.min(n, qty(it)); n -= k; if (k === qty(it)) list.splice(i, 1); else it.n = qty(it) - k; }
   return true;
 }
 /** Сколько всего: в багажнике и на полке. */
-export const stock = (s: GameState, id: ItemId) => count(s, id) + s.stash.filter((i) => i.id === id).length;
+export const stock = (s: GameState, id: ItemId) => count(s, id) + s.stash.reduce((n, i) => n + (i.id === id ? qty(i) : 0), 0);
 
 // ---------- память о поступках ----------
 /** Условие вида «a&!b»: a было, b не было. Имя с «q:» спрашивает о законченном деле. */
