@@ -49,7 +49,7 @@ export class Director {
   private raid(): boolean {
     const g = this.g, p = g.player.pos, f = g.player.forward;
     const near = g.camps.live().map((b) => ({ b, d: dist2(b, p), k: ((b.x - p.x) * f.x + (b.z - p.z) * f.z) / (dist2(b, p) || 1) })).filter((n) => n.d > 60 && n.d < CFG.camp.raid && n.k > -0.5).sort((a, b) => b.k - a.k);
-    for (const { b } of near) if (g.camps.send(b, 'Дозор заметил вас и выезжает из лагеря') || this.ambush(undefined, { x: b.x, z: b.z, r0: 4, r1: 16, from: b.kind === 'den' ? 'из лагеря' : 'из развалин', camp: b })) return true;
+    for (const { b } of near) if (g.camps.send(b) || this.ambush(undefined, { x: b.x, z: b.z, r0: 4, r1: 16, camp: b })) return true;
     return this.lurk > CFG.lurk && this.ambush(undefined, { x: p.x, z: p.z, r0: 110, r1: 230 });
   }
 
@@ -69,7 +69,7 @@ export class Director {
       // В банде у каждого своё ремесло, одиночка бывает любым.
       const kind = role === 'mine' ? 'miner' : role === 'ram' && pool.includes('bull') ? 'bull' : role ? 'jackal' : g.rng.pick(pool), n = g.spawnNpc(kind, 'bandits', s.x, s.z, s.yaw, 'fight', i % 2 ? 1 : -1, { tier, role }); n.brain.camp = at.camp; if (role) band.push(ROLE_NAME[n.brain.role!]);
     }
-    g.emit({ type: 'toast', text: `${came > 1 ? `Бандиты ${at.from ?? 'рядом'}: ${band.filter(Boolean).join(', ') || came}` : at.from ? `Бандит выезжает ${at.from}` : 'Бандит рядом'}${tier ? `. ${CFG.grade.many[tier]}` : ''}`, tone: 'bad' });
+    g.emit({ type: 'toast', text: `${came > 1 ? `Бандиты ${at.from ? `едут ${at.from}` : 'рядом'}: ${band.filter(Boolean).join(', ') || came}` : at.from ? `Бандит едет ${at.from}` : 'Бандит рядом'}${tier ? `. ${CFG.grade.many[tier]}` : ''}`, tone: 'bad' });
     g.emit({ type: 'sound', name: 'alarm' }); return true;
   }
 

@@ -49,7 +49,7 @@ export class Camps {
       const d = dist2(b, p); if (d > C.wake) continue; const crew = this.crew(b), idle = crew.filter((n) => n.brain.mood === 'parked'); if (!crew.length && !live.includes(b)) continue;
       if (!crew.length && d > 70 && this.empty.get(b) !== g.state.day && !g.quests.targets().some((t) => dist2(t, b) < 70)) this.fill(b);
       // Чужого заметили у ворот, у дозорной машины или по выстрелам.
-      if (idle.length && (d < yard(b) + C.gate || idle.some((n) => dist2(n.v.pos, p) < C.spot || n.v.state.hp < n.v.spec.hp))) this.send(b, 'Лагерь поднят по тревоге');
+      if (idle.length && (d < yard(b) + C.gate || idle.some((n) => dist2(n.v.pos, p) < C.spot || n.v.state.hp < n.v.spec.hp))) this.send(b);
     }
   }
   private fill(b: Base) {
@@ -57,9 +57,9 @@ export class Camps {
     for (let i = 0; i < n; i++) { const s = g.hide(b.x, b.z, 9, 17); if (!s) return; const c = g.spawnNpc(i ? 'miner' : 'jackal', 'bandits', s.x, s.z, b.yaw, 'parked', i ? -1 : 1, { tier }); Object.assign(c.brain, { camp: b, beat: i ? 'yard' : 'lane' }); }
   }
   /** Все, кто в лагере, выезжают. */
-  send(b: Base, why: string): boolean {
+  send(b: Base): boolean {
     const l = this.crew(b).filter((n) => n.brain.mood === 'parked'); if (!l.length) return false;
-    for (const n of l) { n.brain.mood = 'fight'; n.brain.age = 0; n.brain.out = false; } this.g.note(why, 'bad'); this.g.emit({ type: 'sound', name: 'alarm' }); return true;
+    for (const n of l) { n.brain.mood = 'fight'; n.brain.age = 0; n.brain.out = false; } this.g.emit({ type: 'sound', name: 'alarm' }); return true;
   }
   /** Последний дозорный выбыл: до завтра здесь пусто. */
   gone(n: Npc) { const b = n.brain.camp; if (b && n.brain.fort === undefined && !this.crew(b).some((k) => k !== n)) this.empty.set(b, this.g.state.day); }

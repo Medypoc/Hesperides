@@ -38,19 +38,18 @@ export class Forts {
       if (!here) { if (d < CFG.far) this.build(b); continue; }
       if (d > CFG.far + 160) { for (const k of this.crew(n)) g.drop(k); for (const t of g.things.filter((t) => t.kind === 'store' && dist2(t, b) < 30)) g.removeThing(t); if (this.alarm === n) this.alarm = null; continue; }
       const gate = this.at(b, 0, FORT_R); if (this.alarm !== n && (dist2(gate, p) < Math.min(CFG.camp.fort, g.weather.reach * 0.6) || this.crew(n).some((k) => k.brain.mood === 'parked' && !k.v.rail && k.brain.beat === 'lane' && dist2(k.v.pos, p) < CFG.camp.spot))) this.raise(n);
-      if (this.alarm === n) { const inner = this.crew(n).filter((k) => k.brain.mood === 'parked' && !k.v.rail); if (inner.length && !this.crew(n).some((k) => k.brain.post === 'gate')) { for (const k of inner) k.brain.mood = 'fight'; g.note(`${FORTS[n]!.boss} выезжает лично`, 'bad'); } if (d > 330) this.alarm = null; }
+      if (this.alarm === n) { const inner = this.crew(n).filter((k) => k.brain.mood === 'parked' && !k.v.rail); if (inner.length && !this.crew(n).some((k) => k.brain.post === 'gate')) { for (const k of inner) k.brain.mood = 'fight'; } if (d > 330) this.alarm = null; }
     }
   }
   /** Тревога: стреляют турели и наружная охрана. Вожак ждёт за воротами. */
   raise(n: number) {
     if (this.alarm === n) return; const g = this.g, all = this.crew(n); if (!all.length) return; this.alarm = n; const gate = all.some((k) => k.brain.post === 'gate');
     for (const k of all) if (k.brain.post !== 'gate' && k.brain.mood === 'parked' && (k.v.rail || !gate || !['boss', 'guard2'].includes(k.brain.post!))) { k.brain.mood = 'fight'; k.brain.age = 0; }
-    g.note(`${FORTS[n]!.name}: тревога! ${gate ? 'Ломайте ворота огнём или тараном' : 'Ворота уже сломаны'}`, 'bad'); g.emit({ type: 'sound', name: 'alarm' });
+    g.emit({ type: 'sound', name: 'alarm' });
   }
   /** Вычёркивает выбывшего и объявляет победу, когда не осталось никого. */
   gone(n: Npc) {
     const id = n.brain.fort!, g = this.g; (this.lost[id] ??= { day: g.state.day, who: [] }).who.push(n.brain.post!); n.brain.fort = undefined;
-    if (n.brain.post === 'gate') g.note('Ворота упали. Путь открыт', 'good');
     if (!this.rest(id)) g.note(`${FORTS[id]!.name} молчит. Склад ваш`, 'good');
   }
   private rest(n: number) { return this.crew(n).filter((k) => k.brain.post !== 'gate' && (k.brain.mood === 'fight' || k.brain.mood === 'parked')).length; }

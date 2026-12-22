@@ -1,11 +1,12 @@
 /** Приборы в дороге. Постоянно видны скорость, топливо, прочность, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
 import type { Game, Out } from '../sim/game';
-import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId } from '../sim/data';
+import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId } from '../sim/data';
 import { ROLE_NAME } from '../sim/gang';
 import { count, has, stock, xpFor } from '../sim/state';
 import { LANDS, landAt, type LandId } from '../sim/lands';
 import { used } from '../sim/trunk';
 import { dist2 } from '../sim/math';
+import { Route, length } from '../sim/route';
 import { SKY_NAME } from '../sim/weather';
 import type { View } from '../render/view';
 import { groundColor } from '../render/ground';
@@ -18,6 +19,8 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 const tone = (k: number) => (k > 0.7 ? '#cfc3a4' : k > 0.4 ? '#e0a03c' : '#d8452e');
 /** Точек на стороне нарисованной карты. */
 const PX = 1024;
+/** Основной сюжет жёлтый, и только он. Дополнительные задания и контракты фиолетовые. Путь синий, как и стрелка машины. */
+export const STORY = '#f3cf4a', SIDE = '#a458e8', WAY = '#2f86cf';
 /** Сколько секунд держится всплывшая табличка. */
 const HOLD = 6;
 /** Имя врага видно вблизи, а прицелом его достают дальше. Метры. */
@@ -30,13 +33,13 @@ const CAR = '<path id="aA" d="M20 15 Q45 5 70 15 Q78 20 78 32 V102 Q78 116 66 11
 
 export class Hud {
   /** Зажат Tab: показать все таблички. */
-  all = false; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = '';
+  all = false; private route = new Route(); private way: { x: number; z: number }[] = []; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = '';
   private map!: HTMLCanvasElement; private charts: Partial<Record<LandId, [HTMLCanvasElement, HTMLCanvasElement]>> = {}; private U = (v: number) => ((v - this.g.terrain.x0) / this.g.terrain.size) * PX; private V = (v: number) => ((v - this.g.terrain.z0) / this.g.terrain.size) * PX; /** Бумажная карта для большого экрана: рельеф, вода и дороги, ничего лишнего. */ private chart!: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); /** Кого и до какой секунды держим под прицелом, и кто сейчас не за холмом. */ private aimed = { id: -1, t: 0 }; private clear = new Map<number, boolean>(); private peek = 0; private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
   /** Сглаженная высота подписи над машиной, когда её последний раз было видно, и где подпись стоит на экране. */ private rest = new Map<number, { y: number; saw: number }>(); private spot = new WeakMap<HTMLElement, { x: number; y: number }>();
   constructor(private g: Game, private view: View) {
     $('hud').innerHTML = `${DEFS}
       <div class="top"><div class="tag" id="tMoney"><b id="money"></b></div><div class="tag" id="tDay"><span id="clock"></span></div><div class="tag" id="tLvl"><span id="lvl"></span><i class="bar"><i id="xp"></i></i></div><div class="tag" id="tStock"><span id="stock"></span></div><div class="tag" id="tJobs"><div id="jobs"></div></div></div>
-      <div class="radar"><div class="compass"><div id="dSpeed"></div><canvas id="mini" width="200" height="200" aria-label="Карта вокруг машины"></canvas></div><div class="reads"><div id="goal"></div><div id="town"></div></div></div>
+      <div class="radar"><div class="compass"><div id="dSpeed"></div><canvas id="mini" width="240" height="240" aria-label="Карта вокруг машины"></canvas></div><div class="reads"><div id="goal"></div><div id="town"></div></div></div>
       <div class="strip"><i class="seg10" id="hpBar"></i><b id="hpn"></b><svg class="car" viewBox="0 0 116 78" role="img" aria-label="Состояние машины"><g transform="translate(-4 84) rotate(-90)">${CAR}</g></svg><b id="fueln"></b><i class="seg10 fuel" id="fuelBar"></i></div>
       <div id="chat" aria-live="polite"></div>
       <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="hint"></div><div id="prompt"></div><div id="guns"></div>`;
@@ -67,7 +70,7 @@ export class Hud {
     for (const r of [...t.roads].reverse()) { const main = r.id === 'main'; x.strokeStyle = main ? '#f0e4c4' : r.id === 'spur' || r.id === 'dirt' ? '#7a5a3c' : '#5a2a1c'; x.lineWidth = main ? 3.6 : r.id === 'dirt' ? 1.1 : r.id === 'spur' ? 1.8 : 2.4; x.setLineDash(main ? [] : r.id === 'dirt' ? [2, 4] : [5, 4]); line(r.pts); }
     x.setLineDash([]);
     y.lineCap = 'round'; y.lineJoin = 'round'; const ink = (id: string, c: string, w: number, dash: number[] = []) => { y.strokeStyle = c; y.lineWidth = w; y.setLineDash(dash); for (const r of t.roads) if ((r.id === 'main' ? 'main' : r.id === 'spur' ? 'spur' : r.id === 'dirt' ? 'dirt' : 'trail') === id) line(r.pts, y); };
-    y.strokeStyle = '#8eb0ac'; y.lineWidth = 7; line(t.river, y); ink('spur', '#8a7048', 1.8); ink('trail', '#7a4a30', 2.6, [7, 6]); ink('main', '#5a3420', 8); ink('main', '#f2c45a', 4.6); y.setLineDash([]);
+    y.strokeStyle = '#8eb0ac'; y.lineWidth = 7; line(t.river, y); ink('spur', '#8a7048', 1.8); ink('trail', '#7a4a30', 2.6, [7, 6]); ink('main', '#5a3420', 8); ink('main', '#d9a066', 4.6); y.setLineDash([]);
   }
   /** Рисует карту: малую вокруг машины или большую целиком. */
   draw(cv: HTMLCanvasElement, span: number) {
@@ -77,35 +80,44 @@ export class Hud {
     const dot = (a: { x: number; z: number }, c: string, r: number) => { const [u, v] = edge(a); x.beginPath(); x.arc(u, v, r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
     const mark = (u: number, v: number, r: number, c: string) => { x.save(); x.translate(u, v); x.rotate(Math.PI / 4); x.fillStyle = c; x.strokeStyle = '#1c2422'; x.lineWidth = 2.5; x.fillRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.strokeRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.restore(); };
     const tri = (u: number, v: number, r: number, c: string) => { x.beginPath(); x.moveTo(u, v - r); x.lineTo(u + r, v + r * 0.8); x.lineTo(u - r, v + r * 0.8); x.closePath(); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
+    // Домики вместо значка: город узнаётся сразу.
+    const town = (u: number, v: number, k: number) => {
+      const hut = (dx: number, dy: number, w: number, h: number) => { x.beginPath(); x.moveTo(dx - w / 2, dy); x.lineTo(dx - w / 2, dy - h); x.lineTo(dx + w / 2, dy - h); x.lineTo(dx + w / 2, dy); x.closePath(); x.fillStyle = '#fff6dc'; x.fill(); x.stroke(); x.beginPath(); x.moveTo(dx - w * 0.68, dy - h); x.lineTo(dx, dy - h - w * 0.55); x.lineTo(dx + w * 0.68, dy - h); x.closePath(); x.fillStyle = '#6b4a35'; x.fill(); x.stroke(); };
+      x.save(); x.translate(u, v); x.scale(k, k); x.lineWidth = 2; x.lineJoin = 'round'; x.strokeStyle = '#1c2422'; hut(-9, 3, 11, 9); hut(10, 3, 10, 7); hut(1, 8, 13, 11); x.fillStyle = '#1c2422'; x.fillRect(-1, 2, 4, 6); x.restore();
+    };
+    const trail = (w: number) => { if (this.way.length < 2) return; x.lineCap = x.lineJoin = 'round'; for (const [c, k] of [['#f4ecd8', w + 4], [WAY, w]] as const) { x.strokeStyle = c; x.lineWidth = k; x.beginPath(); this.way.forEach((q, i) => (i ? x.lineTo(X(q.x), Z(q.z)) : x.moveTo(X(q.x), Z(q.z)))); x.stroke(); } };
+    // Несколько меток в одном месте встают рядом.
+    const flags = () => { const rows = new Map<string, { x: number; z: number; story: boolean }[]>(); for (const e of g.errands()) { const q = full ? e : g.here(e); if (full && g.away(e)) continue; const k = `${Math.round(q.x / 30)}:${Math.round(q.z / 30)}`, l = rows.get(k) ?? []; if (!l.some((o) => o.story === e.story)) l.push({ x: q.x, z: q.z, story: e.story }); rows.set(k, l); } return [...rows.values()].map((l) => l.sort((a, b) => +a.story - +b.story)); };
     const goal = g.goal(), veins = g.things.filter((t) => t.kind === 'vein' && (g.state.dug[WILDS.digs.findIndex((d) => dist2(d, t) < 140)] !== undefined || dist2(t, p) < 260));
     if (full) {
       // Подписаны города, цель и места, где вы уже были. Остальное пустые кружки. Встречных машин здесь нет.
-      const late: (() => void)[] = [], rows: [number, number, number][] = [], text = (a: { x: number; z: number }, s: string, px: number, c = '#2b2318') => {
-        x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.textAlign = 'center'; const w = x.measureText(s).width / 2 + 8, u = Math.min(W - w, Math.max(w, X(a.x))), v = [Z(a.z) - 18, Z(a.z) + 18 + px * 0.8, Z(a.z) - 46].find((y) => !rows.some(([p, q, r]) => Math.abs(p - u) < r + w && Math.abs(q - y) < px)) ?? Z(a.z) - 18;
+      const late: (() => void)[] = [], rows: [number, number, number][] = [], text = (a: { x: number; z: number }, s: string, px: number, c = '#2b2318', low = 0) => {
+        x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.textAlign = 'center'; const w = x.measureText(s).width / 2 + 8, u = Math.min(W - w, Math.max(w, X(a.x))), v = [...(low ? [Z(a.z) + low + px * 0.8] : []), Z(a.z) - 18, Z(a.z) + 18 + px * 0.8, Z(a.z) - 46].find((y) => !rows.some(([p, q, r]) => Math.abs(p - u) < r + w && Math.abs(q - y) < px)) ?? Z(a.z) - 18;
         rows.push([u, v, w]); late.push(() => { x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.lineWidth = 6; x.lineJoin = 'round'; x.strokeStyle = 'rgba(240,230,204,.92)'; x.fillStyle = c; x.strokeText(s, u, v); x.fillText(s, u, v); });
       };
-      if (goal) { x.strokeStyle = '#b3301c'; x.lineWidth = 3; x.setLineDash([3, 9]); x.beginPath(); x.moveTo(X(p.x), Z(p.z)); x.lineTo(X(goal.x), Z(goal.z)); x.stroke(); x.setLineDash([]); }
-      for (const q of T.gates) { x.beginPath(); x.arc(X(q.x) - 4 * Math.sign(q.x - T.cx), Z(q.z), 13, 0, 7); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#f2c45a'; x.stroke(); text(q, LANDS[q.to].name, 24, '#4a2c1c'); }
-      for (const id of T.towns) { const T = TOWNS[id]; x.fillStyle = '#2b2318'; x.fillRect(X(T.x) - 12, Z(T.z) - 12, 24, 24); x.fillStyle = '#f3cf4a'; x.fillRect(X(T.x) - 8, Z(T.z) - 8, 16, 16); text(T, T.name, 36); }
+      this.way = goal ? this.route.find(T, p, goal) : []; trail(6);
+      for (const q of T.gates) { x.beginPath(); x.arc(X(q.x) - 4 * Math.sign(q.x - T.cx), Z(q.z), 13, 0, 7); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, LANDS[q.to].name, 24, '#4a2c1c'); }
+      for (const id of T.towns) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9); text(T, T.name, 36, '#2b2318', 20); }
       for (const b of g.forts.list()) tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c');
       for (const id of T.places) { if (!g.quests.known(id)) continue; const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
       for (const t of veins) { x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#2b2318'; x.lineWidth = 2; x.beginPath(); x.rect(X(t.x) - 6, Z(t.z) - 6, 12, 12); x.fill(); x.stroke(); }
-      for (const id of keys(BOSSES)) if (g.giants.known(id) && !g.giants.done(id)) { const w = g.giants.where(id); tri(X(w.x), Z(w.z), 14, '#7a3f8c'); text(w, BOSSES[id].name, 23, '#5a2a6a'); }
-      for (const t of g.quests.targets()) if (!g.away(t)) mark(X(t.x), Z(t.z), 11, t.story ? '#f3cf4a' : '#8fe0d8');
-      if (goal) { x.strokeStyle = '#b3301c'; x.lineWidth = 4; x.beginPath(); x.arc(X(goal.x), Z(goal.z), 20, 0, 7); x.stroke(); if (!keys(TOWNS).some((t) => dist2(TOWNS[t], goal) < 40) && !keys(POIS).some((k) => g.state.pois.includes(k) && dist2(POIS[k], goal) < 40)) text(goal, goal.name, 25, '#8f2413'); }
+      for (const id of keys(BOSSES)) if (g.giants.known(id) && !g.giants.done(id)) { const w = g.giants.where(id); tri(X(w.x), Z(w.z), 14, '#4a4038'); text(w, BOSSES[id].name, 23, '#2b2318'); }
+      for (const l of flags()) l.forEach((t, i) => late.push(() => mark(X(t.x) + (i - (l.length - 1) / 2) * 30, Z(t.z) - (T.towns.some((k) => dist2(TOWNS[k], t) < 40) ? 42 : 0), 13, t.story ? STORY : SIDE)));
+      if (goal) { x.strokeStyle = WAY; x.lineWidth = 5; x.beginPath(); x.arc(X(goal.x), Z(goal.z), T.towns.some((k) => dist2(TOWNS[k], goal) < 40) ? 38 : 21, 0, 7); x.stroke(); if (!keys(TOWNS).some((t) => dist2(TOWNS[t], goal) < 40) && !keys(POIS).some((k) => g.state.pois.includes(k) && dist2(POIS[k], goal) < 40)) text(goal, goal.name, 25, '#17507f'); }
       for (const f of late) f();
     } else {
       // Радар: дорога, города и цели, а из машин только те, кого видно или с кем идёт бой.
       const near = (a: { x: number; z: number }) => { const [u, v, out] = edge(a); return out || Math.hypot(u - W / 2, v - W / 2) > W / 2 - 8 ? null : ([u, v] as const); };
-      for (const id of T.towns) dot(TOWNS[id], '#f3cf4a', 7);
+      trail(5);
+      for (const id of T.towns) { const [u, v] = edge(TOWNS[id]); town(u, v, 0.85); }
       for (const q of T.gates) if (near(q)) dot(q, '#2b2318', 7);
       for (const id of T.places) if (g.quests.known(id) && near(POIS[id])) dot(POIS[id], g.state.pois.includes(id) ? '#f4ecd8' : '#6d6250', 6);
       for (const t of veins) { const q = near(t); if (!q) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#f4ecd8'; x.lineWidth = 2; x.beginPath(); x.rect(q[0] - 5, q[1] - 5, 10, 10); x.fill(); x.stroke(); }
       for (const b of g.forts.list()) { const q = near(b); if (q) tri(...q, 9, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c'); }
-      for (const t of g.quests.targets()) { const [u, v] = edge(g.here(t)); mark(u, v, 8, t.story ? '#f3cf4a' : '#8fe0d8'); }
+      for (const l of flags()) l.forEach((t, i) => { const [u, v] = edge(t); mark(u + (i - (l.length - 1) / 2) * 15, v, 8, t.story ? STORY : SIDE); });
       for (const t of g.things) if ((t.event || t.kind === 'pile') && near(t)) dot(t, t.event ? '#ffffff' : '#c9a15c', 6);
       for (const n of g.npcs) { if (!near(n.v.pos)) continue; const bad = n.v.faction === 'bandits' || n.brain.provoked; if (bad && n.brain.mood !== 'fight' && !this.clear.get(n.v.id)) continue; dot(n.v.pos, bad ? '#e5533a' : n.v.faction === 'civil' ? '#d8d2c0' : FACTIONS[n.v.faction as FactionId].color, bad ? 6 : 5); }
-      if (goal) { const [u, v] = edge(goal); x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(u, v, 11, 0, 7); x.stroke(); }
+      if (goal) { const [u, v] = edge(goal); x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(u, v, 13, 0, 7); x.stroke(); }
     }
     x.save(); x.translate(X(p.x), Z(p.z)); x.rotate(-g.player.yaw + Math.PI); if (full) x.scale(1.9, 1.9); else x.scale(1.3, 1.3); x.beginPath(); x.moveTo(0, -9); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fillStyle = full ? '#2f86cf' : '#fff'; x.fill(); x.strokeStyle = '#1c2422'; x.lineWidth = 2; x.stroke(); x.restore();
   }
@@ -192,14 +204,14 @@ export class Hud {
     // Орудия: рисунок, остаток патронов числом и столбиком, перегрев или перезарядка темнит рисунок снизу вверх.
     const cell = (key: string, pic: string, n: number, max: number, low: number, cool: number, on: boolean) => `<div class="gun${on ? '' : ' off'}${n < low ? ' low' : ''}"><kbd>${key}</kbd><span class="ico">${pic}<i style="height:${Math.round(Math.min(1, cool) * 100)}%"></i></span><b>${n}</b><u style="--k:${Math.min(1, n / max).toFixed(2)}"></u></div>`;
     const G = GADGETS[v.gadget]; this.set('guns', v.guns.map((k, i) => { if (!k) return ''; const w = WEAPONS[k], A = AMMO[w.ammo], jam = (g.player.jammed[i] ?? 0) > 0; return cell(i ? 'ПКМ' : 'ЛКМ', art(k), v.ammo[w.ammo], A.max, A.low, w.heat ? (jam ? 1 : g.player.heat[i] ?? 0) : (g.player.cool[i] ?? 0) / w.interval, true); }).join('') + (G.ammo ? cell('Q', GEAR[G.ammo] ?? '', v.ammo[G.ammo], AMMO[G.ammo].max, 1, g.player.mineCool / G.cool, v.ammo[G.ammo] > 0) : '') + (has(s, 'boost') ? `<div class="gun rush${g.player.boost > 0 ? ' go' : ''}"><kbd>Shift</kbd><span class="ico"><svg viewBox="0 0 50 32"><path d="M6 6l10 10L6 26h7l10-10L13 6zM22 6l10 10-10 10h7l10-10L29 6z" fill="#2b2318"/></svg><i style="height:${Math.round(Math.min(1, g.player.boostCool / g.player.boostWait) * 100)}%"></i></span></div>` : ''));
-    const goal = g.goal(); const far = (a: { x: number; z: number }) => { const d = dist2(a, g.player.pos); return d < 1000 ? `${Math.round(d / 10) * 10} м` : `${(d / 1000).toFixed(1).replace('.', ',')} км`; }; this.set('goal', goal ? `<b>${far(goal)}</b>${esc(goal.name)}` : '');
+    const goal = g.goal(); this.way = goal ? this.route.find(g.terrain, g.player.pos, goal) : []; const far = (a: { x: number; z: number }) => { const d = a === goal ? length(this.way) : dist2(a, g.player.pos); return d < 1000 ? `${Math.round(d / 10) * 10} м` : `${(d / 1000).toFixed(1).replace('.', ',')} км`; }; this.set('goal', goal ? `<b>${far(goal)}</b>${esc(goal.name)}` : '');
     const home = keys(TOWNS).sort((a, b) => dist2(TOWNS[a], g.player.pos) - dist2(TOWNS[b], g.player.pos))[0]!; this.set('town', goal && dist2(goal, TOWNS[home]) < 40 ? '' : `<b>${far(TOWNS[home])}</b>${TOWNS[home].name}`);
     const jobs = s.contracts.map((c) => `<div>${esc(c.title)}${c.lost ? ', груз потерян' : c.type === 'express' ? ` <b class="${c.timeLeft! < 40 ? 'bad' : ''}">${c.timeLeft! > 0 ? `${Math.floor(c.timeLeft! / 60)}:${String(Math.floor(c.timeLeft! % 60)).padStart(2, '0')}` : 'опоздал'}</b>` : c.need && c.progress !== undefined ? ` ${c.progress}/${c.need}` : c.type === 'salvage' ? ` ${Math.min(parts + spare, c.need!)}/${c.need}` : ''}</div>`).join('');
-    const q = g.quests.active().filter(([id]) => s.track !== `q:${id}`).slice(0, 2); const html = jobs + q.map(([id]) => `<div class="quest">${esc(g.quests.goalText(id))}</div>`).join(''); this.set('jobs', html);
+    const q = g.quests.active().filter(([id]) => s.track !== `q:${id}`).slice(0, 2); const html = jobs + q.map(([id]) => `<div class="quest${QUESTS[id].kind === 'story' ? ' main' : ''}">${esc(g.quests.goalText(id))}</div>`).join(''); this.set('jobs', html);
     // Срочная доставка держит табличку на виду: там идёт время.
     const rush = s.contracts.some((c) => c.type === 'express' && !c.lost); this.tag('tJobs', rush ? 'rush' : html, rush); if (!html) $('tJobs').classList.remove('on');
     const t = g.near; this.set('prompt', g.fixing !== null ? `<i class="fix" style="--k:${(1 - g.fixing / CFG.fix.sec).toFixed(2)}"></i>Чиним машину, не двигайтесь: ${Math.ceil(g.fixing)} с` : g.stuck > 3 ? '<kbd>E</kbd> Застряли: вытащить машину лебёдкой' : t && t.use ? `<kbd>E</kbd> ${esc(t.label)}` : g.atTown ? `<kbd>E</kbd> Въехать в ${esc(TOWNS[g.atTown].name)}` : v.fuel <= 0 ? 'Топливо кончилось' : v.hp < sp.hp * 0.35 && parts ? `<kbd>R</kbd> Остановитесь и почините машину: одна запчасть, ${CFG.fix.sec} секунды` : '');
-    this.hints(); this.draw($<HTMLCanvasElement>('mini'), 300);
+    this.hints(); this.draw($<HTMLCanvasElement>('mini'), 340);
   }
   /** Подсказки появляются по одному разу и только к месту. */
   private hints() {
@@ -207,7 +219,7 @@ export class Hud {
     const L = g.prologue.step_; if (L) { this.set('hint', `${L.goal}<small>Урок ${s.intro + 1} из ${PROLOGUE.steps.length}. Пропустить можно в паузе, <kbd>Esc</kbd></small>`); return; }
     if (s.hint < 1) { h = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем, <kbd>Пробел</kbd> ручник. Основной сюжет начинается на кладбище над Порт-Мёрси. Город: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>'; if (g.atTown || g.state.quests.grave?.done) s.hint = 1; }
     else if (g.hostiles().length && !this.seen.has('fight')) { h = 'Мышь крутит камеру и наводит орудия: <kbd>ЛКМ</kbd> огонь из первого, <kbd>ПКМ</kbd> из второго. Цельтесь в кружок впереди врага, а толстую броню берите пушкой или крупным калибром'; if (s.stats.kills) this.seen.add('fight'); }
-    else if (s.contracts.length && s.stats.trips === 0) h = 'Круг на карте показывает цель. Большая дорога длиннее и спокойнее, тропа короче, но мимо лагеря бандитов';
+    else if (s.contracts.length && s.stats.trips === 0) h = 'Синяя линия на карте показывает лучший путь до цели. Жёлтые метки: основной сюжет, фиолетовые: дополнительные задания и контракты';
     else if (!Object.keys(s.quests).length && s.stats.trips < 4) h = 'За портом, на кладбище, вас ждёт мистер Пайк. Там стоит доска с именем вашего отца. Журнал заданий: <kbd>J</kbd>, багажник: <kbd>I</kbd>, деньги: <kbd>Tab</kbd>';
     this.set('hint', h);
   }

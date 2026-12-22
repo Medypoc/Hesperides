@@ -6,7 +6,7 @@ import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
 import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState } from './state';
-import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, type Place } from './economy';
+import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, ready, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
 import { Traffic } from './traffic';
@@ -637,6 +637,8 @@ export class Game {
     if (this.lastDamage && (this.lastDamage.t -= DT) <= 0) this.lastDamage = null;
     if (!this.prologue.on && this.mode === 'drive') { const g = this.terrain.gates.find((k) => dist2(k, p.pos) < 15); if (g) { this.leaving = g; this.emit({ type: 'gate' }); return; } }
     this.atTown = null; for (const t of this.terrain.towns) if (dist2(TOWNS[t], p.pos) < 27) this.atTown = t;
+    // Своя метка на карте снимается сама, когда вы доехали.
+    const tr = this.state.track; if (tr && (tr === `t:${this.atTown}` || (tr.startsWith('m:') && dist2(this.aimed() ?? p.pos, p.pos) < 24))) this.state.track = null;
     if (this.tick % 12 === 0) for (const c of this.state.contracts) if (c.via && !c.seen && !c.lost && dist2(POIS[c.via], p.pos) < 36) { c.seen = true; this.note(`${POIS[c.via].name}: отметка есть. Теперь в ${TOWNS[c.to].name}.`, 'good'); this.emit({ type: 'sound', name: 'coin' }); this.emit({ type: 'save' }); }
     this.near = null; let best = 1e9;
     for (const t of this.things) { const d = dist2(t, p.pos); if (d < t.r && d < best) { best = d; this.near = t; } }
@@ -706,6 +708,15 @@ export class Game {
     if (kind === 'boss' && k in BOSSES) { const p = this.giants.where(k as BossId); return { x: p.x, z: p.z, name: BOSSES[k as BossId].name }; }
     return null;
   }
+  /** Метки на карте: жёлтые у основного сюжета, фиолетовые у дополнительных заданий и контрактов. */
+  errands(): { key: string; x: number; z: number; label: string; story: boolean }[] {
+    const s = this.state, out = this.quests.targets().map((t) => ({ key: `q:${t.id}`, x: t.x, z: t.z, label: t.label, story: t.story }));
+    for (const c of s.contracts) {
+      if (c.lost) continue; const home = c.giver ? CHARS[c.giver].town : c.from, p = c.item ? (c.via && !c.seen ? POIS[c.via] : TOWNS[c.to]) : ready(s, home, c) ? TOWNS[home] : null;
+      if (p) out.push({ key: `c:${c.id}`, x: p.x, z: p.z, label: `${c.title}: ${p.name}`, story: false });
+    }
+    return out;
+  }
   /** Куда ехать: цель активного контракта или потерянный груз. */
   goal(): { x: number; z: number; name: string } | null {
     const t = this.aimed(); if (!t || !this.away(t)) return t; const g = this.wayOut(t); return { x: g.x, z: g.z, name: `${t.name}: через «${g.name}»` };
@@ -715,6 +726,9 @@ export class Game {
     if (s.track?.startsWith('q:')) { const t = this.quests.target(s.track.slice(2) as QuestId); if (t) return { x: t.x, z: t.z, name: t.label }; }
     if (s.track?.startsWith('p:')) { const id = s.track.slice(2) as PoiId; if (POIS[id]) return { x: POIS[id].x, z: POIS[id].z, name: POIS[id].name }; }
     if (s.track?.startsWith('w:')) { const w = this.wanted(s.track.slice(2)); if (w) return w; }
+    if (s.track?.startsWith('t:')) { const T = TOWNS[s.track.slice(2) as TownId]; if (T) return { x: T.x, z: T.z, name: T.name }; }
+    if (s.track?.startsWith('m:')) { const [x, z] = s.track.slice(2).split(':').map(Number); if (Number.isFinite(x) && Number.isFinite(z)) return { x: x!, z: z!, name: 'Ваша метка' }; }
+    if (s.track?.startsWith('c:')) { const c = this.errands().find((e) => e.key === s.track); if (c) return { x: c.x, z: c.z, name: c.label }; }
     if (s.track === 'cargo' && cargo) return city(cargo);
     if (s.pile) return { x: s.pile.x, z: s.pile.z, name: 'Потерянный груз' };
     if (cargo) return city(cargo);

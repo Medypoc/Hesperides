@@ -77,7 +77,7 @@ export class View {
     this.beams.forEach((m, i) => {
       const t = list[i]; m.visible = !!t && dist2(t, p) < 420 && !keys(TOWNS).some((id) => dist2(TOWNS[id], t) < 5); if (!m.visible || !t) return;
       const race = this.g.quests.racing(), R = race ? 9 : 3.2; m.position.set(t.x, this.g.terrain.height(t.x, t.z) + (race ? 5 : 28), t.z); m.scale.set(R, race ? 0.2 : 1, R);
-      const mat = m.material as THREE.MeshBasicMaterial; mat.color.setHex(t.story ? C.apple : 0x8fe0d8); mat.opacity = 0.24 + Math.sin(this.time * 3) * 0.08;
+      const mat = m.material as THREE.MeshBasicMaterial; mat.color.setHex(t.story ? C.apple : 0xb06cf0); mat.opacity = 0.24 + Math.sin(this.time * 3) * 0.08;
     });
   }
   resize() {

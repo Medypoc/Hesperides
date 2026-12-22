@@ -29,7 +29,7 @@ describe('1.4: лагеря', () => {
       const way = new Map(who.map((n) => [n, 0])), old = new Map(who.map((n) => [n, { ...n.v.pos }])); run(14, () => { for (const n of who) { way.set(n, way.get(n)! + dist2(n.v.pos, old.get(n)!)); old.set(n, { ...n.v.pos }); } });
       for (const [n, d] of way) if (d < 25) bad.push(`${b.kind} ${Math.round(b.x)} ${n.brain.post ?? n.brain.beat} проехал ${Math.round(d)}`);
       const back = g.terrain.nearestRoad(l.at(-1)!.x, l.at(-1)!.z, true)!; g.player.place(back.road.pts[back.i]!.x, back.road.pts[back.i]!.z, 0, g.terrain);
-      if (fort) { const gate = g.forts.crew(b.fort!).find((n) => n.brain.post === 'gate')!; g.drop(gate); g.forts.raise(b.fort!); run(0.5); } else g.camps.send(b, 'проверка');
+      if (fort) { const gate = g.forts.crew(b.fort!).find((n) => n.brain.post === 'gate')!; g.drop(gate); g.forts.raise(b.fort!); run(0.5); } else g.camps.send(b);
       const min = new Map(who.map((n) => [n, 1e9])); run(fort ? 50 : 26, () => { for (const n of who) min.set(n, Math.min(min.get(n)!, dist2(n.v.pos, g.player.pos))); }); for (const [n, d] of min) if (d > 75) bad.push(`${b.kind} ${Math.round(b.x)} ${n.brain.post ?? n.brain.beat} не доехал: ${Math.round(d)} ${n.brain.mood}`);
     }
     console.log(bad.join('\n')); expect(bad.length).toBeLessThan(3);
