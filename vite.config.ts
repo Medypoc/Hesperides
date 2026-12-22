@@ -26,7 +26,7 @@ const console_: Plugin = {
     const rgba = (h: string) => { const p = h.length === 4 ? [...h].map((c) => parseInt(c + c, 16)) : [0, 2, 4, 6].map((i) => parseInt(h.slice(i, i + 2), 16)); return `rgba(${p[0]},${p[1]},${p[2]},${+(p[3]! / 255).toFixed(3)})`; };
     return `${css}\n${readFileSync(new URL('./src/switch.css', import.meta.url), 'utf8')}`.replace(/#([0-9a-f]{8}|[0-9a-f]{4})(?![0-9a-z_-])/gi, (_, h: string) => rgba(h)).replaceAll('./fonts/', 'sdmc:/switch/brewser/apps/com.medypoc.hesperida/fonts/');
   },
-  transformIndexHtml: { order: 'pre', handler: (h) => h.replace(/<link [^>]*fonts\.g[^>]*>\n?/g, '') },
+  transformIndexHtml: { order: 'pre', handler: (h) => h.replace(/<link [^>]*fonts\.g[^>]*>\n?/g, '').replace('<canvas id="view"></canvas>', '<canvas id="view"></canvas><canvas id="glass"></canvas>') },
 };
 export default defineConfig(({ mode }) => {
   const nx = mode === 'switch';

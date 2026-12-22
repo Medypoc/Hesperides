@@ -14,8 +14,14 @@ import { groundColor } from '../render/ground';
 import * as THREE from 'three';
 import { DEFS, angle, gauge } from './dials';
 import { art } from './cells';
+import { Ghost } from './ghost';
+import { Glass } from './glass';
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+/** На Switch приборы живут не на странице, а в дереве Ghost: его рисует glass.ts. */
+const TREE = SWITCH ? { hud: new Ghost(), labels: new Ghost(), toasts: new Ghost() } : null;
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => (TREE ? ((TREE as Record<string, Ghost>)[id] ?? Ghost.byId(TREE.hud, id)) : document.getElementById(id)) as unknown as T;
+const make = (tag: string) => (TREE ? new Ghost(tag) : document.createElement(tag)) as unknown as HTMLElement;
+const sheet = (w = 1, h = 1) => { if (SWITCH) return new OffscreenCanvas(w, h) as unknown as HTMLCanvasElement; const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const tone = (k: number) => (k > 0.7 ? '#cfc3a4' : k > 0.4 ? '#e0a03c' : '#d8452e');
 /** Точек на стороне нарисованной карты. */
@@ -42,11 +48,14 @@ export class Hud {
       <div class="strip"><i class="seg10" id="hpBar"></i><b id="hpn"></b><svg class="car" viewBox="0 0 116 78" role="img" aria-label="Состояние машины"><g transform="translate(-4 84) rotate(-90)">${CAR}</g></svg><b id="fueln"></b><i class="seg10 fuel" id="fuelBar"></i></div>
       <div id="chat" aria-live="polite"></div>
       <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="hint"></div><div id="prompt"></div><div id="guns"></div>`;
-    this.map = document.createElement('canvas'); this.chart = document.createElement('canvas'); this.paintMap();
-    for (let i = 0; i < 26; i++) { const e = document.createElement('div'); e.className = 'pop'; this.labels.append(e); this.pool.push(e); }
-    for (let i = 0; i < 14; i++) { const e = document.createElement('div'); e.className = 'seg'; e.innerHTML = '<i></i><span></span>'; e.hidden = true; this.labels.append(e); this.segs.push(e); }
-    this.reticle = document.createElement('div'); this.reticle.className = 'ret'; this.lead = document.createElement('div'); this.lead.className = 'lead'; this.barrel = document.createElement('div'); this.barrel.className = 'barrel'; this.labels.append(this.reticle, this.lead, this.barrel);
+    this.map = sheet(); this.chart = sheet(); this.paintMap();
+    for (let i = 0; i < 26; i++) { const e = make('div'); e.className = 'pop'; this.labels.append(e); this.pool.push(e); }
+    for (let i = 0; i < 14; i++) { const e = make('div'); e.className = 'seg'; e.innerHTML = '<i></i><span></span>'; e.hidden = true; this.labels.append(e); this.segs.push(e); }
+    this.reticle = make('div'); this.reticle.className = 'ret'; this.lead = make('div'); this.lead.className = 'lead'; this.barrel = make('div'); this.barrel.className = 'barrel'; this.labels.append(this.reticle, this.lead, this.barrel);
   }
+  private radar = SWITCH ? sheet(200, 200) : null; private glass = TREE ? new Glass(document.getElementById('glass') as HTMLCanvasElement, TREE.hud, TREE.labels, TREE.toasts, this.radar as unknown as OffscreenCanvas) : null;
+  /** Перенести приборы на экран. Только для Switch, раз за кадр. */
+  show(dt: number, on: boolean, aiming: boolean) { this.glass?.frame(dt, on, aiming); if (aiming && this.glass) { const old = document.getElementById('toasts')!; if (old.firstChild) old.replaceChildren(); } }
   private set(id: string, v: string) { const e = $(id); if (e.dataset.v !== v) { e.dataset.v = v; e.innerHTML = keyText(v); return true; } return false; }
   /** Табличка появляется, когда меняется её смысл (key), и сама прячется. */
   private tag(id: string, key: string, pin = false) { const e = $(id), old = e.dataset.key; if (old !== key) { e.dataset.key = key; if (old !== undefined) this.until[id] = this.clock + HOLD; } e.classList.toggle('on', pin || this.all || (this.until[id] ?? 0) > this.clock); }
@@ -116,8 +125,8 @@ export class Hud {
   /** Реплика встречного: облачко над машиной и строка в ленте слева. */
   say(e: Extract<Out, { type: 'say' }>) {
     const color = e.faction === 'civil' || e.faction === 'player' ? '#e6dfcc' : FACTIONS[e.faction as FactionId].color, who = e.faction === 'player' ? '' : e.faction === 'civil' ? 'Мирный' : FACTIONS[e.faction as FactionId].short;
-    let b = this.talk.get(e.id); if (e.faction !== 'player') { if (!b) { b = { el: document.createElement('div'), t: 0 }; b.el.className = 'bubble'; b.el.append(document.createElement('p')); this.labels.append(b.el); this.talk.set(e.id, b); } const p = b.el.firstElementChild as HTMLElement; p.textContent = e.text; p.style.borderColor = color; b.el.hidden = false; p.style.left = `${-Math.round(p.offsetWidth / 2)}px`; b.t = 3 + e.text.length * 0.045; }
-    const line = document.createElement('p'), n = document.createElement('b'), box = $('chat'); n.textContent = `${e.name}${who && `, ${who}`}: `; n.style.color = color; line.append(n, e.text); box.append(line); while (box.children.length > 5) box.firstChild!.remove(); setTimeout(() => line.classList.add('old'), 14000);
+    let b = this.talk.get(e.id); if (e.faction !== 'player') { if (!b) { b = { el: make('div'), t: 0 }; b.el.className = 'bubble'; b.el.append(make('p')); this.labels.append(b.el); this.talk.set(e.id, b); } const p = b.el.firstElementChild as HTMLElement; p.textContent = e.text; p.style.borderColor = color; b.el.hidden = false; p.style.left = `${-Math.round(p.offsetWidth / 2)}px`; b.t = 3 + e.text.length * 0.045; }
+    const line = make('p'), n = make('b'), box = $('chat'); n.textContent = `${e.name}${who && `, ${who}`}: `; n.style.color = color; line.append(n, e.text); box.append(line); while (box.children.length > 5) box.firstChild!.remove(); setTimeout(() => line.classList.add('old'), 14000);
   }
 
   /** Ставит подпись ровно на пиксель экрана: между пикселями буквы плывут. Сдвиг меньше пикселя не замечает, поэтому подпись не дрожит. */
@@ -129,7 +138,7 @@ export class Hud {
     if (!e.mine && !e.own) return; const p = this.view.project(e.pos); if (!p.on) return;
     const now = performance.now(), u = this.sum; if (u.el && !e.part && !e.own && now - u.t < 90 && Math.hypot(e.pos.x - u.x, e.pos.z - u.z) < 5) { u.dmg += e.dmg; u.t = now; u.el.textContent = String(Math.round(u.dmg)); return; } // Картечь складывается в одно число.
     const el = this.pool.shift()!; this.pool.push(el); this.sum = { t: now, x: e.pos.x, z: e.pos.z, dmg: e.dmg, el: e.own || e.part ? null : el }; const word = e.part ? `${e.part}!` : String(Math.max(1, Math.round(e.dmg)));
-    el.textContent = word; el.className = `pop ${e.own ? 'own' : e.weak ? 'weak' : e.part ? 'crit' : ''}`; el.style.left = `${p.x + (Math.random() - 0.5) * 30}px`; el.style.top = `${p.y - 14}px`; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    el.textContent = word; el.className = `pop ${e.own ? 'own' : e.weak ? 'weak' : e.part ? 'crit' : ''}`; el.style.left = `${p.x + (Math.random() - 0.5) * 30}px`; el.style.top = `${p.y - 14}px`; el.dataset.born = String(now); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   }
 
   frame(dt: number, mx: number, my: number) {
@@ -146,7 +155,7 @@ export class Hud {
       // Подпись стоит там же, где нарисована машина, а не где её посчитала физика, и не подпрыгивает вместе с рессорами.
       const v = n.v, at = this.view.at(v), up = at.y + v.half[1] + 2, R = this.rest.get(v.id) ?? { y: up, saw: -9 }; R.y += (up - R.y) * (1 - Math.exp(-dt * 7)); R.y = Math.min(up + 0.4, Math.max(up - 0.4, R.y)); if (this.clear.get(v.id)) R.saw = this.clock; this.rest.set(v.id, R);
       const p = this.view.project({ x: at.x, y: R.y, z: at.z }); ids.add(v.id); let el = this.bars.get(v.id);
-      if (!el) { el = document.createElement('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.hidden = true; el.innerHTML = `<div><span>${esc(n.brain.name ?? v.spec.name)}${!n.brain.name && v.faction === 'bandits' && n.brain.tier ? `, ${CFG.grade.names[n.brain.tier]}` : ''}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small></div>`; this.labels.append(el); this.bars.set(v.id, el); }
+      if (!el) { el = make('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.hidden = true; el.innerHTML = `<div><span>${esc(n.brain.name ?? v.spec.name)}${!n.brain.name && v.faction === 'bandits' && n.brain.tier ? `, ${CFG.grade.names[n.brain.tier]}` : ''}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small></div>`; this.labels.append(el); this.bars.set(v.id, el); }
       const calm = v.ally || (v.faction !== 'bandits' && !n.brain.provoked); const away = dist2(v.pos, g.player.pos), hot = v.id === lit, show = p.on && !v.segs && (hot || (v.state.kind !== 'gate' && this.clock - R.saw < 0.7 && away < (calm ? CALM : NEAR) + (el.hidden ? 0 : 8))); el.hidden = !show; const b = this.talk.get(v.id); if (b) { b.t -= dt; b.el.hidden = !p.on || away > 110; this.stick(b.el, p.x, p.y - 34); } if (!show) continue; el.classList.toggle('calm', !hot && !v.ally); el.classList.toggle('hot', hot); this.stick(el, p.x, p.y); (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
       const st = v.state.parts, note = v.surrendered ? 'сдаётся' : v.fire > 0 ? 'горит' : n.brain.mood === 'flee' ? 'уходит' : st.gun <= 0.12 ? 'орудие разбито' : Math.min(st.wheelL, st.wheelR) < 0.4 ? 'пробито колесо' : st.engine < 0.4 ? 'двигатель повреждён' : ''; const s = el.querySelector('small')!; if (s.textContent !== note) s.textContent = note;
       const d = Math.hypot(p.x - mx, p.y - my); if (foe(n) && show && d < 330 && d < best) { best = d; aimed = n; }
@@ -197,7 +206,7 @@ export class Hud {
     // Срочная доставка держит табличку на виду: там идёт время.
     const rush = s.contracts.some((c) => c.type === 'express' && !c.lost); this.tag('tJobs', rush ? 'rush' : html, rush); if (!html) $('tJobs').classList.remove('on');
     const t = g.near; this.set('prompt', g.fixing !== null ? `<i class="fix" style="--k:${(1 - g.fixing / CFG.fix.sec).toFixed(2)}"></i>Чиним машину, не двигайтесь: ${Math.ceil(g.fixing)} с` : g.stuck > 3 ? '<kbd>E</kbd> Застряли: вытащить машину лебёдкой' : t && t.use ? `<kbd>E</kbd> ${esc(t.label)}` : g.atTown ? `<kbd>E</kbd> Въехать в ${esc(TOWNS[g.atTown].name)}` : v.fuel <= 0 ? 'Топливо кончилось' : v.hp < sp.hp * 0.35 && parts ? `<kbd>R</kbd> Остановитесь и почините машину: одна запчасть, ${CFG.fix.sec} секунды` : '');
-    this.hints(); this.draw($<HTMLCanvasElement>('mini'), 300);
+    this.hints(); this.draw(this.radar ?? $<HTMLCanvasElement>('mini'), 300);
   }
   /** Подсказки появляются по одному разу и только к месту. */
   private hints() {
@@ -211,6 +220,7 @@ export class Hud {
   }
 }
 export class Toasts {
-  private box = $('toasts');
-  add(text: string, tn = 'plain') { const e = document.createElement('div'); e.className = `toast ${tn}`; e.textContent = text; this.box.append(e); while (this.box.children.length > 4) this.box.firstChild!.remove(); setTimeout(() => e.classList.add('out'), 5200); setTimeout(() => e.remove(), 5800); }
+  /** В городе на Switch дороги с приборами не видно, поэтому там сообщения остаются на странице. */
+  private get box() { const s = document.getElementById('screen')!; return SWITCH && !(s.className === 'town' && !s.hidden) ? $('toasts') : document.getElementById('toasts')!; }
+  add(text: string, tn = 'plain') { const box = this.box, e = box === document.getElementById('toasts') ? document.createElement('div') : make('div'); e.className = `toast ${tn}`; e.textContent = text; box.append(e); while (box.children.length > 4) box.firstChild!.remove(); setTimeout(() => e.classList.add('out'), 5200); setTimeout(() => e.remove(), 5800); }
 }

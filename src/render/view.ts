@@ -41,6 +41,8 @@ export class View {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.25;
     this.renderer.shadowMap.autoUpdate = false; this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z));
     this.scene.add(this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.land.root, props.root, this.water.mesh, this.fx.root, this.storm.mesh);
+    // Земля и предметы на ней не двигаются: считаем их места один раз, а не полторы тысячи каждый кадр.
+    this.scene.updateMatrixWorld(); for (const r of [this.land.root, props.root]) r.updateMatrixWorld = () => {};
     this.scene.fog = new THREE.Fog(0xffffff, 200, 700); this.scene.background = new THREE.Color();
     for (const id of keys(TOWNS)) {
       const t = TOWNS[id], r = new THREE.Mesh(new THREE.RingGeometry(25.4, 26.4, 48), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));

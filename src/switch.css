@@ -21,7 +21,7 @@ button small,.opts small,.crowd small{font-family:"PT Sans",sans-serif}
 .slot,.slot.hov:not(:disabled){height:100%}.rig{background:#24251f}
 .look.idle{background:#e9dfc3;border:1px solid #b9a878}
 .slot .held,.slot .held svg{height:52px}.stat .bar{align-self:center;height:6px}
-#toasts{display:flex;flex-direction:column;align-items:flex-start}
+#toasts{display:flex;flex-direction:row;align-items:flex-start;left:8px;top:6px;bottom:auto;height:26px;max-width:1264px;font-size:12.5px;line-height:1.25}.toast{padding:3px 8px;white-space:nowrap}
 .look{height:134px;overflow:hidden;grid-template-columns:84px 1fr 150px;gap:10px;padding:6px 10px}.look .pic{height:80px;width:84px}.look p{font-size:13px;line-height:16px}.look .facts{font-size:13px;margin-top:2px}.look .acts{display:flex;flex-direction:column;gap:4px;width:150px}.look .acts button{width:150px;min-height:32px;padding:3px 6px;font-size:13px}.look.idle{display:block;padding:12px}.look.idle p{font-size:15px;line-height:20px}
 .ret::after{left:13px;top:13px}kbd{display:inline-block;white-space:nowrap}
 /* карта: квадрат целиком и подписи сбоку */
@@ -33,3 +33,7 @@ button small,.opts small,.crowd small{font-family:"PT Sans",sans-serif}
 .step .skill{flex:none;width:276px}.step.fork .skill{flex:none;width:135px}.skill p{width:256px}.step.fork .skill p{width:111px}.step.fork .skill b{width:117px;white-space:normal;font-size:13px}.skill{height:150px}
 .gun kbd{z-index:5;display:block}.gun u::after{inset:auto;left:1px;right:1px;bottom:1px;height:calc(var(--k,1)*40px);background:#9ccf4a;clip-path:none}
 .yardbox header p{display:none}.hold h3{font-size:20px}.hold h3 small{font-size:14px;margin-left:4px}.hold .thin{padding:3px 8px;font-size:14px}
+#glass{position:fixed;left:0;top:0;width:1280px;height:720px;pointer-events:none}
+/* Под холстом приборов Brewser каждый кадр кладёт фон страницы, а он закрыл бы собой дорогу: страница прозрачная, тёмный фон только у экранов. */
+html,body{background:rgba(1,0,0,0)}#screen{background:#1b1c19}
+.opts button{line-height:1.2}.opts button.long{align-items:flex-start;padding-top:10px}

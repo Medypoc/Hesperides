@@ -13,7 +13,7 @@ const dead = (v: number) => (Math.abs(v) < DEAD ? 0 : (Math.sign(v) * (Math.abs(
 export class Pad {
   private down: boolean[] = []; private hit: boolean[] = []; private prev: boolean[] = []; /** Зажатое при смене экрана не считается, пока не отпустят. */ private stale: boolean[] = [];
   private lx = 0; private ly = 0; private rx = 0; private ry = 0; private wasMenu = true; private aimX = 0; private aimY = -0.4;
-  private x = 640; private y = 420; private el = document.createElement('div'); private over: HTMLElement | null = null; private grip: { el: HTMLElement; x: number; y: number } | null = null; private seen: string | null = null; private wait = 0; private lost = 0; /** Кнопка, к которой надо подвести стрелку, как только станут известны размеры. */ private want = '';
+  private x = 640; private y = 420; private el = document.createElement('div'); private over: HTMLElement | null = null; private grip: { el: HTMLElement; x: number; y: number } | null = null; private seen: string | null = null; private wait = 0; private lost = 0; private spot = ''; /** Кнопка, к которой надо подвести стрелку, как только станут известны размеры. */ private want = '';
   constructor(private act: (a: Action) => void, private screens: Screens) { this.el.id = 'cursor'; this.el.hidden = true; this.el.innerHTML = '<svg viewBox="0 0 28 36"><path d="M3 2l21 19-9 1 6 11-6 2-5-11-7 6z" fill="#f0c455" stroke="#1b1c19" stroke-width="3"/></svg>'; document.body.append(this.el); addEventListener('pointerdown', (e) => { if (e.pointerType !== 'pad') { this.x = e.clientX; this.y = e.clientY; this.el.hidden = true; } }); }
   get info() { return !this.wasMenu && !!this.down[UP]; }
   /** Раз за кадр, до всего остального. */
@@ -39,8 +39,8 @@ export class Pad {
   menu(dt: number) {
     const box = document.getElementById('screen')!, open = this.screens.open; if (!open) { this.hide(); return; }
     this.screens.settle(); if (this.seen !== open) { this.seen = open; this.drop(); this.lost = 1; this.want = ''; }
-    // Brewser считает размеры не сразу после смены окна, поэтому первую кнопку ищем несколько кадров.
-    if (this.lost > 0) { this.lost -= dt; const first = this.visible(this.want ? box.querySelector<HTMLElement>(this.want) : null) ?? this.visible(box.querySelector<HTMLElement>('.opts button:not(:disabled)')) ?? this.visible(box.querySelector<HTMLElement>('.main:not(:disabled)')); if (first) { this.lost = 0; this.onto(first); } }
+    // Brewser считает размеры не сразу после смены окна: ждём, пока первая кнопка появится и перестанет сдвигаться.
+    if (this.lost > 0) { this.lost -= dt; const first = this.visible(this.want ? box.querySelector<HTMLElement>(this.want) : null) ?? this.visible(box.querySelector<HTMLElement>('.opts button:not(:disabled)')) ?? this.visible(box.querySelector<HTMLElement>('.main:not(:disabled)')); const r = first?.getBoundingClientRect(), spot = r ? `${r.left},${r.top},${r.height}` : ''; if (first && spot === this.spot) { this.lost = 0; this.onto(first); } this.spot = spot; }
     if (this.hit[PLUS] || this.hit[B] || (this.hit[MINUS] && open === 'map')) { if (this.grip) this.drop(); else if (open !== 'title' && open !== 'dialog') this.screens.escape(); return; }
     if (this.hit[L]) this.cycle(box, 'nav [data-act^="tab:"]', -1); if (this.hit[R]) this.cycle(box, 'nav [data-act^="tab:"]', 1); if (this.hit[ZL]) this.cycle(box, '.pages button', -1); if (this.hit[ZR]) this.cycle(box, '.pages button', 1);
     const v = Math.hypot(this.lx, this.ly); if (v) this.lost = 0; if (v) this.go(this.x + this.lx * (0.35 + v * 0.65) * SPEED * dt, this.y + this.ly * (0.35 + v * 0.65) * SPEED * dt);

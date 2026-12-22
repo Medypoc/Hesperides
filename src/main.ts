@@ -12,7 +12,7 @@ import * as storage from './platform/storage';
 import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
 import { Pad } from './input/pad';
-import { SWITCH, keyText, report, restart } from './platform/switch';
+import { SWITCH, keyText, meter, report, restart } from './platform/switch';
 import { idle } from './sim/vehicle';
 import type { GunId } from './sim/data';
 
@@ -20,7 +20,7 @@ const say = (t: string) => { const e = document.getElementById('loadline'); if (
 const breathe = () => new Promise((r) => setTimeout(r, 20));
 
 async function boot() {
-  const canvas = document.getElementById('view') as HTMLCanvasElement, hudEl = document.getElementById('hud')!;
+  const canvas = document.getElementById('view') as HTMLCanvasElement, hudEl = document.getElementById('hud')!; if (SWITCH) for (const id of ['hud', 'labels']) document.getElementById(id)!.remove(); if (SWITCH) document.body.append(document.getElementById('toasts')!);
   await RAPIER.init(); say('Прокладываем дороги…'); await breathe();
   const state = loadGame(await storage.load()) ?? { ...newGame(1921), intro: 0 }, g = new Game(RAPIER, state);
   say('Высаживаем лес…'); await breathe();
@@ -31,7 +31,7 @@ async function boot() {
   const podium = new Podium(); podium.soft = card.soft; if (SWITCH) podium.host = view.renderer; const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
   const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
-    play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
+    play: () => { sound.start(); screens.close(); if (!SWITCH) hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => { if (SWITCH) restart(); else location.reload(); }); },
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
@@ -66,7 +66,8 @@ async function boot() {
     if (pad) { pad.poll(!!screens.open || g.mode !== 'drive'); pad.menu(dt); }
     const running = !screens.open && g.mode === 'drive', look = pad ? pad.turn(dt) : input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (running && view.chase) view.turn(look.yaw, look.pitch);
     controls = running ? (pad ? pad.drive(aim) : input.read(aim)) : { ...idle(), aim: g.aim };
-    if (running) { controls.eye = view.eye(); quality.frame(dt); acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
+    if (running) { meter?.start(performance.now()); controls.eye = view.eye(); quality.frame(dt); acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
+    if (running) meter?.mark('sim'); else meter?.reset();
     for (const e of g.drain()) {
       sound.play(e, g.player.pos);
       switch (e.type) {
@@ -89,12 +90,14 @@ async function boot() {
       }
     }
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'loot') { input.clear(); screens.show('loot'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
-    hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && (SWITCH || !input.pad));
+    const bare = screens.open === 'title' || g.mode === 'town'; if (!SWITCH) { hudEl.hidden = bare; document.body.classList.toggle('driving', running && !input.pad); }
     sound.step(g, controls.throttle); 
     // Город и заставка закрывают дорогу целиком, а под остальными окнами она стоит: хватает пары кадров в секунду.
     podium.step(dt); if (screens.open === 'town') { /* город закрывает дорогу целиком */ } else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open !== 'title' && (still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
+    if (running) meter?.mark('view');
     hud.all = pad ? pad.info : input.info;
     if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
+    hud.show(dt, !bare, running); if (running) meter?.mark('hud');
   }
   view.compile(); view.render(1, 0); screens.show('title');
   // Доступ из консоли для проверки и настройки баланса.

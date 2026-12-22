@@ -14,7 +14,7 @@ import { panorama, portrait } from './art';
 import { SKY_NAME } from '../sim/weather';
 import { esc, type Hud } from './hud';
 import type { Podium } from '../render/podium';
-import { MENU_KEYS, SWITCH, TITLE_KEYS, keyText } from '../platform/switch';
+import { MENU_KEYS, NOTES, SWITCH, TITLE_KEYS, keyText, meter } from '../platform/switch';
 import { MODES, type Mode } from '../render/quality';
 
 type Tab = 'bar' | 'market';
@@ -95,7 +95,7 @@ export class Screens {
 
   render() {
     this.drag.stop(); this.bay.hide(); this.fresh = 4; const el = box(), list = () => el.querySelector('.shelf') ?? el.querySelector('.panel'), keep = list()?.scrollTop ?? 0, tab = this.tab; el.hidden = !this.open; if (!this.open) { el.innerHTML = ''; return; }
-    el.className = this.open; el.innerHTML = keyText(this[this.open]()); const p = list(); if (p && this.hot !== `tab:${tab}` && !/^(page|shelf|job|slot):/.test(this.hot)) p.scrollTop = keep;
+    el.className = this.open; el.innerHTML = roomy(keyText(this[this.open]())); const p = list(); if (p && this.hot !== `tab:${tab}` && !/^(page|shelf|job|slot):/.test(this.hot)) p.scrollTop = keep;
     const slot = el.querySelector<HTMLElement>('#podium'); if (slot) { this.cb.podium.mount(slot); this.bay.stand(); this.bay.size(el); }
     if (this.open === 'map') this.hud.draw(el.querySelector('canvas')!, SIZE);
     for (const c of el.querySelectorAll<HTMLCanvasElement>('canvas.sketch')) this.hud.sketch(c, +c.dataset.cache!);
@@ -117,7 +117,7 @@ export class Screens {
     return `<div class="sheet"><header><h2>Пауза</h2>${this.g.prologue.on ? btn('skipIntro', 'Пропустить обучение') : ''}${SWITCH ? btn('skillsOpen', `Навыки${s.points ? ` (${s.points})` : ''}`) : ''}${btn('close', 'Вернуться', false, 'main')}</header><div class="panel two"><section><h3>Управление</h3><table>
       ${(SWITCH ? MENU_KEYS : [['W A S D', 'газ, тормоз, руль'], ['Мышь', 'поворот камеры, башня идёт за прицелом'], ['ЛКМ', 'огонь из первого орудия'], ['ПКМ', 'огонь из второго орудия'], ['Q', 'оснастка: мины, дым, масло или ремкомплект'], ['Пробел', 'ручной тормоз, занос'], ['Shift', 'рывок, если изучен'], ['E', 'въехать, осмотреть, поговорить'], ['R', 'починка запчастью: 3 секунды на стоянке'], ['B', 'откупиться в бою, если изучен подкуп'], ['L', 'фары ночью: с ними видно дорогу, без них не видно вас'], ['V', 'вид от третьего лица или сверху'], ['Колесо', 'ближе или дальше'], ['I', 'багажник: переложить и повернуть вещи'], ['J', 'журнал заданий и репутация'], ['Tab', 'показать деньги, груз и задания'], ['M, K, N', 'карта, навыки, звук']]).map(([a, b]) => `<tr><td><b>${a}</b></td><td>${SWITCH ? '\u00a0\u00a0\u00a0' : ''}${b}</td></tr>`).join('')}</table></section>
       <section><h3>Как идут дела</h3><table>${[['Время за рулём', m(st.seconds)], ['Выполнено контрактов', st.trips], ['Побеждено бандитов', st.kills], ['Поражения', st.defeats], ['Заработано', `${st.earned} $`], ['Грузовик куплен', st.secondsToMule ? `на ${Math.round(st.secondsToMule / 60)}-й минуте` : 'пока нет']].map(([a, b]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join('')}</table>
-      <h3>Графика</h3><div class="acts">${keys(MODES).map((k) => btn(`gfx:${k}`, MODES[k], false, this.cb.gfx().mode === k ? 'main' : '')).join('')}</div><p class="small">${this.cb.gfx().fps ? `Сейчас ${this.cb.gfx().fps} кадров в секунду. ` : ''}«Авто» само подбирает качество под ${SWITCH ? 'консоль' : 'ваш компьютер'}.</p>${this.cb.soft ? SLOW : ''}
+      <h3>Графика</h3><div class="acts">${keys(MODES).map((k) => btn(`gfx:${k}`, MODES[k], false, this.cb.gfx().mode === k ? 'main' : '')).join('')}</div><p class="small">${this.cb.gfx().fps ? `Сейчас ${this.cb.gfx().fps} кадров в секунду. ` : ''}«Авто» само подбирает качество под ${SWITCH ? 'консоль' : 'ваш компьютер'}.</p>${meter ? `<p class="small">Замер: ${meter.last || 'проедьте секунды три'}. Видеочип ${esc(NOTES.chip ?? '')}, копии ${NOTES.copies === '255,255,0,255' ? 'рисует сам' : `в обход (${NOTES.copies})`}.</p>` : ''}${this.cb.soft ? SLOW : ''}
       <h3>Звук</h3><div class="acts">${btn('mute', this.cb.muted() ? 'Включить звук' : 'Выключить звук')}${btn('new', this.confirmNew ? 'Точно стереть всё?' : 'Начать заново')}</div><p class="small">${this.cb.savedOk() ? 'Игра сохраняется сама: в городах и каждые 15 секунд пути.' : 'Браузер не даёт сохранять игру. Прогресс исчезнет, когда вы закроете вкладку.'}</p></section></div></div>`;
   }
   private map() {
@@ -199,4 +199,8 @@ export class Screens {
   private market(t: TownId) { return this.bay.market(t); }
   private trunk() { return this.bay.trunk(); }
   private loot() { return this.bay.loot(); }
+}
+/** Brewser не прибавляет кнопке высоту за вторую строку ответа, поэтому прикидываем число строк по длине текста. */
+function roomy(html: string) {
+  return !SWITCH ? html : html.replace(/<button (data-act="(?:opt|talk):[^>]*)>(.*?)<\/button>/g, (all, head: string, body: string) => { const rows = Math.ceil(body.replace(/<[^>]*>/g, '').length / 58); return rows > 1 ? `<button class="long" style="min-height:${rows * 20 + 18}px" ${head}>${body}</button>` : all; });
 }
