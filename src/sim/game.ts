@@ -526,23 +526,22 @@ export class Game {
       else { if (!n.brain.quest) changeRep(s, v.faction === 'civil' ? 'company' : v.faction as 'company', -15); if (v.faction === 'company' && !n.brain.quest) { changeRep(s, 'bandits', 4); for (const c of s.contracts) if (c.type === 'raid' && c.progress! < c.need!) { c.progress!++; this.note('Компания получила привет. Награда ждёт в городе.', 'good'); break; } } }
     }
     this.quests.beaten(n);
-    // Уцелевшие части превращаются в запчасти: взрывать всё подряд невыгодно.
-    const p = v.state.parts, whole = [p.engine, p.gun, Math.min(p.wheelL, p.wheelR)].filter((x) => x > 0.45).length;
     const heavy = v.state.kind === 'bull' || v.state.kind === 'hauler';
     if (v.ally) { v.free(); return; }
-    this.wreck(v, n.brain.tier ?? 0, (whole >= 3 ? 3 : whole >= 1 ? 2 : 1) + (heavy ? 1 : 0), this.rng.int(8, heavy ? 24 : 15), extra); if (by === this.player) this.crew.say('kill');
+    this.wreck(v, n.brain.tier ?? 0, this.rng.int(8, heavy ? 24 : 15), extra); if (by === this.player) this.crew.say('kill');
     v.free();
   }
-  private wreck(v: Vehicle, tier: number, parts: number, money: number, extra: { id: ItemId; trim?: Trim }[] = []) {
-    if (has(this.state, 'strip')) parts += 2;
+  /** Нашлась ли на машине целая запчасть. Навык «Снятие деталей» прибавляет к шансу. */
+  partLuck() { const s = this.state; return this.rng.chance((CFG.part.drop + (has(s, 'strip') ? CFG.part.skill : 0)) * (1 + trait(s, 'scraps'))); }
+  private wreck(v: Vehicle, tier: number, money: number, extra: { id: ItemId; trim?: Trim }[] = []) {
     const rng = this.rng, k = CFG.grade.loot[tier]!, gun = v.state.guns[0], ids: (ItemId | { id: ItemId; trim?: Trim })[] = [], goods = keys(GOODS);
-    for (let i = 0; i < Math.max(1, Math.round(parts * k * (1 + trait(this.state, 'parts')))); i++) ids.push('part');
+    if (this.partLuck()) ids.push('part');
     if (gun && v.state.parts.gun > 0.45 && rng.chance(0.22 + tier * 0.08)) ids.push(rng.chance(0.3 + tier * 0.12) ? this.odd(gun) : gun);
     if (rng.chance(0.07 + tier * 0.05)) ids.push(this.odd('gizmo'));
     if (tier >= 2 && rng.chance(0.05)) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && !this.state.found.includes(k)); if (left.length) ids.push(this.unique(rng.pick(left))); }
     for (let i = v.state.kind === 'hauler' ? rng.int(3, 5) : rng.int(0, 1) + (rng.chance(tier * 0.3) ? 1 : 0); i > 0; i--) ids.push(rng.pick(goods));
     // Огонь не разбирает, где враг, а где добыча.
-    const burnt = v.fire > 0; if (burnt) { for (let i = ids.length; i-- > 0;) if (rng.chance(0.55)) ids.splice(i, 1); if (!ids.includes('part')) ids.push('part'); money = Math.round(money * 0.5); }
+    const burnt = v.fire > 0; if (burnt) { for (let i = ids.length; i-- > 0;) if (rng.chance(0.55)) ids.splice(i, 1); money = Math.round(money * 0.5); }
     ids.unshift(...extra); if (v.state.kind === 'cargowagon') for (let i = 0; i < 5; i++) ids.push(rng.pick(goods));
     money = Math.round(money * k * (1 + trait(this.state, 'ransom') * (trait(this.state, 'pay') < 0 ? 1 : 0)));
     const t = this.addThing({ kind: 'wreck', x: v.pos.x, z: v.pos.z, yaw: v.yaw, r: 11, label: `${burnt ? 'Обгоревшие обломки' : 'Обломки'}: ${v.spec.name}`, life: 240, vehicle: v.state.kind, build: v.state, items: this.bundle(ids) });
@@ -560,11 +559,11 @@ export class Game {
   }
   private parley(n: Npc) {
     if (n.brain.rival) return this.rivals.parley(n);
-    const s = this.state, bits = has(s, 'strip') ? 5 : 3, cash = Math.round(this.rng.int(16, 30) * CFG.grade.loot[n.brain.tier ?? 0]! * (1 + trait(s, 'ransom')) * (has(s, 'tongue') ? 1.5 : 1)); n.brain.ransomed = true; this.quests.beaten(n);
+    const s = this.state, cash = Math.round(this.rng.int(16, 30) * CFG.grade.loot[n.brain.tier ?? 0]! * (1 + trait(s, 'ransom')) * (has(s, 'tongue') ? 1.5 : 1)); n.brain.ransomed = true; this.quests.beaten(n);
     const leave = () => { n.brain.mood = 'flee'; n.v.surrendered = false; };
     this.ask({ title: 'Белый платок', speaker: `Водитель, ${n.v.spec.name}`, face: 'bandit', text: '«Начальник, давай без нервов. У меня мать, у матери огород, в огороде деньги. Часть с собой».', options: [
       { label: 'Взять откуп', hint: `+${cash} $`, run: () => { s.money += cash; this.gainXp(30); this.huntDone(); s.stats.kills++; leave(); } },
-      { label: 'Снять детали и отпустить', hint: `Запчасти +${bits}`, run: () => { for (let i = bits; i > 0; i--) keep(s, 'part'); this.refit(); this.gainXp(30); this.huntDone(); s.stats.kills++; leave(); n.v.state.parts.gun = 0; } },
+      { label: 'Снять детали и отпустить', hint: 'Запчасть +1', run: () => { keep(s, 'part'); this.refit(); this.gainXp(30); this.huntDone(); s.stats.kills++; leave(); n.v.state.parts.gun = 0; } },
       { label: 'Просто отпустить', hint: 'Братство запомнит: репутация +8', run: () => { this.deed('mercy'); changeRep(s, 'bandits', 8); this.gainXp(35); this.huntDone(); s.stats.kills++; leave(); } },
     ] });
   }

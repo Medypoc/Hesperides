@@ -25,6 +25,7 @@
  "repairPerHp": 0.08,
  "partRepair": 3,
  "fix": { "sec": 3, "hp": 45, "part": 0.4 },
+ "part": { "drop": 0.25, "skill": 0.25 },
  "towToTownFee": 10,
  "defeatRepairFee": 18,
  "salvageHours": 24,

@@ -47,7 +47,7 @@ export class Rivals {
     const g = this.g, id = n.brain.rival!, R = RIVALS[id], s = g.state, cash = R.stake + s.level * 8; n.brain.ransomed = true; const end = (friend: boolean) => { this.close(n); if (friend) { s.marks.push(`friend:${id}`); g.deed('mercy'); } n.brain.mood = 'flee'; n.v.surrendered = false; const t = g.addThing({ kind: 'pile', x: n.v.pos.x + 4, z: n.v.pos.z + 3, yaw: 0, r: 12, label: `Трофеи: ${R.name}`, life: 400, items: g.bundle(g.spoils(`rival:${id}`)) }); t.use = () => g.openLoot(t, `Трофеи: ${R.name}`, 'Лежит на обочине, завёрнуто в чистую тряпку.'); };
     g.ask({ ...this.look(id), text: R.fall, options: [
       { label: 'Взять трофей и отпустить', hint: 'Он придёт на помощь, когда станет жарко', run: () => { end(true); changeRep(s, 'bandits', 6); g.note(`${R.name} теперь на вашей стороне. По-своему.`, 'good'); } },
-      { label: 'Взять трофей, деньги и детали', hint: `+${cash} $, запчасти +3`, run: () => { end(false); s.money += cash; s.stats.earned += cash; for (let i = 0; i < 3; i++) keep(s, 'part'); n.v.state.parts.gun = 0; g.note(`${R.name} уезжает без груза и без обид. Почти без обид.`, 'good'); } },
+      { label: 'Взять трофей, деньги и детали', hint: `+${cash} $, запчасти +2`, run: () => { end(false); s.money += cash; s.stats.earned += cash; for (let i = 0; i < 2; i++) keep(s, 'part'); n.v.state.parts.gun = 0; g.note(`${R.name} уезжает без груза и без обид. Почти без обид.`, 'good'); } },
     ] });
   }
   /** Соперник больше не вернётся. */

@@ -55,13 +55,13 @@ export class Field {
     r.pull += DT * r.tear * clamp(over / 2.2, 0.3, 1.8); if (r.pull < 2) return true;
     this.tear(a, b); return false;
   }
-  /** Трос вырывает деталь: она падает на дорогу, и её можно подобрать. */
+  /** Трос вырывает деталь. Уцелеет она не чаще, чем запчасть в обломках, и тогда её можно подобрать. */
   private tear(a: Vehicle, b: Vehicle) {
     if (b.segs) return this.g.giants.rip(b); if (b.rail) return;
     const g = this.g, own = b === g.player, list = PARTS.filter((p) => b.state.parts[p] > 0.15), p = g.rng.pick(list.length ? list : [...PARTS]);
     b.state.parts[p] = own ? Math.max(0.25, b.state.parts[p] - 0.4) : 0; g.emit({ type: 'sound', name: 'tear' });
     g.wound(b, b.spec.hp * 0.07 + b.spec.armor, 'rear', { x: 0, y: 0, z: -1 }, 0.2, a, b.pos); if (own) { g.note(`Гарпун сорвал: ${NAME[p]} держится на честном слове`, 'bad'); return; }
-    const s = b.toWorld({ x: 0, y: 0, z: -b.half[2] - 1.5 }); g.addThing({ kind: 'junk', x: s.x, z: s.z, yaw: b.yaw, r: 0, label: 'Сорванная деталь', life: 120 }); if (a === g.player) g.note(`Сорвано: ${NAME[p]}. Подберите на ходу`, 'good');
+    const whole = g.partLuck(), s = b.toWorld({ x: 0, y: 0, z: -b.half[2] - 1.5 }); if (whole) g.addThing({ kind: 'junk', x: s.x, z: s.z, yaw: b.yaw, r: 0, label: 'Сорванная деталь', life: 120 }); if (a === g.player) g.note(`Сорвано: ${NAME[p]}. ${whole ? 'Подберите на ходу' : 'Чинить там уже нечего'}`, 'good');
   }
 
   step() {

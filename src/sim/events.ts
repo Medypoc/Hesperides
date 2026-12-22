@@ -104,7 +104,7 @@ export class Director {
     g.emit({ type: 'toast', text: 'Дым на горизонте, в стороне от дороги' });
     const trap = g.rng.chance(0.45);
     const tier = g.grade(s), ids: ItemId[] = []; let fresh = true;
-    for (let i = g.rng.int(1, 2) + tier; i > 0; i--) ids.push('part');
+    ids.push('part'); if (tier > 1) ids.push('part');
     for (let i = g.rng.int(1, 2) + (tier > 1 ? 1 : 0); i > 0; i--) ids.push(g.rng.pick(keys(GOODS)) as GoodId);
     const extra = g.rng.chance(0.05 + tier * 0.12) ? [g.odd(g.rng.pick(['mg', 'shotgun', 'hmg', 'cannon', 'harpoon'] as const))] : g.rng.chance(0.1 + tier * 0.06) ? [g.odd('gizmo')] : [];
     t.items = g.bundle([...ids, ...extra]);

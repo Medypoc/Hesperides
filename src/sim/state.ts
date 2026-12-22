@@ -76,7 +76,7 @@ export function loadGame(raw: unknown): GameState | null {
 function melt(s: GameState & { scrap?: number }) {
   for (const c of [...(s.contracts ?? []), ...Object.values(s.offers ?? {}).flat(), ...Object.values(s.jobs ?? {})]) if (c?.type === 'salvage' && /металл/i.test(c.title + c.text)) { c.need = Math.min(3, c.need ?? 3); c.title = c.title.replace('Металл', 'Запчасти'); c.text = `Привезти ${c.need} запчасти в любой город.`; }
   const grid = buildSpec(active(s), perks(s)).grid, put = (list: Item[], size: Size) => stow(list, size, { uid: s.nextId++, id: 'part', x: 0, y: 0, rot: 0 });
-  for (let n = Math.ceil((s.scrap ?? 0) / 2), i = 0; i < n; i++) if (!(i < 3 && put(s.trunk, grid)) && !put(s.stash, STASH)) s.money += ITEMS.part.price!;
+  for (let n = Math.ceil((s.scrap ?? 0) / 2), i = 0; i < n; i++) if (!(i < 3 && put(s.trunk, grid)) && !put(s.stash, STASH)) s.money += ITEMS.part.price! / 2;
   delete s.scrap;
 }
 

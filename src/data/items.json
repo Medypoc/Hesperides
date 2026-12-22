@@ -4,7 +4,7 @@
   "oil": {"name": "Нефть", "shape": ["XX"], "color": "#4a453f", "kind": "good"},
   "copper": {"name": "Медь", "shape": ["XXX"], "color": "#c0714a", "kind": "good"},
   "whiskey": {"name": "Виски", "shape": ["XX", "XX"], "color": "#8e4a2c", "kind": "good"},
-  "part": {"name": "Запчасть", "shape": ["X"], "color": "#c79a4a", "kind": "part", "price": 16},
+  "part": {"name": "Запчасть", "shape": ["X"], "color": "#c79a4a", "kind": "part", "price": 32},
   "mg": {"name": "Пулемёт", "shape": ["XXX"], "color": "#6f7a5c", "kind": "gun"},
   "hmg": {"name": "Тяжёлый пулемёт", "shape": ["XXXX"], "color": "#5f6a52", "kind": "gun"},
   "shotgun": {"name": "Дробовик", "shape": ["XXXX"], "color": "#7d5a46", "kind": "gun"},
