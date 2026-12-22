@@ -1,0 +1,28 @@
+/** Чужие машины собираются из тех же кабин, кузовов и колёс, что стоят в гараже игрока. */
+import { BEDS, CABS, ENGINES, PAINTS, VEHICLES, WHEELS, keys, type BedId, type CabId, type EngineId, type GunId, type OwnKind, type PaintId, type Spec, type VehicleKind, type WheelId } from './data';
+import { newVehicle, type VehicleState } from './state';
+import type { Faction } from './vehicle';
+import type { Rng } from './rng';
+
+interface Recipe { frame: OwnKind[]; cab: CabId[]; bed: BedId[]; wheels: WheelId[]; engine: EngineId[] }
+/** Чем дальше от порта, тем больше выбор: список длиннее на ступень земли. */
+const RECIPES: Partial<Record<VehicleKind, Recipe>> = {
+  jackal: { frame: ['light', 'buggy', 'light', 'buggy'], cab: ['stock', 'swift', 'stock', 'heavy'], bed: ['stock', 'war', 'van', 'war'], wheels: ['road', 'field', 'road', 'armor'], engine: ['petrol', 'petrol', 'diesel'] },
+  miner: { frame: ['light'], cab: ['heavy', 'stock', 'swift'], bed: ['van', 'stock', 'war'], wheels: ['field', 'road', 'armor', 'track'], engine: ['diesel', 'petrol', 'steam'] },
+  bull: { frame: ['medium'], cab: ['heavy', 'stock', 'heavy', 'swift'], bed: ['stock', 'war', 'van', 'war'], wheels: ['road', 'armor', 'track', 'armor'], engine: ['steam', 'diesel', 'steam'] },
+};
+const NICK: Record<CabId, string> = { stock: '', swift: 'Быстрый ', heavy: 'Толстолобый ' };
+
+export function assemble(kind: VehicleKind, faction: Faction, tier: number, gun: GunId, rng: Rng): { st: VehicleState; spec: Spec } {
+  const st = newVehicle(kind, [gun]), R = RECIPES[kind], b = VEHICLES[kind]; if (!R) return { st, spec: { ...b } };
+  const pick = <T,>(l: T[]) => l[Math.min(l.length - 1, rng.int(0, 1 + tier))]!, frame = pick(R.frame), F = VEHICLES[frame];
+  Object.assign(st, { frame, cab: pick(R.cab), bed: pick(R.bed), wheels: pick(R.wheels), engine: pick(R.engine), upgrades: { engine: 0, armor: tier > 1 ? rng.int(0, tier) : 0 } });
+  if (faction === 'bandits') st.paint = rng.pick(keys(PAINTS).filter((p) => PAINTS[p].gang)) as PaintId;
+  const cab = CABS[frame][st.cab], bed = BEDS[frame][st.bed], W = WHEELS[st.wheels], E = ENGINES[st.engine], thin = frame === 'buggy';
+  // На кузове с турелью в диких землях стоит второе орудие.
+  if (bed.guns && tier >= 2 && kind !== 'miner') st.guns.push('mg');
+  const spec: Spec = { ...b, name: `${NICK[st.cab]}${b.name}`, size: F.size, wheelRadius: F.wheelRadius, track: F.track, wheelbase: F.wheelbase, guns: st.guns.length,
+    hp: Math.round(b.hp * (thin ? 0.78 : 1) + (cab.hp + bed.hp) * 0.5), armor: Math.max(0, b.armor + Math.min(1, cab.armor) - (thin ? 1 : 0)), mass: b.mass * (thin ? 0.8 : 1) + (cab.mass + bed.mass) * 0.5,
+    vmax: (b.vmax * (thin ? 1.12 : 1) + cab.vmax * 0.5) * (1 + W.vmax + E.vmax * 0.5), accel: (b.accel + cab.accel * 0.4) * (0.6 + 0.4 * E.pull), steer: b.steer * W.steer };
+  return { st, spec };
+}

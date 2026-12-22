@@ -1,18 +1,18 @@
 {
   "tins": {"name": "Консервы", "shape": ["XX"], "color": "#b9c4bd", "kind": "good"},
-  "tools": {"name": "Инструменты", "shape": ["XX", "X."], "color": "#5b8a94", "kind": "good"},
+  "tools": {"name": "Инструменты", "shape": ["XXX"], "color": "#5b8a94", "kind": "good"},
   "oil": {"name": "Нефть", "shape": ["XX"], "color": "#4a453f", "kind": "good"},
   "copper": {"name": "Медь", "shape": ["XXX"], "color": "#c0714a", "kind": "good"},
   "whiskey": {"name": "Виски", "shape": ["XX", "XX"], "color": "#8e4a2c", "kind": "good"},
   "part": {"name": "Запчасть", "shape": ["X"], "color": "#c79a4a", "kind": "part", "price": 16},
   "mg": {"name": "Пулемёт", "shape": ["XXX"], "color": "#6f7a5c", "kind": "gun"},
   "hmg": {"name": "Тяжёлый пулемёт", "shape": ["XXXX"], "color": "#5f6a52", "kind": "gun"},
-  "shotgun": {"name": "Дробовик", "shape": ["XXX", "X.."], "color": "#7d5a46", "kind": "gun"},
-  "cannon": {"name": "Пушка", "shape": ["XXXX", "XX.."], "color": "#5a6468", "kind": "gun"},
+  "shotgun": {"name": "Дробовик", "shape": ["XXXX"], "color": "#7d5a46", "kind": "gun"},
+  "cannon": {"name": "Пушка", "shape": ["XXX", "XXX"], "color": "#5a6468", "kind": "gun"},
   "rocket": {"name": "Ракетный станок", "shape": ["XXX", "XXX"], "color": "#8a4a3a", "kind": "gun"},
   "packet": {"name": "Пакет", "shape": ["X"], "color": "#d9c08a", "kind": "job"},
   "sack": {"name": "Мешок бумаг", "shape": ["XX"], "color": "#cdb583", "kind": "job"},
   "crate": {"name": "Ящик", "shape": ["XX", "XX"], "color": "#c9a15c", "kind": "job"},
   "long": {"name": "Длинный ящик", "shape": ["XXX", "XXX"], "color": "#b98f52", "kind": "job"},
-  "bulky": {"name": "Громоздкий груз", "shape": ["XXXX", "XXXX", ".XX."], "color": "#a67c48", "kind": "job"}
+  "bulky": {"name": "Громоздкий груз", "shape": ["XXXXX", "XXXXX"], "color": "#a67c48", "kind": "job"}
 }

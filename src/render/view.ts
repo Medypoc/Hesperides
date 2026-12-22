@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import type { Game, Thing } from '../sim/game';
 import { TOWNS, keys } from '../sim/data';
-import { active } from '../sim/state';
+import { active, newVehicle } from '../sim/state';
 import { ITEMS, area } from '../sim/trunk';
 import { clamp, dist2, lerp, smooth, type V3 } from '../sim/math';
 import type { Vehicle } from '../sim/vehicle';
 import { buildGround, Water, type Ground } from './ground';
 import { buildProps } from './props';
 import { Fx } from './fx';
-import { VehicleView, type Look } from './vehicles';
+import { VehicleView, lookOf, type Look } from './vehicles';
 import { Builder } from './build';
 import { C } from './palette';
 import { Eyes, type Scatter } from './scatter';
@@ -70,7 +70,7 @@ export class View {
     const s = this.g.state, mine = v === this.g.player, cargo: string[] = [];
     if (mine) for (const t of s.trunk) for (let i = area(t.id); i > 0; i -= 2) cargo.push(ITEMS[t.id].color);
     else if (v.state.kind === 'hauler') for (let i = 0; i < 12; i++) cargo.push(i % 3 ? '#c9a15c' : '#5b8a94');
-    return { kind: v.state.kind, cab: v.state.cab, bed: v.state.bed, upgrades: { ...v.state.upgrades }, kit: v.state.kit, guns: [...v.state.guns], cargo, faction: v.faction };
+    return lookOf(v.state, v.faction, cargo);
   }
   private syncCars(a: number, dt: number) {
     const live = new Set<Vehicle>([this.g.player, ...this.g.npcs.map((n) => n.v)]);
@@ -90,9 +90,9 @@ export class View {
   private ground = (x: number, z: number) => { const t = this.g.terrain, r = t.nearestRoad(x, z), on = (r && r.d < r.road.width / 2 + 0.3) || keys(TOWNS).some((id) => dist2(TOWNS[id], { x, z }) < 16); return t.height(x, z) + (on ? 0.13 : 0.02); };
 
   private thingModel(t: Thing): THREE.Object3D {
-    const g = new THREE.Group(), none = { engine: 0, armor: 0 };
+    const g = new THREE.Group();
     if (t.kind === 'stalled' || t.kind === 'wreck' || t.kind === 'wreckSmoke') {
-      const kind = t.vehicle ?? (t.kind === 'stalled' ? 'light' : 'patrol'), w = new VehicleView(null, { kind, cab: 'stock', bed: 'stock', upgrades: none, kit: 'none', guns: [], cargo: t.kind === 'stalled' ? ['#5b8a94', '#c9a15c'] : [], faction: 'company' });
+      const kind = t.vehicle ?? (t.kind === 'stalled' ? 'light' : 'patrol'), w = new VehicleView(null, { ...lookOf(t.build ?? newVehicle(kind), 'company', t.kind === 'stalled' ? ['#5b8a94', '#c9a15c'] : []), guns: [] });
       w.root.position.y = 0.95; if (t.kind !== 'stalled') { w.root.rotation.z = 0.14; w.root.position.y = 0.7; w.root.traverse((o) => { if (o instanceof THREE.Mesh) o.material = burnt; }); }
       g.add(w.root);
     } else if (t.kind === 'checkpoint') g.add(new Builder().box(0.5, 1.5, 0.5, -6, 0.7, 0, C.company).box(11, 0.28, 0.28, 0, 1.35, 0, C.bone).box(1.6, 0.3, 0.3, -3, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 0, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 3, 1.35, 0, 0xb3402a).box(3, 2.6, 3, -9, 1.2, 1, C.company).box(3.6, 0.3, 3.6, -9, 2.6, 1, C.companyDark).cyl(0.08, 0.08, 6, -7, 3, -1, C.wood, 5).box(0.06, 1.1, 1.8, -7, 5.4, -0.1, C.bone).box(0.08, 0.35, 1.8, -7, 5.4, -0.1, C.company).mesh());

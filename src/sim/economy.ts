@@ -1,5 +1,5 @@
 /** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
-import { AMMO, BEDS, CABS, CFG, GOODS, TOWNS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, type AmmoId, type BedId, type CabId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, GOODS, STOCK, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, type AmmoId, type BedId, type CabId, type EngineId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
 import { STASH, active, addXp, ammoMax, buildSpec, changeRep, give, keep, newVehicle, repTier, room, specOf, stock, take, tied, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, canStow, fits, repack, stow, type Item, type ItemId, type Size } from './trunk';
 import { clamp } from './math';
@@ -127,12 +127,18 @@ export function setKit(s: GameState, kit: Kit): boolean {
   return true;
 }
 /** Кабины и кузова: купленное остаётся вашим, менять его можно бесплатно. */
-const bodyKey = (s: GameState, what: 'cab' | 'bed', id: string) => `${active(s).kind}:${what}:${id}`;
-export const ownsBody = (s: GameState, what: 'cab' | 'bed', id: CabId | BedId) => id === 'stock' || s.owned.includes(bodyKey(s, what, id));
-export const bodyPrice = (s: GameState, what: 'cab' | 'bed', id: CabId | BedId) => { const k = active(s).kind as OwnKind; return ownsBody(s, what, id) ? 0 : Math.round((what === 'cab' ? CABS[k][id as CabId] : BEDS[k][id as BedId]).price * discount(s)); };
-export function setBody(s: GameState, what: 'cab' | 'bed', id: CabId | BedId): boolean {
+export type Slot = 'cab' | 'bed' | 'wheels' | 'engine';
+export type PartId = CabId | BedId | WheelId | EngineId;
+export const SLOTS: Slot[] = ['cab', 'bed', 'wheels', 'engine'];
+/** Каталог деталей для своей машины. */
+export const partList = (k: OwnKind, what: Slot): PartId[] => (what === 'cab' ? keys(CABS[k]) : what === 'bed' ? keys(BEDS[k]) : what === 'wheels' ? keys(WHEELS) : keys(ENGINES));
+export const partDef = (k: OwnKind, what: Slot, id: PartId): { name: string; about: string; price: number } => { const d = what === 'cab' ? CABS[k][id as CabId] : what === 'bed' ? BEDS[k][id as BedId] : what === 'wheels' ? WHEELS[id as WheelId] : ENGINES[id as EngineId]; return { name: d.name, about: d.about, price: typeof d.price === 'number' ? d.price : d.price[k] }; };
+const bodyKey = (s: GameState, what: Slot, id: string) => `${active(s).kind}:${what}:${id}`;
+export const ownsBody = (s: GameState, what: Slot, id: PartId) => id === (what === 'wheels' || what === 'engine' ? STOCK[active(s).kind as OwnKind][what] : 'stock') || s.owned.includes(bodyKey(s, what, id));
+export const bodyPrice = (s: GameState, what: Slot, id: PartId) => (ownsBody(s, what, id) ? 0 : Math.round(partDef(active(s).kind as OwnKind, what, id).price * discount(s) * (what === 'engine' ? perk(s, 'prospectors') : 1)));
+export function setBody(s: GameState, what: Slot, id: PartId): boolean {
   const cost = bodyPrice(s, what, id); if (active(s)[what] === id || s.money < cost) return false;
-  if (!rebuild(s, what === 'cab' ? { cab: id as CabId } : { bed: id as BedId })) return false;
+  if (!rebuild(s, { [what]: id })) return false;
   s.money -= cost; if (!ownsBody(s, what, id)) s.owned.push(bodyKey(s, what, id));
   return true;
 }
@@ -169,7 +175,7 @@ export function buyVehicle(s: GameState, k: VehicleKind): boolean {
   if (s.money < p || s.garage.some((v) => v.kind === k)) return false;
   s.money -= p;
   const v = newVehicle(k);
-  v.ammo.mg = 160; v.fuel = 30; v.guns.push(null);
+  v.ammo.mg = 160; v.fuel = Math.min(v.fuel, 30); while (v.guns.length < buildSpec(v).guns) v.guns.push(null);
   s.garage.push(v);
   switchVehicle(s, s.garage.length - 1);
   if (k === 'medium' && !s.stats.secondsToMule) s.stats.secondsToMule = s.stats.seconds;

@@ -1,25 +1,25 @@
 /** Клетки багажника на экране: рисунки предметов и перетаскивание мышью. Правила лежат в src/sim/trunk.ts. */
-import { ITEMS, box, cells, fits, type Item, type ItemId, type Size } from '../sim/trunk';
+import { ITEMS, box, cells, fits, spin, turns, type Item, type ItemId, type Size } from '../sim/trunk';
 
 const U = 40, ink = '#1d1a14';
 /** Рисунок поверх формы. Координаты даны для неповёрнутого предмета, клетка 40 × 40. */
 const ART: Record<ItemId, string> = {
   tins: [12, 32, 52].map((x) => `<rect x="${x}" y="11" width="15" height="19" rx="2" fill="#dfe6df"/><rect x="${x}" y="16" width="15" height="7" fill="#a8432e"/>`).join(''),
-  tools: `<path d="M12 28 50 12" stroke="#d9dfdc" stroke-width="7"/><path d="M46 7l10 1-4 6 4 5-10 2z" fill="#d9dfdc"/><path d="M20 68V44" stroke="#7a4a2a" stroke-width="7"/><path d="M11 42h18v8H11z" fill="#c9cfca"/>`,
+  tools: `<rect x="8" y="14" width="104" height="19" rx="2" fill="#3f646d"/><path d="M44 14c0-8 32-8 32 0" fill="none" stroke="#c9cfca" stroke-width="4"/><path d="M16 21h52" stroke="#d9dfdc" stroke-width="5"/><path d="M64 16h9v10h-9z" fill="#c9cfca"/><path d="M82 27h22" stroke="#7a4a2a" stroke-width="5"/><path d="M82 20h22" stroke="#d9a441" stroke-width="4"/>`,
   oil: `<rect x="9" y="9" width="62" height="22" rx="9" fill="#23211d"/><path d="M26 9v22M54 9v22" stroke="#8b8375" stroke-width="4"/><circle cx="40" cy="20" r="5" fill="#d9a441"/>`,
   copper: [10, 47, 84].map((x) => `<path d="M${x} 29l5-17h16l5 17z" fill="#e39a6c"/><path d="M${x + 5} 12h16l-3 6h-10z" fill="#f6c39b"/>`).join(''),
   whiskey: [13, 33, 53].map((x) => `<path d="M${x + 4} 12h6v14l4 7v33H${x}V33l4-7z" fill="#d08a35"/><rect x="${x}" y="42" width="14" height="13" fill="#efe5ca"/>`).join(''),
   part: `<circle cx="20" cy="20" r="11" fill="none" stroke="#4b3512" stroke-width="7" stroke-dasharray="5.8 5.7"/><circle cx="20" cy="20" r="7" fill="none" stroke="#4b3512" stroke-width="5"/>`,
   mg: `<path d="M36 20H112" stroke="${ink}" stroke-width="6"/><path d="M62 20h40" stroke="#c4cbb2" stroke-width="2" stroke-dasharray="4 4"/><rect x="12" y="12" width="34" height="16" rx="2" fill="${ink}"/><circle cx="32" cy="20" r="7" fill="#b98d3e"/>`,
   hmg: `<path d="M44 20H153" stroke="${ink}" stroke-width="11"/><path d="M62 20h78" stroke="#c4cbb2" stroke-width="4" stroke-dasharray="6 5"/><rect x="9" y="9" width="42" height="22" rx="2" fill="${ink}"/><rect x="17" y="13" width="20" height="14" fill="#b98d3e"/>`,
-  shotgun: `<path d="M38 15H112M38 24H112" stroke="${ink}" stroke-width="7"/><rect x="24" y="10" width="26" height="20" fill="#c79a4a"/><path d="M12 12h16v18l-4 40H11z" fill="#4a2c1c"/>`,
-  cannon: `<path d="M50 20H138" stroke="${ink}" stroke-width="15"/><path d="M138 9h12v22h-12z" fill="${ink}"/><rect x="12" y="8" width="58" height="26" fill="#2e3638"/><circle cx="26" cy="55" r="14" fill="#2e3638"/><circle cx="26" cy="55" r="5" fill="#b98d3e"/><path d="M42 34h24v32H48z" fill="#3e484b"/>`,
+  shotgun: `<path d="M62 15H150M62 25H150" stroke="${ink}" stroke-width="7"/><rect x="48" y="10" width="26" height="20" fill="#c79a4a"/><path d="M84 20h34" stroke="#4a2c1c" stroke-width="8"/><path d="M9 12l40 2v13L14 32H9z" fill="#4a2c1c"/>`,
+  cannon: `<path d="M50 30H100" stroke="${ink}" stroke-width="15"/><path d="M98 19h12v22H98z" fill="${ink}"/><path d="M10 14h52v30H10z" fill="#2e3638"/><path d="M18 44h40l10 14H12z" fill="#3e484b"/><circle cx="28" cy="56" r="15" fill="#23292b"/><circle cx="28" cy="56" r="5" fill="#b98d3e"/><circle cx="66" cy="58" r="11" fill="#23292b"/><circle cx="66" cy="58" r="4" fill="#b98d3e"/>`,
   rocket: [17, 40, 63].map((y) => `<path d="M12 ${y}h80" stroke="${ink}" stroke-width="15"/><path d="M92 ${y - 7}l16 7-16 7z" fill="#e9c46a"/><path d="M20 ${y}h50" stroke="#c98a6a" stroke-width="3"/>`).join(''),
   packet: `<path d="M8 11h24v18H8z" fill="#f4ead0"/><path d="M8 11l12 10 12-10" fill="none" stroke="#8c3a22" stroke-width="2"/><circle cx="20" cy="23" r="4" fill="#a8281c"/>`,
   sack: `<path d="M14 30c-6-8 0-18 12-18h30c10 0 16 10 10 18z" fill="#a58a56"/><path d="M52 10l10 4-8 6z" fill="#7a5626"/><path d="M26 22h20" stroke="#5c4420" stroke-width="3"/>`,
   crate: `<path d="M9 9h62v62H9z" fill="#dcb673"/><path d="M9 29h62M9 50h62M9 9l62 62" stroke="#8a6534" stroke-width="4"/>`,
   long: `<path d="M9 9h102v62H9z" fill="#cda463"/><path d="M9 29h102M9 50h102M28 9v62M92 9v62" stroke="#7a5626" stroke-width="4"/>`,
-  bulky: `<path d="M8 8h144v64h-40v40H48V72H8z" fill="#bb9156"/><path d="M8 40h144M48 8v104M112 8v104M48 76h64" stroke="#6d4a20" stroke-width="4"/>`,
+  bulky: `<path d="M8 8h184v64H8z" fill="#bb9156"/><path d="M8 40h184M48 8v64M100 8v64M152 8v64" stroke="#6d4a20" stroke-width="4"/><path d="M22 26h12M170 56h12" stroke="#6d4a20" stroke-width="3"/>`,
 };
 /** Контур из клеток: соседние клетки сливаются в одну фигуру. */
 function body(id: ItemId): string {
@@ -38,7 +38,7 @@ export function grid(name: string, list: Item[], size: Size, chosen: number | nu
 }
 
 export interface Held { from: string; item: Item }
-/** Перетаскивание. Правая кнопка, колесо и R поворачивают то, что в руке. */
+/** Перетаскивание. Прямоугольный предмет стоит или лежит, квадратный не вращается. Правая кнопка, колесо и R поворачивают то, что в руке. */
 export class Drag {
   private held: (Held & { ghost: HTMLElement; dx: number; dy: number; sx: number; sy: number; moved: boolean; id: number }) | null = null; private mx = 0; private my = 0; private last = { uid: -1, t: 0 };
   constructor(private root: HTMLElement, private cb: { find: (grid: string, uid: number) => Item | undefined; look: (grid: string) => { list: Item[]; size: Size } | null; pick: (h: Held) => void; quick: (h: Held) => void; drop: (h: Held, to: string, at: { x: number; y: number; rot: number }) => void }) {
@@ -46,7 +46,7 @@ export class Drag {
       if (this.held) { if (e.button === 2) { e.preventDefault(); this.turn(); } return; }
       const el = (e.target as HTMLElement).closest<HTMLElement>('.it'), from = el?.closest<HTMLElement>('[data-grid]')?.dataset.grid; if (!el || !from) return;
       const item = this.cb.find(from, +el.dataset.uid!); if (!item) return; e.preventDefault();
-      if (e.button === 2) { this.cb.drop({ from, item }, from, { x: item.x, y: item.y, rot: (item.rot + 1) & 3 }); return; }
+      if (e.button === 2) { this.cb.drop({ from, item }, from, { x: item.x, y: item.y, rot: spin(item.id, item.rot + 1) }); return; }
       if (e.button) return;
       const c = this.size(el), r = el.getBoundingClientRect(), ghost = document.createElement('div'); ghost.className = 'ghost'; ghost.style.setProperty('--c', `${c}px`); this.mx = e.clientX; this.my = e.clientY;
       this.held = { from, item: { ...item }, ghost, dx: (e.clientX - r.left) / c, dy: (e.clientY - r.top) / c, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId };
@@ -65,7 +65,7 @@ export class Drag {
   get busy() { return !!this.held?.moved; }
   stop() { this.held?.ghost.remove(); this.held = null; this.clear(); }
   private size(el: HTMLElement) { return el.closest<HTMLElement>('.cells')!.clientWidth / +el.closest<HTMLElement>('.cells')!.style.getPropertyValue('--w'); }
-  private turn() { const h = this.held; if (!h?.moved) return; const [w, b] = box(h.item.id, h.item.rot); h.item.rot = (h.item.rot + 1) & 3; [h.dx, h.dy] = [b - h.dy, h.dx]; void w; this.paint(); this.show(); }
+  private turn() { const h = this.held; if (!h?.moved || turns(h.item.id) < 2) return; h.item.rot = spin(h.item.id, h.item.rot + 1); [h.dx, h.dy] = [h.dy, h.dx]; this.paint(); this.show(); }
   private paint() { const h = this.held!, [w, b] = box(h.item.id, h.item.rot); h.ghost.style.width = `calc(var(--c)*${w})`; h.ghost.style.height = `calc(var(--c)*${b})`; h.ghost.innerHTML = art(h.item.id, h.item.rot); }
   private over() {
     const h = this.held!; for (const el of this.root.querySelectorAll<HTMLElement>('.cells')) {

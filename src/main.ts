@@ -93,7 +93,7 @@ async function boot() {
   }
   view.compile(); view.render(1, 0); screens.show('title');
   // Доступ из консоли для проверки и настройки баланса.
-  Object.assign(window, { hesperida: { g, view, screens, quality, input, advance, stop: () => { halted = true; } } });
+  Object.assign(window, { hesperida: { g, view, screens, podium, quality, input, advance, stop: () => { halted = true; } } });
   requestAnimationFrame(frame);
 }
 boot().catch((e) => { console.error(e); say(`Не удалось запустить: ${e instanceof Error ? e.message : e}`); });

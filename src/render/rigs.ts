@@ -1,7 +1,7 @@
 /** Машины игрока: рама, кабина и кузов собираются отдельно, как в гараже. */
 import { Builder } from './build';
 import { C } from './palette';
-import { VEHICLES } from '../sim/data';
+import { VEHICLES, type OwnKind } from '../sim/data';
 import type { Look } from './vehicles';
 
 const X = Math.PI / 2, CREAM = 0xd9cfb4, STEEL = 0x6d7678, PLATE = 0x565f61, OAK = 0x8a6644, PINE = 0xa5835a, PITCH = 0x2a2725, SOOT = 0x33302e, LEATHER = 0x6a3a2c, GLASS = 0x8fb4b4, LIT = 0xffe9a8;
@@ -158,17 +158,64 @@ const mediumBeds: Record<string, Part> = {
   },
 };
 
+// ---------- «Стрекоза»: трубы, сиденье и мотор ----------
+const tube = (b: Builder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, q = 0.045, c = STEEL as number) => { const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dy, dz), flat = Math.hypot(dx, dz); b.box(q * 2, q * 2, L, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, c, -Math.atan2(dy, flat), Math.atan2(dx, dz)); };
+const buggyFrame: Part = (b, { hd, Y, look, main }) => {
+  const s = VEHICLES.buggy, wy = Y(-0.08), z = s.wheelbase, x = s.track;
+  for (const k of [-1, 1]) {
+    tube(b, k * 0.34, Y(0.18), hd * 0.98, k * 0.52, Y(0.12), 0.4, 0.05, main); tube(b, k * 0.52, Y(0.12), 0.4, k * 0.52, Y(0.12), -0.8, 0.05, main); tube(b, k * 0.52, Y(0.12), -0.8, k * 0.36, Y(0.3), -hd, 0.05, main);
+    for (const e of [-1, 1]) { tube(b, k * 0.42, Y(0.16), e * z, k * x * 0.94, wy, e * z, 0.05, C.iron); tube(b, k * 0.44, Y(0.62), e * (z - 0.14), k * x * 0.86, wy, e * z, 0.055, C.brass); }
+    b.box(0.3, 0.04, 0.72, k * x, Y(0.6), z - 0.05, PINE, 0.1);
+  }
+  b.box(0.98, 0.05, 1.6, 0, Y(0.1), -0.2, OAK).box(0.9, 0.05, 0.05, 0, Y(0.2), hd, STEEL);
+  // Мотор открыт всем ветрам: ребристые цилиндры и пучок труб.
+  b.box(0.62, 0.36, 0.62, 0, Y(0.42), -hd * 0.72, PITCH); for (const k of [-1, 1]) for (let i = 0; i < 2; i++) { const zc = -hd * 0.72 + (i - 0.5) * 0.3; b.cyl(0.12, 0.12, 0.3, k * 0.24, Y(0.72), zc, 0x8f918a, 8, 0, 0, k * -0.4); for (let j = 0; j < 3; j++) b.cyl(0.16, 0.16, 0.03, k * (0.22 + j * 0.035), Y(0.64 + j * 0.08), zc, STEEL, 8, 0, 0, k * -0.4); b.cyl(0.045, 0.045, 0.8 + i * 0.2, k * (0.46 + i * 0.08), Y(0.5), -hd - 0.05, C.rust, 7, X + 0.25); }
+  b.cyl(0.05, 0.05, 1.3, 0, Y(0.36), -hd * 0.72, C.iron, 6, 0, 0, X); for (let i = 0; i < look.upgrades.engine; i++) b.cyl(0.13, 0.05, 0.22, (i - 1) * 0.24, Y(1.0), -hd * 0.72, C.brass, 9);
+};
+const seat = (b: Builder, Y: Rig['Y']) => b.box(0.62, 0.12, 0.44, 0, Y(0.3), -0.3, LEATHER).box(0.62, 0.5, 0.12, 0, Y(0.58), -0.52, LEATHER, -0.16).cyl(0.16, 0.16, 0.03, 0, Y(0.66), 0.14, PITCH, 10, 1).cyl(0.025, 0.025, 0.4, 0, Y(0.5), 0.24, C.brass, 5, 0.7);
+const buggyCabs: Record<string, Part> = {
+  stock(b, r) {
+    const { hd, Y, main } = r; seat(b, Y);
+    for (const k of [-1, 1]) { tube(b, k * 0.5, Y(0.14), 0.42, k * 0.4, Y(1.3), -0.02, 0.05); tube(b, k * 0.4, Y(1.3), -0.02, k * 0.42, Y(1.3), -0.56, 0.05); tube(b, k * 0.42, Y(1.3), -0.56, k * 0.44, Y(0.16), -hd * 0.94, 0.05); }
+    b.box(0.84, 0.08, 0.08, 0, Y(1.3), -0.02, STEEL).box(0.86, 0.08, 0.08, 0, Y(1.3), -0.56, STEEL).box(0.78, 0.03, 0.5, 0, Y(1.36), -0.29, CREAM, 0.05);
+    b.hull([[hd * 0.98, Y(0.12), 0.26], [hd * 0.96, Y(0.38), 0.24], [0.5, Y(0.62), 0.42], [0.42, Y(0.14), 0.46]], 0, main); lamp(b, 0.34, Y(0.62), hd * 0.72, 0.17); lamp(b, -0.34, Y(0.56), hd * 0.74, 0.12); b.cyl(0.13, 0.04, 0.28, 0.62, Y(0.8), 0.3, C.brass, 9, 1.4);
+  },
+  swift(b, r) {
+    const { hd, Y, main, dark } = r; seat(b, Y);
+    b.hull([[hd * 1.22, Y(0.3), 0.07], [hd * 0.9, Y(0.56), 0.24], [0.42, Y(0.8), 0.44], [0.3, Y(0.8), 0.44], [0.3, Y(0.1), 0.48], [hd * 0.9, Y(0.12), 0.28]], 0, main); b.hull([[-0.48, Y(0.9), 0.24], [-0.56, Y(1.28), 0.14], [-0.74, Y(1.28), 0.12], [-hd * 1.1, Y(0.9), 0.06]], 0, main);
+    b.hull([[0.36, Y(0.78), 0.4], [0.16, Y(1.1), 0.26], [0.11, Y(1.1), 0.26], [0.26, Y(0.78), 0.4]], 0, GLASS); for (const k of [-1, 1]) { b.box(0.04, 0.42, 0.98, k * 0.52, Y(0.42), -0.12, main); tube(b, k * 0.34, Y(0.74), -0.2, k * 0.24, Y(1.3), -0.2, 0.04); }
+    b.box(0.54, 0.06, 0.34, 0, Y(1.32), -0.2, STEEL).box(1.5, 0.03, 0.3, 0, Y(1.36), -hd * 0.98, dark, -0.16).box(0.04, 0.5, 0.26, 0.4, Y(1.12), -hd * 0.98, STEEL).box(0.04, 0.5, 0.26, -0.4, Y(1.12), -hd * 0.98, STEEL).cyl(0.2, 0.2, 0.03, 0.55, Y(0.46), 0.1, CREAM, 12, 0, 0, X); lamp(b, 0.3, Y(0.44), hd * 0.98, 0.1); lamp(b, -0.3, Y(0.44), hd * 0.98, 0.1);
+  },
+  heavy(b, r) {
+    const { hd, Y, main } = r; seat(b, Y);
+    for (const k of [-1, 1]) { for (const o of [0, 0.12]) { tube(b, k * (0.54 + o * 0.4), Y(0.14), 0.5 - o, k * (0.46 + o * 0.4), Y(1.34), 0.04 - o, 0.045); tube(b, k * (0.46 + o * 0.4), Y(1.34), 0.04 - o, k * (0.46 + o * 0.4), Y(1.34), -0.6, 0.045); } tube(b, k * 0.48, Y(1.34), -0.6, k * 0.48, Y(0.16), -hd * 0.94, 0.05); tube(b, k * 0.54, Y(0.2), 0.4, k * 0.5, Y(1.24), -0.6, 0.035, C.rust); b.box(0.05, 0.46, 0.92, k * 0.6, Y(0.42), -0.1, PLATE, 0, 0, k * 0.1); bolts(b, k * 0.64, Y(0.56), -0.1, 5, 0.18, true); }
+    b.box(1.04, 0.06, 0.7, 0, Y(1.38), -0.3, PLATE).box(0.94, 0.5, 0.06, 0, Y(0.62), 0.5, main, -0.35).box(0.7, 0.1, 0.08, 0, Y(0.98), 0.32, PITCH, -0.35); b.hull([[hd * 1.08, Y(0.06), 0.5], [hd * 1.0, Y(0.44), 0.44], [0.6, Y(0.56), 0.5], [0.5, Y(0.1), 0.54]], 0, PLATE); bolts(b, 0, Y(0.4), hd * 1.05, 6, 0.14, false); lamp(b, 0.36, Y(0.62), hd * 0.8, 0.13); lamp(b, -0.36, Y(0.62), hd * 0.8, 0.13);
+  },
+};
+const buggyBeds: Record<string, Part> = {
+  stock(b, { hd, Y }) { const z = -hd * 0.86; b.box(1.0, 0.05, 0.62, 0, Y(0.98), z, OAK); for (let i = 0; i < 3; i++) { for (const k of [-1, 1]) b.box(0.04, 0.07, 0.62, k * 0.5, Y(1.06 + i * 0.1), z, i % 2 ? PINE : 0xb99a62); for (const e of [-1, 1]) b.box(1.0, 0.07, 0.04, 0, Y(1.06 + i * 0.1), z + e * 0.31, i % 2 ? PINE : 0xb99a62); } },
+  van(b, { hd, Y, main }) { const z = -hd * 0.84; b.box(1.16, 0.56, 0.76, 0, Y(1.24), z, OAK).box(1.2, 0.08, 0.8, 0, Y(1.54), z, main); for (const x of [-0.4, 0.4]) b.box(0.08, 0.62, 0.8, x, Y(1.25), z, C.brass); b.box(0.2, 0.2, 0.05, 0, Y(1.3), z - 0.4, C.brass).cyl(0.03, 0.03, 0.3, 0, Y(1.62), z, C.iron, 5, 0, 0, X); },
+  war(b, { hd, Y }) { const z = -hd * 0.62; b.cyl(0.2, 0.32, 0.44, 0, Y(1.02), z, STEEL, 9).cyl(0.46, 0.46, 0.08, 0, Y(1.27), z, C.brass, 14).cyl(0.38, 0.38, 0.1, 0, Y(1.28), z, PITCH, 14); for (const k of [-1, 1]) b.box(0.05, 0.4, 0.6, k * 0.5, Y(1.06), z - 0.2, PLATE, 0, 0, k * 0.15); },
+};
+/** Чужой для этой рамы двигатель видно сразу: труба пара, бак дизеля, рёбра бензинового мотора. */
+const engineBits = (b: Builder, r: Rig, F: OwnKind) => {
+  const { hd, Y, look } = r, big = F === 'medium', x = big ? 1.02 : F === 'buggy' ? 0.4 : 0.66, z = F === 'buggy' ? -hd * 0.6 : hd * (big ? 0.5 : 0.5), y = big ? 1.0 : F === 'buggy' ? 0.7 : 0.7, q = big ? 1.5 : 1;
+  if (look.engine === 'steam' && !big) { boiler(b, x, Y(y), z, 0.17, 0.8, 3); stack(b, x, Y(y + 0.12), z - 0.2, 0.8, 0.07); }
+  if (look.engine === 'diesel') { b.box(0.3 * q, 0.42 * q, 0.7 * q, x, Y(y), z, 0x5c6b4a).cyl(0.06 * q, 0.06 * q, 0.95 * q, x + 0.05, Y(y + 0.6 * q), z - 0.2, C.iron, 7).box(0.12 * q, 0.04, 0.14 * q, x + 0.05, Y(y + 1.08 * q), z - 0.24, C.iron, 0.5); for (let i = 0; i < 3; i++) b.box(0.32 * q, 0.03, 0.72 * q, x, Y(y - 0.1 + i * 0.12), z, C.brass); }
+  if (look.engine === 'petrol' && big) for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.cyl(0.075, 0.075, 0.62, s * 1.0, Y(0.92), z + 0.5 - i * 0.24, C.brass, 7, 0, 0, s * -1.0).cyl(0.11, 0.11, 0.1, s * 0.78, Y(1.1), z + 0.5 - i * 0.24, PITCH, 7);
+};
+
 /** Собирает машину игрока. Грузы видны в открытых кузовах. */
-export function rig(look: Look, main: number, dark: number): Builder {
-  const big = look.kind === 'medium', [w, h, d] = VEHICLES[look.kind].size as [number, number, number], b = new Builder(), hh = h / 2, r: Rig = { w, h, d, hw: w / 2, hd: d / 2, Y: (y) => y - hh, main, dark, look }, { hw, hd, Y } = r;
-  (big ? mediumFrame : lightFrame)(b, r); (big ? mediumCabs : lightCabs)[look.cab]!(b, r); (big ? mediumBeds : lightBeds)[look.bed]!(b, r);
+export function rig(look: Look, F: OwnKind, main: number, dark: number): Builder {
+  const big = F === 'medium', tiny = F === 'buggy', [w, h, d] = VEHICLES[F].size as [number, number, number], b = new Builder(), hh = h / 2, r: Rig = { w, h, d, hw: w / 2, hd: d / 2, Y: (y) => y - hh, main, dark, look }, { hw, hd, Y } = r;
+  (big ? mediumFrame : tiny ? buggyFrame : lightFrame)(b, r); (big ? mediumCabs : tiny ? buggyCabs : lightCabs)[look.cab]!(b, r); (big ? mediumBeds : tiny ? buggyBeds : lightBeds)[look.bed]!(b, r); engineBits(b, r, F);
   // Броневые листы: юбки по бортам, потом нос, потом шипы.
-  const a = look.upgrades.armor, side = hw * (big ? 1.1 : 1.02) + 0.14; if (a) for (const s of [-1, 1]) { b.box(0.06 + a * 0.02, big ? 0.6 : 0.42, big ? 1.5 : 1.25, s * side, Y(big ? 0.34 : 0.32), 0, STEEL, 0, 0, s * 0.06); bolts(b, s * (side + 0.05), Y(big ? 0.56 : 0.46), 0, 6, big ? 0.24 : 0.2, true); }
+  const a = look.upgrades.armor, side = tiny ? 0.68 : hw * (big ? 1.1 : 1.02) + 0.14; if (a) for (const s of [-1, 1]) { b.box(0.06 + a * 0.02, big ? 0.6 : 0.42, big ? 1.5 : 1.25, s * side, Y(big ? 0.34 : 0.32), 0, STEEL, 0, 0, s * 0.06); bolts(b, s * (side + 0.05), Y(big ? 0.56 : 0.46), 0, 6, big ? 0.24 : 0.2, true); }
   if (a > 1) { b.box(w * 0.92, 0.42, 0.1, 0, Y(0.2), hd + (big ? 0.34 : 0.24), PLATE, 0.25); bolts(b, 0, Y(0.32), hd + (big ? 0.42 : 0.31), 7, w * 0.13, false); }
   if (a > 2) for (const x of [-0.7, -0.25, 0.25, 0.7]) b.cone(big ? 0.15 : 0.11, big ? 0.6 : 0.42, x * hw, Y(0.16), hd + (big ? 0.66 : 0.48), C.bone, 6, X);
-  if (look.kit === 'tank') for (const s of big ? [-1, 1] : [1]) b.cyl(big ? 0.26 : 0.19, big ? 0.26 : 0.19, big ? 1.3 : 1.0, s * (hw + 0.1), Y(big ? 0.7 : 0.56), big ? -0.1 : -0.1, C.copper, 10, X).cyl(big ? 0.29 : 0.22, big ? 0.29 : 0.22, 0.07, s * (hw + 0.1), Y(big ? 0.7 : 0.56), 0.2, C.brass, 10, X).cyl(big ? 0.29 : 0.22, big ? 0.29 : 0.22, 0.07, s * (hw + 0.1), Y(big ? 0.7 : 0.56), -0.4, C.brass, 10, X);
-  if (look.kit === 'rack') { const y = Y(big ? 1.3 : 1.02), z = -hd * 0.55, L = big ? 1.9 : 1.1; if (look.bed !== 'van') for (const s of [-1, 1]) b.box(0.05, 0.05, L, s * (hw - 0.02), y + 0.24, z, C.brass).box(0.05, 0.34, 0.05, s * (hw - 0.02), y + 0.08, z + L / 2, C.brass).box(0.05, 0.34, 0.05, s * (hw - 0.02), y + 0.08, z - L / 2, C.brass); b.box(w * 0.7, 0.36, 0.4, 0, Y(0.4), -hd - (big ? 0.3 : 0.28), OAK).box(w * 0.72, 0.06, 0.42, 0, Y(0.52), -hd - (big ? 0.3 : 0.28), C.brass); }
+  const tankX = tiny ? 0.66 : hw + 0.1; if (look.kit === 'tank') for (const s of big ? [-1, 1] : [1]) b.cyl(big ? 0.26 : 0.19, big ? 0.26 : 0.19, big ? 1.3 : 1.0, s * tankX, Y(big ? 0.7 : 0.56), big ? -0.1 : -0.1, C.copper, 10, X).cyl(big ? 0.29 : 0.22, big ? 0.29 : 0.22, 0.07, s * tankX, Y(big ? 0.7 : 0.56), 0.2, C.brass, 10, X).cyl(big ? 0.29 : 0.22, big ? 0.29 : 0.22, 0.07, s * tankX, Y(big ? 0.7 : 0.56), -0.4, C.brass, 10, X);
+  if (look.kit === 'rack' && tiny) b.box(0.8, 0.05, 0.5, 0, Y(1.46), -0.3, OAK).box(0.84, 0.12, 0.05, 0, Y(1.52), -0.04, C.brass).box(0.84, 0.12, 0.05, 0, Y(1.52), -0.56, C.brass); else if (look.kit === 'rack') { const y = Y(big ? 1.3 : 1.02), z = -hd * 0.55, L = big ? 1.9 : 1.1; if (look.bed !== 'van') for (const s of [-1, 1]) b.box(0.05, 0.05, L, s * (hw - 0.02), y + 0.24, z, C.brass).box(0.05, 0.34, 0.05, s * (hw - 0.02), y + 0.08, z + L / 2, C.brass).box(0.05, 0.34, 0.05, s * (hw - 0.02), y + 0.08, z - L / 2, C.brass); b.box(w * 0.7, 0.36, 0.4, 0, Y(0.4), -hd - (big ? 0.3 : 0.28), OAK).box(w * 0.72, 0.06, 0.42, 0, Y(0.52), -hd - (big ? 0.3 : 0.28), C.brass); }
   if (look.kit === 'mines') for (let i = -1; i <= 1; i++) b.cyl(big ? 0.27 : 0.21, big ? 0.27 : 0.21, 0.16, i * (big ? 0.62 : 0.46), Y(0.3), -hd - 0.24, PITCH, 10, X + 0.3).cyl(0.07, 0.07, 0.2, i * (big ? 0.62 : 0.46), Y(0.3), -hd - 0.27, 0xff5a3c, 6, X + 0.3).box(big ? 0.62 : 0.46, 0.05, 0.3, i * (big ? 0.62 : 0.46), Y(0.12), -hd - 0.2, C.iron);
-  if (look.bed !== 'van') { const q = big ? 0.5 : 0.34, y0 = big ? 0.8 : 0.52, z0 = big ? -0.62 : -hd * 0.42, half = look.bed === 'war'; look.cargo.slice(0, half ? 6 : big ? 18 : 9).forEach((c, i) => { const row = Math.floor(i / 3) % (half ? 1 : big ? 3 : 2), lay = Math.floor(i / (half ? 3 : big ? 9 : 6)); b.box(q, q * 0.8, q, ((i % 3) - 1) * q * 1.12, Y(y0 + lay * q * 0.84), z0 - row * q * 1.12, parseInt(c.slice(1), 16), 0, Math.sin(i * 7.3) * 0.12); }); }
+  if (look.bed !== 'van') { const q = big ? 0.5 : tiny ? 0.28 : 0.34, y0 = big ? 0.8 : tiny ? 1.14 : 0.52, z0 = big ? -0.62 : tiny ? -hd * 0.78 : -hd * 0.42, half = look.bed === 'war'; look.cargo.slice(0, tiny ? 6 : half ? 6 : big ? 18 : 9).forEach((c, i) => { const row = Math.floor(i / 3) % (half ? 1 : big ? 3 : 2), lay = Math.floor(i / (half ? 3 : big ? 9 : 6)); b.box(q, q * 0.8, q, ((i % 3) - 1) * q * 1.12, Y(y0 + lay * q * 0.84), z0 - row * q * 1.12, parseInt(c.slice(1), 16), 0, Math.sin(i * 7.3) * 0.12); }); }
   return b.weather(-hh, h, 0.36);
 }

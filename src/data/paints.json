@@ -1,0 +1,12 @@
+{
+  "ochre": {"name": "Горчица", "main": "#cf9a35", "dark": "#3d4a48", "price": 0},
+  "rust": {"name": "Ржавчина", "main": "#8f3c26", "dark": "#5c291c", "price": 0, "gang": true},
+  "blood": {"name": "Бычья кровь", "main": "#6e2420", "dark": "#2e2624", "price": 15, "gang": true},
+  "coal": {"name": "Уголь", "main": "#3f4244", "dark": "#7a2f20", "price": 20, "gang": true},
+  "mustard": {"name": "Старая кость", "main": "#a08a5c", "dark": "#5a3420", "price": 15, "gang": true},
+  "moss": {"name": "Болото", "main": "#59633a", "dark": "#3a2c22", "price": 15, "gang": true},
+  "sea": {"name": "Морская волна", "main": "#3f7f7a", "dark": "#22393c", "price": 20},
+  "cream": {"name": "Сливки", "main": "#d8cba4", "dark": "#7c4a34", "price": 20},
+  "night": {"name": "Полночь", "main": "#2f3f63", "dark": "#b98d3e", "price": 30},
+  "plum": {"name": "Чернослив", "main": "#5d3550", "dark": "#c9b27a", "price": 30}
+}

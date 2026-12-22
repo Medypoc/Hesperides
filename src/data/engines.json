@@ -1,0 +1,5 @@
+{
+  "petrol": {"name": "Бензиновый", "about": "Резвый и нервный. От пули в мотор может загореться.", "price": {"light": 80, "medium": 170, "buggy": 60}, "pull": 1, "vmax": 0, "burn": 1, "spool": 0, "load": 0.35, "fire": true, "pitch": 1.15},
+  "diesel": {"name": "Дизельный", "about": "Пьёт мало, не горит и не торопится. Характер бухгалтера.", "price": {"light": 95, "medium": 190, "buggy": 90}, "pull": 0.95, "vmax": -0.05, "burn": 0.58, "spool": 0.7, "load": 0.25, "fire": false, "pitch": 0.8},
+  "steam": {"name": "Паровой", "about": "Тянет любой груз в любую гору. Но сначала три секунды думает.", "price": {"light": 110, "medium": 150, "buggy": 110}, "pull": 1.32, "vmax": -0.07, "burn": 1.05, "spool": 2.6, "load": 0.08, "fire": false, "pitch": 0.6}
+}

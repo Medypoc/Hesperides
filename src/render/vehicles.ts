@@ -3,20 +3,41 @@ import * as THREE from 'three';
 import { Builder } from './build';
 import { C } from './palette';
 import { rig } from './rigs';
-import { VEHICLES, type GunId, type VehicleKind } from '../sim/data';
+import { PAINTS, VEHICLES, type GunId, type OwnKind, type VehicleKind, type WheelId } from '../sim/data';
 import type { VehicleState } from '../sim/state';
 import { mountAt, type Faction, type Vehicle } from '../sim/vehicle';
 
-export interface Look { kind: VehicleKind; cab: VehicleState['cab']; bed: VehicleState['bed']; upgrades: VehicleState['upgrades']; kit: VehicleState['kit']; guns: (GunId | null)[]; cargo: string[]; faction: Faction }
-const LIGHT = new Set<VehicleKind>(['light', 'jackal', 'miner', 'farmer', 'digger']);
+export interface Look { kind: VehicleKind; wheels: VehicleState['wheels']; engine: VehicleState['engine']; paint?: VehicleState['paint']; frame?: OwnKind; cab: VehicleState['cab']; bed: VehicleState['bed']; upgrades: VehicleState['upgrades']; kit: VehicleState['kit']; guns: (GunId | null)[]; cargo: string[]; faction: Faction }
+/** Рама: своя у машин игрока и у сборных бандитов, иначе машина цельная. */
+export const frameOf = (l: { kind: VehicleKind; frame?: OwnKind }): VehicleKind => l.frame ?? l.kind;
+export const lookOf = (v: VehicleState, faction: Faction, cargo: string[] = []): Look => ({ kind: v.kind, frame: v.frame, wheels: v.wheels, engine: v.engine, paint: v.paint, cab: v.cab, bed: v.bed, upgrades: { ...v.upgrades }, kit: v.kit, guns: [...v.guns], cargo, faction });
+const paintOf = (l: Look): [number, number] => { const p = l.paint && PAINTS[l.paint]; return p ? [parseInt(p.main.slice(1), 16), parseInt(p.dark.slice(1), 16)] : PAINT[l.faction]; };
+const LIGHT = new Set<VehicleKind>(['light', 'buggy', 'jackal', 'miner', 'farmer', 'digger']);
 const PAINT: Record<Faction, [number, number]> = { player: [0xcf9a35, 0x3d4a48], bandits: [0x8f3c26, 0x5c291c], company: [0x376b80, 0x274a58], british: [0x8f8a5a, 0x5f5c3c], prospectors: [0x8c6a48, 0x5f8a7c], civil: [0xc9c2ae, 0x6f8a6a] };
 
-/** Колёса сборные: спицы от телеги, стальной диск, заплатка на шине. */
-function wheelGeo(r: number, w: number, kind: number) {
-  const X = Math.PI / 2, b = new Builder().cyl(r, r, w, 0, 0, 0, C.tyre, 12, 0, 0, X); for (let i = 0; i < 8; i++) b.box(w * 1.06, r * 0.16, r * 0.16, 0, Math.cos(i * 0.785) * r * 0.97, Math.sin(i * 0.785) * r * 0.97, 0x2c2a27, -i * 0.785);
+/** Колёса. Дорожные собраны из чего было: спицы от телеги, стальной диск, заплатка на шине. */
+function wheelGeo(r: number, w: number, kind: number, type: WheelId = 'road') {
+  const X = Math.PI / 2, rim = (n: number, k: number, f: (a: number) => void) => { for (let i = 0; i < n; i++) f((i / n) * 6.2832 * k); };
+  if (type === 'field') {
+    const b = new Builder().cyl(r * 0.9, r * 0.9, w * 1.15, 0, 0, 0, C.tyre, 12, 0, 0, X); rim(11, 1, (a) => { for (const s of [-1, 1]) b.box(w * 0.66, r * 0.24, r * 0.2, s * w * 0.3, Math.cos(a + s * 0.14) * r * 0.93, Math.sin(a + s * 0.14) * r * 0.93, 0x211f1d, -a, 0, 0); });
+    b.cyl(r * 0.5, r * 0.5, w * 1.2, 0, 0, 0, 0xb5742c, 8, 0, 0, X).cyl(r * 0.18, r * 0.18, w * 1.4, 0, 0, 0, C.iron, 6, 0, 0, X); return b.weather(-r, r * 2, 0.8).geo();
+  }
+  if (type === 'armor') {
+    const b = new Builder().cyl(r, r, w, 0, 0, 0, C.tyre, 14, 0, 0, X).cyl(r * 0.84, r * 0.78, w + 0.1, 0, 0, 0, 0x6d7678, 10, 0, 0, X).cyl(r * 0.32, r * 0.24, w + 0.22, 0, 0, 0, 0x565f61, 8, 0, 0, X); rim(8, 1, (a) => b.box(w + 0.14, 0.07, 0.07, 0, Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, C.brass)); return b.weather(-r, r * 2, 0.5).geo();
+  }
+  const b = new Builder().cyl(r, r, w, 0, 0, 0, C.tyre, 12, 0, 0, X); for (let i = 0; i < 8; i++) b.box(w * 1.06, r * 0.16, r * 0.16, 0, Math.cos(i * 0.785) * r * 0.97, Math.sin(i * 0.785) * r * 0.97, 0x2c2a27, -i * 0.785);
   if (kind === 1) { b.cyl(r * 0.72, r * 0.72, w + 0.04, 0, 0, 0, 0x8a5a42, 9, 0, 0, X).cyl(r * 0.3, r * 0.3, w + 0.12, 0, 0, 0, C.brass, 6, 0, 0, X); for (let i = 0; i < 5; i++) b.box(w + 0.09, 0.07, 0.07, 0, Math.cos(i * 1.257) * r * 0.5, Math.sin(i * 1.257) * r * 0.5, C.bone); }
   else { b.cyl(r * 0.74, r * 0.74, w + 0.03, 0, 0, 0, 0x3a3029, 9, 0, 0, X).cyl(r * 0.2, r * 0.2, w + 0.16, 0, 0, 0, C.brass, 6, 0, 0, X); for (let i = 0; i < 4; i++) b.box(w + 0.08, r * 1.42, 0.08, 0, 0, 0, kind ? 0x8f918a : 0x9b7a50, i * 0.785); }
   return b.weather(-r, r * 2, 0.7).geo();
+}
+/** Гусеница вместо заднего колеса: лента из траков вокруг катков. Не крутится целиком, поэтому стоит ровно. */
+function trackGeo(r: number, w: number) {
+  const X = Math.PI / 2, b = new Builder(), L = r * 1.5, W = w * 1.35;
+  for (const [z, q] of [[-L, r * 0.62], [L, r * 0.62], [-L * 0.36, r * 0.42], [L * 0.36, r * 0.42]] as const) b.cyl(q, q, W * 0.8, 0, z === L || z === -L ? -r * 0.36 : -r * 0.56, z, 0x3a3029, 9, 0, 0, X).cyl(q * 0.4, q * 0.4, W * 1.06, 0, z === L || z === -L ? -r * 0.36 : -r * 0.56, z, C.brass, 6, 0, 0, X);
+  b.box(W * 0.5, r * 0.5, L * 1.9, 0, -r * 0.4, 0, 0x4d565a);
+  for (let i = 0; i < 9; i++) { const z = (i - 4) * L * 0.25; b.box(W, r * 0.13, L * 0.2, 0, -r * 0.98, z, 0x2b2927).box(W, r * 0.13, L * 0.2, 0, r * 0.28, z, 0x34312d); }
+  for (const s of [-1, 1]) for (let i = 1; i < 6; i++) { const a = (i / 6) * Math.PI; b.box(W, r * 0.13, r * 0.3, 0, -r * 0.35 + Math.cos(a) * r * 0.64, s * (L + Math.sin(a) * r * 0.64), 0x2b2927, s * (a - Math.PI) * -1); }
+  return b.weather(-r, r * 2, 0.8).geo();
 }
 /** Пять орудий, пять силуэтов: щиток, кожух с кассетой, раструб, длинный ствол, рама с ракетами. */
 export function gunMesh(g: GunId) {
@@ -31,9 +52,9 @@ export function gunMesh(g: GunId) {
 
 /** Кузов из рабочих деталей: котлы, заплаты, хлам. Ни одна сторона не повторяет другую. */
 function body(l: Look): THREE.Mesh {
-  if (l.kind === 'light' || l.kind === 'medium') return rig(l, ...PAINT[l.faction]).mesh();
+  const F = frameOf(l); if (F === 'light' || F === 'medium' || F === 'buggy') { const b = rig(l, F, ...paintOf(l)); if (l.kind !== F) spoils(b, l, F); return b.mesh(); }
   const [w, h, d] = VEHICLES[l.kind].size as [number, number, number], b = new Builder(), hw = w / 2, hh = h / 2, hd = d / 2, light = LIGHT.has(l.kind);
-  const [main, dark] = PAINT[l.faction], u = l.upgrades, Y = (y: number) => y - hh, X = Math.PI / 2, primer = 0x8a5a42, tin = 0x8f918a, canvas = 0x9b8a66;
+  const [main, dark] = paintOf(l), u = l.upgrades, Y = (y: number) => y - hh, X = Math.PI / 2, primer = 0x8a5a42, tin = 0x8f918a, canvas = 0x9b8a66;
   const salt = l.kind.length * 1.7 + l.faction.length, r = (i: number) => { const s = Math.sin(i * 91.7 + salt * 13.1) * 43758.5; return s - Math.floor(s); };
   const rivets = (x: number, y: number, z: number, n: number, step: number, side: boolean) => { for (let i = 0; i < n; i++) b.box(side ? 0.05 : 0.07, 0.07, side ? 0.07 : 0.05, x + (side ? 0 : (i - (n - 1) / 2) * step), y, z + (side ? (i - (n - 1) / 2) * step : 0), C.brass); };
   /** Заплата: лист другого цвета, прибитый чуть криво. */
@@ -111,18 +132,28 @@ function body(l: Look): THREE.Mesh {
   return b.weather(-hh, h, l.faction === 'company' || l.faction === 'british' ? 0.55 : 1).mesh();
 }
 
+/** Приметы ремесла на сборных машинах: череп у «Шакала», нож у «Быка», мины у «Крота». */
+function spoils(b: Builder, l: Look, F: VehicleKind) {
+  const [w, h, d] = VEHICLES[F].size as [number, number, number], hw = w / 2, hh = h / 2, hd = d / 2, X = Math.PI / 2, Y = (y: number) => y - hh;
+  if (l.kind === 'jackal') { for (const s of [-1, 1]) b.cone(0.12, 0.8, s * hw * 0.7, Y(0.4), hd + 0.4, C.bone, 5, X, 0, s * 0.2).cone(0.1, 0.5, s * (hw + 0.25), Y(0.55), -0.1, C.bone, 5, 0, 0, -s * X); b.ball(0.22, 0, Y(F === 'buggy' ? 0.8 : 1.02), hd * 0.9, C.bone, 1, 0.9, 1.2).box(0.1, 0.08, 0.05, 0.1, Y(F === 'buggy' ? 0.82 : 1.04), hd * 0.9 + 0.25, C.dark).box(0.1, 0.08, 0.05, -0.1, Y(F === 'buggy' ? 0.82 : 1.04), hd * 0.9 + 0.25, C.dark); }
+  if (l.kind === 'bull') { b.box(w * 1.2, 1.0, 0.3, 0, Y(0.6), hd + 0.62, C.iron, 0.18); for (let i = -3; i <= 3; i++) b.box(0.07, 0.07, 0.05, i * w * 0.17, Y(0.95), hd + 0.84, C.brass); for (const s of [-1, 1]) b.cone(0.2, 1.2, s * hw * 1.0, Y(1.25), hd + 0.95, C.bone, 6, X - 0.3, 0, s * 0.15); }
+  if (l.kind === 'miner') for (let i = 0; i < 3; i++) b.cyl(0.27, 0.27, 0.2, (i - 1) * 0.58, Y(0.62), -hd - 0.24, C.dark, 8, X).cyl(0.1, 0.1, 0.24, (i - 1) * 0.58, Y(0.62), -hd - 0.27, 0xb3402a, 6, X);
+  // Трофейные тряпки и мешки: своя мелочь у каждой машины.
+  const k = l.cab.length * 3 + l.bed.length + l.wheels.length; b.cyl(0.03, 0.03, 1.5, -hw * 0.8, Y(h + 0.7), -hd * 0.3, C.wood, 4).box(0.04, 0.34, 0.6, -hw * 0.8, Y(h + 1.2), -hd * 0.3 - 0.3, [0x7a2a20, 0x2d2a28, 0xa8843a][k % 3]!, 0, 0.2);
+  if (k % 2) b.cyl(0.15, 0.15, w * 0.5, 0, Y(0.62), -hd - 0.02, 0x6d6a4c, 7, 0, 0, X); if (k % 3 === 0) b.box(0.4, 0.3, 0.3, hw * 0.98, Y(0.42), 0.1, 0x8b7355, 0, 0.1);
+}
 export class VehicleView {
   root = new THREE.Group(); wheels: THREE.Mesh[] = []; guns: THREE.Mesh[] = []; spin = 0; flag: THREE.Mesh | null = null; key = ''; age = 0;
   private bodyMesh: THREE.Mesh; /** Пятно под машиной, когда настоящих теней нет. */ blob: THREE.Mesh;
   constructor(public v: Vehicle | null, public look: Look) {
     this.bodyMesh = body(look); this.root.add(this.bodyMesh);
-    const s = VEHICLES[look.kind], light = LIGHT.has(look.kind), geos = [0, 1, 2].map((k) => wheelGeo(s.wheelRadius, light ? 0.26 : 0.4, k));
-    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[[0, 1, 2, 0][(i + look.kind.length) % 4]!]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
+    const F = frameOf(look), s = VEHICLES[F], light = LIGHT.has(F), wide = light ? 0.26 : 0.4, track = look.wheels === 'track', geos = track ? [wheelGeo(s.wheelRadius, wide, 0), trackGeo(s.wheelRadius, wide)] : [0, 1, 2].map((k) => wheelGeo(s.wheelRadius, wide, k, look.wheels));
+    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[track ? (i < 2 ? 0 : 1) : [0, 1, 2, 0][(i + look.kind.length) % 4]!]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(1, 14), blobMat); this.blob.rotation.x = -Math.PI / 2; this.blob.scale.set(s.size[0]! * 0.72, s.size[2]! * 0.62, 1); this.blob.position.y = -s.size[1]! / 2 - 0.3 - s.wheelRadius + 0.1; this.blob.visible = false; this.root.add(this.blob);
-    look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i); m.position.set(at.x, at.y, at.z); if (light && k !== 'mg') { const q = k === 'shotgun' ? 0.78 : 0.62; m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; } this.root.add(m); this.guns.push(m); });
+    look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i); m.position.set(at.x, at.y, at.z); if (light && k !== 'mg' && k) { const q = k === 'shotgun' ? 0.78 : 0.62; m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; } this.root.add(m); this.guns.push(m); });
   }
   /** Задние колёса лёгких машин крупнее передних: отсюда посадка кузнечика. */
-  private fit(i: number) { return !LIGHT.has(this.look.kind) || this.look.kind === 'light' ? 1 : i < 2 ? 0.92 : 1.16; }
+  private fit(i: number) { const F = frameOf(this.look); return F === 'buggy' ? (this.look.wheels === 'track' ? 1 : i < 2 ? 0.86 : 1.12) : !LIGHT.has(F) || F === 'light' ? 1 : i < 2 ? 0.92 : 1.16; }
   /** ground даёт видимую высоту дороги: колесо не должно в неё уходить. */
   sync(a: number, dt: number, ground?: (x: number, z: number) => number) {
     const v = this.v!; this.age += dt;
@@ -132,7 +163,7 @@ export class VehicleView {
     const broken = v.state.parts;
     for (let i = 0; i < 4; i++) {
       const w = v.wheel(i), m = this.wheels[i]!, worn = (i % 2 ? broken.wheelR : broken.wheelL) < 0.4;
-      m.position.set(w.x, w.y + (this.fit(i) - 1) * v.spec.wheelRadius, w.z); m.rotation.set(this.spin, i < 2 ? v.steer : 0, worn ? (i % 2 ? -0.22 : 0.22) : 0);
+      m.position.set(w.x, w.y + (this.fit(i) - 1) * v.spec.wheelRadius, w.z); m.rotation.set(i > 1 && this.look.wheels === 'track' ? 0 : this.spin, i < 2 ? v.steer : 0, worn ? (i % 2 ? -0.22 : 0.22) : 0);
     }
     if (ground) {
       // Подвеска считается по центру колеса и на шаг отстаёт, а полотно дороги лежит чуть выше земли. Приподнимаем колесо ровно на эту разницу.

@@ -1,13 +1,13 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
-import { AMMO, BEDS, CABS, CFG, SKILLS, UPGRADES, VEHICLES, keys, type AmmoId, type BedId, type CabId, type GoodId, type GunId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, SKILLS, STOCK, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type EngineId, type PaintId, type WheelId, type GoodId, type GunId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { clamp } from './math';
-import { canStow, stow, type Item, type ItemId, type Size } from './trunk';
+import { canStow, mend, stow, type Item, type ItemId, type Size } from './trunk';
 
 export const SAVE_VERSION = 2;
 export interface Parts { engine: number; wheelL: number; wheelR: number; gun: number }
 export type Kit = 'none' | 'tank' | 'rack' | 'mines';
 export interface VehicleState {
-  kind: VehicleKind; hp: number; parts: Parts; fuel: number; /** Пустой слот хранит null. */ guns: (GunId | null)[]; cab: CabId; bed: BedId;
+  kind: VehicleKind; hp: number; parts: Parts; fuel: number; /** Пустой слот хранит null. */ guns: (GunId | null)[]; cab: CabId; bed: BedId; wheels: WheelId; engine: EngineId; paint?: PaintId; /** На какой раме собрана чужая машина. */ frame?: OwnKind;
   ammo: Record<AmmoId, number>; upgrades: Record<UpgradeId, number>; kit: Kit;
 }
 export type ContractType = 'delivery' | 'express' | 'hunt' | 'salvage' | 'duty' | 'smuggle' | 'raid';
@@ -32,7 +32,7 @@ export interface GameState {
 export const noAmmo = () => Object.fromEntries(keys(AMMO).map((k) => [k, 0])) as Record<AmmoId, number>;
 export function newVehicle(kind: VehicleKind, guns: (GunId | null)[] = ['mg']): VehicleState {
   const s = VEHICLES[kind];
-  return { kind, hp: s.hp, parts: { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }, fuel: s.tank, guns: guns.slice(0, s.guns), cab: 'stock', bed: 'stock', ammo: noAmmo(), upgrades: { engine: 0, armor: 0 }, kit: 'none' };
+  return { kind, hp: s.hp, parts: { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }, fuel: s.tank, guns: guns.slice(0, s.guns), cab: 'stock', bed: 'stock', ...(STOCK[kind as OwnKind] ?? { wheels: 'road', engine: 'steam' }), ammo: noAmmo(), upgrades: { engine: 0, armor: 0 }, kit: 'none' };
 }
 export function newGame(seed: number): GameState {
   const car = newVehicle('light');
@@ -52,6 +52,10 @@ export function loadGame(raw: unknown): GameState | null {
   if (!s || typeof s !== 'object' || s.version !== SAVE_VERSION || !Array.isArray(s.garage) || !s.garage[s.active] || !Array.isArray(s.trunk)) return null;
   if (!s.garage.every((v) => v && v.kind in VEHICLES && Number.isFinite(v.hp))) return null;
   const base = newGame(s.seed);
+  // Новые детали появляются в старых сохранениях со значениями по умолчанию.
+  s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ammo: { ...noAmmo(), ...v.ammo } })); s.stash ??= [];
+  for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!, s.skills).grid)) if (!stow(s.stash, STASH, i) && tied(i)) s.trunk.push(i);
+  mend(s.stash, STASH);
   return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats } };
 }
 
@@ -61,15 +65,16 @@ export const STASH: Size = [10, 6];
 
 /** Итоговые характеристики: рама, кабина, кузов, улучшения и навыки. */
 export function buildSpec(v: VehicleState, skills?: Record<SkillId, number>): Spec {
-  const b = VEHICLES[v.kind], u = v.upgrades, cab = CABS[v.kind as OwnKind]?.[v.cab], bed = BEDS[v.kind as OwnKind]?.[v.bed], grid = bed?.grid ?? b.grid;
+  const b = VEHICLES[v.kind], u = v.upgrades, cab = CABS[v.kind as OwnKind]?.[v.cab], bed = BEDS[v.kind as OwnKind]?.[v.bed], W = WHEELS[v.wheels], E = ENGINES[v.engine], grid = bed?.grid ?? b.grid;
   return {
     ...b,
-    accel: (b.accel + (cab?.accel ?? 0)) * (1 + 0.13 * u.engine) * (skills && skills.mech >= 3 ? 1.18 : 1),
-    vmax: (b.vmax + (cab?.vmax ?? 0)) * (1 + 0.05 * u.engine) * (skills && skills.drive >= 1 ? 1.08 : 1),
+    accel: (b.accel + (cab?.accel ?? 0)) * E.pull * (1 + 0.13 * u.engine) * (skills && skills.mech >= 3 ? 1.18 : 1),
+    vmax: (b.vmax + (cab?.vmax ?? 0)) * (1 + W.vmax + E.vmax) * (1 + 0.05 * u.engine) * (skills && skills.drive >= 1 ? 1.08 : 1),
     hp: Math.round((b.hp + (cab?.hp ?? 0) + (bed?.hp ?? 0)) * (1 + 0.08 * u.armor) * (skills && skills.mech >= 3 ? 1.15 : 1)),
     armor: b.armor + (cab?.armor ?? 0) + (bed?.armor ?? 0) + u.armor,
-    mass: (b.mass + (cab?.mass ?? 0) + (bed?.mass ?? 0)) * (1 + 0.05 * u.armor),
-    burn: b.burn * (1 + 0.04 * u.armor) * (skills && skills.drive >= 1 ? 0.75 : 1),
+    mass: (b.mass + (cab?.mass ?? 0) + (bed?.mass ?? 0)) * (1 + 0.05 * u.armor + W.mass),
+    steer: b.steer * W.steer,
+    burn: b.burn * E.burn * (1 + 0.04 * u.armor) * (skills && skills.drive >= 1 ? 0.75 : 1),
     tank: Math.round(b.tank * (v.kit === 'tank' ? 1.5 : 1)),
     guns: b.guns + (bed?.guns ?? 0),
     grid: [grid[0] + (skills && skills.trade >= 1 ? 1 : 0), grid[1] + (v.kit === 'rack' ? 1 : 0)],

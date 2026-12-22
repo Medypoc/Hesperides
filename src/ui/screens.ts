@@ -1,9 +1,9 @@
 /** Экраны города, диалоги, навыки, карта и пауза. */
 import type { Game } from '../sim/game';
-import { AMMO, BEDS, CABS, CFG, CHARS, EPILOGUE, FACTIONS, POIS, QUESTS, GOODS, SKILLS, TOWNS, UPGRADES, VEHICLES, WEAPONS, isPlace, keys, otherTown, type AmmoId, type BedId, type CabId, type CharId, type GoodId, type GunId, type OwnKind, type QuestId, type SkillId, type TownId, type UpgradeId, type VehicleKind, type Who } from '../sim/data';
+import { AMMO, BEDS, CABS, CFG, CHARS, EPILOGUE, FACTIONS, POIS, QUESTS, GOODS, SKILLS, TOWNS, STOCK, UPGRADES, VEHICLES, WEAPONS, ENGINES, OWN, WHEELS, isPlace, keys, otherTown, type AmmoId, type BedId, type CabId, type CharId, type EngineId, type WheelId, type GoodId, type GunId, type OwnKind, type QuestId, type SkillId, type TownId, type UpgradeId, type VehicleKind, type Who } from '../sim/data';
 import * as E from '../sim/economy';
 import { STASH, active, ammoMax, buildSpec, learn, newVehicle, repTier, specOf, stock, tied, xpFor, type Contract, type Kit, type VehicleState } from '../sim/state';
-import { ITEMS, area, repack, used, type Item, type Size } from '../sim/trunk';
+import { ITEMS, area, repack, spin, turns, used, type Item, type Size } from '../sim/trunk';
 import { HALF, SIZE } from '../sim/terrain';
 import { Drag, art, grid, type Held, type Mark } from './cells';
 import { panorama, portrait } from './art';
@@ -13,8 +13,8 @@ import { MODES, type Mode } from '../render/quality';
 
 type Tab = 'office' | 'bar' | 'market' | 'garage';
 /** Каталоги гаража: каждая кнопка открывает свой список. */
-type Cat = 'cars' | 'cabs' | 'beds' | 'body' | 'guns' | 'gear' | 'service';
-const CATS: [Cat, string][] = [['cars', 'Машины'], ['cabs', 'Кабины'], ['beds', 'Кузова'], ['guns', 'Орудия'], ['body', 'Двигатель и броня'], ['gear', 'Оснастка'], ['service', 'Ремонт и запасы']];
+type Cat = 'cars' | 'cabs' | 'beds' | 'wheels' | 'motors' | 'body' | 'guns' | 'gear' | 'service';
+const CATS: [Cat, string][] = [['cars', 'Машины'], ['cabs', 'Кабины'], ['beds', 'Кузова'], ['wheels', 'Колёса и гусеницы'], ['motors', 'Двигатели'], ['guns', 'Орудия'], ['body', 'Улучшения'], ['gear', 'Оснастка'], ['service', 'Ремонт и запасы']];
 const TABS: [Tab, string][] = [['office', 'Контракты'], ['bar', 'Бар'], ['market', 'Лавка и багажник'], ['garage', 'Гараж']];
 const KITS: Record<Exclude<Kit, 'none'>, [string, string]> = { tank: ['Дополнительный бак', 'Бак больше в полтора раза'], rack: ['Багажник на крыше', 'Ещё один ряд клеток'], mines: ['Миноукладчик', 'Сбрасывает мины с кормы правой кнопкой мыши. Две мины в подарок'] };
 const TAGS: Record<Contract['type'], string> = { delivery: 'Доставка', express: 'Срочно', hunt: 'Охота', salvage: 'Добыча', duty: 'Запасная работа', smuggle: 'Контрабанда', raid: 'Налёт' };
@@ -25,6 +25,11 @@ const cellsOf = ([w, h]: Size) => w * h;
 const box = () => document.getElementById('screen')!;
 const btn = (act: string, label: string, off = false, cls = '') => `<button data-act="${act}" class="${cls}"${off ? ' disabled' : ''}>${label}</button>`;
 const pips = (n: number, max: number) => `<span class="pips" aria-label="${n} из ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+
+/** Чем колесо отличается на деле: слова и полоски, без таблиц. */
+const five = (n: number) => pips(Math.max(1, Math.min(5, Math.round(n))), 5);
+const landFacts = (id: WheelId) => { const w = WHEELS[id]; return `<span>дорога ${five(w.grip[0]! * 5 - 0.2)}</span><span>поле ${five((w.grip[1]! * w.top[1]!) * 2.8)}</span><span>грязь ${five((w.grip[2]! * w.top[2]!) * 1.2)}</span><span>живучесть ${five(w.tough * 1.5)}</span>`; };
+const motorFacts = (id: EngineId) => { const e = ENGINES[id]; return `<span>разгон с места ${five(5 - e.spool * 1.4)}</span><span>тяга с грузом ${five((e.pull - e.load * 0.5) * 4.2)}</span><span>экономия ${five(6.4 - e.burn * 3.6)}</span>${e.fire ? '<span class="bad">может загореться</span>' : '<span class="good">не горит</span>'}`; };
 
 /** Подсказка для тех, у кого браузер не пускает игру к видеокарте. */
 const SLOW = `<div class="slow"><b>Видеокарта не работает</b><p>Браузер рисует игру процессором, поэтому она тормозит. В Chrome и Edge откройте «Настройки», раздел «Система», включите аппаратное (графическое) ускорение и перезапустите браузер. Если оно уже включено, верните в chrome://flags пункт «Choose ANGLE graphics backend» в положение Default.</p></div>`;
@@ -104,7 +109,7 @@ export class Screens {
       case 'move': if (this.sel) this.move(this.sel); return;
       case 'fill': { const id = this.sel?.item.id; if (!id) break; ok = false; while (E.buyItem(s, t, id)) ok = true; if (!ok) g.note('Не хватает денег или места', 'bad'); g.refit(); break; }
       case 'dump': { const id = this.sel?.item.id; ok = false; for (const i of s.trunk.filter((k) => k.id === id && !tied(k))) ok = E.sellItem(s, t, i.uid) || ok; this.sel = null; g.refit(); break; }
-      case 'turn': { const h = this.sel, b = h && this.bay(h.from); if (!h || !b) break; ok = [1, 2, 3].some((k) => [[0, 0], [-1, 0], [0, -1], [1, 0], [0, 1], [-1, -1], [-2, 0], [0, -2]].some(([a, c]) => E.moveItem(b.list, b.list, b.size, h.item.uid, { x: h.item.x + a!, y: h.item.y + c!, rot: (h.item.rot + k) & 3 }))); this.cb.sound(ok ? 'click' : 'no'); this.render(); return; }
+      case 'turn': { const h = this.sel, b = h && this.bay(h.from); if (!h || !b) break; ok = turns(h.item.id) > 1 && [1].some((k) => [[0, 0], [-1, 0], [0, -1], [1, 0], [0, 1], [-1, -1], [-2, 0], [0, -2]].some(([a, c]) => E.moveItem(b.list, b.list, b.size, h.item.uid, { x: h.item.x + a!, y: h.item.y + c!, rot: spin(h.item.id, h.item.rot + k) }))); this.cb.sound(ok ? 'click' : 'no'); this.render(); return; }
       case 'tidy': ok = E.tidy(s) ? null : false; this.sel = null; break;
       case 'lootAll': g.lootAll(); this.sel = null; if (!g.loot?.items.length) { this.close(); g.closeLoot(); this.cb.sound('coin'); return; } g.note('Остальное не помещается', 'bad'); break;
       case 'lootEnd': this.close(); g.closeLoot(); this.cb.sound('click'); return;
@@ -117,7 +122,7 @@ export class Screens {
       case 'gun': ok = E.mountGun(s, +x, y as GunId); g.refit(); break;
       case 'fit': ok = E.mountItem(s, +x, +y) ? null : false; g.refit(); break;
       case 'off': ok = E.unmount(s, +x) ? null : false; if (ok === false) g.note('Некуда положить: багажник и полка полны', 'bad'); g.refit(); break;
-      case 'cab': case 'bed': { const p = E.bodyPrice(s, cmd, x as CabId); ok = E.setBody(s, cmd, x as CabId); if (!ok) g.note(s.money < p ? 'Не хватает денег' : 'Груз не поместится. Сначала освободите багажник', 'bad'); else if (!p) ok = null; g.refit(); break; }
+      case 'cab': case 'bed': case 'wheels': case 'engine': { const p = E.bodyPrice(s, cmd, x as E.PartId); ok = E.setBody(s, cmd, x as E.PartId); if (!ok) g.note(s.money < p ? 'Не хватает денег' : 'Груз не поместится. Сначала освободите багажник', 'bad'); else if (!p) ok = null; g.refit(); break; }
       case 'car': ok = E.buyVehicle(s, x as VehicleKind); this.pick = null; g.refit(); if (ok) g.note(`${VEHICLES[x as VehicleKind].name} теперь ваш. Отец бы не поверил.`, 'good'); break;
       case 'use': ok = E.switchVehicle(s, +x); this.pick = null; if (!ok) g.note('Груз не поместится в эту машину', 'bad'); g.refit(); break;
       case 'learn': ok = learn(s, x as SkillId); g.refit(); break;
@@ -173,12 +178,12 @@ export class Screens {
   }
   /** Строка под сетками: что выбрано, сколько стоит и что с этим сделать. */
   private about(): string {
-    const h = this.sel, g = this.g, s = g.state, t = g.town, town = this.open === 'town'; if (!h) return '<div class="info"><p class="note">Перетаскивайте вещи мышью. Поворот: правая кнопка, колесо или R. Двойной щелчок перекладывает вещь на другую сторону.</p></div>';
+    const h = this.sel, g = this.g, s = g.state, t = g.town, town = this.open === 'town'; if (!h) return '<div class="info"><p class="note">Перетаскивайте вещи мышью. Поворот: правая кнопка, колесо или R. Двойной щелчок перекладывает вещь на другую сторону. Квадратные вещи не вращаются.</p></div>';
     const id = h.item.id, d = ITEMS[id], good = d.kind === 'good' ? GOODS[id as GoodId] : null, o = otherTown(t), own = tied(h.item), c = s.contracts.find((k) => k.id === h.item.contract), bid = E.bidPrice(s, t, id), ask = E.askPrice(s, t, id), far = good ? E.sellPrice(s, o, id as GoodId) : 0, n = s.trunk.filter((k) => k.id === id && !tied(k)).length;
     const text = own ? (c ? `По контракту «${c.title}». Везём в ${TOWNS[c.to].name}.` : `По заданию «${QUESTS[h.item.quest as QuestId].title}».`) : d.kind === 'gun' ? WEAPONS[id as GunId].about : d.kind === 'part' ? 'Нужна для улучшений и заданий.' : `Обычно около ${good!.base} $.${(good as { illegal?: boolean }).illegal ? ' Контрабанда: пост Компании может изъять.' : ''}`;
     const line = town && !own ? `Здесь продают по ${ask} $, берут по <b>${bid} $</b>.${good ? ` ${TOWNS[o].name} берёт по <b class="${far > ask ? 'good' : ''}">${far} $</b>.` : ''}` : '', b: string[] = [];
     if (h.from === 'shop') b.push(btn('move', `Купить за ${ask} $`, s.money < ask, 'main'), good ? btn('fill', 'Сколько влезет', s.money < ask) : '');
-    else { b.push(btn('turn', 'Повернуть')); const to = this.across(h.from); if (!own && to) b.push(btn('move', to === 'shop' ? `Продать за ${bid} $` : to === 'stash' ? 'На полку' : to === 'loot' ? 'Выложить' : 'В багажник', false, 'main')); else if (own && to === 'trunk') b.push(btn('move', 'В багажник', false, 'main')); if (to === 'shop' && n > 1) b.push(btn('dump', `Продать все, ${n}`)); }
+    else { if (turns(id) > 1) b.push(btn('turn', 'Повернуть')); const to = this.across(h.from); if (!own && to) b.push(btn('move', to === 'shop' ? `Продать за ${bid} $` : to === 'stash' ? 'На полку' : to === 'loot' ? 'Выложить' : 'В багажник', false, 'main')); else if (own && to === 'trunk') b.push(btn('move', 'В багажник', false, 'main')); if (to === 'shop' && n > 1) b.push(btn('dump', `Продать все, ${n}`)); }
     return `<div class="info"><div class="pic">${art(id)}</div><div><b>${d.name}</b><p>${esc(text)}</p>${line ? `<p>${line}</p>` : ''}</div><div class="acts">${b.join('')}</div></div>`;
   }
   private bar(t: TownId) {
@@ -222,6 +227,8 @@ export class Screens {
     if (cmd === 'kit') v.kit = x as Kit;
     if (cmd === 'cab') v.cab = x as CabId;
     if (cmd === 'bed') { v.bed = x as BedId; fit(); }
+    if (cmd === 'wheels') v.wheels = x as WheelId;
+    if (cmd === 'engine') v.engine = x as EngineId;
     if (cmd === 'gun') v.guns[+x] = y as GunId;
     return v;
   }
@@ -235,19 +242,21 @@ export class Screens {
   private garage(t: TownId) { return `<div class="hangar"><div class="stand"><div id="podium"></div><div id="stats"></div></div><div class="shelf">${this.cat ? `<div class="shelfhead">${btn('cat:', '← Каталоги')}<h3>${CATS.find(([c]) => c === this.cat)![1]}</h3></div>${this[this.cat](t)}` : this.menuOf()}</div></div>`; }
   private menuOf() {
     const s = this.g.state, v = active(s), sp = specOf(s), up = keys(UPGRADES).reduce((n, k) => n + v.upgrades[k], 0), max = keys(UPGRADES).reduce((n, k) => n + UPGRADES[k].max, 0);
-    const K = v.kind as OwnKind, line: Record<Cat, string> = { cars: `В гараже машин: ${s.garage.length}`, cabs: CABS[K][v.cab].name, beds: `${BEDS[K][v.bed].name}, клеток ${cellsOf(sp.grid)}`, body: `Улучшений: ${up} из ${max}`, guns: v.guns.map((k) => (k ? WEAPONS[k].name : 'пустая площадка')).join(' и '), gear: v.kit === 'none' ? 'Место свободно' : KITS[v.kit][0], service: `Прочность ${Math.round(v.hp)} из ${sp.hp}, топливо ${v.fuel.toFixed(0)} из ${sp.tank} л` };
+    const K = v.kind as OwnKind, line: Record<Cat, string> = { cars: `В гараже машин: ${s.garage.length}`, cabs: CABS[K][v.cab].name, wheels: WHEELS[v.wheels].name, motors: ENGINES[v.engine].name, beds: `${BEDS[K][v.bed].name}, клеток ${cellsOf(sp.grid)}`, body: `Улучшений: ${up} из ${max}`, guns: v.guns.map((k) => (k ? WEAPONS[k].name : 'пустая площадка')).join(' и '), gear: v.kit === 'none' ? 'Место свободно' : KITS[v.kit][0], service: `Прочность ${Math.round(v.hp)} из ${sp.hp}, топливо ${v.fuel.toFixed(0)} из ${sp.tank} л` };
     return `<h3>Каталоги</h3><div class="cats">${CATS.map(([c, n]) => `<button data-act="cat:${c}"><b>${n}</b><small>${line[c]}</small></button>`).join('')}</div>`;
   }
   private cars() {
-    const s = this.g.state; return `${(['light', 'medium'] as VehicleKind[]).map((k) => { const i = s.garage.findIndex((v) => v.kind === k), b = VEHICLES[k], p = E.vehiclePrice(s, k), here = i === s.active; return `<section class="card col carcard${(this.pick ?? active(s).kind) === k ? ' here' : ''}" data-try="car:${k}"><small>${b.class} класс</small><b>${b.name}</b><p>${b.about}</p><div class="acts">${btn(`see:${k}`, 'На подиум')}${here ? '<span class="good">Вы за рулём</span>' : i >= 0 ? btn(`use:${i}`, 'Пересесть', false, 'main') : btn(`car:${k}`, `Купить за ${p} $`, s.money < p, 'main')}</div>${i < 0 && s.money < p ? `<i class="bar save"><i style="width:${(s.money / p) * 100}%"></i></i><p class="small">Накоплено ${s.money} из ${p} $</p>` : ''}</section>`; }).join('')}<section class="card col dimmed"><small>Тяжёлый класс</small><b>Почти танк</b><p>За воротами верфи что-то шипит и роняет болты, но внутрь пока не пускают.</p></section>`;
+    const s = this.g.state; return `${OWN.map((k) => { const i = s.garage.findIndex((v) => v.kind === k), b = VEHICLES[k], p = E.vehiclePrice(s, k), here = i === s.active; return `<section class="card col carcard${(this.pick ?? active(s).kind) === k ? ' here' : ''}" data-try="car:${k}"><small>${b.class} класс</small><b>${b.name}</b><p>${b.about}</p><div class="acts">${btn(`see:${k}`, 'На подиум')}${here ? '<span class="good">Вы за рулём</span>' : i >= 0 ? btn(`use:${i}`, 'Пересесть', false, 'main') : btn(`car:${k}`, `Купить за ${p} $`, s.money < p, 'main')}</div>${i < 0 && s.money < p ? `<i class="bar save"><i style="width:${(s.money / p) * 100}%"></i></i><p class="small">Накоплено ${s.money} из ${p} $</p>` : ''}</section>`; }).join('')}`;
   }
   private cabs() { return this.bodies('cab'); }
   private beds() { return this.bodies('bed'); }
-  /** Каталог кабин или кузовов. Купленное остаётся вашим и меняется бесплатно. */
-  private bodies(what: 'cab' | 'bed') {
-    const s = this.g.state, v = active(s), K = v.kind as OwnKind, base = buildSpec({ ...v, [what]: 'stock' }), sign = (n: number, u: string) => (Math.round(n) ? `<span class="${n > 0 ? 'good' : 'bad'}">${u} ${n > 0 ? '+' : '−'}${Math.abs(Math.round(n))}</span>` : '');
-    return keys(what === 'cab' ? CABS[K] : BEDS[K]).map((id) => { const B = what === 'cab' ? CABS[K][id as CabId] : BEDS[K][id as BedId], sp = buildSpec({ ...v, [what]: id }), p = E.bodyPrice(s, what, id), on = v[what] === id, own = E.ownsBody(s, what, id);
-      const facts = [sign(sp.vmax - base.vmax, 'скорость'), sign(sp.hp - base.hp, 'прочность'), sign(sp.armor - base.armor, 'броня'), what === 'bed' ? `<span>багажник ${sp.grid[0]} × ${sp.grid[1]}</span><span>${sp.guns > 1 ? 'два орудия' : 'одно орудие'}</span>` : ''].join('');
+  private wheels() { return this.bodies('wheels'); }
+  private motors() { return this.bodies('engine'); }
+  /** Каталог кабин, кузовов, колёс или двигателей. Купленное остаётся вашим и меняется бесплатно. */
+  private bodies(what: E.Slot) {
+    const s = this.g.state, v = active(s), K = v.kind as OwnKind, base = buildSpec({ ...v, [what]: what === 'wheels' || what === 'engine' ? STOCK[K][what] : 'stock' }), sign = (n: number, u: string) => (Math.round(n) ? `<span class="${n > 0 ? 'good' : 'bad'}">${u} ${n > 0 ? '+' : '−'}${Math.abs(Math.round(n))}</span>` : '');
+    return E.partList(K, what).map((id) => { const B = E.partDef(K, what, id), sp = buildSpec({ ...v, [what]: id }), p = E.bodyPrice(s, what, id), on = v[what] === id, own = E.ownsBody(s, what, id);
+      const facts = [sign(sp.vmax - base.vmax, 'скорость'), sign(sp.hp - base.hp, 'прочность'), sign(sp.armor - base.armor, 'броня'), what === 'bed' ? `<span>багажник ${sp.grid[0]} × ${sp.grid[1]}</span><span>${sp.guns > 1 ? 'два орудия' : 'одно орудие'}</span>` : '', what === 'wheels' ? landFacts(id as WheelId) : '', what === 'engine' ? motorFacts(id as EngineId) : ''].join('');
       return `<section class="card col${on ? ' here' : ''}" data-try="${what}:${id}"><b>${B.name}</b><p>${B.about}</p>${facts ? `<p class="facts">${facts}</p>` : ''}<div class="acts">${on ? '<span class="good">Стоит на машине</span>' : btn(`${what}:${id}`, own ? 'Поставить' : `Купить за ${p} $`, s.money < p, 'main')}</div></section>`; }).join('') + '<p class="note">Купленное остаётся у вас: менять его можно в любой день и бесплатно.</p>';
   }
   private body() {

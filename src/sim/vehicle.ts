@@ -1,6 +1,6 @@
 /** Машина: корпус Rapier и лучевой контроллер подвески. Одинакова для игрока и соперников. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { FactionId, Spec } from './data';
+import { ENGINES, WHEELS, type FactionId, type Spec } from './data';
 import type { VehicleState } from './state';
 import { clamp, conj, lerp, rotate, wrap, yawQuat, type Q4, type V3 } from './math';
 import type { Surface, Terrain } from './terrain';
@@ -15,6 +15,8 @@ export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, 
 const GRIP: Record<Surface, number> = { road: 1, track: 0.86, grass: 0.74, sand: 0.6, mud: 0.42, water: 0.4 };
 const DRAG: Record<Surface, number> = { road: 0, track: 0.05, grass: 0.12, sand: 0.3, mud: 0.62, water: 1.0 };
 const TOP: Record<Surface, number> = { road: 1, track: 0.88, grass: 0.76, sand: 0.62, mud: 0.45, water: 0.38 };
+/** Какое из трёх чисел колеса годится для этой земли: дорога, бездорожье, грязь. */
+export const LAND: Record<Surface, number> = { road: 0, track: 0, grass: 1, sand: 2, mud: 2, water: 2 };
 export const GRAVITY = 13;
 let nextId = 1;
 
@@ -28,6 +30,7 @@ export class Vehicle {
   prevPos: V3; prevRot: Q4; pos: V3; rot: Q4;
   vel: V3 = { x: 0, y: 0, z: 0 }; lastVel: V3 = { x: 0, y: 0, z: 0 };
   speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat: number[] = [0, 0]; jammed: number[] = [0, 0]; mineCool = 0; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Воюет на стороне игрока. */ ally = false;
+  /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null;
   boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 8; dead = false; surrendered = false;
   half: [number, number, number];
   private world: RAPIER.World;
@@ -79,16 +82,16 @@ export class Vehicle {
   }
 
   drive(c: Controls, dt: number, terrain: Terrain, powered: boolean) {
-    const s = this.spec, p = this.state.parts, f = this.forward;
+    const s = this.spec, p = this.state.parts, f = this.forward, W = WHEELS[this.state.wheels], E = ENGINES[this.state.engine];
     const v = this.vel.x * f.x + this.vel.y * f.y + this.vel.z * f.z;
     this.speed = v;
     this.surface = terrain.surface(this.pos.x, this.pos.z);
-    const off = this.surface === 'road' ? 1 : this.gripBonus;
+    const land = LAND[this.surface], off = (this.surface === 'road' ? 1 : this.gripBonus) * W.grip[land]!;
     const engine = 0.35 + 0.65 * p.engine;
     this.boostCool = Math.max(0, this.boostCool - dt); this.boost = Math.max(0, this.boost - dt);
     if (c.boost && this.boostCool <= 0 && powered && c.throttle > 0) { this.boost = 1.6; this.boostCool = this.boostWait; }
     const boosted = this.boost > 0 ? 1.35 : 1;
-    const top = (s.vmax / 3.6) * TOP[this.surface] * (0.55 + 0.45 * p.engine) * boosted;
+    const top = (s.vmax / 3.6) * Math.min(1, TOP[this.surface] * W.top[land]!) * (0.55 + 0.45 * p.engine) * boosted;
     // Момент с места держит машину живой, у предела скорости тяга сходит на нет.
     let force = 0, brake = 0;
     const t = powered ? clamp(c.throttle, -1, 1) : 0;
@@ -97,7 +100,9 @@ export class Vehicle {
     else if (t < 0) force = v < -top * 0.32 ? 0 : t * s.accel * 0.75;
     else brake = Math.abs(v) < 1 ? 0.5 : 0.05;
     const empty = s.mass / this.mass;
-    const F = force * engine * s.mass * Math.pow(empty, 0.35);
+    // Паровик набирает давление не сразу, дизель почти сразу, бензину ждать нечего.
+    this.steam = E.spool ? clamp(this.steam + (Math.abs(t) > 0.2 ? dt / E.spool : -dt / 1.6), 0, 1) : 1;
+    const F = force * engine * s.mass * Math.pow(empty, E.load) * (0.3 + 0.7 * this.steam);
 
     const vk = clamp(Math.abs(v) / (s.vmax / 3.6), 0, 1);
     const maxSteer = lerp(s.steer, 0.085, Math.pow(vk, 0.7));
@@ -117,7 +122,7 @@ export class Vehicle {
       if (this.ctrl.wheelIsInContact(i)) contacts++;
     }
     if (contacts && DRAG[this.surface]) {
-      const k = DRAG[this.surface] * this.mass * dt;
+      const k = DRAG[this.surface] * W.drag * this.mass * dt;
       this.body.applyImpulse({ x: -this.vel.x * k, y: 0, z: -this.vel.z * k }, true);
     }
     const right = rotate(this.rot, { x: 1, y: 0, z: 0 });

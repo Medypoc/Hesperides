@@ -4,7 +4,8 @@ import { VEHICLES } from '../sim/data';
 import type { VehicleState } from '../sim/state';
 import { Builder } from './build';
 import { C } from './palette';
-import { VehicleView } from './vehicles';
+import type { Faction } from '../sim/vehicle';
+import { VehicleView, frameOf, lookOf } from './vehicles';
 
 export class Podium {
   readonly canvas = document.createElement('canvas');
@@ -41,8 +42,8 @@ export class Podium {
   }
   mount(slot: HTMLElement) { if (!this.renderer) this.start(); if (this.canvas.parentElement !== slot) { this.rest = 0; slot.append(this.canvas); this.w = 0; } }
   /** Показывает машину с её улучшениями. Новая машина чуть опускается на диск. */
-  show(v: VehicleState) {
-    const look = { kind: v.kind, cab: v.cab, bed: v.bed, upgrades: { ...v.upgrades }, kit: v.kit, guns: [...v.guns], cargo: [], faction: 'player' as const }, key = JSON.stringify(look); if (key === this.key) return;
+  show(v: VehicleState, faction: Faction = 'player') {
+    const look = lookOf(v, faction), key = JSON.stringify(look); if (key === this.key) return;
     if (this.car?.look.kind !== v.kind) this.drop = 0.5; this.key = key; this.rest = 0;
     if (this.car) { this.table.remove(this.car.root); this.car.dispose(); }
     this.car = new VehicleView(null, look); this.table.add(this.car.root);
@@ -55,7 +56,7 @@ export class Podium {
     // Машина крутится медленно: тридцати кадров в секунду хватает. Без видеокарты стоит, пока её не потянут мышью.
     this.turn += dt; this.rest -= dt; if (!this.drag && !this.drop && this.rest > 0) return; const spent = this.turn; this.turn = 0; this.rest = this.soft ? 1e9 : 1 / 31;
     if (!this.drag && !this.soft) this.yaw += spent * 0.32; this.table.rotation.y = this.yaw; this.drop = Math.max(0, this.drop - spent * 1.6);
-    if (this.car) { const s = VEHICLES[this.car.look.kind]; this.car.root.position.y = 0.43 + s.size[1]! / 2 + 0.1 + s.wheelRadius + this.drop * this.drop * 3; }
+    if (this.car) { const s = VEHICLES[frameOf(this.car.look)]; this.car.root.position.y = 0.43 + s.size[1]! / 2 + 0.1 + s.wheelRadius + this.drop * this.drop * 3; }
     const seen = Math.max(h * 0.4, h - plate - 16), far = Math.max(9.8, (15.6 * seen) / w);
     // Машина стоит в свободной части окна, над табличкой с характеристиками. На узком подиуме камера отъезжает.
     this.cam.aspect = w / seen; this.cam.setViewOffset(w, seen, 0, 0, w, h); this.cam.position.set(0, 1.9 + far * 0.27, far); this.cam.lookAt(0, 1.45, 0); this.cam.updateProjectionMatrix();

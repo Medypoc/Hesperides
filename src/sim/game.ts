@@ -1,10 +1,10 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { CFG, GOODS, POIS, TOWNS, VEHICLES, WEAPONS, keys, type GunId, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
+import { CFG, GOODS, ENGINES, POIS, TOWNS, WEAPONS, WHEELS, keys, type GunId, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELLS, HALF, N, CELL, Terrain, type PropKind, type Road } from './terrain';
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
-import { active, addXp, changeRep, keep, newVehicle, noAmmo, specOf, tied, type GameState } from './state';
+import { active, addXp, changeRep, keep, noAmmo, specOf, tied, type GameState, type VehicleState } from './state';
 import { collectDebt, defeat, dropPile, makeJob, makeOffers, moveItem, newDay, settle, type Place, type Settled } from './economy';
 import { ITEMS, area, stow, used, type Item, type ItemId, type Size } from './trunk';
 import { dangerAt } from './danger';
@@ -12,6 +12,7 @@ import { Quests } from './quests';
 import { Traffic } from './traffic';
 import { CHARS, FACTIONS } from './data';
 import { damage, hitPart, partDamage, type Side } from './combat';
+import { assemble } from './gang';
 import { newBrain, think, type Brain, type Mood } from './ai';
 import { Director } from './events';
 import { clamp, dist2, type V3, wrap, yawQuat } from './math';
@@ -26,7 +27,7 @@ export type Out =
 export interface Option { label: string; hint: string; disabled?: boolean; run: () => void }
 export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; text: string; options: Option[] }
 export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan';
-export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; body?: RAPIER.RigidBody; use?: () => void }
+export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
 export interface Loot { title: string; text: string; items: Item[]; size: Size; thing: Thing }
@@ -96,8 +97,8 @@ export class Game {
   /** Пересобирает машину после покупки, смены груза или навыка. */
   refit() {
     const s = this.state, v = active(s);
-    if (this.player.state !== v || this.player.spec.guns !== specOf(s).guns || this.player.state.bed !== this.bodyBed) {
-      this.bodyBed = v.bed; const p = this.player, yaw = p.yaw; p.free(); this.player = this.makePlayer(p.pos.x, p.pos.z, yaw);
+    if (this.player.state !== v || this.player.spec.guns !== specOf(s).guns || `${v.bed}${v.wheels}` !== this.bodyBed) {
+      this.bodyBed = `${v.bed}${v.wheels}`; const p = this.player, yaw = p.yaw; p.free(); this.player = this.makePlayer(p.pos.x, p.pos.z, yaw);
     }
     this.player.spec = specOf(s);
     this.player.gripBonus = s.skills.drive >= 2 ? 1.35 : 1; this.player.boostWait = s.skills.drive >= 3 ? 5 : 8;
@@ -233,7 +234,7 @@ export class Game {
     return tier === 0 ? 'mg' : tier === 1 ? (r < 0.3 ? 'shotgun' : 'mg') : tier === 2 ? (r < 0.35 ? 'hmg' : r < 0.65 ? 'shotgun' : 'mg') : r < 0.5 ? 'hmg' : r < 0.75 ? 'shotgun' : r < 0.9 ? 'rocket' : 'mg';
   }
   spawnNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, orbit: number, o: { gun?: GunId; tough?: number; tier?: number } = {}): Npc {
-    const war = faction === 'bandits' || mood === 'fight', tier = o.tier ?? (war ? this.danger(x, z) : 0), D = CFG.danger, st = newVehicle(kind, [o.gun ?? this.armOf(kind, tier)]), spec = { ...VEHICLES[kind] };
+    const war = faction === 'bandits' || mood === 'fight', tier = o.tier ?? (war ? this.danger(x, z) : 0), D = CFG.danger, { st, spec } = assemble(kind, faction, tier, o.gun ?? this.armOf(kind, tier), this.rng);
     if (war) spec.hp = Math.round(spec.hp * D.hp[tier]! * (o.tough ?? 1)); if (tier >= 3) spec.armor++;
     st.hp = spec.hp; for (const k of keys(st.ammo = noAmmo())) st.ammo[k] = 9999;
     const n: Npc = { v: new Vehicle(this.api, this.world, this.terrain, spec, st, faction, x, z, yaw), brain: newBrain(mood, orbit) };
@@ -279,6 +280,7 @@ export class Game {
     }
     this.world.step();
     for (const w of [p, ...this.npcs.map((n) => n.v)]) this.impact(w, w.sync(DT));
+    for (const w of this.vehicles()) this.smoulder(w);
     this.moveShots(); this.stepMines();
     if (this.bandits) { this.traffic.step(DT); this.director.step(DT); }
     if (this.mode === 'drive') this.quests.step(DT);
@@ -389,7 +391,8 @@ export class Game {
     v.state.hp -= dmg;
     let broke: string | undefined;
     if (part) {
-      const before = v.state.parts[part]; v.state.parts[part] = Math.max(0, before - partDamage(dmg, v.spec.hp, partMul));
+      const before = v.state.parts[part]; v.state.parts[part] = Math.max(0, before - partDamage(dmg, v.spec.hp, partMul) / (part === 'wheelL' || part === 'wheelR' ? WHEELS[v.state.wheels].tough : 1));
+      if (part === 'engine' && ENGINES[v.state.engine].fire && v.state.parts.engine < 0.55 && this.rng.chance(0.3)) this.ignite(v, 5, by);
       if (before >= 0.4 && v.state.parts[part] < 0.4) broke = { engine: 'Двигатель', wheelL: 'Левое колесо', wheelR: 'Правое колесо', gun: 'Орудие' }[part];
     }
     this.emit({ type: 'hit', pos, dmg, side, weak: dmg < power * 0.45, mine: by === this.player, part: broke, own: v === this.player, cause });
@@ -409,6 +412,13 @@ export class Game {
     }
     if (by === this.player && v.state.hp > 0 && cause !== 'crash') { const n = this.npcs.find((x) => x.v === v); if (n && this.betrays(n) && !n.brain.warned) { n.brain.warned = true; this.note('Он сдался. Добьёте, и об этом узнают все.', 'bad'); } }
     if (v.state.hp <= 0 && v !== this.player) this.kill(v, by);
+  }
+  /** Поджигает машину. Вода тушит, ремонт на стоянке тоже. */
+  ignite(v: Vehicle, sec: number, by: Vehicle | null) { if (v.dead || v.surface === 'water') return; if (v.fire <= 0 && v === this.player) this.note('Горим! Вода или починка на месте потушат.', 'bad'); v.fire = Math.max(v.fire, sec); if (by) v.arson = by; }
+  private smoulder(v: Vehicle) {
+    if (v.fire <= 0) return; v.fire = v.surface === 'water' ? 0 : v.fire - DT; if (v.dead || this.tick % 30) return;
+    // Огню всё равно, какая броня.
+    v.state.hp -= v.spec.hp * 0.012 + 2; if (v.state.hp <= 0 && v !== this.player) this.kill(v, v.arson && !this.npcs.some((n) => n.v === v.arson) && v.arson !== this.player ? null : v.arson);
   }
   private dropMine(v: Vehicle, cool = WEAPONS.mine.interval) {
     if (v.mineCool > 0 || v.state.ammo.mine <= 0) return;
@@ -470,7 +480,7 @@ export class Game {
     if (gun && v.state.parts.gun > 0.45 && rng.chance(0.22 + tier * 0.08)) ids.push(gun);
     for (let i = v.state.kind === 'hauler' ? rng.int(3, 5) : rng.int(0, 1) + (rng.chance(tier * 0.3) ? 1 : 0); i > 0; i--) ids.push(rng.pick(goods));
     money = Math.round(money * k); scrap += tier > 1 ? 1 : 0;
-    const t = this.addThing({ kind: 'wreck', x: v.pos.x, z: v.pos.z, yaw: v.yaw, r: 11, label: `Обломки: ${v.spec.name}`, life: 240, vehicle: v.state.kind, items: this.bundle(ids) });
+    const t = this.addThing({ kind: 'wreck', x: v.pos.x, z: v.pos.z, yaw: v.yaw, r: 11, label: `Обломки: ${v.spec.name}`, life: 240, vehicle: v.state.kind, build: v.state, items: this.bundle(ids) });
     t.use = () => {
       const s = this.state;
       if (money || scrap) { s.scrap += scrap; s.money += money; this.gainXp(8); this.note(`Снято: ${money} $, металлолом +${scrap}`, 'good'); this.emit({ type: 'sound', name: 'loot' }); money = scrap = 0; }
@@ -500,9 +510,9 @@ export class Game {
     if (this.mode !== 'drive') return;
     if (s.scrap < 1) return this.note('Нет металлолома для ремонта', 'bad');
     if (Math.abs(this.player.speed) > 2) return this.note('Для ремонта нужно остановиться');
-    if (v.hp >= sp.hp && Math.min(p.engine, p.wheelL, p.wheelR, p.gun) >= 1) return this.note('Чинить нечего');
+    if (this.player.fire <= 0 && v.hp >= sp.hp && Math.min(p.engine, p.wheelL, p.wheelR, p.gun) >= 1) return this.note('Чинить нечего');
     const k = s.skills.mech >= 1 ? 2 : 1; s.scrap--;
-    v.hp = Math.min(sp.hp, v.hp + CFG.scrapHeal * k);
+    v.hp = Math.min(sp.hp, v.hp + CFG.scrapHeal * k); this.player.fire = 0;
     for (const q of keys(p)) p[q] = Math.min(1, p[q] + 0.3 * k);
     this.emit({ type: 'sound', name: 'repair' }); this.note(`Починка: прочность ${Math.round(v.hp)}`, 'good');
   }
@@ -528,7 +538,7 @@ export class Game {
   }
   enterTown(t: TownId, towed = false) {
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
-    this.town = t; this.mode = 'town'; this.state.lastTown = t; this.bar = null; this.clearField();
+    this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; this.bar = null; this.clearField();
     const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups);
     // Сначала платят вам, потом Компания берёт своё. После буксира дают отдышаться.
     this.charged = towed ? null : collectDebt(this.state); this.refreshOffers(); this.refit();

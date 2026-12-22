@@ -56,6 +56,7 @@ export class Fx {
     for (const v of [g.player, ...g.npcs.map((n) => n.v)]) {
       const sp = Math.abs(v.speed), dust = v.surface === 'road' ? 0.35 : 1, color = { road: 0xb3a488, track: 0xb09468, grass: 0xb5a26a, sand: 0xe0d3b0, mud: 0x5d4730, water: 0xd5eceb }[v.surface];
       if (R() < dt * (sp * dust * 1.5 + v.slip * 6)) { const s = R() < 0.5 ? -1 : 1, p = v.toWorld({ x: s * v.spec.track, y: -v.half[1] - 0.4, z: -v.half[2] * 0.8 }); this.add(p.x, p.y + 0.2, p.z, { color, vy: 0.8 + R(), vx: (R() - 0.5) * 1.5, vz: (R() - 0.5) * 1.5, size: 0.45 + v.slip * 0.05, grow: 1.1, life: 0.6, soft: 0.38, g: v.surface === 'mud' ? 6 : 0 }); }
+      if (v.fire > 0 && R() < dt * 45) { const p = v.toWorld({ x: (R() - 0.5) * v.half[0] * 1.6, y: v.half[1] * 0.6, z: (R() - 0.2) * v.half[2] }); this.add(p.x, p.y, p.z, { color: R() < 0.5 ? 0xffb03a : 0xe0561c, vy: 2.4 + R() * 2, vx: v.vel.x * 0.5, vz: v.vel.z * 0.5, size: 0.5 + R() * 0.4, life: 0.4, grow: -0.5 }); if (R() < 0.4) this.smoke(p.x, p.y + 0.8, p.z, true, 0.9); }
       const hurt = v.state.hp / v.spec.hp, big = v.half[2] > 2.3;
 // Выхлоп идёт из трубы у заднего моста, стелется над дорогой и частично тянется за машиной, поэтому не долетает до камеры.
       const sick = hurt < 0.4 || v.state.parts.engine < 0.4;

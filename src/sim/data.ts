@@ -12,6 +12,9 @@ import characters from '../data/characters.json';
 import quests from '../data/quests.json';
 import cabs from '../data/cabs.json';
 import beds from '../data/beds.json';
+import wheels from '../data/wheels.json';
+import engines from '../data/engines.json';
+import paints from '../data/paints.json';
 import chatter from '../data/chatter.json';
 import epilogue from '../data/epilogue.json';
 import config from '../data/config.json';
@@ -24,6 +27,9 @@ export type WeaponId = keyof typeof weapons;
 export type GunId = Exclude<WeaponId, 'mine'>;
 export type CabId = keyof typeof cabs.light;
 export type BedId = keyof typeof beds.light;
+export type WheelId = keyof typeof wheels;
+export type EngineId = keyof typeof engines;
+export type PaintId = keyof typeof paints;
 export type AmmoId = keyof typeof ammo;
 export type GoodId = keyof typeof goods;
 export type UpgradeId = keyof typeof upgrades;
@@ -51,7 +57,17 @@ export interface Poi { name: string; x: number; z: number; who: string; role: st
 export interface Line { if?: string; text: string }
 
 export const VEHICLES = Object.fromEntries(Object.entries(vehicles).map(([k, v]) => [k, { ...v, grid: [4, 3] }])) as unknown as Record<VehicleKind, Spec>;
-export type OwnKind = 'light' | 'medium';
+export type OwnKind = 'light' | 'medium' | 'buggy';
+export const OWN: OwnKind[] = ['light', 'buggy', 'medium'];
+/** Колёса. Тройки чисел: дорога, бездорожье, грязь с песком и водой. */
+export interface Wheels { name: string; about: string; price: Record<OwnKind, number>; grip: number[]; top: number[]; drag: number; vmax: number; /** Во сколько раз труднее пробить. */ tough: number; steer: number; mass: number }
+/** Двигатель: spool это секунды до полной тяги, load показывает, как сильно мешает груз. */
+export interface Engine { name: string; about: string; price: Record<OwnKind, number>; pull: number; vmax: number; burn: number; spool: number; load: number; fire: boolean; pitch: number }
+export const WHEELS = wheels as Record<WheelId, Wheels>;
+export const ENGINES = engines as Record<EngineId, Engine>;
+export const PAINTS = paints as Record<PaintId, { name: string; main: string; dark: string; price: number; gang?: boolean }>;
+/** С чем машину продают. */
+export const STOCK: Record<OwnKind, { wheels: WheelId; engine: EngineId }> = { light: { wheels: 'road', engine: 'petrol' }, medium: { wheels: 'road', engine: 'steam' }, buggy: { wheels: 'field', engine: 'petrol' } };
 export const CABS = cabs as Record<OwnKind, Record<CabId, Cab>>;
 export const BEDS = beds as unknown as Record<OwnKind, Record<BedId, Bed>>;
 export const WEAPONS = weapons as Record<WeaponId, Weapon>;

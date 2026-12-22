@@ -4,10 +4,11 @@ import { Game } from '../src/sim/game';
 import * as E from '../src/sim/economy';
 import { damage, hitPart } from '../src/sim/combat';
 import { Rng } from '../src/sim/rng';
-import { active, addXp, give, loadGame, newGame, newVehicle, repTier, specOf, xpFor } from '../src/sim/state';
+import { active, addXp, buildSpec, give, loadGame, newGame, newVehicle, repTier, specOf, xpFor } from '../src/sim/state';
 import { buyItem, collectDebt, dueSum, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, payDebt, repair, repairCost, sellItem, sellPrice, settle, takeContract } from '../src/sim/economy';
 import { BEDS, CABS, CFG, GOODS, POIS, QUESTS, WEAPONS, isPlace, keys } from '../src/sim/data';
-import { ITEMS, area, cells, fits, repack, stow, used, type Item, type ItemId } from '../src/sim/trunk';
+import { assemble } from '../src/sim/gang';
+import { ITEMS, area, cells, fits, repack, spin, stow, used, type Item, type ItemId } from '../src/sim/trunk';
 
 describe('бой', () => {
   it('урон = max(0,15·A, A − B)', () => { expect(damage(36, 12)).toBe(24); expect(damage(5, 12)).toBeCloseTo(0.75); expect(damage(5, 0)).toBe(5); });
@@ -133,6 +134,21 @@ describe('багажник', () => {
     g.openLoot(t, '', ''); g.state.trunk = []; g.lootAll(); g.closeLoot(); expect(g.things).not.toContain(t);
   });
 });
+describe('0.10: детали и багажник', () => {
+  it('все вещи квадратные или прямоугольные, квадратные не вращаются', () => {
+    for (const id of keys(ITEMS)) { const sh = ITEMS[id].shape; expect(new Set(sh.map((r) => r.length)).size).toBe(1); expect(sh.join('')).toMatch(/^X+$/); expect(spin(id, 1)).toBe(sh.length === sh[0]!.length ? 0 : 1); }
+  });
+  it('старое сохранение с фигурными вещами открывается', () => {
+    const s = newGame(1); s.trunk = [{ uid: 1, id: 'tools', x: 0, y: 0, rot: 3 }, { uid: 2, id: 'copper', x: 1, y: 0, rot: 2 }, { uid: 3, id: 'part', x: 0, y: 1, rot: 1 }]; const old = JSON.parse(JSON.stringify(s)); for (const v of old.garage) { delete v.wheels; delete v.engine; }
+    const l = loadGame(JSON.stringify(old))!; expect(active(l).wheels).toBe('road'); expect(l.trunk.length + l.stash.length).toBe(3); const seen = new Set<string>(); for (const i of l.trunk) for (const [x, y] of cells(i.id, i.rot)) { const k = `${x + i.x}:${y + i.y}`; expect(seen.has(k)).toBe(false); seen.add(k); }
+  });
+  it('колёса и двигатель покупают один раз', () => {
+    const s = newGame(1); s.money = 300; const p = E.bodyPrice(s, 'wheels', 'field'); expect(p).toBeGreaterThan(30); expect(E.setBody(s, 'wheels', 'field')).toBe(true); expect(s.money).toBe(300 - p); expect(E.setBody(s, 'wheels', 'road')).toBe(true); expect(E.setBody(s, 'wheels', 'field')).toBe(true); expect(s.money).toBe(300 - p);
+  });
+  it('багги быстрый и хрупкий', () => { const b = buildSpec(newVehicle('buggy')), l = buildSpec(newVehicle('light')); expect(b.vmax).toBeGreaterThan(l.vmax * 1.25); expect(b.hp).toBeLessThan(l.hp * 0.7); });
+  it('бандиты почти не повторяются', () => { const rng = new Rng(5), seen = new Set<string>(); for (let i = 0; i < 40; i++) { const { st, spec } = assemble(['jackal', 'miner', 'bull'][i % 3] as 'jackal', 'bandits', i % 3, 'mg', rng); expect(spec.vmax).toBeGreaterThan(30); seen.add([st.kind, st.frame, st.cab, st.bed, st.wheels, st.engine, st.paint].join()); } expect(seen.size).toBeGreaterThan(33); });
+});
+
 describe('кабины, кузова и орудия', () => {
   it('у каждой машины по две новых кабины и два кузова, каждый меняет характеристики', () => {
     for (const k of ['light', 'medium'] as const) { expect(keys(CABS[k])).toHaveLength(3); expect(keys(BEDS[k])).toHaveLength(3); const s = newGame(1); s.garage = [newVehicle(k)]; const seen = new Set<string>(); for (const cab of keys(CABS[k])) for (const bed of keys(BEDS[k])) { Object.assign(active(s), { cab, bed }); const p = specOf(s); seen.add([p.hp, p.vmax, p.armor, p.grid, p.guns].join()); expect(p.guns).toBeLessThanOrEqual(2); } expect(seen.size).toBe(9); }
