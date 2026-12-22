@@ -9,8 +9,8 @@ describe('карта', () => {
     const ids = keys(POIS); expect(ids.length).toBe(8); for (const i of ids) { expect(POIS[i].who).toBeTruthy(); expect(keys(QUESTS).some((q) => QUESTS[q].giver === i), `${i}: нет своего дела`).toBe(true); }
     for (const id of ids) { const p = POIS[id], r = t.nearestRoad(p.x, p.z); expect(t.height(p.x, p.z), id).toBeGreaterThan(0.3); expect(t.riverDist(p.x, p.z), id).toBeGreaterThan(25); if (r) expect(r.d, id).toBeGreaterThan(8); for (const o of ids) if (o !== id) expect(dist2(p, POIS[o]), `${id}-${o}`).toBeGreaterThan(60); expect(t.props.some((q) => q.r > 0 && dist2(q, p) < q.r + 2), `${id} загорожено`).toBe(false); }
   });
-  it('на дороге ничего не стоит, мостов три', () => {
-    expect(t.bridges).toHaveLength(3);
+  it('на дороге ничего не стоит, мостов четыре', () => {
+    expect(t.bridges).toHaveLength(4);
     for (const p of t.props) if (p.r > 0) { const r = t.nearestRoad(p.x, p.z); if (r) expect(r.d, p.kind).toBeGreaterThan(r.road.width / 2 + Math.min(p.r * p.s, 1.2)); }
     for (const r of t.roads) for (let i = 1; i < r.pts.length; i++) expect(Math.abs(t.height(r.pts[i]!.x, r.pts[i]!.z) - t.height(r.pts[i - 1]!.x, r.pts[i - 1]!.z)) / r.step, `${r.id} ${i}`).toBeLessThan(0.35);
     const c: Record<string, number> = {}; for (const p of t.props) c[p.kind] = (c[p.kind] ?? 0) + 1; console.log(JSON.stringify(c), t.props.length, 'поля', t.fields.length);
@@ -19,6 +19,7 @@ describe('карта', () => {
 describe('логова', () => {
   it('стоят вдоль дорог в стороне, вдали от городов и мест', () => {
     console.log('логова', t.bases.length, t.bases.map((b) => `${b.kind}:${Math.round(b.x)},${Math.round(b.z)}`).join(' ')); expect(t.bases.length).toBeGreaterThan(12);
+    const forts = t.bases.filter((b) => b.kind === 'fort'); expect(forts.map((b) => b.fort).sort()).toEqual([0, 1, 2, 3, 4]); for (const a of forts) for (const b of forts) if (a !== b) expect(dist2(a, b)).toBeGreaterThan(450);
     for (const b of t.bases) { const r = t.nearestRoad(b.x, b.z); if (r && b !== t.bases[0]) expect(r.d).toBeGreaterThan(20); for (const id of keys(TOWNS)) expect(dist2(TOWNS[id], b)).toBeGreaterThan(280); for (const id of keys(POIS)) expect(dist2(POIS[id], b), id).toBeGreaterThan(80); }
   });
 });

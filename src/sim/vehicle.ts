@@ -4,6 +4,7 @@ import { ENGINES, WHEELS, type FactionId, type Spec } from './data';
 import type { VehicleState } from './state';
 import { clamp, conj, lerp, rotate, wrap, yawQuat, type Q4, type V3 } from './math';
 import type { Surface, Terrain } from './terrain';
+import type { Seg } from './giants';
 
 export type R = typeof RAPIER;
 export type Faction = 'player' | 'civil' | FactionId;
@@ -33,6 +34,7 @@ export class Vehicle {
   /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null; /** Насколько больнее жжёт огонь того, кто поджёг. */ burnMul = 1; /** Множители из навыков и доработок: сцепление и предел скорости на дороге и вне её, живучесть колёс и деталей. */ gripMul = 1; tops: [number, number] = [1, 1]; wheelTough = 1; partTough = 1; boostTime = 1.6; feel = false; /** Сколько секунд скользить по маслу. */ slick = 0;
   boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 8; dead = false; surrendered = false;
   half: [number, number, number];
+  /** Стоит или едет по сценарию: ворота, турели, громадины. */ rail = false; /** Свои места для башен. */ mounts: V3[] | null = null; /** Части громадины, которые отрывают по одной. */ segs: Seg[] | null = null;
   private world: RAPIER.World;
   private wheelY: number;
 
@@ -71,7 +73,9 @@ export class Vehicle {
   get yaw(): number { const f = this.forward; return Math.atan2(f.x, f.z); }
   toLocal(p: V3): V3 { return rotate(conj(this.rot), { x: p.x - this.pos.x, y: p.y - this.pos.y, z: p.z - this.pos.z }); }
   toWorld(p: V3): V3 { const r = rotate(this.rot, p); return { x: r.x + this.pos.x, y: r.y + this.pos.y, z: r.z + this.pos.z }; }
-  gunMount(i: number): V3 { return mountAt(this.spec.size, i); }
+  /** Снимает машину с колёс: дальше её двигает сценарий. */
+  anchor(api: R) { this.rail = true; this.body.setBodyType(api.RigidBodyType.KinematicPositionBased, true); }
+  gunMount(i: number): V3 { if (this.mounts) return this.mounts[i] ?? this.mounts[0]!; return mountAt(this.spec.size, i); }
   muzzle(i: number): V3 {
     const m = this.gunMount(i), reach = 1.5;
     return this.toWorld({ x: m.x + Math.sin(this.turret) * reach, y: m.y, z: m.z + Math.cos(this.turret) * reach });
@@ -82,6 +86,7 @@ export class Vehicle {
   }
 
   drive(c: Controls, dt: number, terrain: Terrain, powered: boolean) {
+    if (this.rail) return;
     const s = this.spec, p = this.state.parts, f = this.forward, W = WHEELS[this.state.wheels], E = ENGINES[this.state.engine];
     const v = this.vel.x * f.x + this.vel.y * f.y + this.vel.z * f.z;
     this.speed = v;
@@ -154,7 +159,7 @@ export class Vehicle {
   sync(dt: number): number {
     this.prevPos = this.pos; this.prevRot = this.rot;
     this.pos = { ...this.body.translation() }; this.rot = { ...this.body.rotation() };
-    this.lastVel = this.vel; this.vel = { ...this.body.linvel() };
+    this.lastVel = this.vel; if (this.rail) { this.vel = { x: (this.pos.x - this.prevPos.x) / dt, y: 0, z: (this.pos.z - this.prevPos.z) / dt }; return 0; } this.vel = { ...this.body.linvel() };
     if (this.grace > 0) { this.grace -= dt; return 0; }
     return Math.hypot(this.vel.x - this.lastVel.x, this.vel.z - this.lastVel.z);
   }

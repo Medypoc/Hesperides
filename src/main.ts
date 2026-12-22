@@ -77,6 +77,7 @@ async function boot() {
         case 'boom': view.fx.boom(e.pos, e.size); view.shake = Math.min(1.5, view.shake + e.size * 0.7); break;
         case 'crash': view.fx.burst(e.pos, 8, 0xffc65c, 7, 0.25, 0.4); view.shake = Math.min(1.3, view.shake + e.power * 0.05); break;
         case 'say': hud.say(e); break;
+        case 'break': view.smash(e.i); view.fx.chips(e.pos, e.vel, e.kind); break;
         case 'model': view.dirty = true; break;
         case 'save': save(); break;
         case 'defeat': screens.lose(e.text); break;

@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import { idle, type Controls, type Vehicle } from './vehicle';
 import { clamp, dist2, wrap } from './math';
-import { TOWNS, WEAPONS, type QuestId } from './data';
+import { TOWNS, WEAPONS, keys, type BossId, type QuestId, type RivalId } from './data';
 import { HALF } from './terrain';
 import { trait } from './state';
 import { ROLE, type Role } from './gang';
@@ -12,6 +12,7 @@ export type Mood = 'fight' | 'flee' | 'surrender' | 'travel' | 'parked';
 export interface Brain {
   mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; reverse: number; think: number;
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
+  /** Хозяин: громадина, соперник или крепость, и место в ней. */ giant?: BossId; rival?: RivalId; fort?: number; post?: string;
   grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
   truce?: number; warned?: boolean; tier?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Уже разъехался с игроком. */ met?: boolean;
@@ -98,7 +99,7 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   }
   // Затянувшаяся возня никому не нужна: через полторы минуты бандит уезжает.
   if (v.faction === 'bandits' && !b.quest && !b.tag && b.age > 90 * (1 - trait(g.state, 'hidden'))) b.mood = 'flee';
-  for (const id of ['port', 'wells'] as const) if (v.faction === 'bandits' && !v.ally && dist2(TOWNS[id], v.pos) < 125) b.mood = 'flee';
+  for (const id of keys(TOWNS)) if (v.faction === 'bandits' && !v.ally && dist2(TOWNS[id], v.pos) < 125) b.mood = 'flee';
   if (b.mood === 'flee') {
     const home = Math.atan2(-v.pos.x, -v.pos.z);
     const a = Math.hypot(v.pos.x, v.pos.z) > HALF * 0.72 ? home : away;

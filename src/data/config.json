@@ -35,6 +35,8 @@
  "eventMax": 100,
  "meet": { "first": [200, 700], "gap": [900, 1500], "most": 3, "rest": 2600 },
  "lurk": 35,
+ "classLevel": 4, "far": 620, "calm": 480,
+ "rival": { "gap": [2300, 4300] },
  "banditMin": 60,
  "banditMax": 100,
  "maxLevel": 16, "xpSlow": 0.1,

@@ -25,14 +25,16 @@ export interface Style { /** Видно не дальше, метры. */ range?
 
 export class Scatter {
   range: number; /** Доля показанных. */ thin = 1; private swap: number; private shadow: boolean;
-  private cells: [cell: number, from: number, count: number][] = []; private mats: Float32Array; private cols: Float32Array; private near: THREE.InstancedMesh; private far: THREE.InstancedMesh; private keys = [NaN, NaN];
+  private cells: [cell: number, from: number, count: number][] = []; private mats: Float32Array; private cols: Float32Array; private near: THREE.InstancedMesh; private far: THREE.InstancedMesh; private keys = [NaN, NaN]; private at: Int32Array;
   constructor(root: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material, list: Spot[], put: (i: number, m: THREE.Matrix4, c: THREE.Color) => void, o: Style = {}) {
     const n = list.length, order = list.map((p, i) => [Eyes.cell(p.x, p.z), i] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]), m = new THREE.Matrix4(), c = new THREE.Color();
-    this.mats = new Float32Array(n * 16); this.cols = new Float32Array(n * 3); this.range = o.range ?? 1e4; this.swap = o.swap ?? 100; this.shadow = o.shadow ?? true;
-    order.forEach(([cell, i], k) => { put(i, m, c); m.toArray(this.mats, k * 16); c.toArray(this.cols, k * 3); const last = this.cells[this.cells.length - 1]; if (last?.[0] === cell) last[2]++; else this.cells.push([cell, k, 1]); });
+    this.at = new Int32Array(n); this.mats = new Float32Array(n * 16); this.cols = new Float32Array(n * 3); this.range = o.range ?? 1e4; this.swap = o.swap ?? 100; this.shadow = o.shadow ?? true;
+    order.forEach(([cell, i], k) => { this.at[i] = k; put(i, m, c); m.toArray(this.mats, k * 16); c.toArray(this.cols, k * 3); const last = this.cells[this.cells.length - 1]; if (last?.[0] === cell) last[2]++; else this.cells.push([cell, k, 1]); });
     const make = (g: THREE.BufferGeometry, cast: boolean) => { const im = new THREE.InstancedMesh(g, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = cast; im.receiveShadow = true; im.count = 0; im.visible = false; root.add(im); return im; };
     this.near = make(geo, this.shadow); this.far = make(o.far ?? geo, false);
   }
+  /** Убирает один предмет: его сломали. */
+  hide(i: number) { const k = this.at[i]! * 16; for (let j = 0; j < 12; j++) this.mats[k + j] = 0; this.keys = [NaN, NaN]; }
   /** Ближние держим со всех сторон, иначе пропадут тени от того, что за спиной. Дальние только в кадре. */
   step(e: Eyes) {
     const all = e.shadows && this.shadow, reach = Math.min(this.range, e.sight), pick = [NEAR, FAR]; let a = 0, b = 0, ha = 0, hb = 0;

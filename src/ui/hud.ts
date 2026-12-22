@@ -1,6 +1,6 @@
 /** Приборы в дороге. Постоянно видны скорость, топливо, прочность, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
 import type { Game, Out } from '../sim/game';
-import { AMMO, CFG, FACTIONS, GADGETS, POIS, TOWNS, WEAPONS, keys, type FactionId } from '../sim/data';
+import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, TOWNS, WEAPONS, keys, type BossId, type FactionId } from '../sim/data';
 import { dueSum } from '../sim/economy';
 import { ROLE_NAME } from '../sim/gang';
 import { stock, xpFor } from '../sim/state';
@@ -24,17 +24,18 @@ const HOLD = 6;
 export class Hud {
   /** Зажат Tab: показать все таблички. */
   all = false; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = '';
-  private map: HTMLCanvasElement; private zones: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); private seen = new Set<string>(); private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
+  private map: HTMLCanvasElement; private zones: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
   constructor(private g: Game, private view: View) {
     $('hud').innerHTML = `${DEFS}
       <div class="top"><div class="tag" id="tMoney"><b id="money"></b><span id="debt"></span></div><div class="tag" id="tDay"><span id="clock"></span></div><div class="tag" id="tLvl"><span id="lvl"></span><i class="bar"><i id="xp"></i></i></div><div class="tag" id="tStock"><span id="stock"></span></div><div class="tag" id="tZone"><span id="zone"></span></div><div class="tag" id="tJobs"><div id="jobs"></div></div></div>
       <div class="side"><div class="compass"><canvas id="mini" width="200" height="200" aria-label="Карта вокруг машины"></canvas></div><div id="goal"></div></div>
       <div id="chat" aria-live="polite"></div>
-      <div id="hint"></div><div id="prompt"></div>
+      <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="hint"></div><div id="prompt"></div>
       <div class="dash"><div id="dSpeed"></div><div id="dFuel"></div><div id="dHp"></div></div><div id="guns"></div>`;
     $('dHp').innerHTML = dial({ id: 'hpD', label: 'Прочность и броня', marks: ['', '', ''], minor: 5, warn: [0, 0.3], dark: true, body: '<g class="car" transform="translate(51 38) scale(.64)"><path id="aA" d="M20 15 Q45 5 70 15 Q78 20 78 32 V102 Q78 116 66 116 H24 Q12 116 12 102 V32 Q12 20 20 15 Z"/><rect x="24" y="22" width="42" height="86" rx="6" class="hull"/><rect id="pE" x="32" y="27" width="26" height="20" rx="3"/><circle id="pG" cx="45" cy="70" r="10"/><rect id="pL1" x="18" y="32" width="8" height="18" rx="2"/><rect id="pL2" x="18" y="82" width="8" height="18" rx="2"/><rect id="pR1" x="64" y="32" width="8" height="18" rx="2"/><rect id="pR2" x="64" y="82" width="8" height="18" rx="2"/></g><text class="read" id="hpn" x="80" y="138"></text>' });
     this.map = document.createElement('canvas'); this.zones = document.createElement('canvas'); this.paintMap();
     for (let i = 0; i < 26; i++) { const e = document.createElement('div'); e.className = 'pop'; this.labels.append(e); this.pool.push(e); }
+    for (let i = 0; i < 14; i++) { const e = document.createElement('div'); e.className = 'seg'; e.innerHTML = '<i></i><span></span>'; e.hidden = true; this.labels.append(e); this.segs.push(e); }
     this.reticle = document.createElement('div'); this.reticle.className = 'ret'; this.lead = document.createElement('div'); this.lead.className = 'lead'; this.barrel = document.createElement('div'); this.barrel.className = 'barrel'; this.labels.append(this.reticle, this.lead, this.barrel);
   }
   private set(id: string, v: string) { const e = $(id); if (e.dataset.v !== v) { e.dataset.v = v; e.innerHTML = v; return true; } return false; }
@@ -72,6 +73,9 @@ export class Hud {
       const P = POIS[id], seen = g.state.pois.includes(id); if (!full && Math.hypot(X(P.x) - W / 2, Z(P.z) - W / 2) > W / 2 - 8) continue;
       dot(P, seen ? '#f4ecd8' : '#6d6250', full ? 6 : 5); if (full) { x.font = '700 24px "PT Sans Narrow",sans-serif'; text(P, `${P.name}${seen && g.quests.mark(id) === '!' ? ' !' : ''}`); }
     }
+    const skull = (a: { x: number; z: number }, c: string, big: boolean) => { const [u, v, out] = edge(a); if (out && !full) return; const r = big ? 12 : 8; x.beginPath(); x.moveTo(u, v - r); x.lineTo(u + r, v + r * 0.8); x.lineTo(u - r, v + r * 0.8); x.closePath(); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
+    for (const b of g.forts.list()) skull(b, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c', full);
+    for (const id of keys(BOSSES)) if (g.giants.known(id) && !g.giants.done(id)) { const w = g.giants.where(id); skull(w, '#7a3f8c', true); if (full) text(w, BOSSES[id].name); }
     for (const t of g.quests.targets()) { const [u, v] = edge(t), r = full ? 11 : 7; x.save(); x.translate(u, v); x.rotate(Math.PI / 4); x.fillStyle = t.story ? '#f3cf4a' : '#8fe0d8'; x.strokeStyle = '#1c2422'; x.lineWidth = 2.5; x.fillRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.strokeRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.restore(); }
     for (const t of g.things) if (t.event) dot(t, '#ffffff', 5); else if (t.kind === 'pile') dot(t, '#c9a15c', 6);
     for (const n of g.npcs) if (n.v.faction === 'bandits' || n.brain.provoked) dot(n.v.pos, '#e5533a', 5); else dot(n.v.pos, n.v.faction === 'civil' ? '#d8d2c0' : FACTIONS[n.v.faction as FactionId].color, 4);
@@ -81,9 +85,9 @@ export class Hud {
 
   /** Реплика встречного: облачко над машиной и строка в ленте слева. */
   say(e: Extract<Out, { type: 'say' }>) {
-    const color = e.faction === 'civil' || e.faction === 'player' ? '#e6dfcc' : FACTIONS[e.faction as FactionId].color, who = e.faction === 'civil' || e.faction === 'player' ? 'Мирный' : FACTIONS[e.faction as FactionId].short;
-    let b = this.talk.get(e.id); if (!b) { b = { el: document.createElement('div'), t: 0 }; b.el.className = 'bubble'; this.labels.append(b.el); this.talk.set(e.id, b); } b.el.textContent = e.text; b.el.style.borderColor = color; b.t = 3 + e.text.length * 0.045;
-    const line = document.createElement('p'), n = document.createElement('b'), box = $('chat'); n.textContent = `${e.name}, ${who}: `; n.style.color = color; line.append(n, e.text); box.append(line); while (box.children.length > 5) box.firstChild!.remove(); setTimeout(() => line.classList.add('old'), 14000);
+    const color = e.faction === 'civil' || e.faction === 'player' ? '#e6dfcc' : FACTIONS[e.faction as FactionId].color, who = e.faction === 'player' ? '' : e.faction === 'civil' ? 'Мирный' : FACTIONS[e.faction as FactionId].short;
+    let b = this.talk.get(e.id); if (e.faction !== 'player') { if (!b) { b = { el: document.createElement('div'), t: 0 }; b.el.className = 'bubble'; this.labels.append(b.el); this.talk.set(e.id, b); } b.el.textContent = e.text; b.el.style.borderColor = color; b.t = 3 + e.text.length * 0.045; }
+    const line = document.createElement('p'), n = document.createElement('b'), box = $('chat'); n.textContent = `${e.name}${who && `, ${who}`}: `; n.style.color = color; line.append(n, e.text); box.append(line); while (box.children.length > 5) box.firstChild!.remove(); setTimeout(() => line.classList.add('old'), 14000);
   }
 
   pop(e: Extract<Out, { type: 'hit' }>) {
@@ -101,9 +105,9 @@ export class Hud {
     for (const n of g.npcs) {
       const v = n.v, p = this.view.project({ x: v.pos.x, y: v.pos.y + v.half[1] + 2, z: v.pos.z }); ids.add(v.id); let el = this.bars.get(v.id);
       if (!el) { el = document.createElement('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.innerHTML = `<span>${esc(n.brain.name ?? v.spec.name)}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small>`; this.labels.append(el); this.bars.set(v.id, el); }
-      const calm = v.ally || (v.faction !== 'bandits' && !n.brain.provoked); const show = p.on && (!calm || dist2(v.pos, g.player.pos) < 75); el.hidden = !show; const b = this.talk.get(v.id); if (b) { b.t -= dt; b.el.hidden = !p.on; b.el.style.transform = `translate(${p.x}px,${p.y - 34}px) translate(-50%,-100%)`; } if (!show) continue; el.classList.toggle('calm', calm && v.state.hp >= v.spec.hp); el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-100%)`; (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
+      const calm = v.ally || (v.faction !== 'bandits' && !n.brain.provoked); const show = p.on && !v.segs && v.state.kind !== 'gate' && (!calm || dist2(v.pos, g.player.pos) < 75); el.hidden = !show; const b = this.talk.get(v.id); if (b) { b.t -= dt; b.el.hidden = !p.on; b.el.style.transform = `translate(${p.x}px,${p.y - 34}px) translate(-50%,-100%)`; } if (!show) continue; el.classList.toggle('calm', calm && v.state.hp >= v.spec.hp); el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-100%)`; (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
       const st = v.state.parts, note = v.surrendered ? 'сдаётся' : v.fire > 0 ? 'горит' : n.brain.mood === 'flee' ? 'уходит' : st.gun <= 0.12 ? 'орудие разбито' : Math.min(st.wheelL, st.wheelR) < 0.4 ? 'пробито колесо' : st.engine < 0.4 ? 'двигатель повреждён' : ''; const s = el.querySelector('small')!; if (s.textContent !== note) s.textContent = note;
-      const hostile = !v.ally && (v.faction === 'bandits' || !!n.brain.provoked), d = Math.hypot(p.x - mx, p.y - my); if (hostile && d < 330 && d < best) { best = d; aimed = n; }
+      const hostile = !v.ally && !v.segs && (v.faction === 'bandits' || !!n.brain.provoked), d = Math.hypot(p.x - mx, p.y - my); if (hostile && d < 330 && d < best) { best = d; aimed = n; }
     }
     for (const [id, el] of this.bars) if (!ids.has(id)) { el.remove(); this.bars.delete(id); }
     for (const [id, b] of this.talk) if (b.t <= 0 || !ids.has(id)) { b.el.remove(); this.talk.delete(id); }
@@ -113,9 +117,19 @@ export class Hud {
     // В виде от третьего лица отдельная метка показывает, куда уже довернулась башня.
     const R = Math.max(12, dist2(g.aim, pl.pos)), yaw = pl.yaw + pl.turret, gp = this.view.project({ x: pl.pos.x + Math.sin(yaw) * R, y: g.aim.y, z: pl.pos.z + Math.cos(yaw) * R }); this.barrel.hidden = !this.view.chase || !gp.on || off < 0.03; this.barrel.style.transform = `translate(${gp.x}px,${gp.y}px)`;
     this.lead.hidden = !aimed; if (aimed) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? 'mg'].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
-    if ((this.slow -= dt) > 0) return; this.slow = 0.08; this.panel();
+    this.boss(mx, my); if ((this.slow -= dt) > 0) return; this.slow = 0.08; this.panel();
   }
 
+  /** Полоса громадины и метки на частях, которые ещё можно оторвать. */
+  private boss(mx: number, my: number) {
+    const g = this.g, id = g.giants.awake, el = $('boss'); el.hidden = !id; let k = 0;
+    if (id) {
+      const cars = g.giants.cars(id), all = cars.flatMap((n) => (n.v.segs ?? []).map((q) => ({ q, v: n.v }))).filter((a) => a.q.hp > 0); let best = 60, near = -1; const at = all.slice(0, this.segs.length).map(({ q, v }, i) => { const p = this.view.project(v.toWorld(q.at)), d = Math.hypot(p.x - mx, p.y - my); if (p.on && d < best) { best = d; near = i; } return p; });
+      for (const [i, p] of at.entries()) { const e = this.segs[i]!, q = all[i]!.q; e.hidden = !p.on; e.style.transform = `translate(${p.x}px,${p.y}px)`; e.classList.toggle('on', i === near); e.style.setProperty('--k', String(q.hp / q.max)); const s = e.lastElementChild!; if (s.textContent !== q.name) s.textContent = q.name; } k = at.length;
+      const core = cars.reduce((n, c) => n + Math.max(0, c.v.state.hp), 0), max = cars.reduce((n, c) => n + c.v.spec.hp, 0) || 1; el.children[0]!.textContent = BOSSES[id as BossId].name; (el.querySelector('.bar i') as HTMLElement).style.width = `${(core / max) * 100}%`; const open = g.giants.exposed(id); el.classList.toggle('bare', open > 0.5); const t = all.length ? `Броня гасит ${Math.round((1 - open) * 100)} % урона по корпусу. Отрывайте части, осталось: ${all.length}` : 'Частей не осталось, добивайте корпус'; if (el.children[2]!.textContent !== t) el.children[2]!.textContent = t;
+    }
+    for (; k < this.segs.length; k++) this.segs[k]!.hidden = true;
+  }
   private panel() {
     const g = this.g, s = g.state, v = g.player.state, sp = g.player.spec, room = sp.grid[0] * sp.grid[1], full = used(s.trunk), parts = stock(s, 'part');
     // Шкалы зависят от машины: перерисовываем циферблаты только при её смене.

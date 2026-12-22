@@ -17,17 +17,25 @@ const RECIPES: Partial<Record<VehicleKind, Recipe>> = {
 };
 const NICK: Record<CabId, string> = { stock: '', swift: 'Быстрый ', heavy: 'Толстолобый ' };
 
+/** Машина по заданному рецепту: соперники и их друзья. Уровень игрока делает её крепче и точнее. */
+export function assembleAs(R: { kind: VehicleKind; frame: OwnKind; cab: CabId; bed: BedId; wheels: WheelId; engine: EngineId; ram: VehicleState['ram']; gadget: VehicleState['gadget']; gun: GunId; paint: PaintId; hp: number; name: string }, level: number): { st: VehicleState; spec: Spec } {
+  const st = newVehicle(R.kind, [R.gun]), up = level >= 12 ? 2 : level >= 8 ? 1 : 0; Object.assign(st, { frame: R.frame, cab: R.cab, bed: R.bed, wheels: R.wheels, engine: R.engine, ram: R.ram, gadget: R.gadget, paint: R.paint, upgrades: { engine: up, armor: up } });
+  if (BEDS[R.frame][R.bed].guns && level >= 9) st.guns.push(level >= 13 ? 'hmg' : 'mg'); const spec = specFrom(VEHICLES[R.kind], st, R.frame); spec.name = R.name; spec.hp = Math.round(spec.hp * R.hp * (1 + level * 0.05)); spec.armor += up; return { st, spec };
+}
+/** Характеристики чужой машины: основа вида плюс половина прибавок от деталей. */
+function specFrom(b: Spec, st: VehicleState, frame: OwnKind): Spec {
+  const F = VEHICLES[frame], cab = CABS[frame][st.cab], bed = BEDS[frame][st.bed], W = WHEELS[st.wheels], E = ENGINES[st.engine], thin = frame === 'buggy';
+  return { ...b, name: `${NICK[st.cab]}${b.name}`, size: F.size, wheelRadius: F.wheelRadius, track: F.track, wheelbase: F.wheelbase, guns: st.guns.length,
+    hp: Math.round(b.hp * (thin ? 0.78 : 1) + (cab.hp + bed.hp) * 0.5), armor: Math.max(0, b.armor + Math.min(1, cab.armor) - (thin ? 1 : 0)), mass: b.mass * (thin ? 0.8 : 1) + (cab.mass + bed.mass) * 0.5,
+    vmax: (b.vmax * (thin ? 1.12 : 1) + cab.vmax * 0.5) * (1 + W.vmax + E.vmax * 0.5), accel: (b.accel + cab.accel * 0.4) * (0.6 + 0.4 * E.pull), steer: b.steer * W.steer };
+}
 export function assemble(kind: VehicleKind, faction: Faction, tier: number, gun: GunId, rng: Rng, role: Role = ROLE[kind] ?? 'flank'): { st: VehicleState; spec: Spec } {
   const st = newVehicle(kind, [gun]), R = RECIPES[kind], b = VEHICLES[kind]; if (!R) return { st, spec: { ...b } };
-  const pick = <T,>(l: T[]) => l[Math.min(l.length - 1, rng.int(0, 1 + tier))]!, frame = pick(R.frame), F = VEHICLES[frame];
+  const pick = <T,>(l: T[]) => l[Math.min(l.length - 1, rng.int(0, 1 + tier))]!, frame = pick(R.frame);
   Object.assign(st, { frame, cab: pick(R.cab), bed: pick(R.bed), wheels: pick(R.wheels), engine: pick(R.engine), upgrades: { engine: 0, armor: tier > 1 ? rng.int(0, tier) : 0 } });
   st.ram = role === 'ram' ? (kind === 'bull' ? 'plow' : 'spikes') : 'none'; st.gadget = role === 'mine' ? (tier > 0 && rng.chance(0.4) ? 'oil' : 'mines') : role === 'far' && tier > 0 ? 'smoke' : 'none';
   if (faction === 'bandits') st.paint = rng.pick(keys(PAINTS).filter((p) => PAINTS[p].gang)) as PaintId;
-  const cab = CABS[frame][st.cab], bed = BEDS[frame][st.bed], W = WHEELS[st.wheels], E = ENGINES[st.engine], thin = frame === 'buggy';
   // На кузове с турелью в диких землях стоит второе орудие.
-  if (bed.guns && tier >= 2 && kind !== 'miner') st.guns.push('mg');
-  const spec: Spec = { ...b, name: `${NICK[st.cab]}${b.name}`, size: F.size, wheelRadius: F.wheelRadius, track: F.track, wheelbase: F.wheelbase, guns: st.guns.length,
-    hp: Math.round(b.hp * (thin ? 0.78 : 1) + (cab.hp + bed.hp) * 0.5), armor: Math.max(0, b.armor + Math.min(1, cab.armor) - (thin ? 1 : 0)), mass: b.mass * (thin ? 0.8 : 1) + (cab.mass + bed.mass) * 0.5,
-    vmax: (b.vmax * (thin ? 1.12 : 1) + cab.vmax * 0.5) * (1 + W.vmax + E.vmax * 0.5), accel: (b.accel + cab.accel * 0.4) * (0.6 + 0.4 * E.pull), steer: b.steer * W.steer };
-  return { st, spec };
+  if (BEDS[frame][st.bed].guns && tier >= 2 && kind !== 'miner') st.guns.push('mg');
+  return { st, spec: specFrom(b, st, frame) };
 }

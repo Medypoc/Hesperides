@@ -1,5 +1,5 @@
 /** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GOODS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
 import { STASH, active, addXp, ammoMax, buildSpec, changeRep, deed, give, has, keep, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, canStow, fits, repack, stow, type Item, type ItemId, type Size } from './trunk';
 import { trimWorth, type Trim } from './gear';
@@ -17,7 +17,7 @@ export const perk = (s: GameState, f: FactionId) => (s.rep[f] >= 25 ? 0.85 : 1);
 /** Средняя цена: зависит от города и от того, сколько товара игрок недавно купил или продал. */
 export function midPrice(s: GameState, t: TownId, g: GoodId): number {
   const good = GOODS[g];
-  return good.base * (t === 'port' ? good.port : good.wells) * (1 + (s.market[t][g] ?? 0));
+  return good.base * good[t] * (1 + (s.market[t][g] ?? 0));
 }
 export function buyPrice(s: GameState, t: TownId, g: GoodId): number {
   return Math.max(1, Math.round(midPrice(s, t, g) * (1 + CFG.spread) * (has(s, 'haggle') ? 0.96 : 1) * Math.max(1, discount(s))));
@@ -85,7 +85,7 @@ export function repair(s: GameState): PayResult {
   v.hp = specOf(s).hp; v.parts = { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }; s.leak = false;
   return how;
 }
-export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * (t === 'wells' ? 0.8 : 1) * discount(s) * (1 + trait(s, 'fuel'));
+export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * (t === 'wells' ? 0.8 : t === 'crown' ? 1.15 : 1) * discount(s) * (1 + trait(s, 'fuel'));
 export function refuel(s: GameState, t: TownId): number {
   const v = active(s), p = fuelPrice(s, t);
   const litres = Math.min(specOf(s).tank - v.fuel, s.money / p);
@@ -221,7 +221,7 @@ export function buyVehicle(s: GameState, k: VehicleKind): boolean {
 }
 export function switchVehicle(s: GameState, i: number): boolean {
   const v = s.garage[i];
-  if (!v || i === s.active) return false;
+  if (!v || i === s.active || s.contracts.some((c) => c.cls && !c.lost && (c.cls === 'heavy') !== (v.kind === 'medium'))) return false;
   const trunk = repackIf(s.trunk, buildSpec(v, perks(s)).grid); if (!trunk) return false;
   s.trunk = trunk; s.active = i;
   return true;
@@ -277,6 +277,10 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
       ? base({ type: 'hunt', to, title: 'Охота на бандита', text: 'Подбить или заставить сдаться одну бандитскую машину. Награда ждёт в любом городе.', pay: pay(rng.int(38, 46)), xp: 55, need: 1, progress: 0 })
       : base({ type: 'salvage', to, title: 'Металл для верфи', text: 'Привезти 5 металлолома в любой город. Он лежит там, где кому-то не повезло.', pay: pay(30), xp: 40, need: 5 }));
   }
+  // Работа под машину: где-то пролезет только лёгкая, где-то вытянет только тяжёлая.
+  if (s.level >= CFG.classLevel && repTier(s.rep.company).contracts) list.push(rng.chance(0.5)
+    ? base({ type: 'express', cls: 'light', to, title: rng.pick(['Сыворотка для лазарета', 'Чертежи под сиденьем', 'Живые почтовые голуби']), text: 'Нужна лёгкая машина: ехать быстро и никого не дожидаться.', item: 'packet', pay: pay(rng.int(112, 128)), xp: 80, timeLeft: 235 })
+    : base({ type: 'delivery', cls: 'heavy', to, title: rng.pick(['Турбина для насосной', 'Колокол для часовни', 'Сейф без ключа']), text: 'Нужна тяжёлая машина: лёгкую этот груз раздавит вместе с водителем.', item: 'bulky', pay: pay(rng.int(176, 200)), xp: 110 }));
   list.push(base({ type: 'duty', to, title: 'Дежурный рейс', text: 'Мешок казённых бумаг. Платят мало, зато Компания заправит 12 литров и залатает машину в долг.', item: 'sack', pay: 26, xp: 30 }));
   return list;
 }
@@ -285,6 +289,7 @@ const isCargo = (k: Contract) => k.type === 'delivery' || k.type === 'express' |
 export function refuse(s: GameState, c: Contract): string | null {
   if (isCargo(c) && s.contracts.some((k) => isCargo(k) && !k.lost)) return 'Вы уже везёте чужой груз. Один груз за рейс';
   if (!isCargo(c) && s.contracts.filter((k) => !isCargo(k)).length >= 3) return 'Не больше трёх поручений сразу';
+  if (c.cls && (c.cls === 'heavy') !== (active(s).kind === 'medium')) return c.cls === 'heavy' ? 'Нужна тяжёлая машина: «Мул»' : 'Нужна лёгкая машина: «Кузнечик» или «Стрекоза»';
   if (c.item && !room(s, c.item)) return 'Не хватает места в багажнике';
   return null;
 }
@@ -340,7 +345,7 @@ export function settle(s: GameState, t: TownId): { done: Settled[]; ups: number 
     if (!ok) return true;
     if (c.type === 'salvage') s.scrap -= c.need!;
     s.trunk = s.trunk.filter((i) => i.contract !== c.id);
-    const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = late ? Math.round(c.pay / 2) : c.pay;
+    const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = Math.round((late ? c.pay / 2 : c.pay) * (1 - (s.gunner ? GUNNERS[s.gunner].share : 0)));
     s.money += pay; s.stats.earned += pay; s.stats.trips++; deed(s, 'trip'); if (c.type === 'smuggle') deed(s, 'smuggle');
     ups += addXp(s, late ? c.xp / 2 : c.xp);
     changeRep(s, c.faction ?? 'company', late ? 0 : c.type === 'duty' ? 1 : c.giver ? 5 : 3);
@@ -351,7 +356,7 @@ export function settle(s: GameState, t: TownId): { done: Settled[]; ups: number 
 }
 /** Поражение: груз остаётся на месте боя, ремонт оплачивается, машина и детали сохраняются. */
 export function defeat(s: GameState, x: number, z: number): { town: TownId; cost: number; debt: number; lostGoods: number } {
-  const dp = Math.hypot(TOWNS.port.x - x, TOWNS.port.z - z), dw = Math.hypot(TOWNS.wells.x - x, TOWNS.wells.z - z), town: TownId = dp < dw ? 'port' : 'wells';
+  const town = townNear({ x, z });
   // Запчасти и вещи по заданиям остаются у вас, остальное лежит на месте боя.
   const left = s.trunk.filter((i) => i.quest === undefined && ITEMS[i.id].kind !== 'part'), lostGoods = left.length;
   if (lostGoods) {

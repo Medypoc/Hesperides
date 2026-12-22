@@ -14,7 +14,7 @@ export class Director {
   convoy: { truck: number; foes: number[]; joined: boolean; wait: boolean; asked: boolean } | null = null; /** Сколько бандиты уже ждут, пока игрок отвернётся или подъедет к логову. */ private lurk = 0; private look = 0;
   constructor(private g: Game) {}
 
-  busy(): boolean { return !!this.convoy || this.g.things.some((t) => t.event) || this.g.hostiles().length > 0; }
+  busy(): boolean { return !!this.convoy || !!this.g.giants.awake || this.g.forts.alarm !== null || !!this.g.rivals.car() || this.g.things.some((t) => t.event) || this.g.hostiles().length > 0; }
 
   step(dt: number) {
     const g = this.g, p = g.player;
@@ -23,9 +23,10 @@ export class Director {
       if (!this.busy()) {
         this.toEvent -= dt;
         // Груз, ночь и дикие земли привлекают внимание: бандиты появляются чаще.
-        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (1 + g.danger(p.pos.x, p.pos.z) * 0.22 + (count(g.state, 'whiskey') ? 0.25 : 0) + (g.isNight() ? 0.3 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 170) ? 0.5 : 0));
+        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (g.forts.calm(p.pos) ? 0.5 : 1) * (1 + g.danger(p.pos.x, p.pos.z) * 0.22 + (count(g.state, 'whiskey') ? 0.25 : 0) + (g.isNight() ? 0.3 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 170) ? 0.5 : 0));
       }
       if (this.toEvent <= 0) { this.toEvent = g.rng.range(CFG.eventMin, CFG.eventMax); this.fire(); }
+      else if (this.toBandit <= 0 && g.rng.chance(trait(g.state, 'spot') * dt * 4)) { this.toBandit = 45; this.lurk = 0; g.note('«Засада за поворотом. Берите левее», — говорит сержант Сингх. Объехали.', 'good'); }
       else if (this.toBandit <= 0 && (this.look -= dt) <= 0) { this.look = 0.5; this.lurk += 0.5; if (this.raid()) { this.lurk = 0; this.toBandit = g.rng.range(CFG.banditMin, CFG.banditMax); } }
     }
     this.watchConvoy();
@@ -44,7 +45,7 @@ export class Director {
   /** Бандиты выезжают из ближнего логова. Если логова рядом долго нет, приезжают из-за холма. */
   private raid(): boolean {
     const g = this.g, p = g.player.pos, f = g.player.forward;
-    const near = g.terrain.bases.map((b) => ({ b, d: dist2(b, p), k: ((b.x - p.x) * f.x + (b.z - p.z) * f.z) / (dist2(b, p) || 1) })).filter((n) => n.d > 60 && n.d < 235 && n.k > -0.5).sort((a, b) => b.k - a.k);
+    const near = g.terrain.bases.filter((b) => b.kind !== 'fort').map((b) => ({ b, d: dist2(b, p), k: ((b.x - p.x) * f.x + (b.z - p.z) * f.z) / (dist2(b, p) || 1) })).filter((n) => n.d > 60 && n.d < 235 && n.k > -0.5).sort((a, b) => b.k - a.k);
     for (const { b } of near) if (this.ambush(undefined, { x: b.x, z: b.z, r0: 5, r1: 17, from: b.kind === 'den' ? 'с базы' : 'из развалин' })) return true;
     return this.lurk > CFG.lurk && this.ambush(undefined, { x: p.x, z: p.z, r0: 110, r1: 230 });
   }

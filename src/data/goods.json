@@ -1,7 +1,7 @@
 {
-  "tins": {"name": "Консервы", "base": 14, "port": 0.8, "wells": 1.28, "color": "#b9c4bd"},
-  "tools": {"name": "Инструменты", "base": 30, "port": 0.84, "wells": 1.2, "color": "#5b8a94"},
-  "oil": {"name": "Нефть", "base": 17, "port": 1.26, "wells": 0.78, "color": "#3a3734"},
-  "copper": {"name": "Медь", "base": 38, "port": 1.18, "wells": 0.86, "color": "#c0714a"},
-  "whiskey": {"name": "Виски", "base": 64, "port": 0.8, "wells": 1.32, "color": "#8e4a2c", "illegal": true}
+  "tins": {"name": "Консервы", "base": 14, "port": 0.8, "wells": 1.28, "crown": 1.16, "color": "#b9c4bd"},
+  "tools": {"name": "Инструменты", "base": 30, "port": 0.84, "wells": 1.2, "crown": 0.86, "color": "#5b8a94"},
+  "oil": {"name": "Нефть", "base": 17, "port": 1.26, "wells": 0.78, "crown": 1.3, "color": "#3a3734"},
+  "copper": {"name": "Медь", "base": 38, "port": 1.18, "wells": 0.86, "crown": 1.2, "color": "#c0714a"},
+  "whiskey": {"name": "Виски", "base": 64, "port": 0.8, "wells": 1.32, "crown": 1.02, "color": "#8e4a2c", "illegal": true}
 }

@@ -22,6 +22,10 @@ import tunes from '../data/tunes.json';
 import named from '../data/named.json';
 import style from '../data/style.json';
 import paints from '../data/paints.json';
+import bosses from '../data/bosses.json';
+import forts from '../data/forts.json';
+import rivals from '../data/rivals.json';
+import gunners from '../data/gunners.json';
 import chatter from '../data/chatter.json';
 import epilogue from '../data/epilogue.json';
 import config from '../data/config.json';
@@ -45,6 +49,9 @@ export type TuneId = keyof typeof tunes;
 export type NamedId = keyof typeof named;
 export type EmblemId = keyof typeof style.emblems;
 export type TrophyId = keyof typeof style.trophies;
+export type BossId = keyof typeof bosses;
+export type RivalId = keyof typeof rivals;
+export type GunnerId = keyof typeof gunners;
 export type AmmoId = keyof typeof ammo;
 export type GoodId = keyof typeof goods;
 export type UpgradeId = keyof typeof upgrades;
@@ -66,7 +73,7 @@ export interface Weapon {
 }
 export interface Cab { name: string; about: string; price: number; hp: number; armor: number; vmax: number; accel: number; mass: number }
 export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number }
-export interface Good { name: string; base: number; port: number; wells: number; color: string; illegal?: boolean }
+export interface Good { name: string; base: number; port: number; wells: number; crown: number; color: string; illegal?: boolean }
 /** Место с собственной историей: хозяин, его слова и дело. */
 export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Реплики, которые зависят от поступков. */ says?: Line[] }
 export interface Line { if?: string; text: string }
@@ -105,6 +112,15 @@ export const AFFIXES = affixes as unknown as Record<AffixId, { for: 'gun' | 'giz
 export const TUNES = tunes as unknown as Record<TuneId, { for: 'gun' | 'cab' | 'bed' | 'wheels' | 'engine'; name: string; text: string; parts: number; money: number; fx: Record<string, number>; skip?: GunId[] }>;
 /** Именные вещи: каждая одна на весь континент. from говорит, у кого её искать. */
 export const NAMED = named as unknown as Record<NamedId, { item: ItemId; name: string; text: string; story: string; fx: Record<string, number>; from: string }>;
+/** Громадина: одна или несколько машин, у каждой свои башни и части, которые отрывают по одной. */
+export interface Boss { name: string; level: number; money: number; xp: number; speed: number; range: number; home: number[] | null; track: boolean; rumor: string; wake: string; end: string; cars: { kind: VehicleKind; guns: string[]; mounts: number[][]; segs: { id: string; name: string; hp: number; at: number[]; r: number[]; role: string; gun?: number }[] }[] }
+export const BOSSES = bosses as unknown as Record<BossId, Boss>;
+export const FORTS = forts;
+/** Именной соперник: своя сборка машины, своё ремесло и слова на каждую встречу. */
+export interface Rival { name: string; level: number; look: string[]; kind: VehicleKind; frame: OwnKind; cab: CabId; bed: BedId; wheels: WheelId; engine: EngineId; ram: RamId; gadget: GadgetId; gun: GunId; role: 'ram' | 'far' | 'mine' | 'flank'; paint: PaintId; hp: number; stake: number; twin?: string; hello: string; again: string; won: string; lost: string; fall: string; run: string; rumor: string }
+export const RIVALS = rivals as unknown as Record<RivalId, Rival>;
+export interface Gunner { name: string; town: TownId; look: string[]; level: number; fee: number; share: number; fx: Record<string, number>; perk: string; about: string; lines: Record<'start' | 'kill' | 'hurt' | 'night' | 'idle' | 'boss', string[]> }
+export const GUNNERS = gunners as unknown as Record<GunnerId, Gunner>;
 export const EMBLEMS = style.emblems, TROPHIES = style.trophies;
 export const TOWNS = towns;
 export const POIS = pois as unknown as Record<PoiId, Poi>;
@@ -138,4 +154,6 @@ export const CHATTER = chatter;
 export const EPILOGUE = epilogue as unknown as { endings: Record<string, { title: string; text: string }>; heroes: Line[][] };
 export const isPlace = (w: Who): w is PoiId => w in POIS;
 export const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];
+/** Главный торговый сосед. */
 export const otherTown = (t: TownId): TownId => (t === 'port' ? 'wells' : 'port');
+export const townNear = (p: { x: number; z: number }): TownId => keys(TOWNS).reduce((a, b) => (Math.hypot(TOWNS[b].x - p.x, TOWNS[b].z - p.z) < Math.hypot(TOWNS[a].x - p.x, TOWNS[a].z - p.z) ? b : a));

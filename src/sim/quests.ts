@@ -5,9 +5,12 @@ import { active, changeRep, count, give, holds, keep, mark as remember, room, st
 import { jobHint, jobSlots, takeJob } from './economy';
 import type { Vehicle } from './vehicle';
 import { dist2 } from './math';
+import type { Road } from './terrain';
 
 export interface Target { id: QuestId; x: number; z: number; label: string; story: boolean }
 /** Герои, у которых есть своя ветвь. */
+/** Начало или конец дороги. */
+const pts0 = (r: Road, end: 0 | 1) => r.pts[end ? r.pts.length - 1 : 0]!;
 export const HEROES: CharId[] = ['doe', 'marta', 'osip', 'ruth'];
 
 export class Quests {
@@ -131,7 +134,7 @@ export class Quests {
     if (!n) {
       if (d > 45 && !early) return;
       const r = g.terrain.nearestRoad(st.x!, st.z!); if (!r) return;
-      const pts = r.road.pts, dir = st.to === 'wells' ? 1 : -1, a = pts[r.i]!, b = pts[r.i + dir * 3]!, t = g.spawnNpc('hauler', 'civil', a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), 'parked', 1, { tough: 1.6, tier: 1 });
+      const pts = r.road.pts, dir = dist2(pts0(r.road, 1), to) < dist2(pts0(r.road, 0), to) ? 1 : -1, a = pts[r.i]!, b = pts[r.i + dir * 3]!, t = g.spawnNpc('hauler', 'civil', a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), 'parked', 1, { tough: 1.6, tier: 1 });
       t.v.ally = true; t.v.spec = { ...t.v.spec, name: st.names![0]! }; Object.assign(t.brain, { quest: id, name: st.names![0], road: r.road, roadI: r.i, roadDir: dir, cruise: 11.5 }); return;
     }
     if (n.brain.mood === 'parked') { if (d < 45) { n.brain.mood = 'travel'; n.brain.tag = 'escort'; q.n = 0; q.timer = dist2(n.v.pos, to); g.note(`${st.names![0]} трогается. Держитесь рядом.`, 'good'); } return; }

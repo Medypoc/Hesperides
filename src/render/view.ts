@@ -11,6 +11,7 @@ import { buildProps } from './props';
 import { Fx } from './fx';
 import { VehicleView, lookOf, type Look } from './vehicles';
 import { Builder } from './build';
+import { GiantView } from './giants';
 import { C } from './palette';
 import { Eyes, type Scatter } from './scatter';
 import type { Quality } from './quality';
@@ -24,15 +25,15 @@ const SKY: [number, number, number, number, number][] = [
 export class View {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 1, 1500); fx = new Fx();
   zoom = 64; chase = true; camYaw = 0; camPitch = -0.13; private dist = 12; private beams: THREE.Mesh[] = []; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
-  private water = new Water(); private cars = new Map<Vehicle, VehicleView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
+  private water = new Water(); private cars = new Map<Vehicle, VehicleView | GiantView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
   private look = new THREE.Vector3(); private focus = new THREE.Vector3(); private time = 0; private rings: THREE.Mesh[] = []; private first = true; private ray = new THREE.Raycaster();
-  private aimLine: THREE.Line; private land: Ground; private props: Scatter[]; private eyes: Eyes; private count = 0;
+  private aimLine: THREE.Line; private land: Ground; private props: Scatter[]; /** Прячет сломанный предмет. */ smash: (i: number) => void; private eyes: Eyes; private count = 0;
 
   constructor(canvas: HTMLCanvasElement, private g: Game, private q: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.soft, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.25;
-    this.renderer.shadowMap.autoUpdate = false; this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.eyes = new Eyes((x, z) => g.terrain.height(x, z));
+    this.renderer.shadowMap.autoUpdate = false; this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z));
     this.scene.add(this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.land.root, props.root, this.water.mesh, this.fx.root);
     this.scene.fog = new THREE.Fog(0xffffff, 200, 700); this.scene.background = new THREE.Color();
     for (const id of keys(TOWNS)) {
@@ -77,11 +78,12 @@ export class View {
     for (const [v, w] of this.cars) if (!live.has(v)) { this.scene.remove(w.root); w.dispose(); this.cars.delete(v); }
     for (const v of live) {
       let w = this.cars.get(v);
-      if (!w || (v === this.g.player && this.dirty)) {
+      if (!w && v.rail) { w = new GiantView(v); this.cars.set(v, w); this.scene.add(w.root); }
+      if (!w || (v === this.g.player && this.dirty && w instanceof VehicleView)) {
         const l = this.lookOf(v), key = JSON.stringify(l);
         if (!w || w.key !== key) { const spin = w?.spin ?? 0; if (w) { this.scene.remove(w.root); w.dispose(); } w = new VehicleView(v, l); w.key = key; w.spin = spin; this.cars.set(v, w); this.scene.add(w.root); }
       }
-      w.sync(a, dt, this.ground); w.root.visible = dist2(v.pos, this.g.player.pos) < this.eyes.sight; w.blob.visible = !this.eyes.shadows;
+      w.sync(a, dt, this.ground); w.root.visible = dist2(v.pos, this.g.player.pos) < this.eyes.sight; w.blob.visible = !this.eyes.shadows; if (w instanceof GiantView && dt) for (const q of w.smoke) if (Math.random() < dt * 7) this.fx.smoke(q.x, q.y, q.z, true, 1.1);
     }
     this.dirty = false;
   }
@@ -96,6 +98,7 @@ export class View {
       w.root.position.y = 0.95; if (t.kind !== 'stalled') { w.root.rotation.z = 0.14; w.root.position.y = 0.7; w.root.traverse((o) => { if (o instanceof THREE.Mesh) o.material = burnt; }); }
       g.add(w.root);
     } else if (t.kind === 'checkpoint') g.add(new Builder().box(0.5, 1.5, 0.5, -6, 0.7, 0, C.company).box(11, 0.28, 0.28, 0, 1.35, 0, C.bone).box(1.6, 0.3, 0.3, -3, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 0, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 3, 1.35, 0, 0xb3402a).box(3, 2.6, 3, -9, 1.2, 1, C.company).box(3.6, 0.3, 3.6, -9, 2.6, 1, C.companyDark).cyl(0.08, 0.08, 6, -7, 3, -1, C.wood, 5).box(0.06, 1.1, 1.8, -7, 5.4, -0.1, C.bone).box(0.08, 0.35, 1.8, -7, 5.4, -0.1, C.company).mesh());
+    else if (t.kind === 'store') { const b = new Builder().box(4.4, 0.3, 3.4, 0, 0.15, 0, C.wood).box(4.2, 2.2, 0.14, 0, 1.3, -1.6, 0x8a5a42).box(0.14, 2.2, 3.2, -2.1, 1.3, 0, 0x6a4a36).box(0.14, 2.2, 3.2, 2.1, 1.3, 0, 0x6a4a36).box(4.8, 0.14, 3.9, 0, 2.5, 0, 0x7c4632, 0.12); for (const [x, y, z, c] of [[-1.3, 0.8, -0.7, 0xc9a15c], [-0.2, 0.8, -0.8, 0x5b8a94], [1, 0.8, -0.7, 0xb0603c], [-0.8, 1.7, -0.8, 0x6d6a4c], [0.4, 1.7, -0.8, 0xc9a15c]] as const) b.box(1, 0.9, 0.9, x, y, z, c, 0, x * 0.1); g.add(b.cyl(0.4, 0.4, 1, 1.4, 0.8, 0.6, 0xb3402a, 9).cyl(0.4, 0.4, 1, -1.4, 0.8, 0.7, C.company, 9).box(0.5, 0.6, 0.1, 0, 2.1, 1.9, C.brass).mesh()); }
     else if (t.kind === 'junk') g.add(new Builder().cyl(0.5, 0.5, 0.26, 0, 0.3, 0, C.tyre, 10, 0.5).cyl(0.28, 0.28, 0.3, 0, 0.32, 0, C.brass, 8, 0.5).box(0.6, 0.3, 0.4, 0.7, 0.2, 0.3, C.iron, 0, 0.6).box(0.08, 1.6, 0.08, 0, 1, 0, 0xf3cf4a).mesh());
     else if (t.kind === 'pile') g.add(new Builder().box(1.2, 1, 1.2, 0, 0.5, 0, 0xc9a15c).box(1, 0.9, 1, 1.4, 0.45, 0.3, 0x5b8a94, 0, 0.5).box(1, 0.9, 1, 0.5, 1.4, 0.1, 0xb0603c, 0, 0.3).mesh());
     g.position.set(t.x, t.y, t.z); g.rotation.y = t.yaw; return g;
@@ -126,7 +129,10 @@ export class View {
   /** Точка под курсором. Если курсор на машине, берём её центр. */
   aim(nx: number, ny: number): V3 {
     this.ray.setFromCamera(new THREE.Vector2(nx, ny), this.cam); const o = this.ray.ray.origin, d = this.ray.ray.direction, p = new THREE.Vector3(); let best = this.chase ? 2 : 2.7, hit: V3 | null = null; const skip = this.chase ? this.dist + 3 : 0; if (this.chase) o.addScaledVector(d, skip);
-    for (const n of this.g.npcs) { if (this.chase && (n.v.pos.x - o.x) * d.x + (n.v.pos.z - o.z) * d.z < 0) continue; const e = this.ray.ray.distanceToPoint(p.set(n.v.pos.x, n.v.pos.y, n.v.pos.z)); if (e < best) { best = e; hit = n.v.pos; } }
+    for (const n of this.g.npcs) { if (this.chase && (n.v.pos.x - o.x) * d.x + (n.v.pos.z - o.z) * d.z < 0) continue;
+      // У громадины целимся в уцелевшую часть под прицелом, а мимо частей в корпус.
+      if (n.v.segs) { for (const s of n.v.segs) if (s.hp > 0) { const w = n.v.toWorld(s.at), e = this.ray.ray.distanceToPoint(p.set(w.x, w.y, w.z)) - Math.max(s.r.x, s.r.y, s.r.z) * 0.8; if (e < Math.min(best, 0.6)) { best = e; hit = w; } } if (!hit && this.ray.ray.distanceToPoint(p.set(n.v.pos.x, n.v.pos.y, n.v.pos.z)) < n.v.half[1] * 1.3) hit = n.v.pos; continue; }
+      const e = this.ray.ray.distanceToPoint(p.set(n.v.pos.x, n.v.pos.y, n.v.pos.z)); if (e < best) { best = e; hit = n.v.pos; } }
     if (hit) return { ...hit };
     if (this.chase && d.y > -0.03) return { x: o.x + d.x * 90, y: o.y + d.y * 90, z: o.z + d.z * 90 };
     const q = this.g.terrain.raycast(o, d); return { x: q.x, y: q.y + 0.9, z: q.z };

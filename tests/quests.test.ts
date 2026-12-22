@@ -76,7 +76,7 @@ describe('мирные машины', () => {
       for (let i = 0; i < 420 / DT && dist2(g.player.pos, TOWNS.wells) > 60; i++) {
         g.state.time = 0.5; g.player.state.fuel = specOf(g.state).tank; const old = new Set(g.npcs.map((n) => n.v.id)); g.step(followRoad(g, g.player, bot.b, g.player.spec.vmax / 3.6 * 0.85, DT));
         for (const e of g.drain()) if (e.type === 'say') { said++; who.add(e.faction); }
-        for (const n of g.npcs) { if (!old.has(n.v.id)) expect(dist2(n.v.pos, g.player.pos)).toBeGreaterThan(150); if (n.brain.met) ids.add(n.v.id); if (i % 60 === 0) { all++; if (Math.abs(n.v.speed) > 2) moving++; } }
+        for (const n of g.npcs) { if (!old.has(n.v.id)) expect(dist2(n.v.pos, g.player.pos)).toBeGreaterThan(150); if (n.brain.met) ids.add(n.v.id); if (i % 60 === 0 && !n.v.rail && n.brain.fort === undefined) { all++; if (Math.abs(n.v.speed) > 2) moving++; } }
       }
       expect(dist2(g.player.pos, TOWNS.wells)).toBeLessThan(70); met.push(ids.size);
     }

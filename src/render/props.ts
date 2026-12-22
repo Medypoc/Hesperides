@@ -86,21 +86,23 @@ const FAR: Partial<Record<PropKind, () => Builder>> = {
   tree: () => new Builder().cyl(0.24, 0.3, 2.6, 0, 1.3, 0, 0x65503c, 3).cone(1.9, 2, 0, 5, 0, 0x99924a, 5).cone(1.9, 1.6, 0, 3.3, 0, 0x86833c, 5, Math.PI),
   rock: () => new Builder().cone(1.5, 1.7, 0, 0.6, 0, 0x7a807b, 5),
 };
-export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[] } {
+export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; hide: (i: number) => void } {
   const root = new THREE.Group(), kinds = new Map<PropKind, Prop[]>(), out: Scatter[] = [], q = new THREE.Quaternion(), e = new THREE.Euler();
-  for (const p of t.props) { const l = kinds.get(p.kind); if (l) l.push(p); else kinds.set(p.kind, [p]); }
+  const place: number[] = [], by = new Map<PropKind, Scatter>(); for (const p of t.props) { const l = kinds.get(p.kind); place.push(l?.length ?? 0); if (l) l.push(p); else kinds.set(p.kind, [p]); }
   for (const [kind, list] of kinds) {
     const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (FAR[kind]) style.far = FAR[kind]!().geo();
-    out.push(new Scatter(root, make[kind]().geo(), flat, list, (i, m, c) => {
+    const one = new Scatter(root, make[kind]().geo(), flat, list, (i, m, c) => {
       const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Люди одеты по-разному, посевы двух видов, дома чуть отличаются краской.
       if (kind === 'person') c.setHSL([0.02, 0.1, 0.52, 0.12, 0.3][Math.floor(p.tint * 4.99)]!, 0.4, 0.5); else if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
-    }, style));
+    }, style); out.push(one); by.set(kind, one);
   }
   // Телеграфные провода между столбами.
   const line: number[] = [];
   for (const w of t.wires) for (let i = 0; i + 5 < w.length; i += 3) if (Math.hypot(w[i + 3]! - w[i]!, w[i + 5]! - w[i + 2]!) < 60) for (const off of [-0.1, -0.8]) line.push(w[i]!, w[i + 1]! + off, w[i + 2]!, (w[i]! + w[i + 3]!) / 2, (w[i + 1]! + w[i + 4]!) / 2 + off - 0.9, (w[i + 2]! + w[i + 5]!) / 2, (w[i]! + w[i + 3]!) / 2, (w[i + 1]! + w[i + 4]!) / 2 + off - 0.9, (w[i + 2]! + w[i + 5]!) / 2, w[i + 3]!, w[i + 4]! + off, w[i + 5]!);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(line, 3)); root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2a302f, transparent: true, opacity: 0.55 })));
-  return { root, list: out };
+  // Со сломанным столбом на землю падают и провода.
+  const drop = (x: number, z: number) => { const p = g.getAttribute('position') as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - x, p.getZ(i) - z) < 2) p.setY(i, t.height(x, z) + 0.25); p.needsUpdate = true; };
+  return { root, list: out, hide: (i) => { const p = t.props[i]!; by.get(p.kind)!.hide(place[i]!); if (p.kind === 'pole') drop(p.x, p.z); } };
 }

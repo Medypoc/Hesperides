@@ -1,5 +1,5 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, PERKS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type EmblemId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, GUNNERS, PERKS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type EmblemId, type GunnerId, type RivalId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { trimFx, type Fx, type Trim } from './gear';
 import { clamp } from './math';
 import { canStow, mend, stow, type Item, type ItemId, type Size } from './trunk';
@@ -15,9 +15,11 @@ export type ContractType = 'delivery' | 'express' | 'hunt' | 'salvage' | 'duty' 
 export interface QuestState { stage: number; n: number; ask?: boolean; done?: boolean; timer?: number }
 export interface Contract {
   id: number; type: ContractType; from: TownId; to: TownId; title: string; text: string;
-  /** Ящик, который едет в багажнике. Без него работа груза не требует. */ item?: ItemId; pay: number; xp: number; timeLeft?: number; need?: number; progress?: number; lost?: boolean; giver?: CharId; faction?: FactionId;
+  /** Ящик, который едет в багажнике. Без него работа груза не требует. */ item?: ItemId; pay: number; xp: number; timeLeft?: number; need?: number; progress?: number; lost?: boolean; giver?: CharId; faction?: FactionId; /** На какой машине берут. */ cls?: 'light' | 'heavy';
 }
 export interface CargoPile { x: number; z: number; items: Item[]; hours: number }
+/** Что соперник помнит: встречи, победы над ним и его победы, день следующей встречи. */
+export interface RivalState { met: number; beat: number; lost: number; day: number }
 export interface GameState {
   version: number; seed: number; money: number; debt: number; overdue: boolean; missed: number;
   day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; paints: PaintId[];
@@ -26,6 +28,7 @@ export interface GameState {
   contracts: Contract[]; offers: Record<TownId, Contract[]>; offersDay: number; nextId: number;
   market: Record<TownId, Partial<Record<GoodId, number>>>;
   /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; drinks: Partial<Record<CharId, number>>; dueDays: number; pile: CargoPile | null; leak: boolean; lastTown: TownId;
+  rivals: Partial<Record<RivalId, RivalState>>; /** Стрелок, который едет с вами. */ gunner: GunnerId | null; /** Когда друг приезжал на помощь. */ friendDay: number;
   pos: { x: number; z: number; yaw: number }; hint: number;
   stats: { trips: number; kills: number; defeats: number; earned: number; seconds: number; secondsToMule: number };
 }
@@ -42,8 +45,8 @@ export function newGame(seed: number): GameState {
     version: SAVE_VERSION, seed, money: CFG.startMoney, debt: CFG.startDebt, overdue: false, missed: 0,
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [], stash: [], owned: [], scrap: 1, apples: 0,
-    contracts: [], offers: { port: [], wells: [] }, offersDay: 0, nextId: 1, market: { port: {}, wells: {} },
-    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, drinks: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0,
+    contracts: [], offers: { port: [], wells: [], crown: [] }, offersDay: 0, nextId: 1, market: { port: {}, wells: {}, crown: {} },
+    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, drinks: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0,
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }
@@ -60,7 +63,7 @@ export function loadGame(raw: unknown): GameState | null {
   // Раньше ветка состояла из трёх ступеней без развилок: берём первый вариант.
   s.picks ??= []; for (const k of keys(SKILLS)) SKILLS[k].steps.forEach((o, i) => { if (o.length > 1 && i < (s.skills[k] ?? 0) && !o.some((p) => s.picks.includes(p.id))) s.picks.push(o[0]!.id); });
   s.level = Math.min(s.level, CFG.maxLevel);
-  return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats } };
+  return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats }, offers: { ...base.offers, ...s.offers }, market: { ...base.market, ...s.market } };
 }
 
 export const active = (s: GameState) => s.garage[s.active]!;
@@ -71,8 +74,8 @@ export const STASH: Size = [10, 6];
 export function has(s: { skills: Record<SkillId, number>; picks: string[] }, id: string): boolean { const p = PERKS[id]!; return s.skills[p.skill] > p.step && (!p.fork || s.picks.includes(id)); }
 export type Perks = (id: string) => boolean;
 export const perks = (s: GameState): Perks => (id) => has(s, id);
-/** Сумма плюсов и минусов черт характера. */
-export const trait = (s: GameState, key: string) => s.traits.reduce((n, t) => n + (TRAITS[t].fx[key] ?? 0), 0);
+/** Сумма плюсов и минусов черт характера и помощи стрелка. */
+export const trait = (s: GameState, key: string) => s.traits.reduce((n, t) => n + (TRAITS[t].fx[key] ?? 0), s.gunner ? GUNNERS[s.gunner].fx[key] ?? 0 : 0);
 export const gearFx = (v: VehicleState): Fx => { const out: Fx = {}, add = (f: Fx) => { for (const [k, n] of Object.entries(f)) out[k] = (out[k] ?? 0) + n; }; for (const d of v.dash ?? []) add(trimFx(d.trim)); for (const k of ['cab', 'bed', 'wheels', 'engine'] as const) add(trimFx({ tunes: v.tunes?.[`${k}:${v[k]}`] })); return out; };
 /** Итоговые характеристики: рама, кабина, кузов, улучшения, доработки, приборы и навыки. */
 export function buildSpec(v: VehicleState, P: Perks = () => false): Spec {
