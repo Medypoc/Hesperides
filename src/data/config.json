@@ -50,9 +50,9 @@
 
  "weather": { "clear": [170, 330], "rain": [90, 170], "fog": [80, 140], "wet": { "road": 0.14, "track": 0.26, "grass": 0.24, "sand": 0.04, "mud": 0.42, "water": 0 } },
  "camp": { "live": 0.25, "crew": 5, "wake": 230, "gate": 45, "spot": 48, "chase": 380, "raid": 330, "fort": 85 },
- "sight": { "day": 260, "dark": 95, "lit": 235, "shot": 170, "fog": 0.62, "rain": 0.2 }, "nightPay": 0.3,
+ "sight": { "day": 260, "dark": 95, "lit": 235, "shot": 170, "fog": 0.62, "rain": 0.2 },
 
- "classLevel": 4, "far": 620, "calm": 480,
+ "slots": { "level": [1, 2, 2, 3], "job": 3, "rep": 25 }, "classLevel": 4, "far": 620, "calm": 480,
  "rival": { "gap": [2300, 4300] },
  "banditMin": 60,
  "banditMax": 100,

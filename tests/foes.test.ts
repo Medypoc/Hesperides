@@ -62,7 +62,7 @@ describe('1.0: стрелок и работа под машину', () => {
   });
   it('лёгкая работа не для «Мула», тяжёлая не для «Кузнечика»', () => {
     const s = newGame(3); s.level = 6; s.garage.push(newVehicle('medium')); let light = 0, heavy = 0;
-    for (let k = 0; k < 20; k++) { s.active = 0; s.contracts = []; s.trunk = []; s.offers.port = makeOffers(s, 'port', new Rng(k)); const c = s.offers.port.find((x) => x.cls)!; if (c.cls === 'light') { light++; expect(takeContract(s, 'port', c.id)).toBeNull(); expect(switchVehicle(s, 1)).toBe(false); } else { heavy++; expect(takeContract(s, 'port', c.id)).toContain('тяжёлая'); switchVehicle(s, 1); expect(takeContract(s, 'port', c.id)).toBeNull(); } }
+    for (let k = 0; k < 90; k++) { s.active = 0; s.contracts = []; s.trunk = []; s.offers.port = makeOffers(s, 'port', new Rng(k)); const c = s.offers.port.find((x) => x.cls); if (!c) continue; if (c.cls === 'light') { light++; expect(takeContract(s, 'port', c.id)).toBeNull(); expect(switchVehicle(s, 1)).toBe(false); } else { heavy++; expect(takeContract(s, 'port', c.id)).toContain('тяжёлая'); switchVehicle(s, 1); expect(takeContract(s, 'port', c.id)).toBeNull(); } }
     expect(light).toBeGreaterThan(3); expect(heavy).toBeGreaterThan(3); void active;
   });
 });

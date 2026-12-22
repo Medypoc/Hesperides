@@ -22,8 +22,8 @@ describe('погода и ночь', () => {
     const see = (time: number, lights: boolean) => { const g = make(); Object.assign(g.state, { time, lights }); g.player.place(200, 200, 0, g.terrain); const q = g.clearSpot(200, 340, 0, 1), n = g.spawnNpc('jackal', 'bandits', q.x, q.z, 3.14, 'fight', 1); return !!g.pickFoe(n.v); };
     expect(see(0.5, true)).toBe(true); expect(see(0.95, true)).toBe(true); expect(see(0.95, false)).toBe(false);
   });
-  it('ночью за работу платят больше, а в городе можно переждать', () => {
-    const pay = (time: number) => { const s = newGame(1); s.time = time; s.contracts = [{ id: 1, type: 'delivery', from: 'port', to: 'wells', title: '', text: '', pay: 100, xp: 10 }]; return settle(s, 'wells').done[0]!.pay; }; expect(pay(0.5)).toBe(100); expect(pay(0.95)).toBe(130);
+  it('ночью за работу платят столько же, а в городе можно переждать', () => {
+    const pay = (time: number) => { const s = newGame(1); s.time = time; s.contracts = [{ id: 1, type: 'delivery', from: 'port', to: 'wells', title: '', text: '', pay: 100, xp: 10 }]; return settle(s, 'wells').done[0]!.pay; }; expect(pay(0.5)).toBe(100); expect(pay(0.95)).toBe(100);
     const g = make(); g.enterTown('port'); const d = g.state.day; g.rest(); expect(g.isNight()).toBe(true); g.rest(); expect(g.isNight()).toBe(false); expect(g.state.day).toBe(d + 1);
   });
 });

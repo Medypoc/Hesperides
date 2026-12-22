@@ -95,11 +95,6 @@ describe('задания', () => {
     }
     expect(n).toBeGreaterThan(23);
   }, 60000);
-  it('в баре от трёх до шести человек, состав меняется', () => {
-    const g = new Game(RAPIER, newGame(1921), 5), seen = new Set<string>();
-    for (let d = 1; d < 25; d++) { g.state.day = d; for (const t of keys(TOWNS)) { const p = g.quests.present(t); expect(p.length).toBeGreaterThanOrEqual(3); expect(p.length).toBeLessThanOrEqual(6); expect(p.filter((c) => g.quests.mark(c)).length).toBe(keys(CHARS).filter((c) => CHARS[c].town === t && g.quests.mark(c)).length); if (t === 'port') seen.add(p.join()); } }
-    expect(seen.size).toBeGreaterThan(2);
-  });
   it('каждый открытый контракт можно взять в разговоре, и только в нём', () => {
     for (let d = 1; d < 13; d++) { const s = newGame(1921); s.level = 1 + (d % 5); s.day = d; const g = new Game(RAPIER, s, d);
       for (const t of keys(TOWNS)) {

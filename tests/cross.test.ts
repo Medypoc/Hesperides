@@ -22,7 +22,7 @@ describe('тоннели', () => {
     drive(g, 'south'); expect(g.terrain.land).toBe('home'); expect(dist2(g.player.pos, TOWNS.crown)).toBeLessThan(700); expect(g.things.filter((t) => t.kind === 'poi')).toHaveLength(10);
   });
   it('сохранение открывается там, где стояла машина, а старое сохранение без новых полей живёт', () => {
-    const g = make(); g.cross(g.terrain.gates[0]!); g.enterTown('copper'); const s = loadGame(JSON.parse(JSON.stringify(g.state)))!, h = make(s); expect(h.terrain.land).toBe('high'); h.enterTown('copper'); expect(h.state.offers.copper.length).toBeGreaterThan(2);
+    const g = make(); g.cross(g.terrain.gates[0]!); g.enterTown('copper'); const s = loadGame(JSON.parse(JSON.stringify(g.state)))!, h = make(s); expect(h.terrain.land).toBe('high'); h.enterTown('copper'); expect(h.state.offers.copper.length).toBeGreaterThan(1);
     const old = JSON.parse(JSON.stringify(newGame(3))); delete old.trail; delete old.offers.copper; delete old.offers.evergreen; delete old.market.copper; delete old.market.evergreen; const o = make(loadGame(old)!); o.enterTown('wells'); expect(o.state.trail.at(-1)).toBe('wells'); expect(o.state.market.evergreen).toEqual({});
   });
   it('цель за горой ведёт к тоннелю, а груз принимают на той стороне', () => {

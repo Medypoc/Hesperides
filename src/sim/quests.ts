@@ -1,6 +1,6 @@
 /** Сюжет, ветви героев, дела мест и поручения. Содержание лежит в src/data/quests.json и src/data/pois.json. */
 import type { Game, Npc, Option } from './game';
-import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, WILDS, isPlace, keys, type CharId, type Choice, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
+import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, WILDS, isPlace, keys, type CharId, type Choice, type FactionId, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
 import { hearNews } from './ledger';
 import { itemName } from './gear';
 import { stow } from './trunk';
@@ -33,12 +33,26 @@ export class Quests {
   status(id: QuestId): 'locked' | 'available' | 'active' | 'done' {
     const q = this.s.quests[id], Q = QUESTS[id];
     if (q) return q.done ? 'done' : 'active';
-    if (Q.lvl ? this.s.level < Q.lvl : this.absent(Q.giver)) return 'locked';
+    if (Q.lvl ? this.s.level < Q.lvl : this.absent(Q.giver) || (!isPlace(Q.giver) && !this.familiar(Q.giver))) return 'locked';
     if ((Q.after && !this.s.quests[Q.after]?.done) || (Q.need && this.doneCount() < Q.need) || (Q.branches && this.doneCount('branch') < Q.branches) || !holds(this.s, Q.if)) return 'locked';
     return 'available';
   }
   /** Ушёл ли человек из города насовсем. */
   private absent(w: Who) { return !isPlace(w) && !!CHARS[w].gone && holds(this.s, CHARS[w].gone); }
+  /** Нужен ли человек прямо сейчас: ждёт разговора по начатому делу или должен заплатить. */
+  private awaited(c: CharId, t = CHARS[c].town) { return this.active().some(([, , st]) => st.who === c && st.type !== 'goto') || this.s.contracts.some((k) => k.giver === c && ready(this.s, t, k)); }
+  /** Знаком ли вам этот человек. Трое в каждом городе сидят с начала, остальные приходят с репутацией у их фракции или с уровнем и больше не уходят. */
+  familiar(c: CharId): boolean {
+    const w = CHARS[c].come, s = this.s; return !w || s.marks.includes(`met:${c}`) || s.rep[CHARS[c].faction] >= w.rep || s.level >= w.level || keys(s.quests).some((k) => QUESTS[k].giver === c);
+  }
+  /** Кто впервые пришёл в бар с прошлого раза. */
+  arrive(t: TownId) {
+    for (const c of keys(CHARS)) { const C = CHARS[c]; if (C.town !== t || !C.come || this.s.marks.includes(`met:${c}`) || this.absent(c) || !this.familiar(c)) continue; this.s.marks.push(`met:${c}`); this.g.note(`В баре новый человек: ${C.name}, ${FACTIONS[C.faction].short}`, 'good'); }
+  }
+  /** Кого в этом городе ещё нет: каждая фракция и репутация, с которой придёт следующий. */
+  waiting(t: TownId): { faction: FactionId; rep: number; level: number }[] {
+    const out = new Map<FactionId, { faction: FactionId; rep: number; level: number }>(); for (const c of keys(CHARS)) { const C = CHARS[c]; if (C.town !== t || !C.come || this.absent(c) || this.familiar(c) || this.awaited(c)) continue; const o = out.get(C.faction); if (!o || o.rep > C.come.rep) out.set(C.faction, { faction: C.faction, ...C.come }); } return [...out.values()];
+  }
   /** Знает ли герой об этом месте. */
   known(id: PoiId) { return holds(this.s, POIS[id].if); }
   /** Следующая глава главной истории, для которой не хватает уровня. */
@@ -251,14 +265,8 @@ export class Quests {
   }
 
   // ---------- разговор ----------
-  /** Кто сегодня в баре: от 4 до 6 человек. Нужные по заданиям сидят всегда. */
-  present(t: TownId): CharId[] {
-    const all = keys(CHARS).filter((c) => CHARS[c].town === t && !(CHARS[c].gone && holds(this.s, CHARS[c].gone))), must = (c: CharId) => this.mark(c) !== '' || this.s.contracts.some((k) => k.giver === c && ready(this.s, t, k));
-    const luck = (c: CharId) => { let h = this.s.day * 7919 + this.s.seed; for (const ch of c) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return ((h ^ (h >>> 15)) >>> 0) % 100; };
-    const here = [...all].sort((a, b) => Number(must(b)) - Number(must(a)) || luck(a) - luck(b)), size = Math.max(4 + (this.s.day % 3), all.filter(must).length);
-    const pick = new Set(here.slice(0, Math.min(6, size)));
-    return all.filter((c) => pick.has(c));
-  }
+  /** Кто в баре: в начале трое, остальные приходят со временем. Нужные по заданиям сидят всегда. */
+  present(t: TownId): CharId[] { return keys(CHARS).filter((c) => CHARS[c].town === t && !this.absent(c) && (this.familiar(c) || this.awaited(c))); }
   /** «!» — есть новое дело, «?» — ждёт результата. */
   mark(c: Who): '' | '!' | '?' {
     if (this.active().some(([id, q, st]) => st.who === c && st.type !== 'goto' && (q.stage || !QUESTS[id].lvl))) return '?';
@@ -288,7 +296,7 @@ export class Quests {
     const g = this.g, bar = g.bar, s = this.s; if (!bar) return [];
     const c = bar.char, C = CHARS[c], out = this.lines(c, bar); if (bar.offer || this.active().some(([, q, st]) => q.ask && st.who === c)) return out;
     for (const k of this.due(C.town, c)) out.push({ label: title('Контракт', k.title, 'сдать'), hint: `${k.type === 'express' && (k.timeLeft ?? 0) <= 0 ? 'С опозданием, половина платы' : `${k.pay} $`}`, run: () => {
-      const d = this.hand(k.id); bar.line = !d ? '«Этот контракт ещё не выполнен».' : d.late ? `«Вы опоздали, поэтому плачу половину: ${d.pay} $».` : `«Всё верно, контракт выполнен. Вот ваши ${d.pay} $».${d.night ? ' Ночью платят больше.' : ''}`;
+      const d = this.hand(k.id); bar.line = !d ? '«Этот контракт ещё не выполнен».' : d.late ? `«Вы опоздали, поэтому плачу половину: ${d.pay} $».` : `«Всё верно, контракт выполнен. Вот ваши ${d.pay} $».`;
     } });
     // Контракт рассказывают словами, а берут его вторым ответом.
     const deals = this.deals(C.town, c), deal = deals.find((k) => k.id === bar.deal);
@@ -296,7 +304,7 @@ export class Quests {
       const no = refuse(s, deal), when = deal.timeLeft ? `, ${Math.floor(deal.timeLeft / 60)}:${String(deal.timeLeft % 60).padStart(2, '0')} мин` : '';
       return [{ label: 'По рукам', hint: no ?? `${jobHint(deal)}${when}`, disabled: !!no, run: () => { bar.deal = undefined; const e = takeContract(s, C.town, deal.id); bar.line = e ? `«${e}».` : `«Договорились». ${deal.item ? `Груз в багажнике, везём в ${TOWNS[deal.to].name}.` : 'Записано в журнал.'}`; g.refit(); } }, { label: 'Не сегодня', hint: '', run: () => { bar.deal = undefined; bar.line = this.greet(c, false); } }];
     }
-    for (const k of deals) out.push({ label: title('Контракт', k.title, 'взять'), hint: `${k.type === 'express' ? 'Срочно, ' : ''}${k.pay} $${k.item ? `, в ${TOWNS[k.to].name}` : ''}`, run: () => { bar.deal = k.id; bar.line = `«${k.title}. ${k.text.replace(/\.$/, '')}».${k.item && k.type !== 'express' ? ` Везти в ${TOWNS[k.to].name}.` : ''} Сдадите ночью, заплатят на ${Math.round(CFG.nightPay * 100)} % больше.`; } });
+    for (const k of deals) out.push({ label: title('Контракт', k.title, 'взять'), hint: `${k.type === 'express' ? 'Срочно, ' : ''}${k.pay} $${k.item ? `, в ${TOWNS[k.to].name}` : ''}`, run: () => { bar.deal = k.id; bar.line = `«${k.title}. ${k.text.replace(/\.$/, '')}».${k.item && k.type !== 'express' ? ` Везти в ${TOWNS[k.to].name}.` : ''} Завтра этой работы уже не будет.`; } });
     const j = s.jobs[c];
     if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: title('Контракт', j.title, 'взять'), hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); bar.line = no ? `«${no}».` : `«${j.text}»`; g.refit(); } }); }
     // Сверху основной сюжет, потом то, что можно сдать, потом новое.

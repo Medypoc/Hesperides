@@ -105,11 +105,11 @@ describe('правки 0.4', () => {
     }
     expect(posts).toBeGreaterThan(5); expect(none).toBeGreaterThan(5);
   });
-  it('в начале открыты два контракта и одно дело, дальше больше', () => {
+  it('в начале открыт один контракт и ни одного дела, дальше больше', () => {
     const g = new Game(RAPIER, newGame(5), 5), s = g.state; g.refreshOffers(); const free = () => keys(QUESTS).filter((id) => g.quests.status(id) === 'available' && !QUESTS[id].lvl && !isPlace(QUESTS[id].giver));
-    expect(E.openOffers(s, 'port').map((c) => c.type).sort()).toEqual(['delivery', 'express']); expect(free()).toEqual([]); expect(g.quests.working('port')).toHaveLength(0);
+    expect(E.openOffers(s, 'port')).toHaveLength(1); expect(E.openOffers(s, 'port')[0]!.item).toBeTruthy(); expect(free()).toEqual([]); expect(g.quests.working('port')).toHaveLength(0);
     s.money = 5; expect(E.openOffers(s, 'port').some((c) => c.type === 'duty')).toBe(true); s.money = 50;
-    s.level = 2; expect(E.openOffers(s, 'port')).toHaveLength(4); expect(g.quests.working('port').length).toBeLessThanOrEqual(1);
+    s.level = 4; s.day++; g.refreshOffers(); expect(E.openOffers(s, 'port')).toHaveLength(2); expect(g.quests.working('port').length).toBeLessThanOrEqual(1);
     g.quests.chain(); expect(g.quests.status('grave')).toBe('active'); s.quests.grave!.done = true; expect(free()).toContain('heart'); expect(free().length).toBeLessThanOrEqual(5); for (const p of keys(POIS)) expect(isPlace(p)).toBe(true);
   });
 });

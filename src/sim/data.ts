@@ -143,7 +143,7 @@ export type FactionId = keyof typeof factions;
 export type CharId = keyof typeof characters;
 export type QuestId = keyof typeof quests;
 export type JobType = 'delivery' | 'hunt' | 'salvage' | 'courier' | 'smuggle' | 'raid';
-export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; says?: Line[]; /** Условие, после которого человека в баре больше нет. */ gone?: string }
+export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; says?: Line[]; /** С какой репутацией у своей фракции или с какого уровня приходит в бар. Без поля сидит там с начала. */ come?: { rep: number; level: number }; /** Условие, после которого человека в баре больше нет. */ gone?: string }
 export interface Reward { money?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string;
   xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Сколько слухов о тайниках. */ rumor?: number; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
 /** Проверка навыка: шанс виден заранее, провал ведёт к своей сцене. */

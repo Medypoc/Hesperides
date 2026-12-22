@@ -1,7 +1,7 @@
 /** Чистые правила торговли, ремонта и контрактов. Проверяются тестами без графики. */
 import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, famOf, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, type PoiId } from './data';
 import { span } from './lands';
-import { STASH, active, addXp, ammoMax, buildSpec, deed, give, has, holds, keep, newVehicle, nightAt, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
+import { STASH, active, addXp, ammoMax, buildSpec, deed, give, has, holds, keep, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
 import { rollArm, trimWorth, type Trim } from './gear';
 import { clamp } from './math';
@@ -333,6 +333,9 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
   if (t !== 'crown' && s.level > 1 && warm && (haul(TOWNS[t], TOWNS.crown) < 1.2 || rng.chance(0.3))) list.push(rng.chance(0.5)
     ? base({ type: 'delivery', to: 'crown', title: rng.pick(['Мундиры для гарнизона', 'Чайный сервиз, хрупко', 'Флаги, двадцать штук']), text: 'Британцы платят хорошо, потому что дорога к ним плохая.', item: big ? 'bulky' : 'crate', pay: pay(big ? rng.int(158, 178) : rng.int(92, 106)), xp: big ? 105 : 80 })
     : base({ type: 'express', to: 'crown', title: 'Депеша в форт', text: 'Пакет с сургучом. Если опоздать, его прочтут без уважения.', item: 'packet', pay: pay(rng.int(98, 112)), xp: 85, timeLeft: 330 }));
+  // Контрактов нарочно мало: выбор на день короткий, и пропущенный завтра достанется другому. Первым идёт груз, чтобы заработать можно было всегда.
+  const lvl = CFG.offerLevel as Partial<Record<Contract['type'], number>>, open = list.filter((c) => s.level >= (c.via ? 2 : lvl[c.type] ?? 1)).map((c) => [c, rng.range(0, 1)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c), load = open.find((c) => c.item && !c.via && !c.cls), short = load ? [load, ...open.filter((c) => c !== load)] : open;
+  list.splice(0, list.length, ...short.slice(0, slots(s, t) - jobSlots(s)));
   list.push(base({ type: 'duty', to: otherTown(t), title: 'Дежурный рейс', text: 'Мешок казённых бумаг. Платят мало, зато Компания заправит 12 литров и залатает машину за свой счёт.', item: 'sack', pay: 26, xp: 30 }));
   return list;
 }
@@ -353,7 +356,9 @@ export function openOffers(s: GameState, t: TownId): Contract[] {
   return broke || idle ? [...list, ...s.offers[t].filter((c) => c.type === 'duty')] : list;
 }
 /** Сколько человек в баре одновременно предлагают работу. */
-export const jobSlots = (s: GameState) => Math.min(3, s.level - 1);
+export const jobSlots = (s: GameState) => (s.level >= CFG.slots.job ? 1 : 0);
+/** Сколько всего контрактов в городе на день: больше с уровнем и с доброй славой у хозяев города. */
+export const slots = (s: GameState, t: TownId) => CFG.slots.level[Math.min(s.level, CFG.slots.level.length) - 1]! + (s.rep[office(s, t)] >= CFG.slots.rep ? 1 : 0);
 export function makeJob(s: GameState, who: CharId, rng: Rng): Contract {
   const c = CHARS[who], cargo = ['delivery', 'smuggle', 'courier'].includes(c.job), to = cargo ? routes(s, c.town, rng)[0]! : c.town, far = cargo ? haul(TOWNS[c.town], TOWNS[to]) : 1, pay = (n: number) => Math.round(n * fare(far) * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
   const base = { id: s.nextId++, from: c.town, to, giver: who, faction: c.faction };
@@ -386,21 +391,21 @@ export function takeContract(s: GameState, t: TownId, id: number): string | null
   }
   return null;
 }
-export interface Settled { contract: Contract; pay: number; late: boolean; /** С ночной надбавкой. */ night?: boolean }
+export interface Settled { contract: Contract; pay: number; late: boolean }
 /** Выполнен ли контракт: можно ли сдать его в этом городе. */
 export const ready = (s: GameState, t: TownId, c: Contract): boolean => !c.lost && (c.type === 'hunt' || c.type === 'raid' ? (c.progress ?? 0) >= (c.need ?? 1) : c.type === 'salvage' ? stock(s, 'part') >= (c.need ?? 0) : c.to === t && (!c.via || !!c.seen));
 /** Приём выполненных контрактов: одного, если назван номер, иначе всех. В игре их сдают человеку в разговоре. */
 export function settle(s: GameState, t: TownId, id?: number): { done: Settled[]; ups: number } {
-  const done: Settled[] = [], night = nightAt(s.time); let ups = 0;
+  const done: Settled[] = []; let ups = 0;
   s.contracts = s.contracts.filter((c) => {
     if ((id !== undefined && c.id !== id) || !ready(s, t, c)) return true;
     if (c.type === 'salvage') take(s, 'part', c.need!);
     s.trunk = s.trunk.filter((i) => i.contract !== c.id);
-    const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = Math.round((late ? c.pay / 2 : c.pay) * (1 + (night && !late ? CFG.nightPay : 0)) * (1 - (s.gunner ? GUNNERS[s.gunner].share : 0)));
+    const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = Math.round((late ? c.pay / 2 : c.pay) * (1 - (s.gunner ? GUNNERS[s.gunner].share : 0)));
     s.money += pay; s.stats.earned += pay; s.stats.trips++; deed(s, 'trip'); if (c.type === 'smuggle') deed(s, 'smuggle');
     ups += addXp(s, late ? c.xp / 2 : c.xp);
     favor(s, c.faction ?? 'company', late ? 0 : c.type === 'duty' ? 1 : c.giver ? 5 : 3);
-    done.push({ contract: c, pay, late, night: night && !late });
+    done.push({ contract: c, pay, late });
     return false;
   });
   return { done, ups };

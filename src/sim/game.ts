@@ -659,7 +659,7 @@ export class Game {
   enterTown(t: TownId, towed = false) {
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
     this.fixing = null; this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; if (this.state.trail.at(-1) !== t) this.state.trail = [...this.state.trail, t].slice(-8); this.bar = null; this.clearField();
-    this.tales.arrive(); this.prologue.arrive(); this.quests.chain();
+    this.tales.arrive(); this.prologue.arrive(); this.quests.chain(); this.quests.arrive(t);
     this.refreshOffers(); this.refit();
     this.parkIn(t); this.emit({ type: 'save' });
   }

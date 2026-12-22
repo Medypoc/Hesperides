@@ -12,13 +12,13 @@ const trader = (n: number, picks: string[] = []): GameState => { const s = newGa
 
 describe('третий город', () => {
   it('города открываются с уровнем, а возят во все открытые', () => {
-    const s = newGame(1), to = (t: TownId) => ((s.trail = [t]), new Set(Array.from({ length: 30 }, (_, i) => makeOffers(s, t, new Rng(i))).flat().map((c) => c.to))); expect([...to('port')].sort()).toEqual(['crown', 'port', 'wells']); s.level = 2; expect(to('wells').has('copper')).toBe(true); expect(to('wells').has('evergreen')).toBe(false); s.level = 3; for (const t of keys(TOWNS)) expect(to(t).size, t).toBe(5);
+    const s = newGame(1), to = (t: TownId) => ((s.trail = [t]), new Set(Array.from({ length: 90 }, (_, i) => makeOffers(s, t, new Rng(i))).flat().map((c) => c.to))); expect([...to('port')].sort()).toEqual(['crown', 'wells']); s.level = 2; expect(to('wells').has('copper')).toBe(true); expect(to('wells').has('evergreen')).toBe(false); s.level = 3; for (const t of keys(TOWNS)) expect([...to(t)].filter((k) => k !== t), t).toHaveLength(4);
   });
   it('дорогу, по которой только что ездили, предлагают реже и дешевле', () => {
     const s = newGame(1); s.level = 5; s.trail = ['port', 'wells', 'port']; let same = 0, n = 0; for (let i = 0; i < 200; i++) for (const c of makeOffers(s, 'port', new Rng(i))) if (c.item && c.type !== 'duty') { n++; if (c.to === 'wells') same++; } expect(same / n).toBeLessThan(0.12); expect(worn(s, 'port', 'wells')).toBe(true); expect(worn(s, 'port', 'crown')).toBe(false);
   });
   it('груз с заездом не примут без отметки', () => {
-    const s = newGame(1); s.level = 3; const c = Array.from({ length: 20 }, (_, i) => makeOffers(s, 'port', new Rng(i))).flat().find((k) => k.via)!; expect(c).toBeTruthy(); s.contracts = [c]; expect(settle(s, c.to).done).toHaveLength(0); c.seen = true; expect(settle(s, c.to).done).toHaveLength(1);
+    const s = newGame(1); s.level = 4; const c = Array.from({ length: 60 }, (_, i) => makeOffers(s, 'port', new Rng(i))).flat().find((k) => k.via)!; expect(c).toBeTruthy(); s.contracts = [c]; expect(settle(s, c.to).done).toHaveLength(0); c.seen = true; expect(settle(s, c.to).done).toHaveLength(1);
   });
   it('у каждого товара есть город подешевле и город подороже', () => { for (const g of keys(GOODS)) { const p = keys(TOWNS).map((t) => GOODS[g][t]); expect(Math.max(...p) / Math.min(...p), g).toBeGreaterThan(1.3); } });
 });
