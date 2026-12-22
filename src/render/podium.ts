@@ -72,6 +72,6 @@ export class Podium {
     if (!this.dirty && !this.drop) return; this.dirty = false; this.drop = Math.max(0, this.drop - dt * 1.8); this.table.rotation.y = this.yaw; if (!this.car) return;
     const s = VEHICLES[frameOf(this.car.look)], [W, , L] = s.size as [number, number, number], t = Math.tan((this.cam.fov * Math.PI) / 360); this.car.root.position.y = 0.43 + s.size[1]! / 2 + 0.1 + s.wheelRadius + this.drop * this.drop * 3;
     // Нос смотрит вверх. Камера чуть позади, чтобы были видны высота кабины и орудия.
-    this.cam.aspect = w / h; const far = Math.max((L * 1.24) / (2 * t), (W * 1.42) / (2 * t * this.cam.aspect)) + 1.4; this.cam.position.set(0, far * 0.955, -far * 0.3); this.cam.lookAt(0, 1, 0.1); this.cam.updateProjectionMatrix(); this.renderer.render(this.scene, this.cam);
+    this.cam.aspect = w / h; const far = Math.max((L * 1.24) / (2 * t), Math.max(W * 1.42, L * 1.1) / (2 * t * this.cam.aspect)) + 1.4; this.cam.position.set(0, far * 0.955, -far * 0.3); this.cam.lookAt(0, 1, 0.1); this.cam.updateProjectionMatrix(); this.renderer.render(this.scene, this.cam);
   }
 }

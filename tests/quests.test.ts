@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
-import { keep, newGame, specOf } from '../src/sim/state';
+import { give, keep, newGame, specOf } from '../src/sim/state';
 import { CHARS, EPILOGUE, POIS, QUESTS, TOWNS, isPlace, keys, type QuestId, type Who } from '../src/sim/data';
 import { idle } from '../src/sim/vehicle';
 import { makeJob, takeJob, settle } from '../src/sim/economy';
@@ -75,6 +75,16 @@ describe('задания', () => {
   });
   it('работа из бара берётся и оплачивается репутацией своей фракции', () => {
     for (const c of keys(CHARS)) { const s = newGame(1); s.jobs[c] = makeJob(s, c, new Rng(2)); expect(takeJob(s, c)).toBeNull(); const k = s.contracts[0]!, r = s.rep[CHARS[c].faction]; if (k.progress !== undefined) k.progress = k.need; s.scrap = 9; expect(settle(s, k.to).done, c).toHaveLength(1); expect(s.rep[CHARS[c].faction]).toBe(r + 5); }
+  });
+});
+describe('груз по заданию', () => {
+  // Набитый багажник вешал игру: вынутая вещь тут же ложилась обратно, и цикл не кончался.
+  for (const store of ['пустой', 'полный'] as const) it(`полный багажник и ${store} склад не вешают игру`, () => {
+    for (const id of keys(QUESTS)) QUESTS[id].stages.forEach((st, stage) => {
+      if (!st.cargo) return; const s = newGame(1921), g = new Game(RAPIER, s, 7); while (give(s, 'part')); const n = s.trunk.length; if (store === 'полный') while (keep(s, 'part')); const kept = s.stash.length;
+      s.quests[id] = { stage: stage - 1, n: 0 }; (g.quests as unknown as { advance(q: string): void }).advance(id); const box = s.trunk.filter((i) => i.quest === id).length;
+      expect(s.quests[id]!.stage, id).toBe(stage); expect(s.trunk.length - box + s.stash.length, id).toBe(n + kept); expect(box, id).toBe(store === 'полный' ? 0 : 1);
+    });
   });
 });
 describe('мирные машины', () => {

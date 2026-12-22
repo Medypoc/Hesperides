@@ -3,7 +3,8 @@ import type { Game, Npc, Option } from './game';
 import { CFG, CHARS, POIS, QUESTS, SKILLS, TOWNS, WILDS, isPlace, keys, type CharId, type Choice, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
 import { hearNews, loanLate, loanTerms, payLoan, takeLoan } from './ledger';
 import { itemName } from './gear';
-import { active, changeRep, count, give, holds, keep, mark as remember, odds, room, stock, take, type QuestState } from './state';
+import { stow } from './trunk';
+import { STASH, active, changeRep, count, give, holds, keep, mark as remember, odds, room, stock, take, tied, type QuestState } from './state';
 import { clean, favor } from './echo';
 import { jobHint, jobSlots, takeJob } from './economy';
 import type { Vehicle } from './vehicle';
@@ -60,9 +61,11 @@ export class Quests {
     do q.stage++; while (q.stage < list.length - 1 && !holds(this.s, list[q.stage]!.if));
     q.n = 0; delete q.timer; const box = list[q.stage]!.cargo; if (box) this.load(id, box);
   }
-  /** Груз по сюжету едет обязательно: если тесно, товар уступает место и ложится на полку. */
+  /** Груз по сюжету едет обязательно: если тесно, вещи по одной уезжают на склад. Чужой груз не трогаем, а если на складе нет места, едем без ящика: заданию он не мешает. */
   private load(id: QuestId, box: ItemId) {
-    const s = this.s; while (!give(s, box, { quest: id })) { const i = s.trunk.findIndex((k) => k.contract === undefined && k.quest === undefined), it = s.trunk[i < 0 ? 0 : i]; if (!it) return; s.trunk.splice(i < 0 ? 0 : i, 1); if (i >= 0) keep(s, it.id); }
+    const s = this.s; let moved = 0;
+    while (!give(s, box, { quest: id })) { const i = s.trunk.findIndex((k) => !tied(k)); if (i < 0 || !stow(s.stash, STASH, { ...s.trunk[i]! })) break; s.trunk.splice(i, 1); moved++; }
+    if (moved) this.g.note(`Багажник был полон. На склад уехало вещей: ${moved}`);
   }
   private advance(id: QuestId) {
     this.next(id); this.g.refit();
