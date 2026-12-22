@@ -133,7 +133,7 @@ export class Bay {
       case 'split': { const h = this.sel, b = h && this.grid(h.from); if (!h || !b) return null; ok = E.split(s, b.list, b.size, h.item.uid); if (!ok) g.note('Нет свободного места', 'bad'); return ok ? null : false; }
       case 'turn': { const h = this.sel, b = h && this.grid(h.from); if (!h || !b) return null; const r = spin(h.item.id, h.item.rot + 1); return turns(h.item.id) > 1 && [[0, 0], [-1, 0], [0, -1], [1, 0], [0, 1], [-1, -1], [-2, 0], [0, -2]].some(([p, q]) => fits(b.list, b.size, h.item.id, h.item.x + p!, h.item.y + q!, r, h.item.uid) && E.moveItem(b.list, b.list, b.size, h.item.uid, { x: h.item.x + p!, y: h.item.y + q!, rot: r })) ? null : false; }
       case 'tidy': ok = E.tidy(s) ? null : false; this.sel = null; return ok;
-      case 'repair': { const r = E.repair(s); if (r === 'credit') g.note('Недостающее записано в долг'); if (r === 'part') g.note('Починили на все деньги, но не до конца'); return r !== 'no'; }
+      case 'repair': { const r = E.repair(s); if (r === 'part') g.note('Починили на все деньги, но не до конца'); return r !== 'no'; }
       case 'fuel': return E.refuel(s, t) > 0;
       case 'ammo': return E.buyAmmo(s, x as AmmoId);
       case 'up': ok = E.buyUpgrade(s, x as UpgradeId); g.refit(); return ok;
@@ -223,7 +223,7 @@ export class Bay {
 
   private service(t: TownId) {
     const s = this.h.g.state, v = active(s), sp = specOf(s), cost = E.repairCost(s), need = sp.tank - v.fuel, fp = E.fuelPrice(s, t), fuel = Math.min(s.money, Math.ceil(need * fp));
-    return `<div class="card"><div><b>Ремонт</b><p>${cost ? (s.money < cost && !s.overdue ? 'Недостающее запишут в долг' : 'Корпус, двигатель, колёса и орудия') : 'Чинить нечего'}</p></div>${btn('repair', cost ? `${cost} $` : 'Цела', !cost || (s.overdue && s.money < 1))}</div>
+    return `<div class="card"><div><b>Ремонт</b><p>${cost ? (s.money < cost ? 'Починят на те деньги, что есть' : 'Корпус, двигатель, колёса и орудия') : 'Чинить нечего'}</p></div>${btn('repair', cost ? `${cost} $` : 'Цела', !cost || s.money < 1)}</div>
       <div class="card"><div><b>Топливо</b><p>${v.fuel.toFixed(0)} из ${sp.tank} л, на рейс уходит около ${Math.max(1, Math.round(this.way() * sp.burn * 1.15))} л</p></div>${btn('fuel', need < 0.5 ? 'Полный' : `${Math.max(1, fuel)} $`, need < 0.5 || s.money < 1)}</div>
       ${keys(AMMO).map((k) => { const A = AMMO[k], p = E.ammoPrice(s, k), use = E.usesAmmo(v, k); return use ? `<div class="card"><div><b>${A.name}</b><p>${v.ammo[k]} из ${ammoMax(k)}, пачка ${A.pack}</p></div>${btn(`ammo:${k}`, `${p} $`, s.money < p || v.ammo[k] >= ammoMax(k))}</div>` : ''; }).join('')}`;
   }

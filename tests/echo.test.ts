@@ -1,16 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
-import { holds, mark, newGame, odds } from '../src/sim/state';
+import { mark, newGame, odds } from '../src/sim/state';
 import { ECHOES, FACTIONS, NAMED, PROLOGUE, QUESTS, TOWNS, keys } from '../src/sim/data';
 import { buyTech, crowd, echoes, favor, office, owner, techOf } from '../src/sim/echo';
-import { buyPrice, collectDebt, dueSum, fuelPrice, makeOffers, payDebt, repairCost, sellPrice } from '../src/sim/economy';
+import { fuelPrice, repairCost, sellPrice } from '../src/sim/economy';
 import { followRoad, steerTo, newBrain } from '../src/sim/ai';
 import { idle } from '../src/sim/vehicle';
 import { dist2 } from '../src/sim/math';
-import { Rng } from '../src/sim/rng';
 beforeAll(async () => { await RAPIER.init(); });
-const marks = new Set<string>(); const walk = (o: unknown): void => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'mark') marks.add(String(v)); walk(v); } }; walk(QUESTS); marks.add('debt:paid');
+const marks = new Set<string>(); const walk = (o: unknown): void => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'mark') marks.add(String(v)); walk(v); } }; walk(QUESTS);
 const rules = (r: string) => r.split(/[|&]/).map((x) => x.replace('!', ''));
 
 describe('последствия', () => {
@@ -18,20 +17,14 @@ describe('последствия', () => {
     for (const e of ECHOES) for (const r of rules(e.if)) expect(marks.has(r), `${e.id}: ${r}`).toBe(true);
     expect(new Set(ECHOES.map((e) => e.id)).size).toBe(ECHOES.length);
   });
-  it('двигают цены, топливо, платёж и движение на дорогах', () => {
-    const s = newGame(1), tools = sellPrice(s, 'wells', 'tools'), fuel = fuelPrice(s, 'wells'); s.dueDays = 2; const due = dueSum(s); expect(echoes(s)).toHaveLength(0);
-    mark(s, 'ruth:tree'); mark(s, 'pump:people'); mark(s, 'ruth:debt'); expect(sellPrice(s, 'wells', 'tools')).toBeGreaterThan(tools * 1.25); expect(fuelPrice(s, 'wells')).toBeLessThan(fuel); expect(dueSum(s)).toBe(due - 6); expect(crowd(s, 'civil')).toBe(2);
+  it('двигают цены, топливо, оплату и движение на дорогах', () => {
+    const s = newGame(1), tools = sellPrice(s, 'wells', 'tools'), fuel = fuelPrice(s, 'wells'); expect(echoes(s)).toHaveLength(0);
+    mark(s, 'ruth:wells'); mark(s, 'pump:people'); expect(sellPrice(s, 'wells', 'tools')).toBeGreaterThan(tools * 1.1); expect(fuelPrice(s, 'wells')).toBeLessThan(fuel); expect(crowd(s, 'civil')).toBe(1.5);
     s.garage[0]!.hp = 80; s.lastTown = 'wells'; const fix = repairCost(s); mark(s, 'osip:peace'); expect(repairCost(s)).toBeLessThan(fix);
   });
-  it('город меняет хозяина только в важных сценах, и скидку даёт новый хозяин', () => {
-    const s = newGame(1); s.lastTown = 'wells'; s.rep.company = 70; s.rep.prospectors = 0; expect(owner(s, 'wells')).toBe('company'); const cheap = buyPrice(s, 'wells', 'tools'), fuel = fuelPrice(s, 'wells');
-    mark(s, 'notes:burned'); expect(owner(s, 'wells')).toBe('prospectors'); expect(office(s, 'crown')).toBe('company'); expect(fuelPrice(s, 'wells')).toBeGreaterThan(fuel); expect(buyPrice(s, 'wells', 'tools')).toBeGreaterThanOrEqual(cheap); expect(makeOffers(s, 'wells', new Rng(2)).every((c) => c.faction === 'prospectors')).toBe(true);
-    mark(s, 'end:flag'); expect(owner(s, 'wells')).toBe('british'); expect(ECHOES.filter((e) => e.owner && !/notes:|end:/.test(e.if))).toHaveLength(0);
-  });
-  it('выплаченный долг открывает новую главу, а развязка её закрывает', () => {
-    const g = new Game(RAPIER, newGame(3), 3), s = g.state; s.quests.signature = { stage: 1, n: 0, done: true }; expect(g.quests.status('folder')).toBe('locked');
-    s.money = 9999; expect(payDebt(s, s.debt)).toBe(true); expect(holds(s, 'debt:paid')).toBe(true); expect(g.quests.status('folder')).toBe('available'); expect(collectDebt(s).result).toBe('none');
-    mark(s, 'end:chair'); expect(g.quests.status('folder')).toBe('locked');
+  it('до третьего акта города остаются у прежних хозяев, а сгоревшая слобода меняет описание города', () => {
+    const s = newGame(1); for (const e of ECHOES) { expect(e.owner, e.id).toBeUndefined(); mark(s, rules(e.if)[0]!); } expect(owner(s, 'wells')).toBe('company'); expect(office(s, 'crown')).toBe('company');
+    expect(ECHOES.filter((e) => e.about).every((e) => e.town === 'copper')).toBe(true);
   });
   it('помощь одним портит отношения с их врагами, но не до войны', () => {
     const s = newGame(1); favor(s, 'company', 20); expect(s.rep.prospectors).toBe(-6); expect(s.rep.bandits).toBe(-26); for (let i = 0; i < 90; i++) favor(s, 'company', 10); expect(s.rep.prospectors).toBe(-40); expect(s.rep.bandits).toBe(-40);

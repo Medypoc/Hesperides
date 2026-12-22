@@ -6,7 +6,7 @@ import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
 import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState } from './state';
-import { collectDebt, defeat, dropPile, makeJob, makeOffers, moveItem, newDay, settle, type Place, type Settled } from './economy';
+import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, settle, type Place, type Settled } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
 import { Traffic } from './traffic';
@@ -26,6 +26,8 @@ import { Prologue } from './prologue';
 import { Collectors } from './collectors';
 import { turnPage } from './ledger';
 import { Tales } from './tales';
+import { Talk } from './talk';
+import { Guard } from './guard';
 import { Wilds } from './wilds';
 import { itemName, quality, rollArm, rollGizmo, trimWorth, weaponOf, type Trim } from './gear';
 import { newBrain, think, type Brain, type Mood } from './ai';
@@ -38,9 +40,11 @@ export type Out =
   | { type: 'toast'; text: string; tone?: Tone } | { type: 'shot'; gun: GunId; pos: V3; dir: V3; own: boolean }
   | { type: 'hit'; pos: V3; dmg: number; side: Side; weak: boolean; mine: boolean; own: boolean; cause: 'shot' | 'mine' | 'crash'; part?: string } | { type: 'dirt'; pos: V3; big: boolean }
   | { type: 'boom'; pos: V3; size: number } | { type: 'sound'; name: string } | { type: 'crash'; pos: V3; power: number }
-  | { type: 'level'; level: number } | { type: 'defeat'; text: string } | { type: 'save' } | { type: 'say'; id: number; name: string; faction: Faction; text: string } | { type: 'model' } | { type: 'ending' } | { type: 'gate' } | { type: 'break'; i: number; kind: PropKind; pos: V3; vel: V3 };
-export interface Option { label: string; hint: string; disabled?: boolean; run: () => void }
-export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; text: string; options: Option[] }
+  | { type: 'level'; level: number } | { type: 'defeat'; text: string } | { type: 'save' } | { type: 'say'; id: number; name: string; faction: Faction; text: string } | { type: 'model' } | { type: 'ending' } | { type: 'gate' } | { type: 'stomp'; pos: V3 } | { type: 'break'; i: number; kind: PropKind; pos: V3; vel: V3 };
+export interface Option { label: string; hint: string; disabled?: boolean; /** Вопрос, который можно не задавать, или пропуск разговора. */ kind?: 'ask' | 'skip'; run: () => void }
+/** Сказанное в длинном разговоре. */
+export interface Said { who: string; name: string; text: string }
+export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
 export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'cache' | 'vein';
 export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
@@ -63,7 +67,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; charged: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
+  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
   near: Thing | null = null; atTown: TownId | null = null; tick = 0;
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
@@ -83,7 +87,10 @@ export class Game {
     (w as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => {}; return w;
   }
   /** Места, тайники и потерянный груз этой локации. */
-  private furnish() { for (const id of this.terrain.places) this.placePoi(id); this.wilds.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); }
+  private furnish() { this.reveal(); this.wilds.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); }
+
+  /** Ставит на землю места, о которых герой уже знает. */
+  reveal() { for (const id of this.terrain.places) if (this.quests.known(id) && !this.things.some((t) => t.poi === id)) this.placePoi(id); }
 
   // ---------- переход между локациями ----------
   /** Тоннель, в который въехала машина. Пока мир не сменился, время стоит. */ leaving: Gate | null = null;
@@ -105,11 +112,12 @@ export class Game {
   emit(o: Out) { this.out.push(o); }
   drain(): Out[] { const o = this.out; this.out = []; return o; }
   note(text: string, tone: Tone = 'plain') { this.emit({ type: 'toast', text, tone }); }
-  ask(d: Dialog) { this.dialog = d; this.mode = 'dialog'; }
+  /** Куда вернуться после разговора: на дорогу или в город. */ back: 'drive' | 'town' = 'drive';
+  ask(d: Dialog) { if (this.mode !== 'dialog') this.back = this.mode === 'town' ? 'town' : 'drive'; this.dialog = d; this.mode = 'dialog'; }
   answer(i: number) {
     const o = this.dialog?.options[i];
     if (!o || o.disabled) return;
-    this.dialog = null; this.mode = 'drive'; o.run();
+    this.dialog = null; this.mode = this.back; o.run();
   }
 
   // ---------- мир ----------
@@ -348,7 +356,7 @@ export class Game {
     for (const w of this.vehicles()) this.smoulder(w);
     this.moveShots(); this.stepMines(); this.field.step();
     if (this.prologue.on) this.prologue.step(c, DT); else if (this.bandits) { this.traffic.step(DT); this.director.step(DT); this.forts.step(); this.camps.step(); this.rivals.step(DT); }
-    this.crew.step(DT); this.weather.step(DT); this.tales.step(DT); this.wilds.step(); if (this.bandits && !this.prologue.on) { this.collectors.step(); this.allies.step(DT); }
+    this.guard.step(DT); this.talk.ride(DT); this.crew.step(DT); this.weather.step(DT); this.tales.step(DT); this.wilds.step(); if (this.bandits && !this.prologue.on) this.allies.step(DT);
     if (this.mode === 'drive') this.quests.step(DT);
     this.cleanup(); this.look();
     this.stuck = Math.abs(c.throttle) > 0.3 && powered && Math.abs(p.speed) < 1.2 ? this.stuck + DT : Math.abs(p.speed) > 3 || this.mode !== 'drive' ? 0 : this.stuck;
@@ -387,7 +395,7 @@ export class Game {
       if (!this.emptyWarned && Math.abs(this.player.speed) < 1.5) {
         this.emptyWarned = true; const fee = CFG.towToTownFee + 5;
         this.ask({ title: 'Бак пуст', speaker: 'Тишина', face: 'none', text: 'Двигатель кашлянул и передумал. Вокруг очень большой континент.', options: [
-          { label: 'Дождаться буксира Компании', hint: `+${fee} $ к долгу`, run: () => { s.debt += fee; v.fuel = 5; this.emptyWarned = false; this.enterTown(townNear(this.player.pos), true); } },
+          { label: 'Дождаться буксира Компании', hint: s.money ? `Возьмут ${Math.min(s.money, fee)} $` : 'Денег нет, повезут из жалости', run: () => { s.money -= Math.min(s.money, fee); v.fuel = 5; this.emptyWarned = false; this.enterTown(townNear(this.player.pos), true); } },
           { label: 'Слить остатки из котла', hint: '3 литра, −30 прочности', disabled: v.hp <= 40, run: () => { v.hp -= 30; v.fuel = 3; this.emptyWarned = false; } },
         ] });
       }
@@ -446,6 +454,7 @@ export class Game {
         if (v === b.owner || v.dead || this.friendly(b.owner, v) || dist2(v.pos, b.pos) > 6 + v.half[2]) continue;
         const h = v.segment(b.pos, to); if (h && h.t < best) { best = h.t; target = v; hit = h; }
       }
+      if (this.guard.blocks(b.pos)) { this.emit({ type: 'dirt', pos: b.pos, big: false }); return false; }
       const ray = this.world.castRay(new this.api.Ray(b.pos, { x: b.vel.x / sp, y: b.vel.y / sp, z: b.vel.z / sp }), sp * DT, true, this.api.QueryFilterFlags.EXCLUDE_DYNAMIC);
       if (ray && ray.timeOfImpact / (sp * DT) < best) {
         const t = ray.timeOfImpact, at = { x: b.pos.x + b.vel.x / sp * t, y: b.pos.y + b.vel.y / sp * t, z: b.pos.z + b.vel.z / sp * t }, R = WEAPONS[b.gun].blast; const fam = famOf(b.gun); if (fam !== 'flamer') this.emit({ type: 'dirt', pos: at, big: fam === 'cannon' || R > 0 }); if (R) this.blast(at, b.power, R, b.owner, b.partMul, 'shot'); if (fam === 'flamer') this.field.spark(at); this.brittle.shot(ray.collider.handle, b.owner, b.vel); return false;
@@ -648,13 +657,10 @@ export class Game {
   enterTown(t: TownId, towed = false) {
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
     this.fixing = null; this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; if (this.state.trail.at(-1) !== t) this.state.trail = [...this.state.trail, t].slice(-8); this.bar = null; this.clearField();
-    this.tales.arrive(); this.prologue.arrive(); const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups);
-    // Сначала платят вам, потом Компания берёт своё. После буксира дают отдышаться.
-    const owed = this.state.debt > 0; this.charged = towed ? null : collectDebt(this.state); if (owed && !this.state.debt) this.free(); this.refreshOffers(); this.refit();
+    this.tales.arrive(); this.prologue.arrive(); this.quests.chain(); const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups);
+    this.refreshOffers(); this.refit();
     this.parkIn(t); this.emit({ type: 'save' });
   }
-  /** Долг выплачен до последнего цента. */
-  free() { this.note('Долг отца выплачен. Мистер Пайк просит зайти в бар Порт-Мёрси: «Маленькая формальность».', 'good'); this.emit({ type: 'sound', name: 'quest' }); this.deed('free'); }
   /** Точка дороги у ворот города. */
   gate(t: TownId, road = this.gateRoad(t)): number { let best = 0, d = 1e9; road.pts.forEach((p, i) => { const e = dist2(p, TOWNS[t]); if (e < d) { d = e; best = i; } }); return best; }
   /** Главная дорога города: по ней выезжают из ворот. */
@@ -671,14 +677,14 @@ export class Game {
   }
   private clearField() {
     for (const n of this.npcs) n.v.free();
-    for (const n of this.npcs) if (n.brain.tag === 'escort' || n.brain.tag === 'chase') this.quests.lost(n, true); this.npcs = []; this.shots = []; this.mines = []; this.field.clear(); this.giants.clear(); this.forts.clear(); this.wilds.clear(); this.director.convoy = null;
+    for (const n of this.npcs) if (n.brain.tag === 'escort' || n.brain.tag === 'chase') this.quests.lost(n, true); this.npcs = []; this.shots = []; this.mines = []; this.field.clear(); this.guard.sleep(); this.giants.clear(); this.forts.clear(); this.wilds.clear(); this.director.convoy = null;
     for (const t of [...this.things]) if (!['poi', 'pile', 'cache', 'vein'].includes(t.kind)) this.removeThing(t);
   }
   private lose() {
     this.fixing = null; this.rivals.won(); const p = this.player, r = defeat(this.state, p.pos.x, p.pos.z); this.emit({ type: 'boom', pos: p.pos, size: 1.6 });
     const old = this.things.find((t) => t.kind === 'pile'); if (old) this.removeThing(old);
     if (this.state.pile) this.placePile();
-    const text = `Буксир притащил вас в ${TOWNS[r.town].name}. Буксир и ремонт: ${r.cost} $${r.debt ? `, из них ${r.debt} $ ушло в долг` : ''}. ${r.lostGoods ? 'Груз остался на месте боя, у вас есть один игровой день, чтобы за ним вернуться.' : 'Груза не было, терять было нечего.'}`;
+    const text = `Буксир притащил вас в ${TOWNS[r.town].name}. ${r.cost ? `Буксир и ремонт: ${r.cost} $.` : 'Денег у вас не было, и механик махнул рукой.'} ${r.lostGoods ? 'Груз остался на месте боя, у вас есть один игровой день, чтобы за ним вернуться.' : 'Груза не было, терять было нечего.'}`;
     this.director.relief(); this.enterTown(r.town, true); this.emit({ type: 'defeat', text });
   }
   private cleanup() {

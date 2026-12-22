@@ -7,6 +7,7 @@ import upgrades from '../data/upgrades.json';
 import skills from '../data/skills.json';
 import echoesRaw from '../data/echoes.json';
 import prologue from '../data/prologue.json';
+import cast from '../data/cast.json';
 import towns from '../data/towns.json';
 import pois from '../data/pois.json';
 import factions from '../data/factions.json';
@@ -84,7 +85,7 @@ export interface Cab { name: string; about: string; price: number; hp: number; a
 export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number }
 export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; color: string; illegal?: boolean }
 /** Место с собственной историей: хозяин, его слова и дело. */
-export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Реплики, которые зависят от поступков. */ says?: Line[] }
+export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string }
 export interface Line { if?: string; text: string }
 
 export const VEHICLES = Object.fromEntries(Object.entries(vehicles).map(([k, v]) => [k, { ...v, grid: [4, 3] }])) as unknown as Record<VehicleKind, Spec>;
@@ -143,29 +144,33 @@ export type CharId = keyof typeof characters;
 export type QuestId = keyof typeof quests;
 export type JobType = 'delivery' | 'hunt' | 'salvage' | 'courier' | 'smuggle' | 'raid';
 export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; says?: Line[]; /** Условие, после которого человека в баре больше нет. */ gone?: string }
-export interface Reward { money?: number; debt?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string;
+export interface Reward { money?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string;
   xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Сколько слухов о тайниках. */ rumor?: number; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
 /** Проверка навыка: шанс виден заранее, провал ведёт к своей сцене. */
 export interface Check { skill: SkillId; base: number }
-export interface Choice extends Reward { label: string; hint: string; text: string; /** Условие, при котором выбор виден. */ if?: string; check?: Check; fail?: Reward & { text: string } }
+export interface Choice extends Reward { label: string; hint: string; text: string; /** Условие, при котором выбор виден. */ if?: string; check?: Check; fail?: Reward & { text: string }; /** Нужная репутация у фракции. */ trust?: [FactionId, number]; /** Реплики после выбора. */ then?: Say[] }
+/** Реплика разговора: кто говорит (`you` герой, пустая строка ремарка), слова и условие. */
+export type Say = [who: string, text: string, rule?: string];
+/** Разговор по ролям: реплики, необязательные вопросы и продолжение после них. */
+export interface Script { title: string; lines: Say[]; ask?: { q: string; if?: string; a: Say[] }[]; more?: Say[] }
 export type Who = CharId | PoiId;
 /** Текст задания: строка или варианты по поступкам, первый подходящий побеждает. */
 export type Told = string | Line[];
 export interface Stage {
-  type: 'talk' | 'goto' | 'kill' | 'bring' | 'race' | 'chase' | 'escort'; goal: string; who?: Who; cargo?: ItemId; x?: number; z?: number; title?: string; text?: Told; speaker?: string;
+  type: 'talk' | 'goto' | 'kill' | 'bring' | 'race' | 'chase' | 'escort' | 'escape'; goal: string; who?: Who; cargo?: ItemId; x?: number; z?: number; title?: string; text?: Told; speaker?: string;
   /** Этап пропускают, если условие не выполнено. */
-  if?: string; choices?: Choice[];
+  if?: string; choices?: Choice[]; /** Разговор по ролям вместо одного абзаца. */ talk?: Script; /** Погода, которая встречает у этого места. */ sky?: 'rain' | 'fog'; /** Куда уходить от стража. */ exit?: [number, number];
   enemies?: VehicleKind[]; names?: string[]; guns?: GunId[]; side?: FactionId; tough?: number; allies?: { if: string; kind: VehicleKind; name: string; gun: GunId }[];
   n?: number; time?: number; points?: number[][]; to?: TownId;
 }
 export type QuestKind = 'story' | 'branch' | 'place' | 'side';
 export interface Quest {
   title: string; kind: QuestKind; giver: Who; after: QuestId | null; /** Сколько дел нужно закончить, чтобы это появилось. */ need?: number; /** Сколько глав в ветвях героев. */ branches?: number;
-  if?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; xp: number; ending?: boolean;
+  if?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; xp: number; ending?: boolean; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
 }
 export const FACTIONS = factions as unknown as Record<FactionId, { name: string; short: string; color: string; perk: string; aid: string; tech: string; shop: TownId; foes: FactionId[] }>;
 /** След поступка: что изменилось и почему. */
-export interface Echo { id: string; if: string; title: string; text: string; town?: TownId; owner?: FactionId; about?: string; fx?: { goods?: Partial<Record<TownId, Partial<Record<GoodId, number>>>>; fuel?: Partial<Record<TownId, number>>; mix?: Record<string, number>; pay?: number; late?: number; lure?: number; smuggle?: number; repair?: number; due?: number; toll?: number } }
+export interface Echo { id: string; if: string; title: string; text: string; town?: TownId; owner?: FactionId; about?: string; fx?: { goods?: Partial<Record<TownId, Partial<Record<GoodId, number>>>>; fuel?: Partial<Record<TownId, number>>; mix?: Record<string, number>; pay?: number; lure?: number; smuggle?: number; repair?: number; toll?: number } }
 export const ECHOES = echoesRaw as unknown as Echo[];
 export const CHARS = characters as unknown as Record<CharId, Character>;
 export const QUESTS = quests as unknown as Record<QuestId, Quest>;
@@ -177,6 +182,8 @@ export const WILDS = wilds;
 export const NEWS = news as unknown as { town: TownId; days: number; shift: Partial<Record<GoodId, number>>; rumor: string; text: string }[];
 export const CHATTER = chatter;
 export const PROLOGUE = prologue;
+/** Люди, которых не встретишь в баре: они есть только в разговорах главной истории. */
+export const CAST = cast as Record<string, { name: string; look: string[]; road?: string[] }>;
 export const EPILOGUE = epilogue as unknown as { endings: Record<string, { title: string; text: string }>; heroes: Line[][] };
 export const isPlace = (w: Who): w is PoiId => w in POIS;
 export const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];

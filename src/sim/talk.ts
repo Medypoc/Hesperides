@@ -1,0 +1,51 @@
+/** Длинные разговоры по ролям: реплики по одной, необязательные вопросы, потом выбор. Тексты лежат в поле talk у этапов в src/data/quests.json. */
+import type { Game, Option, Said } from './game';
+import { CAST, CHARS, POIS, type Choice, type PoiId, type CharId, type Say, type Script } from './data';
+import { holds } from './state';
+
+export class Talk {
+  constructor(private g: Game) {}
+  /** Имя и лицо говорящего: человек из бара, хозяин места или участник сюжета. */
+  cast(id: string): { name: string; look?: string[] } {
+    if (id === 'you') return { name: 'Вы' };
+    return CAST[id] ?? CHARS[id as CharId] ?? (id in POIS ? { name: POIS[id as PoiId].who, look: POIS[id as PoiId].look } : { name: '' });
+  }
+  /** Проводит разговор. go двигает задание дальше, after срабатывает, когда игрок закрыл последнюю реплику. */
+  play(S: Script, picks: Choice[] | undefined, go: () => void, after: () => void = () => {}) {
+    const g = this.g, log: Said[] = [], asked = new Set<number>(); let face = '', fresh = 0, more = !!S.more;
+    const put = ([who, text]: Say) => { log.push({ who, name: who ? this.cast(who).name : '', text }); if (who && who !== 'you') face = who; };
+    const show = (options: Option[]) => { const p = this.cast(face); g.ask({ title: S.title, speaker: p.name, face: 'none', look: p.look, text: log.at(-1)?.text ?? '', log: [...log], fresh, options }); fresh = log.length; };
+    /** Реплики по одной. Слова героя стоят на кнопке, ремарка идёт вместе со следующей репликой. */
+    const run = (list: Say[], then: () => void) => {
+      const l = list.filter((s) => holds(g.state, s[2])); let i = 0;
+      const next = () => {
+        while (i < l.length) { const s = l[i++]!; put(s); if (s[0] && s[0] !== 'you') break; }
+        if (i >= l.length) return then(); const n = l[i]!;
+        show([{ label: n[0] === 'you' ? `«${n[1]}»` : 'Дальше', hint: '', run: next }, { label: 'Пропустить разговор', hint: '', kind: 'skip', run: () => { while (i < l.length) put(l[i++]!); then(); } }]);
+      };
+      next();
+    };
+    const bye = () => show([{ label: 'Дальше', hint: '', run: after }]);
+    const chosen = (c: Choice, text: string) => {
+      const own = /^«.*»$/.test(c.label); if (own) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.')]); put(['', text]); go();
+      if (c.then) run(c.then, bye); else bye();
+    };
+    const open = () => {
+      const out: Option[] = (S.ask ?? []).flatMap((q, i) => (asked.has(i) || !holds(g.state, q.if) ? [] : [{ label: `«${q.q}»`, hint: '', kind: 'ask' as const, run: () => { asked.add(i); put(['you', /[.?!…]$/.test(q.q) ? q.q : `${q.q}.`]); run(q.a, open); } }]));
+      if (more) out.push({ label: 'Дальше', hint: '', run: () => { more = false; run(S.more!, open); } });
+      else if (picks) out.push(...g.quests.pick(picks, chosen));
+      else out.push({ label: 'Дальше', hint: '', run: () => { go(); after(); } });
+      // Вопросы кончились, а разговор ещё идёт: лишней кнопки не нужно.
+      show(out);
+    };
+    run(S.lines, open);
+  }
+
+  // ---------- попутчик ----------
+  private hush = 60; private told = 0;
+  /** Амос едет следом и говорит в дороге, пока не наступит глава у тоннеля. */
+  ride(dt: number) {
+    const g = this.g, s = g.state, l = CAST.amos!.road!; if (!holds(s, '!a:passage') || !holds(s, 'offer:took|offer:own|offer:price') || g.hostiles().length || Math.abs(g.player.speed) < 4 || (this.hush -= dt) > 0) return;
+    this.hush = g.rng.range(75, 130); g.emit({ type: 'say', id: g.player.id, name: CAST.amos!.name, faction: 'player', text: l[(s.day * 3 + this.told++) % l.length]! });
+  }
+}

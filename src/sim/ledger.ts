@@ -1,15 +1,14 @@
-/** Деньги сверх обычного: новости и цены, особые сделки и заём у Братства. */
+/** Деньги сверх обычного: новости и цены и особые сделки. */
 import { CFG, GOODS, GUNS, NAMED, NEWS, TOWNS, WEAPONS, keys, type GoodId, type TownId } from './data';
 import { rollArm, rollGizmo, trimWorth, type Trim } from './gear';
 import type { Rng } from './rng';
-import { changeRep, count, deed, has, keep, take, type GameState } from './state';
+import { count, deed, has, keep, take, type GameState } from './state';
 import { ITEMS, type ItemId } from './trunk';
 import { askPrice, midPrice } from './economy';
 
 export interface NewsState { id: number; from: number; until: number; /** Слышали заранее. */ heard?: boolean }
 export interface Order { good: GoodId; n: number; pay: number; until: number }
 export interface Rarity { id: ItemId; trim: Trim; price: number }
-export interface Loan { left: number; until: number; /** День, когда приезжали сборщики. */ sent: number }
 
 // ---------- новости ----------
 /** Новости, которые сейчас двигают цены. */
@@ -45,12 +44,3 @@ export function buyRare(s: GameState, t: TownId): boolean {
   const r = s.rare[t]; if (!r || s.money < r.price || !keep(s, r.id, r.trim)) return false;
   s.money -= r.price; if (r.trim.named) s.found.push(r.trim.named); s.rare[t] = undefined; return true;
 }
-
-// ---------- заём у Братства ----------
-export const loanTerms = (n: number) => ({ back: Math.round(n * CFG.loan.over), days: CFG.loan.days });
-export function takeLoan(s: GameState, n: number): boolean { if (s.loan || s.level < CFG.loan.level) return false; s.loan = { left: loanTerms(n).back, until: s.day + CFG.loan.days, sent: 0 }; s.money += n; return true; }
-export function payLoan(s: GameState, n: number): boolean { const l = s.loan; if (!l) return false; n = Math.min(n, l.left); if (s.money < n || n <= 0) return false; s.money -= n; l.left -= n; if (l.left <= 0) { s.loan = null; changeRep(s, 'bandits', 6); } return true; }
-export const loanLate = (s: GameState) => !!s.loan && s.day > s.loan.until;
-
-/** Просроченный заём растёт каждый день. */
-export function creditDay(s: GameState) { if (s.loan && s.day > s.loan.until) s.loan.left = Math.round(s.loan.left * (1 + CFG.loan.grow)); }

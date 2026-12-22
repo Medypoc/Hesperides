@@ -394,7 +394,18 @@ export class Terrain {
     at('airship', 'airship', 8, 15, 0.7, 6); at('airship', 'person', 9, -6, 0.4, 0); at('airship', 'crates', -10, 4, 0.4, 1.4); at('airship', 'cross', -9, -7, 0.2, 0.4);
     at('farm', 'barn', -14, -8, 0.5, 6); at('farm', 'house', 13, -12, -0.4, 5); at('farm', 'windpump', 17, 6, 0, 1.4); at('farm', 'hay', -18, 8, 0, 1.4); for (let a = 0; a < 6; a++) at('farm', 'fence', -18 + a * 6.2, 18, 0, 0);
     at('field', 'derrick', 0, -13, 0.4, 4); at('field', 'person', 5, -8, 0.4, 0); at('field', 'shed', 14, 2, 0.4, 3.4); at('field', 'tank', -14, -6, 0, 4); at('field', 'pipe', -7, -10, 0, 0); at('field', 'barrels', 8, 9, 1, 1);
-    at('grove', 'goldtree', 2, -9, 0, 1); at('grove', 'tent', 13, -6, 1, 1.8); at('grove', 'person', 6, -5, 0.5, 0); ring('grove', 'stone', 16, 21, 1.2, 0.5);
+    at('grove', 'spring', 2, -10, 0, 0); at('grove', 'tent', 13, -6, 1, 1.8); at('grove', 'person', 6, -4, 0.5, 0); at('grove', 'barrels', -7, -8, 0.3, 1); at('grove', 'bones', -9, 4, 0.7, 0); ring('grove', 'stone', 16, 21, 1.2, 0.5);
+    // Кладбище над портом: пустая могила, часовня и старый грузовик Амоса.
+    at('cemetery', 'chapel', -13, -14, 0.5, 4.5); for (let i = 0; i < 15; i++) at('cemetery', 'cross', -4 + (i % 5) * 4.4, -20 + Math.floor(i / 5) * 5.2, 0, 0.4); at('cemetery', 'person', 4, -4.5, 0.2, 0); at('cemetery', 'hulk', 17, 5, 1.1, 2); at('cemetery', 'person', 14, 2, -0.8, 0); at('cemetery', 'fence', -9, 15, 0, 0); at('cemetery', 'fence', -3, 15, 0, 0);
+    // Хутор Ханны: дворы вокруг колодца с насосом Компании.
+    at('hamlet', 'windpump', 0, -11, 0, 1.4); at('hamlet', 'spring', 0, -11, 0, 0, 0.55); at('hamlet', 'house', 16, -9, -0.6, 5); at('hamlet', 'house', -17, -9, 0.6, 5); at('hamlet', 'cabin', -15, 11, 1.4, 3); at('hamlet', 'shed', 17, 10, -1.3, 3.4); for (const [x, z, a] of [[5, -7, 0.4], [-4, -8, 0.2], [-6, -6.5, 0.9], [7, -9, -0.5]] as const) at('hamlet', 'person', x, z, a, 0); at('hamlet', 'barrels', 8, -13, 0, 1);
+    // Запруда племён: каменная гряда к реке, шесты и костёр.
+    for (let i = 0; i < 12; i++) at('dam', 'rock', -3 + (i % 2) * 3, 17 + i * 6, i * 1.3, 2, 2.3 + (i % 3) * 0.3); for (const x of [-11, 9]) { at('dam', 'face', x, 15, 0.2, 1.2, 1.1); at('dam', 'tent', x * 1.3, -4, 0.4, 1.8); } at('dam', 'person', 3, 8, 3, 0); at('dam', 'person', -5, 9, 2.6, 0); at('dam', 'crates', 11, 5, 0.3, 1.4);
+    // Скрытый город: каменные лица у входа, дома в скале, кувшины у дверей.
+    ring('gorge', 'rock', 13, 31, 3.2, 3); ring('gorge', 'face', 7, 24, 1.5, 1.4, -1.57); for (const [x, z, a] of [[-17, -8, 0.9], [15, -12, -0.7], [-13, 14, 2.2], [17, 9, -1.9]] as const) at('gorge', 'cabin', x, z, a, 3); for (const [x, z, a] of [[4, -8, 0.3], [-6, -9, 0.4], [-9, 2, 1.4], [8, 5, -2]] as const) at('gorge', 'person', x, z, a, 0); at('gorge', 'spring', 0, -15, 0, 0, 0.6);
+    // Дерево, с которого сняли плод, и бронемашины, которые за ним приехали.
+    at('tree', 'goldtree', 0, -13, 0, 1, 1.7); ring('tree', 'face', 5, 27, 1.4, 1.3, -1.57); at('tree', 'steamtank', 15, 3, 2.1, 3.4); at('tree', 'steamtank', -15, 8, 0.6, 3.4); at('tree', 'steamtank', -13, -10, -0.8, 3.4); at('tree', 'steamtank', 13, -15, 1.4, 3.4); for (let i = 0; i < 5; i++) at('tree', 'bones', -8 + i * 4, 9 + (i % 2) * 5, i, 0);
+    at('scouts', 'tent', 9, -7, 0.4, 1.8); at('scouts', 'person', 5, -5, 0.3, 0); at('scouts', 'person', -6, -6, 0.8, 0); at('scouts', 'face', -10, -9, 0.6, 1.2);
     at('windmill', 'mill', -8, -10, 0.4, 3.5); at('windmill', 'person', 1, -9, 2.9, 0); at('windmill', 'cart', 9, -4, 1, 1.6); at('windmill', 'hay', 6, 9, 0, 1.4);
     // Места нагорья. Дорога проходит рядом, поэтому всё крупное стоит с дальней от неё стороны.
     at('semaphore', 'mast', 12, -9, 0, 1.4, 0.8); at('semaphore', 'cabin', 15, 6, -1.4, 3); at('semaphore', 'person', 8, -2, 1.5, 0); at('semaphore', 'pole', 7, 12, 0, 0.4); at('semaphore', 'crates', 9, 15, 0.4, 1.4);

@@ -1,12 +1,12 @@
-/** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
+/** Чистые правила торговли, ремонта и контрактов. Проверяются тестами без графики. */
 import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, famOf, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, type PoiId } from './data';
 import { span } from './lands';
-import { STASH, active, addXp, ammoMax, buildSpec, changeRep, deed, give, has, keep, newVehicle, nightAt, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
+import { STASH, active, addXp, ammoMax, buildSpec, deed, give, has, holds, keep, newVehicle, nightAt, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
 import { rollArm, trimWorth, type Trim } from './gear';
 import { clamp } from './math';
-import { creditDay, running } from './ledger';
-import { clean, echo, favor, fuelShift, goodShift, office, owner } from './echo';
+import { running } from './ledger';
+import { echo, favor, fuelShift, goodShift, office, owner } from './echo';
 import { Rng } from './rng';
 
 /** Скидку даёт хозяин города, в котором вы стоите. */
@@ -88,22 +88,20 @@ export function repairCost(s: GameState): number {
   const raw = (Math.max(0, spec.hp - v.hp) * CFG.repairPerHp + parts) * (has(s, 'field') ? 0.6 : 1) * (1 + trait(s, 'repair') + echo(s, 'repair'));
   return raw < 0.05 ? 0 : Math.max(1, Math.round(raw * discount(s)));
 }
-export type PayResult = 'paid' | 'credit' | 'part' | 'no';
+export type PayResult = 'paid' | 'part' | 'no';
 export function repair(s: GameState): PayResult {
   const cost = repairCost(s), v = active(s);
   if (cost === 0) return 'no';
-  let how: PayResult = 'paid';
   if (s.money >= cost) s.money -= cost;
-  else if (!s.overdue) { s.debt += cost - s.money; s.money = 0; how = 'credit'; }
   else if (s.money > 0) {
-    // Кредит закрыт: мастер чинит ровно на те деньги, что есть.
+    // В кредит не чинят: мастер работает ровно на те деньги, что есть.
     const k = s.money / cost, p = v.parts; s.money = 0;
     v.hp += (specOf(s).hp - v.hp) * k;
     p.engine += (1 - p.engine) * k; p.wheelL += (1 - p.wheelL) * k; p.wheelR += (1 - p.wheelR) * k; p.gun += (1 - p.gun) * k;
     return 'part';
   } else return 'no';
   v.hp = specOf(s).hp; v.parts = { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }; s.leak = false;
-  return how;
+  return 'paid';
 }
 export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * TOWNS[t].fuel * discount(s) * (1 + trait(s, 'fuel')) * (1 + fuelShift(s, t));
 export function refuel(s: GameState, t: TownId): number {
@@ -272,31 +270,11 @@ export function switchVehicle(s: GameState, i: number): boolean {
   return true;
 }
 
-export function payDebt(s: GameState, sum: number): boolean {
-  sum = Math.min(sum, s.debt);
-  if (sum <= 0 || s.money < sum) return false;
-  s.money -= sum; s.debt -= sum;
-  if (s.dueDays > 0 && sum >= Math.min(dueSum(s), s.debt + sum)) { s.dueDays = 0; if (s.overdue) { s.overdue = false; changeRep(s, 'company', 4); } }
-  clean(s); return true;
-}
-/** Сколько спишут при въезде в город: по платежу за каждый прошедший день. */
-export const dueSum = (s: GameState) => Math.min(Math.round((CFG.debtPayment + echo(s, 'due')) * (has(s, 'bigman') ? 0.67 : 1)) * s.dueDays, s.debt);
-/** Смена дня: платёж копится, рынок остывает. Деньги в дороге не трогаем. */
+/** Смена дня: рынок остывает. */
 export function newDay(s: GameState) {
   s.day++;
   for (const t of keys(TOWNS)) for (const g of keys(GOODS)) if (s.market[t][g]) s.market[t][g]! *= 1 - CFG.saturationRecovery;
-  if (s.debt > 0) s.dueDays++; creditDay(s);
 }
-/** Списание долга в конторе при въезде. Не хватило денег: просрочка, а платёж ждёт следующего раза. */
-export function collectDebt(s: GameState): { result: 'none' | 'paid' | 'late'; sum: number } {
-  const sum = dueSum(s);
-  if (sum <= 0) { s.dueDays = 0; return { result: 'none', sum: 0 }; }
-  if (s.money >= sum) { s.money -= sum; s.debt -= sum; s.dueDays = 0; s.overdue = false; clean(s); return { result: 'paid', sum }; }
-  if (s.overdue) return { result: 'none', sum };
-  s.overdue = true; s.missed++; s.debt += Math.max(0, Math.round(CFG.lateFee * (1 + trait(s, 'late') + echo(s, 'late')))); deed(s, 'late'); changeRep(s, 'company', -8);
-  return { result: 'late', sum };
-}
-
 const LOADS: [string, string][] = [
   ['Насосные клапаны', 'Без них вышка плюётся, с ними качает. Не ронять.'],
   ['Почта и газеты', 'Новости месячной давности. Здесь это свежие новости.'],
@@ -326,8 +304,8 @@ export function routes(s: GameState, t: TownId, rng: Rng): TownId[] {
   return keys(TOWNS).filter((k) => k !== t && TOWNS[k].open <= s.level).map((k) => [k, rank(k)] as const).sort((a, b) => b[1] - a[1]).map(([k]) => k);
 }
 /** Место для заезда: не по пути, но и не на другом краю земли. */
-function stopFor(t: TownId, to: TownId, rng: Rng): PoiId | null {
-  const straight = span(TOWNS[t], TOWNS[to]), l = keys(POIS).filter((k) => { const d = span(TOWNS[t], POIS[k]) + span(POIS[k], TOWNS[to]); return d < straight * 1.55 + 250 && d > straight * 1.04; }); return l.length ? rng.pick(l) : null;
+function stopFor(s: GameState, t: TownId, to: TownId, rng: Rng): PoiId | null {
+  const straight = span(TOWNS[t], TOWNS[to]), l = keys(POIS).filter((k) => holds(s, POIS[k].if)).filter((k) => { const d = span(TOWNS[t], POIS[k]) + span(POIS[k], TOWNS[to]); return d < straight * 1.55 + 250 && d > straight * 1.04; }); return l.length ? rng.pick(l) : null;
 }
 export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
   const boss = office(s, t), big = specOf(s).grid[0] >= 7, ways = routes(s, t, rng), at = (i: number) => ways[i % ways.length]!, pay = (n: number) => Math.round(n * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
@@ -341,7 +319,7 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
       const part = rng.pick(LOADS.filter((l) => l !== load));
       list.push(base({ type: 'delivery', to: at(1), title: `${part[0]}, партия`, text: part[1], item: 'bulky', pay: pay(rng.int(130, 150)), xp: 85 }));
     }
-    const halt = stopFor(t, at(0), rng), why = rng.pick(STOPS);
+    const halt = stopFor(s, t, at(0), rng), why = rng.pick(STOPS);
     if (halt) list.push(base({ type: 'delivery', to: at(0), via: halt, title: why[0], text: `${why[1]} Заехать: ${POIS[halt].name}.`, item: 'crate', pay: pay(rng.int(80, 92)), xp: 65 }));
     list.push(base({ type: 'express', to: at(1), title: 'Срочный пакет', text: `Довезти в ${TOWNS[at(1)].name} до истечения времени. Опоздание съедает половину оплаты.`, item: 'packet', pay: pay(rng.int(78, 90)), xp: 65, timeLeft: 300 }));
     list.push(rng.chance(0.55)
@@ -355,7 +333,7 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
   if (t !== 'crown' && s.level > 1 && warm && (haul(TOWNS[t], TOWNS.crown) < 1.2 || rng.chance(0.3))) list.push(rng.chance(0.5)
     ? base({ type: 'delivery', to: 'crown', title: rng.pick(['Мундиры для гарнизона', 'Чайный сервиз, хрупко', 'Флаги, двадцать штук']), text: 'Британцы платят хорошо, потому что дорога к ним плохая.', item: big ? 'bulky' : 'crate', pay: pay(big ? rng.int(158, 178) : rng.int(92, 106)), xp: big ? 105 : 80 })
     : base({ type: 'express', to: 'crown', title: 'Депеша в форт', text: 'Пакет с сургучом. Если опоздать, его прочтут без уважения.', item: 'packet', pay: pay(rng.int(98, 112)), xp: 85, timeLeft: 330 }));
-  list.push(base({ type: 'duty', to: otherTown(t), title: 'Дежурный рейс', text: 'Мешок казённых бумаг. Платят мало, зато Компания заправит 12 литров и залатает машину в долг.', item: 'sack', pay: 26, xp: 30 }));
+  list.push(base({ type: 'duty', to: otherTown(t), title: 'Дежурный рейс', text: 'Мешок казённых бумаг. Платят мало, зато Компания заправит 12 литров и залатает машину за свой счёт.', item: 'sack', pay: 26, xp: 30 }));
   return list;
 }
 const isCargo = (k: Contract) => k.type === 'delivery' || k.type === 'express' || k.type === 'duty' || k.type === 'smuggle';
@@ -405,7 +383,6 @@ export function takeContract(s: GameState, t: TownId, id: number): string | null
     const v = active(s), spec = specOf(s);
     v.fuel = Math.min(spec.tank, v.fuel + 12); v.hp = Math.max(v.hp, spec.hp * 0.45);
     v.parts.engine = Math.max(v.parts.engine, 0.6); v.parts.wheelL = Math.max(v.parts.wheelL, 0.6); v.parts.wheelR = Math.max(v.parts.wheelR, 0.6); v.parts.gun = Math.max(v.parts.gun, 0.6);
-    s.debt += 6;
   }
   return null;
 }
@@ -429,7 +406,7 @@ export function settle(s: GameState, t: TownId): { done: Settled[]; ups: number 
   return { done, ups };
 }
 /** Поражение: груз остаётся на месте боя, ремонт оплачивается, машина и детали сохраняются. */
-export function defeat(s: GameState, x: number, z: number): { town: TownId; cost: number; debt: number; lostGoods: number } {
+export function defeat(s: GameState, x: number, z: number): { town: TownId; cost: number; lostGoods: number } {
   const town = townNear({ x, z });
   // Запчасти и вещи по заданиям остаются у вас, остальное лежит на месте боя.
   const left = s.trunk.filter((i) => i.quest === undefined && ITEMS[i.id].kind !== 'part'), lostGoods = left.reduce((n, i) => n + qty(i), 0);
@@ -440,11 +417,11 @@ export function defeat(s: GameState, x: number, z: number): { town: TownId; cost
     for (const c of s.contracts) if (left.some((i) => i.contract === c.id)) c.lost = true;
     s.trunk = s.trunk.filter((i) => !left.includes(i));
   }
-  const v = active(s), spec = specOf(s), cost = CFG.defeatRepairFee + CFG.towToTownFee, paid = Math.min(s.money, cost);
-  s.money -= paid; s.debt += cost - paid;
+  const v = active(s), spec = specOf(s), cost = Math.min(s.money, Math.round((CFG.defeatRepairFee + CFG.towToTownFee) * (has(s, 'bigman') ? 0.5 : 1)));
+  s.money -= cost;
   v.hp = Math.round(spec.hp * 0.75); v.parts = { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }; v.fuel = Math.max(v.fuel, 10);
   s.leak = false; s.stats.defeats++;
-  return { town, cost, debt: cost - paid, lostGoods };
+  return { town, cost, lostGoods };
 }
 /** Потерянный груз пропал: вместе с ним пропадают и его контракты. */
 export function dropPile(s: GameState) { const p = s.pile; s.pile = null; if (p) s.contracts = s.contracts.filter((c) => !p.items.some((i) => i.contract === c.id)); }

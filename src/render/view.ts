@@ -13,6 +13,7 @@ import { Fx } from './fx';
 import { VehicleView, lookOf, type Look } from './vehicles';
 import { Builder } from './build';
 import { GiantView } from './giants';
+import { GuardView } from './guard';
 import { Rain, sceneModel } from './scenes';
 import { C } from './palette';
 import { Outline } from './outline';
@@ -121,6 +122,8 @@ export class View {
     else if (t.kind === 'pile') g.add(new Builder().box(1.2, 1, 1.2, 0, 0.5, 0, 0xc9a15c).box(1, 0.9, 1, 1.4, 0.45, 0.3, 0x5b8a94, 0, 0.5).box(1, 0.9, 1, 0.5, 1.4, 0.1, 0xb0603c, 0, 0.3).mesh());
     g.position.set(t.x, t.y, t.z); g.rotation.y = t.yaw; return g;
   }
+  private guard: GuardView | null = null;
+  private syncGuard(a: number, dt: number) { const G = this.g.guard; if (!G.on) { if (this.guard) this.guard.root.visible = false; return; } if (!this.guard) { this.guard = new GuardView(); this.scene.add(this.guard.root); } this.guard.sync(G, a, dt); }
   private pools = new Map<number, THREE.Mesh>(); private cords = new Map<number, THREE.Mesh>();
   /** Лужи масла и тросы гарпунов. */
   private syncField(a: number, dt: number) {
@@ -191,7 +194,7 @@ export class View {
   render(alpha: number, dt: number) {
     this.part = alpha;
     this.time += dt; const driving = this.g.mode === 'drive';
-    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
+    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncGuard(alpha, dt); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
     this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;

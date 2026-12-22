@@ -17,7 +17,7 @@ export class Prologue {
     g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); g.state.pos = { x: a.x, z: a.z, yaw: g.player.yaw }; this.from = { x: a.x, z: a.z };
     const [learn, skip] = [PROLOGUE.learn, PROLOGUE.skip]; g.ask({ title: 'Попутчик', speaker: PROLOGUE.name, face: 'none', look: PROLOGUE.look, text: PROLOGUE.hello, options: [{ label: learn[0]!, hint: learn[1]!, run: () => {} }, { label: skip[0]!, hint: skip[1]!, run: () => this.skip() }] });
   }
-  skip() { const g = this.g; if (!this.on) return; g.state.intro = -1; for (const n of g.npcs.filter((k) => k.brain.tag === 'lesson')) g.drop(n); g.atGate('port'); g.note('Порт-Мёрси рядом: заезжайте в жёлтый круг'); g.emit({ type: 'save' }); }
+  skip() { const g = this.g; if (!this.on) return; g.state.intro = -1; for (const n of g.npcs.filter((k) => k.brain.tag === 'lesson')) g.drop(n); g.atGate('port'); g.note('Порт-Мёрси рядом. Кладбище сразу над ним: там ждёт мистер Пайк'); g.emit({ type: 'save' }); }
   /** Экран или действие, которое ждал урок. */
   seen(what: string) { if (this.on) this.done.add(what); }
   private say(text: string) { this.hush = 5 + text.length * 0.04; this.g.emit({ type: 'say', id: this.g.player.id, name: PROLOGUE.name, faction: 'player', text }); }

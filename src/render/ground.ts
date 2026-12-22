@@ -1,5 +1,6 @@
 /** Земля, дороги, вода и трава. Земля разбита на участки по 128 м: за кадром они не рисуются, вдали сетка вдвое реже. */
 import * as THREE from 'three';
+import { LANDS } from '../sim/lands';
 import { flat, Builder } from './build';
 import { CELL, type Terrain } from '../sim/terrain';
 import { smooth } from '../sim/math';
@@ -12,6 +13,8 @@ const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAI
 /** Нагорье: на севере красная глина и охра, на юге тёмная хвоя. */
 const CLAY = hex(0xa5583a), CLAY2 = hex(0xb96b43), OCHRE = hex(0xc08a50), MOSS = hex(0x5f7a4c), MOSS2 = hex(0x728a55), CLIFF = hex(0x8a5040);
 
+/** Выжженный круг у дерева на нагорье. */
+const OLD = { x: LANDS.high.x + LANDS.high.scenery.tree!.x, z: LANDS.high.z + LANDS.high.scenery.tree!.z };
 export function groundColor(t: Terrain, x: number, z: number, slope: number, out: THREE.Color): THREE.Color {
   const h = t.height(x, z), d = x - t.shore(z), n = t.noise(x / 17, z / 17), m = t.noise(x / 70, z / 70);
   const high = t.land === 'high';
@@ -25,7 +28,7 @@ export function groundColor(t: Terrain, x: number, z: number, slope: number, out
   const rv = t.riverDist(x, z); if (rv < 34) out.lerp(BANK, smooth(34, 12, rv) * 0.75); if (rv < 9) out.lerp(MUD, smooth(9, 5, rv) * 0.7);
   for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2) out.lerp(SOIL, 0.75); }
   for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(YARD, smooth(84, 52, q) * 0.85); }
-  const g = high ? 1e9 : Math.hypot(POIS.grove.x - x, POIS.grove.z - z); if (g < 34) out.lerp(BURNT, smooth(34, 24, g));
+  const O = high ? OLD : POIS.grove, g = Math.hypot(O.x - x, O.z - z); if (g < 34) out.lerp(high ? BURNT : BANK, smooth(34, 24, g));
   return out;
 }
 

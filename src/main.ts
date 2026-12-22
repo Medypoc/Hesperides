@@ -82,6 +82,7 @@ async function boot() {
         case 'dirt': view.fx.burst(e.pos, e.big ? 14 : 3, 0x8f7a58, e.big ? 7 : 3.5, e.big ? 0.6 : 0.25, 0.5, 12, 1.5); break;
         case 'boom': view.fx.boom(e.pos, e.size); view.shake = Math.min(1.5, view.shake + e.size * 0.7); break;
         case 'crash': view.fx.burst(e.pos, 8, 0xffc65c, 7, 0.25, 0.4); view.shake = Math.min(1.3, view.shake + e.power * 0.05); break;
+        case 'stomp': view.shake = Math.min(1.4, view.shake + Math.max(0, 1 - Math.hypot(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z) / 130) * 0.8); view.fx.burst(e.pos, 16, 0x6b5236, 8, 0.8, 0.7, 12, 1.8); break;
         case 'say': hud.say(e); break;
         case 'break': view.smash(e.i); view.fx.chips(e.pos, e.vel, e.kind); break;
         case 'model': view.dirty = true; break;

@@ -1,12 +1,11 @@
 /** Экраны города, диалоги, навыки, карта и пауза. */
 import { LANDS, landAt } from '../sim/lands';
-import type { Game } from '../sim/game';
+import type { Dialog, Game } from '../sim/game';
 import { BOSSES, FORTS, GUNNERS, RIVALS, WILDS, type GunnerId, type RivalId, CFG, CHARS, EPILOGUE, FACTIONS, PROLOGUE, POIS, QUESTS, SKILLS, TOWNS, TRAITS, isPlace, keys, type CharId, type QuestId, type SkillId, type TownId, type Who } from '../sim/data';
 import * as E from '../sim/economy';
 import { active, has, learn, nightAt, repTier, specOf, stock, xpFor, type Contract } from '../sim/state';
 import { used, type Size } from '../sim/trunk';
-import { loanLate, payLoan } from '../sim/ledger';
-import { about as townAbout, echo, echoes, owner } from '../sim/echo';
+import { about as townAbout, echoes, owner } from '../sim/echo';
 import { cacheOf } from '../sim/wilds';
 import { Drag } from './cells';
 import { Bay, btn, pips } from './bay';
@@ -54,7 +53,7 @@ export class Screens {
   private pin(e: MouseEvent, cv: HTMLCanvasElement) {
     const r = cv.getBoundingClientRect(), s = this.g.state, T = this.g.terrain, x = ((e.clientX - r.left) / r.width) * T.size + T.x0, z = ((e.clientY - r.top) / r.height) * T.size + T.z0; let best = T.size * 0.03, track: string | null = null;
     const near = (p: { x: number; z: number }, id: string) => { const d = Math.hypot(p.x - x, p.z - z); if (d < best) { best = d; track = id; } };
-    for (const id of keys(POIS)) near(POIS[id], `p:${id}`);
+    for (const id of keys(POIS)) if (this.g.quests.known(id)) near(POIS[id], `p:${id}`);
     for (const t of this.g.quests.targets()) near(t, `q:${t.id}`);
     if (track) { s.track = s.track === track ? null : track; this.cb.sound('click'); this.render(); }
   }
@@ -68,21 +67,19 @@ export class Screens {
       case 'gfx': this.cb.gfx(x as Mode); this.cb.sound('click'); break;
       case 'close': this.escape(); return;
       case 'skipIntro': this.close(); g.prologue.skip(); this.cb.sound('click'); return;
-      case 'opt': { const o = g.dialog?.options[+x]; if (!o || o.disabled) return this.cb.sound('no'); this.cb.sound('click'); this.close(); g.answer(+x); return; }
+      case 'opt': { const o = g.dialog?.options[+x]; if (!o || o.disabled) return this.cb.sound('no'); this.cb.sound('click'); this.close(); g.answer(+x); if (g.mode === 'dialog') this.show('dialog'); return; }
       case 'tab': this.tab = x as Tab; this.bay.reset(); break;
-      case 'payLoan': ok = payLoan(s, +x); break;
       case 'rest': g.rest(); ok = null; break;
       case 'leave': this.close(); g.leaveTown(); this.cb.sound('click'); return;
       case 'person': this.pal = null; g.quests.sit(x as CharId); break;
       case 'gunner': this.pal = x as GunnerId; break;
       case 'hire': ok = g.crew.hire(x as GunnerId); if (ok) g.note(`${GUNNERS[x as GunnerId].name} садится к орудию`, 'good'); else g.note('Не хватает денег на задаток', 'bad'); break;
       case 'dismiss': g.crew.dismiss(); ok = null; break;
-      case 'talk': { const o = g.bar && g.quests.options()[+x]; if (!o || o.disabled) return this.cb.sound('no'); o.run(); g.refit(); this.hot = ''; break; }
+      case 'talk': { const o = g.bar && g.quests.options()[+x]; if (!o || o.disabled) return this.cb.sound('no'); o.run(); g.refit(); this.hot = ''; if (g.mode === 'dialog') { this.cb.sound('click'); this.show('dialog'); return; } break; }
       case 'track': { const id = a.slice(6); s.track = s.track === id ? null : id; break; }
       case 'endingOpen': this.show('ending'); return;
       case 'journalOpen': this.show('journal'); return;
       case 'skillsOpen': this.show('skills'); return;
-      case 'pay': ok = E.payDebt(s, +x); if (ok && !s.debt) g.free(); break;
       case 'lootAll': g.lootAll(); this.bay.reset(); if (!g.loot?.items.length) { this.close(); g.closeLoot(); this.cb.sound('coin'); return; } g.note('Остальное не помещается', 'bad'); break;
       case 'lootEnd': this.close(); g.closeLoot(); this.cb.sound('click'); return;
       case 'learn': ok = learn(s, x as SkillId, y); g.refit(); break;
@@ -96,6 +93,7 @@ export class Screens {
     this.drag.stop(); this.bay.hide(); const el = box(), list = () => el.querySelector('.shelf') ?? el.querySelector('.panel'), keep = list()?.scrollTop ?? 0, tab = this.tab; el.hidden = !this.open; if (!this.open) { el.innerHTML = ''; return; }
     el.className = this.open; el.innerHTML = this[this.open](); const p = list(); if (p && this.hot !== `tab:${tab}` && !/^(page|shelf|job|slot):/.test(this.hot)) p.scrollTop = keep;
     const slot = el.querySelector<HTMLElement>('#podium'); if (slot) { this.cb.podium.mount(slot); this.bay.stand(); this.bay.size(el); }
+    const talk = el.querySelector('.log'); if (talk) { const now = talk.querySelector<HTMLElement>('.now'); talk.scrollTop = now ? Math.max(0, now.offsetTop - 60) : talk.scrollHeight; if (talk.scrollTop + talk.clientHeight < talk.scrollHeight - 4 && !now) talk.scrollTop = talk.scrollHeight; }
     if (this.open === 'map') this.hud.draw(el.querySelector('canvas')!, 0);
     for (const c of el.querySelectorAll<HTMLCanvasElement>('canvas.sketch')) this.hud.sketch(c, +c.dataset.cache!);
     const f = this.hot && el.querySelector<HTMLElement>(`[data-act="${CSS.escape(this.hot)}"]:not(:disabled)`); if (f) f.focus({ preventScroll: true }); this.hot = '';
@@ -103,9 +101,9 @@ export class Screens {
 
   private title() {
     const s = this.g.state, played = s.stats.seconds > 5;
-    return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Отец оставил вам долг в ${CFG.startDebt} $ и машину с дырой в полу. Торговая компания купила и то и другое. Вместе с вами.</p>
+    return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Отец пропал в холмах и оставил вам долг и грузовик с дырой в полу. Торговая компания говорит, что он умер. Могила есть. Она пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Q</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 1.7.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Q</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 1.8.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   private menu() {
     const s = this.g.state, st = s.stats, m = (n: number) => `${Math.floor(n / 60)} мин`;
@@ -125,12 +123,14 @@ export class Screens {
   private journal() {
     const g = this.g, s = g.state, act = g.quests.active(), open = keys(QUESTS).filter((id) => g.quests.status(id) === 'available' && QUESTS[id].kind !== 'place'), done = keys(s.quests).filter((id) => s.quests[id]!.done), order = ['story', 'branch', 'place', 'side'], by = (a: QuestId, b: QuestId) => order.indexOf(QUESTS[a].kind) - order.indexOf(QUESTS[b].kind);
     const where = (w: Who) => (isPlace(w) ? `${POIS[w].who}, ${POIS[w].name}` : `${CHARS[w].name}, бар в ${TOWNS[CHARS[w].town].name}`), lead = (id: string) => btn(`track:${id}`, s.track === id ? 'Ведём' : 'Вести', false, s.track === id ? 'main' : ''), card = (tag: string, title: string, text: string, b = '') => `<div class="card"><div><small>${tag}</small><b>${esc(title)}</b><p>${esc(text)}</p></div>${b}</div>`;
-    return `<div class="sheet"><header><h2>Журнал</h2>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel two"><section><h3>Задания</h3>${act.sort((a, b) => by(a[0], b[0])).map(([id]) => card(KIND[QUESTS[id].kind], QUESTS[id].title, g.quests.goalText(id), lead(`q:${id}`))).join('')}${open.sort(by).slice(0, 6).map((id) => `<p class="tip"><b>${esc(QUESTS[id].title)}</b> ${KIND[QUESTS[id].kind].toLowerCase()}, ждёт ${esc(where(QUESTS[id].giver))}</p>`).join('')}${!act.length && !open.length ? '<p>Новых заданий нет. Загляните в бар: у людей с восклицательным знаком есть дело.</p>' : ''}
+    return `<div class="sheet"><header><h2>Журнал</h2>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel two"><section><h3>Задания</h3>${act.sort((a, b) => by(a[0], b[0])).map(([id]) => card(KIND[QUESTS[id].kind], QUESTS[id].title, g.quests.goalText(id), lead(`q:${id}`))).join('')}${open.sort(by).slice(0, 6).map((id) => `<p class="tip"><b>${esc(QUESTS[id].title)}</b> ${KIND[QUESTS[id].kind].toLowerCase()}, ждёт ${esc(where(QUESTS[id].giver))}</p>`).join('')}${this.chapter()}${!act.length && !open.length ? '<p>Новых заданий нет. Загляните в бар: у людей с восклицательным знаком есть дело.</p>' : ''}
       ${s.contracts.map((c) => card('Контракт', c.title, this.progress(c), c.item && !c.lost ? lead('cargo') : '')).join('')}
       ${done.length ? `<h3>Завершено</h3><p>${done.map((id) => esc(QUESTS[id].title)).join(', ')}</p>` : ''}${this.wanted()}${this.rumors()}</section>
-      <section>${[g.terrain.land, g.terrain.land === 'home' ? 'high' as const : 'home' as const].map((land) => `<h3>Места: ${LANDS[land].name.toLowerCase()}</h3><div class="places">${keys(POIS).filter((id) => landAt(POIS[id].x, POIS[id].z) === land).map((id) => { const seen = s.pois.includes(id); return `<button data-act="track:p:${id}" aria-pressed="${s.track === `p:${id}`}"><b>${POIS[id].name}</b><small>${seen ? `${POIS[id].who}, ${POIS[id].role}` : 'вы там ещё не были'}</small></button>`; }).join('')}</div>`).join('')}
-      <h3>Репутация</h3>${keys(FACTIONS).map((f) => { const F = FACTIONS[f], r = s.rep[f]; return `<div class="rep"><b><i class="sw" style="background:${F.color}"></i>${F.name}</b><span>${repTier(r).name.toLowerCase()}, ${r}</span><i class="bar scale"><i style="left:${Math.min(50, 50 + r / 2)}%;width:${Math.abs(r) / 2}%;background:${F.color}"></i></i><p class="small ${r >= 25 ? 'good' : ''}">С 25: ${F.perk}. ${F.aid}.</p><p class="small ${r >= 60 ? 'good' : ''}">С 60: ${F.tech}.</p><p class="small">Их враги: ${F.foes.map((x) => FACTIONS[x].short).join(', ')}. Помощь одним портит отношения с другими.</p></div>`; }).join('')}${s.apples ? `<h3>Находки</h3><p><b>Золотое яблоко${s.apples > 1 ? `, ${s.apples}` : ''}.</b> Не вянет и не пахнет едой. Лучше не показывать его Компании.</p>` : ''}${s.ending ? btn('endingOpen', 'Перечитать развязку') : ''}${this.changes()}</section></div></div>`;
+      <section>${[g.terrain.land, g.terrain.land === 'home' ? 'high' as const : 'home' as const].map((land) => `<h3>Места: ${LANDS[land].name.toLowerCase()}</h3><div class="places">${keys(POIS).filter((id) => g.quests.known(id) && landAt(POIS[id].x, POIS[id].z) === land).map((id) => { const seen = s.pois.includes(id); return `<button data-act="track:p:${id}" aria-pressed="${s.track === `p:${id}`}"><b>${POIS[id].name}</b><small>${seen ? `${POIS[id].who}, ${POIS[id].role}` : 'вы там ещё не были'}</small></button>`; }).join('')}</div>`).join('')}
+      <h3>Репутация</h3>${keys(FACTIONS).map((f) => { const F = FACTIONS[f], r = s.rep[f]; return `<div class="rep"><b><i class="sw" style="background:${F.color}"></i>${F.name}</b><span>${repTier(r).name.toLowerCase()}, ${r}</span><i class="bar scale"><i style="left:${Math.min(50, 50 + r / 2)}%;width:${Math.abs(r) / 2}%;background:${F.color}"></i></i><p class="small ${r >= 25 ? 'good' : ''}">С 25: ${F.perk}. ${F.aid}.</p><p class="small ${r >= 60 ? 'good' : ''}">С 60: ${F.tech}.</p><p class="small">Их враги: ${F.foes.map((x) => FACTIONS[x].short).join(', ')}. Помощь одним портит отношения с другими.</p></div>`; }).join('')}${s.apples ? `<h3>Находки</h3><p><b>Золотое яблоко${s.apples > 1 ? `, ${s.apples}` : ''}.</b> Тёплое и чуть тяжелее, чем должно быть. Убирать его за пазуху приходится всё чаще, а вынимать всё реже.</p>` : ''}${s.ending ? btn('endingOpen', 'Перечитать развязку') : ''}${this.changes()}</section></div></div>`;
   }
+  /** Что держит следующую главу. */
+  private chapter() { const id = this.g.quests.coming(); return id ? `<p class="tip"><b>${esc(QUESTS[id].title)}</b> следующая глава главной истории, начнётся с ${QUESTS[id].lvl}-го уровня</p>` : ''; }
   /** Розыск: соперники, крепости и громадины с тем, что о них известно. */
   private wanted() {
     const g = this.g, s = g.state, lead = (id: string) => btn(`track:w:${id}`, s.track === `w:${id}` ? 'Ведём' : 'Вести', false, s.track === `w:${id}` ? 'main' : '');
@@ -151,8 +151,8 @@ export class Screens {
   private progress(c: Contract) { const s = this.g.state; return c.lost ? 'Груз потерян, его можно подобрать на месте боя' : c.item ? `Везём в ${TOWNS[c.to].name}${c.via ? (c.seen ? ', отметка есть' : `. Сначала заехать: ${POIS[c.via].name}`) : ''}` : c.type === 'salvage' ? `Собрано ${Math.min(stock(s, 'part'), c.need!)} из ${c.need}` : `Сделано ${c.progress} из ${c.need}`; }
   /** Развязка: чем кончилось и что стало с людьми, которых вы встретили. */
   private ending() {
-    const s = this.g.state, E1 = EPILOGUE.endings[s.ending ?? ''] ?? EPILOGUE.endings['end:law']!, lines = EPILOGUE.heroes.map((l) => this.g.quests.told(l)).filter(Boolean);
-    return `<div class="finale paper"><p class="who">Гесперида, день ${s.day}</p><h1>${esc(E1.title)}</h1><p class="big">${esc(E1.text)}</p>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p class="small">${Math.round(s.stats.seconds / 60)} мин за рулём, рейсов: ${s.stats.trips}, побеждено бандитов: ${s.stats.kills}. Дорога никуда не делась: можно ехать дальше и доделать начатое.</p><div class="acts">${btn('close', 'Ехать дальше', false, 'main')}</div></div>`;
+    const s = this.g.state, E1 = EPILOGUE.endings[s.ending ?? ''] ?? EPILOGUE.endings['act2:stay']!, lines = EPILOGUE.heroes.map((l) => this.g.quests.told(l)).filter(Boolean);
+    return `<div class="finale paper"><p class="who">Гесперида, день ${s.day}. Конец второго акта</p><h1>${esc(E1.title)}</h1><p class="big">${esc(E1.text)}</p>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p class="small">${Math.round(s.stats.seconds / 60)} мин за рулём, рейсов: ${s.stats.trips}, побеждено бандитов: ${s.stats.kills}. Продолжение следует. Дорога никуда не делась: можно ехать дальше и доделать начатое.</p><div class="acts">${btn('close', 'Ехать дальше', false, 'main')}</div></div>`;
   }
   /** Стрелок за столиком: условия и рукопожатие. */
   private mate(id: GunnerId) {
@@ -167,7 +167,15 @@ export class Screens {
       ${pal ? `${this.mate(pal)}</div>` : `<div class="chatwith"><div class="face">${portrait('none', C.look)}</div><div><h2>${C.name}</h2><p class="who">${C.role}. <i class="sw" style="background:${F.color}"></i>${F.short}: ${repTier(r).name.toLowerCase()} (${r})</p><p class="line">${esc(g.bar!.line)}</p><div class="opts">${g.quests.options().map((o, i) => `<button data-act="talk:${i}"${o.disabled ? ' disabled' : ''}><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div></div>`}`;
   }
   private dialog() {
-    const d = this.g.dialog!; return `<div class="talk paper"><div class="face">${portrait(d.face, d.look)}</div><div class="say"><h2>${esc(d.title)}</h2><p class="who">${esc(d.speaker)}</p><p>${esc(d.text)}</p><div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}"${o.disabled ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div>`;
+    const d = this.g.dialog!; if (d.log) return this.scene(d);
+    return `<div class="talk paper"><div class="face">${portrait(d.face, d.look)}</div><div class="say"><h2>${esc(d.title)}</h2><p class="who">${esc(d.speaker)}</p><p>${esc(d.text)}</p><div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}"${o.disabled ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div>`;
+  }
+  /** Длинный разговор: лицо того, кто говорит, вся беседа по ролям, а внизу ответы. */
+  private scene(d: Dialog) {
+    const say = (t: string) => esc(t).replace(/\(([^()]*)\)/g, '<i>($1)</i>'), from = d.fresh ?? 0;
+    return `${this.g.back === 'town' ? panorama(this.g.town) : ''}<div class="talk paper long"><div class="face">${d.look ? portrait('none', d.look) : ''}<b>${esc(d.speaker)}</b></div><div class="say"><h2>${esc(d.title)}</h2>
+      <div class="log" aria-live="polite">${d.log!.map((l, i) => `<p class="${l.who === 'you' ? 'me' : l.who ? '' : 'aside'}${i === from ? ' now' : ''}${i < from ? ' past' : ''}">${l.who ? `<b>${esc(l.name)}:</b> ` : ''}${say(l.text)}</p>`).join('')}</div>
+      <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${o.kind ?? ''}"${o.disabled ? ' disabled' : ''}>${o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div></div></div>`;
   }
   private defeat() { return `<div class="talk paper"><div class="face">${portrait('smith')}</div><div class="say"><h2>Машина разбита</h2><p class="who">Механик буксира</p><p>«Живой? Тогда распишитесь. Неживые у нас бесплатно».</p><p>${esc(this.defeatText)}</p><div class="opts"><button data-act="close"><span>В город</span></button></div></div></div>`; }
   private skills() {
@@ -178,18 +186,13 @@ export class Screens {
       <h3>Черты характера</h3><div class="traits">${list.map((t) => `<div class="card"><div><b>${TRAITS[t].name}</b><p class="good">${TRAITS[t].plus}</p><p class="bad">${TRAITS[t].minus}</p></div></div>`).join('') || '<p>Пока вы никакой. Черты появляются сами: дорога запоминает, что вы делаете чаще всего.</p>'}</div></div></div>`;
   }
   private town() {
-    const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), fix = E.serviceCost(s, t), done = g.report, ch = g.charged, news = g.quests.present(t).some((c) => g.quests.mark(c));
-    return `${panorama(t)}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${T.name}</h1><p>${townAbout(s, t) ?? T.about}</p></div><div class="wallet"><b>${s.money} $</b>${this.debts()}<span class="boss"><i class="sw" style="background:${FACTIONS[boss].color}"></i>Город держат: ${FACTIONS[boss].short}. Вы для них ${WARM[rep.name]} (${s.rep[boss]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
-      ${done.length || (ch && ch.result !== 'none') ? `<div class="report">${done.map((d) => `<p>${d.late ? 'С опозданием' : d.night ? 'Готово, с ночной надбавкой' : 'Готово'}: ${esc(d.contract.title)} <b>+${d.pay} $</b></p>`).join('')}${ch?.result === 'paid' ? `<p>Платёж по долгу за прошедшие дни <b>−${ch.sum} $</b></p>` : ch?.result === 'late' ? `<p class="bad">На платёж ${ch.sum} $ не хватило. Штраф ${CFG.lateFee} $ к долгу</p>` : ''}</div>` : ''}
+    const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), fix = E.serviceCost(s, t), done = g.report, news = g.quests.present(t).some((c) => g.quests.mark(c));
+    return `${panorama(t)}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${T.name}</h1><p>${townAbout(s, t) ?? T.about}</p></div><div class="wallet"><b>${s.money} $</b><span class="boss"><i class="sw" style="background:${FACTIONS[boss].color}"></i>Город держат: ${FACTIONS[boss].short}. Вы для них ${WARM[rep.name]} (${s.rep[boss]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
+      ${done.length ? `<div class="report">${done.map((d) => `<p>${d.late ? 'С опозданием' : d.night ? 'Готово, с ночной надбавкой' : 'Готово'}: ${esc(d.contract.title)} <b>+${d.pay} $</b></p>`).join('')}</div>` : ''}
       ${s.stats.trips || !s.marks.includes('amos') || s.contracts.length ? '' : `<div class="report amos">${g.prologue.farewell ? `<p>${esc(g.prologue.farewell)}</p>` : ''}${PROLOGUE.tips.map((x) => `<p class="tip">${x}</p>`).join('')}</div>`}
       <nav>${TABS.map(([id, n]) => `<button data-act="tab:${id}" aria-pressed="${this.tab === id}">${n}${id === 'bar' && news ? ' <em>!</em>' : ''}</button>`).join('')}${btn('rest', nightAt(s.time) ? 'Ждать утра' : 'Ждать ночи')}${btn('journalOpen', 'Журнал')}${btn('skillsOpen', `Навыки${s.points ? ` (${s.points})` : ''}`)}</nav>
       <div class="panel${this.tab === 'market' ? ' flush' : ''}">${this[this.tab](t)}</div>
       <footer><span>Прочность <b>${Math.round(v.hp)}/${sp.hp}</b></span><span>Топливо <b class="${v.fuel < 9 ? 'bad' : ''}">${v.fuel.toFixed(0)}/${sp.tank} л</b></span><span>Багажник <b>${used(s.trunk)}/${cellsOf(sp.grid)}</b></span><span>Запчасти <b>${stock(s, 'part')}</b></span>${fix ? btn('service', s.money >= fix ? `Обслужить всё за ${fix} $` : 'Обслужить на все деньги', s.money < 1, 'svc') : '<span class="ok">Машина готова</span>'}${btn('leave', 'Выехать на дорогу', false, 'main')}</footer></div>`;
-  }
-  /** Долг Компании и заём Братства под кошельком: платить можно в любом городе, не выходя из-за стола. */
-  private debts() {
-    const s = this.g.state, b = s.loan, day = CFG.debtPayment + echo(s, 'due'), pay = (act: string, left: number) => `${left > 50 ? btn(`${act}:50`, 'Внести 50 $', s.money < 50) : ''}${btn(`${act}:${left}`, 'Закрыть', s.money < left)}`;
-    return `${s.debt > 0 ? `<div class="owe"><span class="${s.overdue ? 'bad' : ''}" title="Компания берёт ${day} $ за каждый прошедший день, но только когда вы въезжаете в город">Долг ${s.debt} $${s.overdue ? ', просрочен: в кредит не чинят' : `, по ${day} $ в день`}</span>${pay('pay', s.debt)}</div>` : '<span>Долгов нет. Непривычно</span>'}${b ? `<div class="owe"><span class="${loanLate(s) ? 'bad' : ''}">Заём ${b.left} $${loanLate(s) ? ', срок вышел, сборщики в пути' : `, вернуть до конца дня ${b.until}`}</span>${pay('payLoan', b.left)}</div>` : ''}`;
   }
   private market(t: TownId) { return this.bay.market(t); }
   private trunk() { return this.bay.trunk(); }

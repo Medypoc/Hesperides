@@ -59,7 +59,7 @@ head(t: TownId) {
     if (g.atTown === this.to && !foe) g.interact();
   }
   town() {
-    const g = this.g, s = g.state, t = g.town; this.log.push(`${s.stats.seconds.toFixed(0)}с ГОРОД ${TOWNS[t].name}: ${s.money}$ долг ${s.debt} hp ${s.garage[s.active]!.hp.toFixed(0)} топливо ${active(s).fuel.toFixed(1)} ур ${s.level}`);
+    const g = this.g, s = g.state, t = g.town; this.log.push(`${s.stats.seconds.toFixed(0)}с ГОРОД ${TOWNS[t].name}: ${s.money}$ hp ${s.garage[s.active]!.hp.toFixed(0)} топливо ${active(s).fuel.toFixed(1)} ур ${s.level}`);
     for (const i of [...s.trunk]) if (i.id !== 'part') sellItem(s, t, i.uid);
     repair(s);
     if (!s.garage.some((v) => v.kind === 'medium')) buyVehicle(s, 'medium');

@@ -30,6 +30,8 @@ export class Brittle {
       if (v === this.g.player && (p.kind === 'crates' || p.kind === 'cart') && this.g.rng.chance(0.12) && give(this.g.state, 'part')) { this.g.refit(); this.g.note('Среди щепок нашлась запчасть', 'good'); }
     }
   }
+  /** Поступь стража валит всё, что не вкопано в скалу. */
+  trample(at: V3, r: number) { const cx = Math.floor(at.x / G), cz = Math.floor(at.z / G); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of this.cells.get((cx + a) * 4096 + cz + b) ?? []) { const p = this.g.terrain.props[i]!; if (Math.hypot(p.x - at.x, p.z - at.z) < r) this.smash(i, { x: (p.x - at.x) * 1.5, y: 0, z: (p.z - at.z) * 1.5 }); } }
   smash(i: number, vel: V3) {
     if (this.broken.has(i)) return; this.broken.add(i); const p = this.g.terrain.props[i]!, c = this.body.get(i); if (c) { this.owner.delete(c.handle); this.g.world.removeCollider(c, false); this.body.delete(i); }
     this.g.emit({ type: 'break', i, kind: p.kind, pos: { x: p.x, y: p.y + 0.6, z: p.z }, vel });

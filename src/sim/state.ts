@@ -1,10 +1,12 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, GUNNERS, PERKS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { renew, trimFx, type Fx, type Trim } from './gear';
 import { clamp } from './math';
-import type { Loan, NewsState, Order, Rarity } from './ledger';
+import type { NewsState, Order, Rarity } from './ledger';
 import { ITEMS, canStow, gather, mend, qty, stow, type Item, type ItemId, type Size } from './trunk';
 
+/** Поля и задания, которых больше нет: старое сохранение теряет их при загрузке. */
+const GONE = ['lease', 'lapsed', 'drinks', 'debt', 'overdue', 'missed', 'dueDays', 'loan'];
 export const SAVE_VERSION = 2;
 export interface Parts { engine: number; wheelL: number; wheelR: number; gun: number }
 export type Kit = 'none' | 'tank' | 'rack';
@@ -22,16 +24,16 @@ export interface CargoPile { x: number; z: number; items: Item[]; hours: number 
 /** Что соперник помнит: встречи, победы над ним и его победы, день следующей встречи. */
 export interface RivalState { met: number; beat: number; lost: number; day: number }
 export interface GameState {
-  version: number; seed: number; money: number; debt: number; overdue: boolean; missed: number;
+  version: number; seed: number; money: number;
   day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; paints: PaintId[];
   rep: Record<FactionId, number>;
   garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на оба города. */ stash: Item[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; apples: number;
   contracts: Contract[]; offers: Record<TownId, Contract[]>; offersDay: number; nextId: number;
   market: Record<TownId, Partial<Record<GoodId, number>>>;
-  /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; dueDays: number; /** Последние города, через которые вы проехали: по ним контора решает, где вас давно не было. */ trail: TownId[]; pile: CargoPile | null; leak: boolean; lastTown: TownId;
+  /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; /** Последние города, через которые вы проехали: по ним контора решает, где вас давно не было. */ trail: TownId[]; pile: CargoPile | null; leak: boolean; lastTown: TownId;
   rivals: Partial<Record<RivalId, RivalState>>; /** Стрелок, который едет с вами. */ gunner: GunnerId | null; /** Когда друг приезжал на помощь. */ friendDay: number;
   sky: 'clear' | 'rain' | 'fog'; /** Секунды до перемены погоды. */ skyLeft: number; lights: boolean; /** В какой день рассказана история. */ tales: Partial<Record<TaleId, number>>; rider: RiderId | null; /** Известные тайники, день последнего слуха в баре и выбранные жилы. */ rumors: number[]; heardDay: Partial<Record<TownId, number>>; dug: Record<number, number>;
-  news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Орудия на прилавках, меняются каждый день. */ arms: Partial<Record<TownId, Item[]>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number; loan: Loan | null;
+  news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Орудия на прилавках, меняются каждый день. */ arms: Partial<Record<TownId, Item[]>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number;
   pos: { x: number; z: number; yaw: number }; hint: number;
   stats: { trips: number; kills: number; defeats: number; earned: number; seconds: number; secondsToMule: number };
 }
@@ -45,11 +47,11 @@ export function newGame(seed: number): GameState {
   const car = newVehicle('light');
   car.ammo.mg = 200; car.fuel = 16; car.hp = 176;
   return {
-    version: SAVE_VERSION, seed, money: CFG.startMoney, debt: CFG.startDebt, overdue: false, missed: 0,
+    version: SAVE_VERSION, seed, money: CFG.startMoney,
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
-    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, rumors: [], heardDay: {}, dug: {}, news: [], orders: {}, rare: {}, arms: {}, loan: null,
+    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, rumors: [], heardDay: {}, dug: {}, news: [], orders: {}, rare: {}, arms: {},
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }
@@ -71,7 +73,11 @@ export function loadGame(raw: unknown): GameState | null {
   s.level = Math.min(s.level, CFG.maxLevel);
   melt(s);
   // Грузовик в кредит убрали в 1.5.3: взятая машина остаётся у вас, остаток платежей списан.
-  delete (s as { lease?: unknown }).lease; delete (s as { lapsed?: unknown }).lapsed; delete (s as { drinks?: unknown }).drinks;
+  // Долг и заём убрали в 1.8, а главную историю переписали: прежние главы закрыты, новая начинается с первой.
+  for (const k of GONE) delete (s as unknown as Record<string, unknown>)[k]; s.traits = (s.traits ?? []).filter((t) => t in TRAITS);
+  s.quests = Object.fromEntries(Object.entries(s.quests ?? {}).filter(([k, q]) => k in QUESTS && q && (q.done || q.stage < QUESTS[k as QuestId].stages.length))); s.trunk = s.trunk.filter((i) => !i.quest || s.quests[i.quest as QuestId]); if (s.ending && !(s.ending in EPILOGUE.endings)) s.ending = null;
+  // Сохранение старше нового сюжета: история начинается сначала, и её прежние отметки убирают, иначе нужных людей не будет в городе.
+  if (!s.quests.grave) { const old = new Set(['doe:gone', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).flatMap((c) => [c.mark, c.fail?.mark])]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
   return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats }, offers: { ...base.offers, ...s.offers }, market: { ...base.market, ...s.market } };
 }
 
@@ -149,7 +155,7 @@ export const stock = (s: GameState, id: ItemId) => count(s, id) + s.stash.reduce
 // ---------- память о поступках ----------
 /** Условие вида «a&!b»: a было, b не было. Имя с «q:» спрашивает о законченном деле. */
 export function holds(s: GameState, rule?: string): boolean {
-  return !rule || rule.split('|').some((alt) => alt.split('&').every((r) => { const no = r[0] === '!', k = no ? r.slice(1) : r; return (k.startsWith('q:') ? !!s.quests[k.slice(2) as QuestId]?.done : s.marks.includes(k)) !== no; }));
+  return !rule || rule.split('|').some((alt) => alt.split('&').every((r) => { const no = r[0] === '!', k = no ? r.slice(1) : r; return (k.startsWith('q:') ? !!s.quests[k.slice(2) as QuestId]?.done : k.startsWith('a:') ? !!s.quests[k.slice(2) as QuestId] : s.marks.includes(k)) !== no; }));
 }
 export const mark = (s: GameState, m?: string) => { if (m && !s.marks.includes(m)) s.marks.push(m); };
 

@@ -1,12 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DT, Game } from '../src/sim/game';
+import { Game } from '../src/sim/game';
 import { GOODS, NAMED, NEWS, TOWNS, keys, type TownId } from '../src/sim/data';
 import { give, loadGame, newGame, type GameState } from '../src/sim/state';
 import { makeOffers, midPrice, newDay, refuse, settle, worn } from '../src/sim/economy';
-import { buyRare, coming, fillOrder, hearNews, loanLate, payLoan, running, takeLoan, turnPage } from '../src/sim/ledger';
+import { buyRare, coming, fillOrder, hearNews, running, turnPage } from '../src/sim/ledger';
 import { Rng } from '../src/sim/rng';
-import { idle } from '../src/sim/vehicle';
 
 beforeAll(() => RAPIER.init());
 const trader = (n: number, picks: string[] = []): GameState => { const s = newGame(1); s.skills.trade = n; s.picks = picks; s.level = 8; return s; };
@@ -41,15 +40,15 @@ describe('ветка торговли', () => {
     const g = new Game(RAPIER, newGame(1921), 3); g.bandits = false; g.state.skills.trade = 6; g.state.picks = ['bribe']; g.state.money = 100; const p = g.player.pos, q = g.clearSpot(p.x + 25, p.z, 0, 1), n = g.spawnNpc('jackal', 'bandits', q.x, q.z, 0, 'fight', 1); g.collectors.bribe(); expect(n.brain.mood).toBe('flee'); expect(g.state.money).toBeLessThan(100);
   });
 });
-describe('кредиторы', () => {
+describe('старые сохранения', () => {
   it('машину в кредит больше не дают, а взятая раньше остаётся без платежей', () => {
     const s = JSON.parse(JSON.stringify(newGame(1))); s.garage.push({ ...s.garage[0], kind: 'medium' }); s.active = 1; s.lease = { left: 300, due: 4, missed: 2 }; s.lapsed = true; const m = s.money, t = loadGame(s)!;
     expect('lease' in t || 'lapsed' in t).toBe(false); newDay(t); expect(t.garage.map((v) => v.kind)).toEqual(['light', 'medium']); expect(t.money).toBe(m);
   });
-  it('заём: переплата, рост после срока и сборщики на дороге', () => {
-    const g = new Game(RAPIER, newGame(1921), 7), s = g.state; s.level = 4; const m = s.money; expect(takeLoan(s, 120)).toBe(true); expect(s.money).toBe(m + 120); expect(s.loan!.left).toBe(168); for (let i = 0; i < 7; i++) newDay(s); expect(loanLate(s)).toBe(true); expect(s.loan!.left).toBeGreaterThan(168);
-    const r = g.terrain.roads[0]!.pts, a = r[260]!, b = r[262]!; g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); g.director.step = () => {}; g.traffic.step = () => {}; g.rivals.step = () => {}; for (let i = 0; i < 25 / DT && !g.npcs.some((n) => n.brain.tag === 'collector'); i++) { if (g.mode !== 'drive') break; g.step({ ...idle(), aim: g.aim, throttle: 0.6 }); } const crew = g.npcs.filter((n) => n.brain.tag === 'collector'); expect(crew).toHaveLength(2);
-    s.money = 999; const q = g.player.pos; crew[0]!.v.place(q.x + 12, q.z, 0, g.terrain); for (let i = 0; i < 60 && g.mode === 'drive'; i++) g.step({ ...idle(), aim: g.aim }); expect(g.dialog?.title).toBe('Сборщики Братства'); g.answer(0); expect(s.loan).toBeNull(); expect(crew.every((n) => n.brain.mood === 'flee')).toBe(true); expect(payLoan(s, 5)).toBe(false);
+  it('долг и заём из прошлых версий исчезают, а главная история начинается сначала', () => {
+    const s = JSON.parse(JSON.stringify(newGame(1))), m = s.money; Object.assign(s, { debt: 900, overdue: true, dueDays: 6, missed: 3, loan: { left: 200, due: 1 }, ending: 'end:law', apples: 1 }); s.marks.push('doe:sold', 'marta:broken', 'light:on'); s.quests = { signature: { stage: 0, n: 0, done: true }, tree: { stage: 1, n: 0 }, flour: { stage: 0, n: 0, done: true } }; s.trunk.push({ uid: 990, id: 'packet', x: 4, y: 2, rot: 0, quest: 'tree' });
+    const t = loadGame(s)!; for (const k of ['debt', 'overdue', 'loan']) expect(k in t, k).toBe(false); expect(t.money).toBe(m); expect(t.ending).toBeNull(); expect(t.marks).toEqual(['light:on']); expect(t.apples).toBe(0); expect(Object.keys(t.quests)).toEqual(['flour']); expect(t.trunk.some((i) => i.uid === 990)).toBe(false);
+    const g = new Game(RAPIER, t, 3); g.quests.chain(); expect(g.quests.status('grave')).toBe('active');
   });
-  it('старое сохранение получает новые поля', () => { const s = JSON.parse(JSON.stringify(newGame(1))) as Record<string, unknown>; for (const k of ['news', 'orders', 'rare', 'lease', 'loan', 'rumors', 'tales', 'sky']) delete s[k]; const t = loadGame(s)!; expect(t.news).toEqual([]); expect(t.loan).toBeNull(); expect(t.sky).toBe('clear'); expect(refuse(t, makeOffers(t, 'port', new Rng(1))[0]!)).toBeNull(); });
+  it('старое сохранение получает новые поля', () => { const s = JSON.parse(JSON.stringify(newGame(1))) as Record<string, unknown>; for (const k of ['news', 'orders', 'rare', 'lease', 'rumors', 'tales', 'sky']) delete s[k]; const t = loadGame(s)!; expect(t.news).toEqual([]); expect(t.sky).toBe('clear'); expect(refuse(t, makeOffers(t, 'port', new Rng(1))[0]!)).toBeNull(); });
 });
