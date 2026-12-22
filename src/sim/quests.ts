@@ -68,9 +68,11 @@ export class Quests {
     for (const [id, q, st] of this.active()) {
       const d = st.x === undefined ? 1e9 : dist2({ x: st.x, z: st.z! }, p.pos), mine = g.npcs.some((n) => n.brain.quest === id);
       if (st.type === 'goto' && d < 15) { this.scene(id, st); return; }
-      if (st.type === 'kill' && d < 125 && !mine) this.spawn(id, q, st);
-      if (st.type === 'chase' && d < 120 && !mine) this.runner(id, st);
-      if (st.type === 'escort') this.escort(id, q, st, d);
+      // Противники встают на место заранее, пока его не видно, а замечают вас вблизи.
+      const early = !mine && d < 600 && (st.type === 'kill' || st.type === 'chase' || st.type === 'escort') && d > 125 && g.tick % 30 === 0 && !g.sees({ x: st.x!, z: st.z! });
+      if (st.type === 'kill') { if (!mine && (d < 125 || early)) this.spawn(id, q, st); if (d < 125) this.alert(id, q, st); }
+      if (st.type === 'chase') { if (!mine && (d < 120 || early)) this.runner(id, st); if (d < 120) this.flee(id, st); }
+      if (st.type === 'escort') this.escort(id, q, st, d, early);
       if (st.type === 'race') {
         const pt = st.points![q.n]!;
         if (q.n > 0 && (q.timer = (q.timer ?? 0) - dt) <= 0) { q.n = 0; g.note('Время вышло. Вернитесь к первой вешке и попробуйте снова.', 'bad'); continue; }
@@ -101,7 +103,10 @@ export class Quests {
       const n = g.spawnNpc(kind, st.side ?? 'bandits', spot.x, spot.z, spot.yaw, 'fight', i % 2 ? -1 : 1, { gun: st.guns?.[i], tough: i === st.enemies!.length - 1 ? st.tough ?? 1 : 1 });
       n.v.spec = { ...n.v.spec, name: st.names?.[i] ?? n.v.spec.name }; n.brain.quest = id; n.brain.provoked = true; n.brain.name = n.v.spec.name; if (st.tough || st.side) n.brain.decided = true;
     });
-    // Те, кому вы помогли, приезжают сами.
+  }
+  /** Первая встреча: враги вас увидели, и те, кому вы помогли, приезжают сами. */
+  private alert(id: QuestId, q: QuestState, st: Stage) {
+    const g = this.g, foes = g.npcs.filter((n) => n.brain.quest === id && !n.v.ally); if (!foes.length || foes.some((n) => n.brain.met)) return; for (const n of foes) { n.brain.met = true; n.brain.age = 0; }
     for (const [i, a] of (st.allies ?? []).filter((k) => holds(this.s, k.if)).entries()) {
       const f = g.player.forward, spot = g.clearSpot(g.player.pos.x - f.x * (18 + i * 9) + 6 * (i % 2 ? 1 : -1), g.player.pos.z - f.z * (18 + i * 9), g.player.yaw, 1);
       const n = g.spawnNpc(a.kind, 'prospectors', spot.x, spot.z, g.player.yaw, 'fight', i % 2 ? 1 : -1, { gun: a.gun, tough: 1.5, tier: 1 });
@@ -111,27 +116,31 @@ export class Quests {
   }
   /** Беглец едет по дороге. Половина прочности долой, и он останавливается. */
   private runner(id: QuestId, st: Stage) {
-    const g = this.g, r = g.terrain.nearestRoad(st.x!, st.z!), spot = g.clearSpot(st.x!, st.z!, 0, 1), n = g.spawnNpc(st.enemies![0]!, st.side ?? 'company', spot.x, spot.z, spot.yaw, 'travel', 1, { tier: 1, tough: 1.4 });
+    const g = this.g, r = g.terrain.nearestRoad(st.x!, st.z!), spot = g.clearSpot(st.x!, st.z!, 0, 1), n = g.spawnNpc(st.enemies![0]!, st.side ?? 'company', spot.x, spot.z, spot.yaw, 'parked', 1, { tier: 1, tough: 1.4 });
     const f = g.player.vel, pts = r?.road.pts, a = pts?.[r!.i], b = pts?.[Math.min(pts.length - 1, r!.i + 4)], dir = a && b && (b.x - a.x) * (st.x! - g.player.pos.x + f.x) + (b.z - a.z) * (st.z! - g.player.pos.z + f.z) < 0 ? -1 : 1;
     if (a && b) n.v.place(a.x, a.z, Math.atan2((b.x - a.x) * dir, (b.z - a.z) * dir), g.terrain);
-    Object.assign(n.brain, { tag: 'chase', quest: id, name: st.names![0], roadDir: dir, cruise: g.player.spec.vmax / 3.6 * 0.74 }); n.v.spec = { ...n.v.spec, name: st.names![0]! };
+    Object.assign(n.brain, { quest: id, name: st.names![0], roadDir: dir }); n.v.spec = { ...n.v.spec, name: st.names![0]! };
+  }
+  /** Беглец заметил погоню и трогается. */
+  private flee(id: QuestId, st: Stage) {
+    const g = this.g, n = g.npcs.find((k) => k.brain.quest === id); if (!n || n.brain.mood !== 'parked') return; n.brain.mood = 'travel'; n.brain.tag = 'chase'; const r = g.terrain.nearestRoad(n.v.pos.x, n.v.pos.z), a = r?.road.pts[r.i], b = r?.road.pts[r.i + 1]; if (a && b) n.brain.roadDir = (b.x - a.x) * (a.x - g.player.pos.x) + (b.z - a.z) * (a.z - g.player.pos.z) < 0 ? -1 : 1; n.brain.cruise = g.player.spec.vmax / 3.6 * 0.74;
     g.note(`${st.names![0]} уходит. Догоните и остановите огнём.`, 'bad'); g.emit({ type: 'sound', name: 'alarm' });
   }
-  private escort(id: QuestId, q: QuestState, st: Stage, d: number) {
-    const g = this.g, n = g.npcs.find((k) => k.brain.quest === id && k.brain.tag === 'escort'), to = TOWNS[st.to!];
+  private escort(id: QuestId, q: QuestState, st: Stage, d: number, early: boolean) {
+    const g = this.g, n = g.npcs.find((k) => k.brain.quest === id && (k.brain.tag === 'escort' || k.brain.mood === 'parked')), to = TOWNS[st.to!];
     if (!n) {
-      if (d > 45) return; q.n = 0;
+      if (d > 45 && !early) return;
       const r = g.terrain.nearestRoad(st.x!, st.z!); if (!r) return;
-      const pts = r.road.pts, dir = st.to === 'wells' ? 1 : -1, a = pts[r.i]!, b = pts[r.i + dir * 3]!, t = g.spawnNpc('hauler', 'civil', a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), 'travel', 1, { tough: 1.6, tier: 1 });
-      t.v.ally = true; t.v.spec = { ...t.v.spec, name: st.names![0]! }; Object.assign(t.brain, { tag: 'escort', quest: id, name: st.names![0], road: r.road, roadI: r.i, roadDir: dir, cruise: 11.5 });
-      q.timer = dist2(a, to); g.note(`${st.names![0]} трогается. Держитесь рядом.`, 'good'); return;
+      const pts = r.road.pts, dir = st.to === 'wells' ? 1 : -1, a = pts[r.i]!, b = pts[r.i + dir * 3]!, t = g.spawnNpc('hauler', 'civil', a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), 'parked', 1, { tough: 1.6, tier: 1 });
+      t.v.ally = true; t.v.spec = { ...t.v.spec, name: st.names![0]! }; Object.assign(t.brain, { quest: id, name: st.names![0], road: r.road, roadI: r.i, roadDir: dir, cruise: 11.5 }); return;
     }
+    if (n.brain.mood === 'parked') { if (d < 45) { n.brain.mood = 'travel'; n.brain.tag = 'escort'; q.n = 0; q.timer = dist2(n.v.pos, to); g.note(`${st.names![0]} трогается. Держитесь рядом.`, 'good'); } return; }
     const left = dist2(n.v.pos, to), way = q.timer || 1;
     if (left < 130) { n.brain.tag = 'traffic'; n.brain.quest = undefined; this.advance(id); return; }
     // Две волны: на трети и на двух третях пути.
     if (q.n < 2 && left < way * (q.n ? 0.4 : 0.72)) {
       const list = st.enemies!, half = Math.ceil(list.length / 2), wave = q.n ? list.slice(half) : list.slice(0, half); q.n++;
-      wave.forEach((k, i) => { const y = n.v.yaw + (i % 2 ? 0.7 : -0.7), s = g.clearSpot(n.v.pos.x + Math.sin(y) * 80, n.v.pos.z + Math.cos(y) * 80, y + Math.PI, 1); const e = g.spawnNpc(k, 'bandits', s.x, s.z, s.yaw, 'fight', i % 2 ? 1 : -1); e.brain.provoked = true; });
+      wave.forEach((k, i) => { const y = n.v.yaw + (i % 2 ? 0.7 : -0.7), s = g.hide(n.v.pos.x, n.v.pos.z, 70, 160) ?? g.clearSpot(n.v.pos.x + Math.sin(y) * 110, n.v.pos.z + Math.cos(y) * 110, y + Math.PI, 1); const e = g.spawnNpc(k, 'bandits', s.x, s.z, s.yaw, 'fight', i % 2 ? 1 : -1); e.brain.provoked = true; });
       g.note(wave.length > 1 ? `Засада на караван: ${wave.length} машины` : 'Засада на караван', 'bad'); g.emit({ type: 'sound', name: 'alarm' });
     }
   }
@@ -150,7 +159,7 @@ export class Quests {
   }
   /** Беглец с половиной прочности сдаётся сразу и не считается жертвой. */
   tamed(v: Vehicle): boolean {
-    const n = this.g.npcs.find((k) => k.v === v); if (n?.brain.tag !== 'chase') return false;
+    const n = this.g.npcs.find((k) => k.v === v), id = n?.brain.quest, st = id && QUESTS[id].stages[this.s.quests[id]?.stage ?? 0]; if (id && st && st.type === 'chase') this.flee(id, st); if (n?.brain.tag !== 'chase') return false;
     v.state.hp = Math.max(v.state.hp, 20); // Добить сдавшегося курьера нельзя.
     if (n.brain.quest && v.state.hp < v.spec.hp * 0.5) { n.brain.mood = 'parked'; this.beaten(n); }
     return true;

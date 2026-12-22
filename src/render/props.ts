@@ -1,8 +1,9 @@
-/** Предметы мира. Массовые рисуются инстансами, чтобы держаться в бюджете вызовов отрисовки. */
+/** Предметы мира. Каждый вид рисуется россыпью: рядом подробно, вдали проще или никак. */
 import * as THREE from 'three';
 import { Builder, flat } from './build';
 import { C } from './palette';
-import { HALF, type Prop, type PropKind, type Terrain } from '../sim/terrain';
+import { type Prop, type PropKind, type Terrain } from '../sim/terrain';
+import { Scatter, type Style } from './scatter';
 
 const make: Record<PropKind, () => Builder> = {
   pine: () => new Builder().cyl(0.22, 0.34, 2, 0, 1, 0, 0x5d4636, 5).cone(1.9, 3, 0, 3, 0, 0x2f5a50, 6).cone(1.4, 2.6, 0.1, 4.9, 0, 0x376658, 6, 0, 0.5).cone(0.8, 2, 0, 6.6, 0, 0x437565, 6),
@@ -65,6 +66,10 @@ const make: Record<PropKind, () => Builder> = {
   flowers: () => new Builder().ball(0.14, 0, 0.45, 0, 0xd8694a).ball(0.14, 0.5, 0.4, 0.2, C.apple).ball(0.14, -0.4, 0.4, 0.35, 0xe6dfcc).ball(0.14, 0.1, 0.4, -0.5, 0xd8694a).cone(0.3, 0.5, 0, 0.2, 0, 0x6f7a45, 4).cone(0.3, 0.45, 0.5, 0.18, 0.2, 0x82874a, 4).cone(0.3, 0.45, -0.4, 0.18, 0.35, 0x6f7a45, 4),
   spring: () => new Builder().cyl(4.6, 4.9, 0.4, 0, 0.18, 0, 0x8b8a80, 11).cyl(4.1, 4.1, 0.1, 0, 0.4, 0, 0x7fc4bd, 11),
   bones: () => { const b = new Builder().box(0.16, 0.16, 2.4, 0, 0.35, 0, C.bone).ball(0.34, 0, 0.4, 1.6, C.bone, 1, 0.8, 1.4); for (let i = 0; i < 4; i++) b.box(1.3 - i * 0.15, 0.1, 0.1, 0, 0.5, 0.8 - i * 0.5, C.bone).box(0.1, 0.5, 0.1, 0.6 - i * 0.07, 0.25, 0.8 - i * 0.5, C.bone).box(0.1, 0.5, 0.1, -0.6 + i * 0.07, 0.25, 0.8 - i * 0.5, C.bone); return b; },
+  shell: () => new Builder().box(9, 4.6, 0.6, 0, 2.2, 2.6, 0xa39a86).box(3, 5.6, 0.6, -3, 2.7, 2.62, 0x978d79).box(0.6, 3.6, 5.4, 4.3, 1.7, 0, 0x9a917f).box(0.6, 4.4, 5.4, -4.3, 2.1, 0, 0xa89f8c).box(3.4, 3.2, 0.6, -2.8, 1.5, -2.6, 0x978d79).box(1.8, 1.7, 0.6, 3.5, 0.8, -2.6, 0xa39a86).box(1.4, 1.7, 0.7, 1.4, 2.6, 2.62, 0x2b2622).box(0.24, 0.24, 6.6, -1.6, 4.1, 0, 0x3a2c24, 0.18, 0.2).box(0.24, 0.24, 6, 1.6, 3.4, 0, 0x33271f, -0.3, -0.1).cyl(0.7, 0.9, 6.6, 3.2, 3.2, 1.6, 0x7c4b3a, 6).ball(1, 2.4, 0.2, -1.2, 0x8a8272, 1.3, 0.6, 1).ball(0.8, -1, 0.2, -3.4, 0x9a917f, 1.3, 0.6, 1).ball(0.6, 5.2, 0.15, -1.8, 0x8a8272),
+  lair: () => new Builder().box(9.4, 4, 6.4, 0, 1.9, 0, 0x6a4a36).box(2.6, 3.4, 0.2, -2.8, 1.7, 3.26, 0x8a5a42, 0, 0, 0.03).box(2.2, 2.6, 0.2, 3.2, 1.4, 3.28, 0x6f7a5c, 0, 0, -0.04).box(3, 3.2, 0.2, 0.2, 1.5, 3.27, 0x1d1a18).box(10.4, 0.2, 4.2, 0, 4.4, 1.9, 0x7c4632, 0.2).box(10.4, 0.2, 4.2, 0, 4.4, -1.9, 0x5a5550, -0.24).box(2.4, 0.22, 2, -2.6, 4.7, 1.8, 0x8f918a, 0.2, 0.2).box(0.2, 3, 2.4, 4.76, 1.7, -0.6, 0x8a5a42, 0.05).box(0.2, 2.4, 2.8, -4.76, 1.5, 0.8, 0x4d565a, -0.05).cyl(0.24, 0.3, 2.6, 3, 5.4, -1.4, C.rust, 7, 0, 0, 0.1).cone(0.3, 1.8, 4.4, 5.6, 3, C.bone, 5, 0.3, 0, -0.3).cone(0.3, 1.8, -4.4, 5.6, 3, C.bone, 5, 0.3, 0, 0.3).ball(0.55, 0.2, 3.9, 3.5, C.bone, 1, 0.9, 1.1).cyl(0.8, 0.8, 0.4, -5.3, 0.8, -2, C.tyre, 9, 0, 0, 1.3),
+  palisade: () => { const b = new Builder(), r = (i: number) => { const s = Math.sin(i * 77.7) * 43758.5; return s - Math.floor(s); }; for (let i = 0; i < 8; i++) b.box(0.86, 2.5 + r(i) * 1.1, 0.14, (i - 3.5) * 0.84, 1.2 + r(i) * 0.4, r(i + 9) * 0.16, [0x6a4a36, 0x8a5a42, 0x5a5550, 0x6f7a5c][Math.floor(r(i + 20) * 4)]!, 0, 0, (r(i + 30) - 0.5) * 0.16); return b.box(7, 0.18, 0.14, 0, 0.9, -0.16, C.wood).box(7, 0.18, 0.14, 0, 2, -0.16, C.wood).cone(0.1, 1.2, -2, 2.6, 0.6, C.bone, 4, 0.9).cone(0.1, 1.2, 1.4, 2.4, 0.6, C.bone, 4, 0.9).cyl(0.5, 0.5, 0.3, 2.6, 0.5, 0.35, C.tyre, 8, Math.PI / 2); },
+  lookout: () => { const b = new Builder(); for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) b.cyl(0.13, 0.17, 7.4, x * 1.15, 3.5, z * 1.15, 0x5d4636, 4, -z * 0.06, 0, x * 0.06); return b.box(3.2, 0.2, 3.2, 0, 6.2, 0, C.wood).box(3.2, 0.9, 0.12, 0, 6.8, 1.55, 0x8a5a42).box(3.2, 0.9, 0.12, 0, 6.8, -1.55, 0x6a4a36).box(0.12, 0.9, 3.2, 1.55, 6.8, 0, 0x5a5550).box(3.8, 0.16, 3.8, 0, 8.8, 0, 0x7c4632, 0.1, 0, 0.06).cyl(0.07, 0.07, 2.6, 1.4, 7.6, 1.4, C.wood, 4).cyl(0.07, 0.07, 2.6, -1.4, 7.6, -1.4, C.wood, 4).box(0.14, 0.14, 3, 0, 2.6, 1.3, C.wood, 0.8).box(0.05, 0.9, 1.5, 1.5, 9.8, 0.7, 0xb3402a).cyl(0.05, 0.05, 2, 1.5, 9.5, 0, C.wood, 4); },
 };
 declare module './build' { interface Builder { put_ring(r: number, z: number): Builder } }
 Builder.prototype.put_ring = function (r: number, z: number) {
@@ -73,26 +78,29 @@ Builder.prototype.put_ring = function (r: number, z: number) {
 };
 
 const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring']);
-export function buildProps(t: Terrain): THREE.Group {
-  const root = new THREE.Group(), groups = new Map<string, Prop[]>();
-  // Делим мир на квадраты 512 м: далёкие рощи отсекаются камерой целиком.
-  for (const p of t.props) { const k = `${p.kind}:${Math.floor((p.x + HALF) / 512)}:${Math.floor((p.z + HALF) / 512)}`; const l = groups.get(k); if (l) l.push(p); else groups.set(k, [p]); }
-  const geos = new Map<PropKind, THREE.BufferGeometry>(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
-  for (const list of groups.values()) {
-    const kind = list[0]!.kind; let g = geos.get(kind); if (!g) geos.set(kind, (g = make[kind]().geo()));
-    const mesh = new THREE.InstancedMesh(g, flat, list.length);
-    list.forEach((p, i) => {
-      const y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
-      m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s)); mesh.setMatrixAt(i, m);
+/** Мелочь вдали не разглядеть: дальше этих расстояний её нет. */
+const RANGE: Partial<Record<PropKind, number>> = { bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, person: 230, barrels: 260, crates: 280, cross: 220, bones: 160, sign: 260, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520 };
+/** Издалека дерево это ствол и два объёма. */
+const FAR: Partial<Record<PropKind, () => Builder>> = {
+  pine: () => new Builder().cone(1.9, 4.6, 0, 3.4, 0, 0x2f5a50, 4).cone(1.2, 3.4, 0, 6, 0, 0x3c6e5e, 4),
+  tree: () => new Builder().cyl(0.24, 0.3, 2.6, 0, 1.3, 0, 0x65503c, 3).cone(1.9, 2, 0, 5, 0, 0x99924a, 5).cone(1.9, 1.6, 0, 3.3, 0, 0x86833c, 5, Math.PI),
+  rock: () => new Builder().cone(1.5, 1.7, 0, 0.6, 0, 0x7a807b, 5),
+};
+export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[] } {
+  const root = new THREE.Group(), kinds = new Map<PropKind, Prop[]>(), out: Scatter[] = [], q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (const p of t.props) { const l = kinds.get(p.kind); if (l) l.push(p); else kinds.set(p.kind, [p]); }
+  for (const [kind, list] of kinds) {
+    const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (FAR[kind]) style.far = FAR[kind]!().geo();
+    out.push(new Scatter(root, make[kind]().geo(), flat, list, (i, m, c) => {
+      const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
+      m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Люди одеты по-разному, посевы двух видов, дома чуть отличаются краской.
       if (kind === 'person') c.setHSL([0.02, 0.1, 0.52, 0.12, 0.3][Math.floor(p.tint * 4.99)]!, 0.4, 0.5); else if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
-      mesh.setColorAt(i, c);
-    });
-    mesh.castShadow = !SMALL.has(kind); mesh.receiveShadow = true; mesh.computeBoundingSphere(); root.add(mesh);
+    }, style));
   }
   // Телеграфные провода между столбами.
   const line: number[] = [];
   for (const w of t.wires) for (let i = 0; i + 5 < w.length; i += 3) if (Math.hypot(w[i + 3]! - w[i]!, w[i + 5]! - w[i + 2]!) < 60) for (const off of [-0.1, -0.8]) line.push(w[i]!, w[i + 1]! + off, w[i + 2]!, (w[i]! + w[i + 3]!) / 2, (w[i + 1]! + w[i + 4]!) / 2 + off - 0.9, (w[i + 2]! + w[i + 5]!) / 2, (w[i]! + w[i + 3]!) / 2, (w[i + 1]! + w[i + 4]!) / 2 + off - 0.9, (w[i + 2]! + w[i + 5]!) / 2, w[i + 3]!, w[i + 4]! + off, w[i + 5]!);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(line, 3)); root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2a302f, transparent: true, opacity: 0.55 })));
-  return root;
+  return { root, list: out };
 }

@@ -113,11 +113,12 @@ function body(l: Look): THREE.Mesh {
 
 export class VehicleView {
   root = new THREE.Group(); wheels: THREE.Mesh[] = []; guns: THREE.Mesh[] = []; spin = 0; flag: THREE.Mesh | null = null; key = ''; age = 0;
-  private bodyMesh: THREE.Mesh;
+  private bodyMesh: THREE.Mesh; /** Пятно под машиной, когда настоящих теней нет. */ blob: THREE.Mesh;
   constructor(public v: Vehicle | null, public look: Look) {
     this.bodyMesh = body(look); this.root.add(this.bodyMesh);
     const s = VEHICLES[look.kind], light = LIGHT.has(look.kind), geos = [0, 1, 2].map((k) => wheelGeo(s.wheelRadius, light ? 0.26 : 0.4, k));
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[[0, 1, 2, 0][(i + look.kind.length) % 4]!]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
+    this.blob = new THREE.Mesh(new THREE.CircleGeometry(1, 14), blobMat); this.blob.rotation.x = -Math.PI / 2; this.blob.scale.set(s.size[0]! * 0.72, s.size[2]! * 0.62, 1); this.blob.position.y = -s.size[1]! / 2 - 0.3 - s.wheelRadius + 0.1; this.blob.visible = false; this.root.add(this.blob);
     look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i); m.position.set(at.x, at.y, at.z); if (light && k !== 'mg') { const q = k === 'shotgun' ? 0.78 : 0.62; m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; } this.root.add(m); this.guns.push(m); });
   }
   /** Задние колёса лёгких машин крупнее передних: отсюда посадка кузнечика. */
@@ -145,4 +146,5 @@ export class VehicleView {
   }
   dispose() { this.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); }
 }
+const blobMat = new THREE.MeshBasicMaterial({ color: 0x15110c, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -30 });
 const hub = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();

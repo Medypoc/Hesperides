@@ -9,7 +9,7 @@ import { VehicleView } from './vehicles';
 export class Podium {
   readonly canvas = document.createElement('canvas');
   private renderer: THREE.WebGLRenderer | null = null; private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(30, 1, 0.5, 80); private table = new THREE.Group();
-  private car: VehicleView | null = null; private key = ''; private yaw = 0.7; private drag = false; private w = 0; private h = 0; private drop = 0;
+  private car: VehicleView | null = null; private key = ''; private yaw = 0.7; private drag = false; private w = 0; private h = 0; private drop = 0; private rest = 0; private turn = 0; private plate = -1; /** Рисует процессор: без теней, помельче и только когда что-то меняется. */ soft = false;
 
   constructor() {
     this.canvas.className = 'podium'; this.canvas.setAttribute('aria-label', 'Машина на подиуме. Потяните, чтобы повернуть.');
@@ -19,7 +19,7 @@ export class Podium {
   }
   /** Контекст WebGL создаём при первом входе в гараж, чтобы не занимать память в дороге. */
   private start() {
-    const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; this.renderer = r;
+    const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.soft, powerPreference: 'high-performance' }); r.shadowMap.enabled = !this.soft; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; this.renderer = r;
     this.scene.background = new THREE.Color(0x1f1b16); this.scene.fog = new THREE.Fog(0x1f1b16, 16, 34);
     const lamp = new THREE.SpotLight(0xffd9a0, 420, 40, 0.62, 0.7, 1.7); lamp.position.set(3.5, 11, 5); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.002; lamp.shadow.normalBias = 0.05;
     const rim = new THREE.DirectionalLight(0x8fb6c4, 1.1); rim.position.set(-8, 5, -6);
@@ -39,21 +39,24 @@ export class Podium {
     const back = room.weather(0, 5, 0.22).mesh(); back.traverse((o) => { o.castShadow = false; o.receiveShadow = true; });
     this.scene.add(back, this.table);
   }
-  mount(slot: HTMLElement) { if (!this.renderer) this.start(); if (this.canvas.parentElement !== slot) { slot.append(this.canvas); this.w = 0; } }
+  mount(slot: HTMLElement) { if (!this.renderer) this.start(); if (this.canvas.parentElement !== slot) { this.rest = 0; slot.append(this.canvas); this.w = 0; } }
   /** Показывает машину с её улучшениями. Новая машина чуть опускается на диск. */
   show(v: VehicleState) {
     const look = { kind: v.kind, cab: v.cab, bed: v.bed, upgrades: { ...v.upgrades }, kit: v.kit, guns: [...v.guns], cargo: [], faction: 'player' as const }, key = JSON.stringify(look); if (key === this.key) return;
-    if (this.car?.look.kind !== v.kind) this.drop = 0.5; this.key = key;
+    if (this.car?.look.kind !== v.kind) this.drop = 0.5; this.key = key; this.rest = 0;
     if (this.car) { this.table.remove(this.car.root); this.car.dispose(); }
     this.car = new VehicleView(null, look); this.table.add(this.car.root);
   }
   step(dt: number) {
     const slot = this.canvas.parentElement; if (!this.renderer || !slot?.isConnected) return;
     const w = slot.clientWidth, h = slot.clientHeight; if (!w || !h) return;
-    if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6)); this.renderer.setSize(w, h, false); }
-    if (!this.drag) this.yaw += dt * 0.32; this.table.rotation.y = this.yaw; this.drop = Math.max(0, this.drop - dt * 1.6);
+    if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.renderer.setPixelRatio(this.soft ? 0.7 : Math.min(devicePixelRatio, 1.5)); this.renderer.setSize(w, h, false); this.rest = 0; }
+    const plate = document.getElementById('stats')?.offsetHeight ?? 0; if (plate !== this.plate) { this.plate = plate; this.rest = 0; }
+    // Машина крутится медленно: тридцати кадров в секунду хватает. Без видеокарты стоит, пока её не потянут мышью.
+    this.turn += dt; this.rest -= dt; if (!this.drag && !this.drop && this.rest > 0) return; const spent = this.turn; this.turn = 0; this.rest = this.soft ? 1e9 : 1 / 31;
+    if (!this.drag && !this.soft) this.yaw += spent * 0.32; this.table.rotation.y = this.yaw; this.drop = Math.max(0, this.drop - spent * 1.6);
     if (this.car) { const s = VEHICLES[this.car.look.kind]; this.car.root.position.y = 0.43 + s.size[1]! / 2 + 0.1 + s.wheelRadius + this.drop * this.drop * 3; }
-    const plate = document.getElementById('stats')?.offsetHeight ?? 0, seen = Math.max(h * 0.4, h - plate - 16), far = Math.max(9.8, (15.6 * seen) / w);
+    const seen = Math.max(h * 0.4, h - plate - 16), far = Math.max(9.8, (15.6 * seen) / w);
     // Машина стоит в свободной части окна, над табличкой с характеристиками. На узком подиуме камера отъезжает.
     this.cam.aspect = w / seen; this.cam.setViewOffset(w, seen, 0, 0, w, h); this.cam.position.set(0, 1.9 + far * 0.27, far); this.cam.lookAt(0, 1.45, 0); this.cam.updateProjectionMatrix();
     this.renderer.render(this.scene, this.cam);

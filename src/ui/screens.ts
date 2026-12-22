@@ -9,6 +9,7 @@ import { Drag, art, grid, type Held, type Mark } from './cells';
 import { panorama, portrait } from './art';
 import { esc, type Hud } from './hud';
 import type { Podium } from '../render/podium';
+import { MODES, type Mode } from '../render/quality';
 
 type Tab = 'office' | 'bar' | 'market' | 'garage';
 /** Каталоги гаража: каждая кнопка открывает свой список. */
@@ -25,9 +26,12 @@ const box = () => document.getElementById('screen')!;
 const btn = (act: string, label: string, off = false, cls = '') => `<button data-act="${act}" class="${cls}"${off ? ' disabled' : ''}>${label}</button>`;
 const pips = (n: number, max: number) => `<span class="pips" aria-label="${n} из ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 
+/** Подсказка для тех, у кого браузер не пускает игру к видеокарте. */
+const SLOW = `<div class="slow"><b>Видеокарта не работает</b><p>Браузер рисует игру процессором, поэтому она тормозит. В Chrome и Edge откройте «Настройки», раздел «Система», включите аппаратное (графическое) ускорение и перезапустите браузер. Если оно уже включено, верните в chrome://flags пункт «Choose ANGLE graphics backend» в положение Default.</p></div>`;
+
 export class Screens {
   open: 'title' | 'town' | 'dialog' | 'skills' | 'map' | 'menu' | 'journal' | 'defeat' | 'trunk' | 'loot' | 'ending' | null = null; private sel: Held | null = null; private side: 'shop' | 'stash' = 'shop'; private drag: Drag; private tab: Tab = 'office'; private cat: Cat | null = null; private pick: VehicleKind | null = null; private defeatText = ''; private confirmNew = false; private hot = '';
-  constructor(private g: Game, private hud: Hud, private cb: { play: () => void; fresh: () => void; sound: (n: 'click' | 'coin' | 'no') => void; mute: () => boolean; muted: () => boolean; savedOk: () => boolean; podium: Podium }) {
+  constructor(private g: Game, private hud: Hud, private cb: { play: () => void; fresh: () => void; sound: (n: 'click' | 'coin' | 'no') => void; mute: () => boolean; muted: () => boolean; savedOk: () => boolean; podium: Podium; /** Игру рисует процессор, а не видеокарта. */ soft: boolean; gfx: (m?: Mode) => { mode: Mode; fps: number } }) {
     box().addEventListener('click', (e) => { if (e.target instanceof HTMLCanvasElement) this.pin(e, e.target); });
     this.drag = new Drag(box(), { find: (n, uid) => this.bay(n)?.list.find((i) => i.uid === uid), look: (n) => (n === 'shop' ? null : this.bay(n)), pick: (h) => { this.sel = h; this.cb.sound('click'); this.render(); }, quick: (h) => this.move(h), drop: (h, to, at) => this.move(h, to, at) });
     // Наведённая карточка сразу примеряется на машину.
@@ -81,6 +85,7 @@ export class Screens {
       case 'play': this.cb.play(); return;
       case 'new': if (!this.confirmNew) { this.confirmNew = true; this.render(); return; } this.cb.fresh(); return;
       case 'mute': this.cb.mute(); break;
+      case 'gfx': this.cb.gfx(x as Mode); this.cb.sound('click'); break;
       case 'close': this.escape(); return;
       case 'opt': { const o = g.dialog?.options[+x]; if (!o || o.disabled) return this.cb.sound('no'); this.cb.sound('click'); this.close(); g.answer(+x); return; }
       case 'tab': this.tab = x as Tab; this.sel = null; this.cat = this.pick = null; break;
@@ -132,13 +137,14 @@ export class Screens {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Отец оставил вам долг в ${CFG.startDebt} $ и машину с дырой в полу. Торговая компания купила и то и другое. Вместе с вами.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> огонь <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 0.9.</p></div>`;
+      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> огонь <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 0.9.1.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   private menu() {
     const s = this.g.state, st = s.stats, m = (n: number) => `${Math.floor(n / 60)} мин`;
     return `<div class="sheet"><header><h2>Пауза</h2>${btn('close', 'Вернуться', false, 'main')}</header><div class="panel two"><section><h3>Управление</h3><table>
       ${[['W A S D', 'газ, тормоз, руль'], ['Мышь', 'поворот камеры, башня идёт за прицелом'], ['ЛКМ', 'огонь'], ['ПКМ или Q', 'сбросить мину, если стоит миноукладчик'], ['1 и 2', 'включить или выключить орудие'], ['Пробел', 'ручной тормоз, занос'], ['Shift', 'рывок, если изучен'], ['E', 'въехать, осмотреть, поговорить'], ['R', 'починка металлоломом на стоянке'], ['V', 'вид от третьего лица или сверху'], ['Колесо', 'ближе или дальше'], ['I', 'багажник: переложить и повернуть вещи'], ['J', 'журнал заданий и репутация'], ['Tab', 'показать деньги, груз и задания'], ['M, K, N', 'карта, навыки, звук']].map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('')}</table></section>
       <section><h3>Как идут дела</h3><table>${[['Время за рулём', m(st.seconds)], ['Выполнено контрактов', st.trips], ['Побеждено бандитов', st.kills], ['Поражения', st.defeats], ['Заработано', `${st.earned} $`], ['Грузовик куплен', st.secondsToMule ? `на ${Math.round(st.secondsToMule / 60)}-й минуте` : 'пока нет']].map(([a, b]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join('')}</table>
+      <h3>Графика</h3><div class="acts">${keys(MODES).map((k) => btn(`gfx:${k}`, MODES[k], false, this.cb.gfx().mode === k ? 'main' : '')).join('')}</div><p class="small">${this.cb.gfx().fps ? `Сейчас ${this.cb.gfx().fps} кадров в секунду. ` : ''}«Авто» само подбирает качество под ваш компьютер.</p>${this.cb.soft ? SLOW : ''}
       <div class="acts">${btn('mute', this.cb.muted() ? 'Включить звук' : 'Выключить звук')}${btn('new', this.confirmNew ? 'Точно стереть всё?' : 'Начать заново')}</div><p class="small">${this.cb.savedOk() ? 'Игра сохраняется сама: в городах и каждые 15 секунд пути.' : 'Браузер не даёт сохранять игру. Прогресс исчезнет, когда вы закроете вкладку.'}</p></section></div></div>`;
   }
   private map() {

@@ -5,6 +5,7 @@ import { Game, DT } from './sim/game';
 import { loadGame, newGame } from './sim/state';
 import { Podium } from './render/podium';
 import { View } from './render/view';
+import { MODES, Quality, probe, type Mode } from './render/quality';
 import { Input, type Action } from './input/input';
 import { Sound } from './platform/audio';
 import * as storage from './platform/storage';
@@ -21,14 +22,17 @@ async function boot() {
   await RAPIER.init(); say('Прокладываем дороги…'); await breathe();
   const state = loadGame(await storage.load()) ?? newGame(1921), g = new Game(RAPIER, state);
   say('Высаживаем лес…'); await breathe();
+  const card = probe(), mark = card.soft ? 's' : 'g', kept = storage.pref('gfxAuto') ?? '', asked = storage.pref('gfx') as Mode | null;
+  const quality = new Quality(asked && asked in MODES ? asked : 'auto', card.soft, kept[0] === mark && kept.length === 2 ? +kept[1]! : null, (i) => storage.pref('gfxAuto', mark + i));
   let view: View;
-  try { view = new View(canvas, g); } catch (e) { say('Не удалось включить WebGL. Проверьте, что в браузере работает аппаратное ускорение.'); throw e; }
-  const podium = new Podium(), sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
+  try { view = new View(canvas, g, quality); } catch (e) { say('Не удалось включить WebGL. Проверьте, что в браузере работает аппаратное ускорение.'); throw e; }
+  const podium = new Podium(); podium.soft = card.soft; const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
   const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save(newGame(1921)).then(() => location.reload()); },
-    sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium,
+    sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
+    gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
   const grab = () => { if (view.chase && !screens.open && g.mode === 'drive') input.lock(); };
   const act = (a: Action) => {
@@ -50,15 +54,15 @@ async function boot() {
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
 
-  let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false;
+  let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false, still = 0;
   const frame = (now: number) => {
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; advance(dt); if (!halted) requestAnimationFrame(frame);
   };
   function advance(dt: number) {
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
-    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); } if (g.mode === 'town') left = true; was = running; if (running && view.chase) view.turn(look.yaw, look.pitch);
+    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (running && view.chase) view.turn(look.yaw, look.pitch);
     controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };
-    if (running) { acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
+    if (running) { controls.eye = view.eye(); quality.frame(dt); acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
     for (const e of g.drain()) {
       sound.play(e, g.player.pos);
       switch (e.type) {
@@ -81,13 +85,15 @@ async function boot() {
     }
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'loot') { input.clear(); screens.show('loot'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
     hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && !input.pad);
-    sound.step(g, controls.throttle); if (screens.open === 'town') podium.step(dt); else view.render(Math.min(1, acc / DT), dt); // В городе дорогу закрывает панорама, рисовать её незачем.
+    sound.step(g, controls.throttle); 
+    // Город и заставка закрывают дорогу целиком, а под остальными окнами она стоит: хватает пары кадров в секунду.
+    if (screens.open === 'town') podium.step(dt); else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open !== 'title' && (still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
     hud.all = input.info;
     if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
   }
-  view.compile(); screens.show('title');
+  view.compile(); view.render(1, 0); screens.show('title');
   // Доступ из консоли для проверки и настройки баланса.
-  Object.assign(window, { hesperida: { g, view, screens, input, advance, stop: () => { halted = true; } } });
+  Object.assign(window, { hesperida: { g, view, screens, quality, input, advance, stop: () => { halted = true; } } });
   requestAnimationFrame(frame);
 }
 boot().catch((e) => { console.error(e); say(`Не удалось запустить: ${e instanceof Error ? e.message : e}`); });

@@ -2,8 +2,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { CFG, GOODS, POIS, TOWNS, VEHICLES, WEAPONS, keys, type GunId, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
-import { CELLS, HALF, N, CELL, Terrain, type PropKind } from './terrain';
-import { GRAVITY, Vehicle, type Controls, type Faction, type R } from './vehicle';
+import { CELLS, HALF, N, CELL, Terrain, type PropKind, type Road } from './terrain';
+import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
 import { active, addXp, changeRep, keep, newVehicle, noAmmo, specOf, tied, type GameState } from './state';
 import { collectDebt, defeat, dropPile, makeJob, makeOffers, moveItem, newDay, settle, type Place, type Settled } from './economy';
 import { ITEMS, area, stow, used, type Item, type ItemId, type Size } from './trunk';
@@ -14,7 +14,7 @@ import { CHARS, FACTIONS } from './data';
 import { damage, hitPart, partDamage, type Side } from './combat';
 import { newBrain, think, type Brain, type Mood } from './ai';
 import { Director } from './events';
-import { clamp, dist2, type V3, yawQuat } from './math';
+import { clamp, dist2, type V3, wrap, yawQuat } from './math';
 
 export const DT = 1 / 60;
 export type Tone = 'good' | 'bad' | 'plain';
@@ -39,6 +39,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
   derrick: () => [2.2, 6, 2.2], crane: () => [1.8, 6, 1.8], lighthouse: () => [3, 10, 3], barn: () => [5, 3.4, 4], tent: () => [1.6, 1.4, 1.6], goldtree: () => [0.6, 3, 0.6], airship: () => [3.6, 4, 13],
   tower: (s) => [2.4 * s, 6, 2.4 * s], church: () => [4, 6, 7], saloon: () => [6, 4, 4.5], fountain: () => [2.6, 1, 2.6], stall: () => [1.7, 1.3, 1.1], crates: () => [1.3, 1, 1.1], barrels: () => [1, 0.8, 0.8], lamp: () => [0.18, 2.5, 0.18], pole: () => [0.2, 4, 0.2],
   hay: () => [1.2, 0.9, 1.2], windpump: () => [1, 5, 1], ruin: () => [3.2, 1.2, 0.5], cow: () => [0.4, 0.7, 0.9], sign: () => [0.2, 1.5, 0.2], billboard: () => [2.8, 3, 0.25], cart: () => [1, 0.8, 1.7], mill: () => [3, 6, 3], chapel: () => [2.6, 4, 4], sandbags: () => [3.4, 0.6, 0.6],
+  shell: () => [4.6, 2.2, 2.9], lair: () => [4.8, 2.1, 3.3], palisade: () => [3.4, 1.5, 0.3], lookout: () => [1.4, 4, 1.4],
   hulk: () => [0.95, 0.8, 1.9], minehead: () => [3, 5, 3], face: () => [0.9, 2, 0.8], wreckship: () => [15, 5, 4.4], station: () => [2.4, 2, 2.4], circus: () => [7, 4, 7], wagon: () => [1.7, 2, 7], cabin: () => [3, 2, 2.6], mast: () => [0.9, 9, 0.9], steamtank: () => [2, 1.7, 3.4], stone: () => [0.4, 0.4, 0.4],
 };
 
@@ -47,6 +48,7 @@ export class Game {
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
   director: Director; quests: Quests; traffic: Traffic; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
   near: Thing | null = null; atTown: TownId | null = null; tick = 0; guns: boolean[] = [true, true];
+  /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
   private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; private bodyBed = 'stock'; stuck = 0;
 
@@ -170,6 +172,40 @@ export class Game {
     const yaw = Math.atan2(f.x, f.z) + this.rng.range(-0.5, 0.5);
     return this.clearSpot(p.pos.x + Math.sin(yaw) * distance, p.pos.z + Math.cos(yaw) * distance, yaw, 1);
   }
+  /** Видит ли игрок машину в этой точке: угол камеры, потом три луча сквозь холмы, стены и стволы. */
+  sees(p: { x: number; z: number }): boolean {
+    const e = this.eye ?? { yaw: this.player.yaw, half: 0.85, far: 780 }, o = this.player.pos, d = dist2(p, o); if (d > e.far) return false; if (d < 25) return true;
+    // Камера висит позади машины, поэтому угол меряем от неё.
+    const back = e.half < 3 ? 14 : 0, ex = o.x - Math.sin(e.yaw) * back, ez = o.z - Math.cos(e.yaw) * back, yaw = Math.atan2(p.x - ex, p.z - ez), far = Math.hypot(p.x - ex, p.z - ez); if (Math.abs(wrap(yaw - e.yaw)) > e.half + 5 / far) return false;
+    if (e.half >= 3) return true;
+    const from = { x: o.x, y: Math.max(o.y + 5, this.terrain.height(ex, ez) + 3), z: o.z }, y = this.terrain.height(p.x, p.z);
+    for (const [side, up] of [[0, 2.4], [-1.8, 1.5], [1.8, 1.5]] as const) {
+      const v = { x: p.x + Math.cos(yaw) * side - from.x, y: y + up - from.y, z: p.z - Math.sin(yaw) * side - from.z }, l = Math.hypot(v.x, v.y, v.z);
+      if (!this.world.castRay(new this.api.Ray(from, { x: v.x / l, y: v.y / l, z: v.z / l }), l - 2.2, true, this.fixedOnly)) return true;
+    }
+    return false;
+  }
+  /** Точка в кольце вокруг (x, z), где машина появится незаметно: за стеной, за холмом или за спиной. */
+  hide(x: number, z: number, r0: number, r1: number, tries = 30): { x: number; z: number; yaw: number; dir: number } | null {
+    const p = this.player.pos, T = this.terrain;
+    for (let k = 0; k < tries; k++) {
+      const a = this.rng.range(0, 6.283), r = this.rng.range(r0, r1), q = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r }; if (dist2(q, p) < 45 || this.sees(q)) continue;
+      const s = this.clearSpot(q.x, q.z, Math.atan2(p.x - q.x, p.z - q.z), 1), y = T.height(s.x, s.z);
+      if (y < 0.4 || T.riverDist(s.x, s.z) < 9 || Math.max(Math.abs(T.height(s.x + 4, s.z) - y), Math.abs(T.height(s.x, s.z + 4) - y)) > 2 || dist2(s, p) < 45 || this.npcs.some((n) => dist2(n.v.pos, s) < 7) || this.sees(s)) continue;
+      return s;
+    }
+    return null;
+  }
+  /** Точка дороги впереди, которую пока не видно. Меньше min и больше max метров не предлагает. */
+  roadAhead(min: number, max: number): { x: number; z: number; yaw: number; dir: number; i: number; road: Road } | null {
+    const p = this.player, n = this.terrain.nearestRoad(p.pos.x, p.pos.z); if (!n) return null;
+    const pts = n.road.pts, a = pts[Math.max(0, n.i - 1)]!, b = pts[Math.min(pts.length - 1, n.i + 1)]!, dir = (b.x - a.x) * p.forward.x + (b.z - a.z) * p.forward.z >= 0 ? 1 : -1;
+    for (let k = 0; k < 14; k++) {
+      const i = n.i + dir * Math.round(this.rng.range(min, max) / n.road.step), q = pts[i], r = pts[i + dir]; if (!q || !r || i < 14 || i > pts.length - 15 || this.sees(q)) continue;
+      return { x: q.x, z: q.z, yaw: Math.atan2(r.x - q.x, r.z - q.z), dir, i, road: n.road };
+    }
+    return null;
+  }
   /** Мост на текущей дороге, к которому едет игрок: от 60 до 400 метров впереди. yaw смотрит по ходу движения. */
   bridgeAhead(): { x: number; z: number; yaw: number } | null {
     const p = this.player, n = this.terrain.nearestRoad(p.pos.x, p.pos.z); if (!n) return null;
@@ -230,7 +266,7 @@ export class Game {
     const boostOk = s.skills.drive >= 3;
     p.drive({ ...c, boost: c.boost && boostOk }, DT, this.terrain, powered);
     this.burnFuel(c, powered);
-    this.aim = c.aim;
+    this.aim = c.aim; this.eye = c.eye ?? null;
     const off = p.aimAt(c.aim, DT);
     this.guns_(p, c, off);
     if (c.device) { if (p.state.kit === 'mines') this.dropMine(p); };
@@ -506,7 +542,7 @@ export class Game {
     this.state.pos = { x: a.x, z: a.z, yaw: this.player.yaw };
   }
   leaveTown() {
-    this.refit(); this.parkIn(this.town); this.mode = 'drive'; this.report = [];
+    this.refit(); this.parkIn(this.town); this.mode = 'drive'; this.report = []; this.traffic.leg();
     this.director.toEvent = Math.min(this.director.toEvent, 40); this.emit({ type: 'save' });
   }
   private clearField() {
@@ -523,10 +559,12 @@ export class Game {
   }
   private cleanup() {
     const p = this.player.pos;
-    this.npcs = this.npcs.filter((n) => {
-      const d = dist2(n.v.pos, p), limit = n.brain.tag === 'traffic' ? 370 : n.brain.tag === 'escort' ? 420 : n.brain.tag === 'chase' ? 330 : n.brain.mood === 'flee' ? 150 : 300;
-      if (d < limit) return true;
-      if (n.brain.tag === 'escort' || n.brain.tag === 'chase') this.quests.lost(n); else if (n.brain.mood === 'flee') this.quests.beaten(n);
+    if (this.tick % 15 === 0) this.npcs = this.npcs.filter((n) => {
+      const d = dist2(n.v.pos, p), b = n.brain; if (b.tag === 'traffic' && d < 60) b.met = true;
+      // Задание решает само, когда подопечный отстал. Остальные исчезают только вне поля зрения.
+      if (b.tag === 'escort' || b.tag === 'chase') { if (d < (b.tag === 'escort' ? 420 : 330)) return true; }
+      else { const limit = b.quest ? 720 : b.tag === 'traffic' ? (b.met ? 170 : 720) : b.tag === 'convoy' ? 560 : b.mood === 'flee' ? 150 : 300; if (d < limit || (d < limit + 420 && this.sees(n.v.pos))) return true; }
+      if (b.tag === 'escort' || b.tag === 'chase') this.quests.lost(n); else if (b.mood === 'flee') this.quests.beaten(n);
       n.v.free(); return false;
     });
     for (const t of [...this.things]) if (t.life !== undefined && (t.life -= DT) <= 0 && dist2(t, p) > 60) this.removeThing(t);

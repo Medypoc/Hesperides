@@ -6,6 +6,9 @@ import { CHARS, EPILOGUE, POIS, QUESTS, TOWNS, isPlace, keys, type QuestId, type
 import { idle } from '../src/sim/vehicle';
 import { makeJob, takeJob, settle } from '../src/sim/economy';
 import { Rng } from '../src/sim/rng';
+import { Bot } from './bot';
+import { followRoad } from '../src/sim/ai';
+import { dist2 } from '../src/sim/math';
 beforeAll(async () => { await RAPIER.init(); });
 
 const still = (g: Game) => ({ ...idle(), aim: g.aim });
@@ -66,11 +69,29 @@ describe('задания', () => {
   });
 });
 describe('мирные машины', () => {
-  it('ездят по дорогам, не застревают и заговаривают при встрече', () => {
-    const g = new Game(RAPIER, newGame(1921), 9); g.director.step = () => {}; const p = g.terrain.roads[0]!.pts[150]!; let most = 0, said = 0, moving = 0, all = 0;
-    g.player.place(p.x + 7, p.z, 0, g.terrain); const who = new Set<string>(), lines = new Set<string>();
-    for (let i = 0; i < 180 / DT; i++) { g.state.time = 0.5; g.player.state.fuel = specOf(g.state).tank; g.step({ ...idle(), aim: g.aim }); for (const e of g.drain()) if (e.type === 'say') { said++; who.add(e.faction); lines.add(e.text); } const cars = g.npcs.filter((n) => n.brain.tag === 'traffic'); most = Math.max(most, cars.length); if (i % 60 === 0) for (const n of cars) { all++; if (Math.abs(n.v.speed) > 2) moving++; } }
-    console.log({ most, said, lines: lines.size, who: [...who], едут: +(moving / all).toFixed(2), hp: g.player.state.hp });
-    expect(most).toBeGreaterThan(3); expect(said).toBeGreaterThan(4); expect(moving / all).toBeGreaterThan(0.8);
+  it('за рейс попадаются от одной до трёх, выезжают издалека, едут и заговаривают', () => {
+    const met: number[] = []; let said = 0, moving = 0, all = 0; const who = new Set<string>();
+    for (const seed of [3, 9, 27]) {
+      const g = new Game(RAPIER, newGame(1921), seed), bot = new Bot(g), ids = new Set<number>(); g.director.step = () => {}; bot.head('wells');
+      for (let i = 0; i < 420 / DT && dist2(g.player.pos, TOWNS.wells) > 60; i++) {
+        g.state.time = 0.5; g.player.state.fuel = specOf(g.state).tank; const old = new Set(g.npcs.map((n) => n.v.id)); g.step(followRoad(g, g.player, bot.b, g.player.spec.vmax / 3.6 * 0.85, DT));
+        for (const e of g.drain()) if (e.type === 'say') { said++; who.add(e.faction); }
+        for (const n of g.npcs) { if (!old.has(n.v.id)) expect(dist2(n.v.pos, g.player.pos)).toBeGreaterThan(150); if (n.brain.met) ids.add(n.v.id); if (i % 60 === 0) { all++; if (Math.abs(n.v.speed) > 2) moving++; } }
+      }
+      expect(dist2(g.player.pos, TOWNS.wells)).toBeLessThan(70); met.push(ids.size);
+    }
+    console.log({ met, said, who: [...who], едут: +(moving / all).toFixed(2) });
+    for (const m of met) { expect(m).toBeGreaterThanOrEqual(1); expect(m).toBeLessThanOrEqual(3); } expect(said).toBeGreaterThan(2); expect(moving / all).toBeGreaterThan(0.8);
   }, 60000);
+});
+describe('засады', () => {
+  it('бандиты появляются только вне поля зрения и чаще всего из логова', () => {
+    let raids = 0, seen = 0, home = 0;
+    for (const seed of [2, 8]) {
+      const g = new Game(RAPIER, newGame(1921), seed), bot = new Bot(g); g.traffic.step = () => {}; const spawn = g.spawnNpc.bind(g);
+      g.spawnNpc = ((...a: Parameters<Game['spawnNpc']>) => { if (a[1] === 'bandits') { raids++; if (g.sees({ x: a[2], z: a[3] })) seen++; if (g.terrain.bases.some((b) => Math.hypot(b.x - a[2], b.z - a[3]) < 40)) home++; } return spawn(...a); }) as Game['spawnNpc'];
+      for (let i = 0; i < 700 / DT; i++) bot.tick();
+    }
+    console.log({ raids, seen, home }); expect(raids).toBeGreaterThan(5); expect(seen).toBeLessThanOrEqual(raids * 0.1); expect(home).toBeGreaterThan(raids * 0.4);
+  }, 90000);
 });

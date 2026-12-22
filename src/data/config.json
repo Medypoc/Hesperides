@@ -33,6 +33,8 @@
  "spread": 0.04,
  "eventMin": 65,
  "eventMax": 100,
+ "meet": { "first": [200, 700], "gap": [900, 1500], "most": 3, "rest": 2600 },
+ "lurk": 35,
  "banditMin": 60,
  "banditMax": 100,
  "maxLevel": 30,

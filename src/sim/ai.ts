@@ -12,7 +12,7 @@ export interface Brain {
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
-  truce?: number; warned?: boolean; tier?: number;
+  truce?: number; warned?: boolean; tier?: number; /** Уже разъехался с игроком. */ met?: boolean;
 }
 export const newBrain = (mood: Mood, orbit = 1): Brain => ({
   mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,
@@ -82,6 +82,8 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     if (ahead && b.blocked < 4) { b.stuck = 0; c.throttle = v.speed > 0.6 ? -1 : 0; c.handbrake = v.speed < 2; } else if (ahead) c.steer = clamp(c.steer - 0.8, -1, 1);
     return c;
   }
+  // Противник по заданию ждёт на месте, пока вы не подъедете.
+  if (b.quest && !v.ally && (!foe || (!b.met && v.state.hp >= v.spec.hp))) return { ...idle(), handbrake: true };
   if (!foe) return v.ally ? steerTo(g, v, b, g.player.pos.x - g.player.forward.x * 14, g.player.pos.z - g.player.forward.z * 14, clamp((dist2(v.pos, g.player.pos) - 12) * 0.8, 0, 24), dt) : followRoad(g, v, b, 12, dt);
   const d = dist2(v.pos, foe.pos), away = Math.atan2(v.pos.x - foe.pos.x, v.pos.z - foe.pos.z);
 

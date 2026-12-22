@@ -1,6 +1,6 @@
 /** Мирное движение на дорогах и реплики встречных. */
 import type { Game, Npc } from './game';
-import { CHATTER, TOWNS, keys, type VehicleKind } from './data';
+import { CFG, CHATTER, TOWNS, keys, type VehicleKind } from './data';
 import type { Faction } from './vehicle';
 import { dist2 } from './math';
 import { count, holds } from './state';
@@ -9,28 +9,29 @@ type Peaceful = 'company' | 'british' | 'prospectors' | 'civil';
 const MIX: [Peaceful, VehicleKind, number][] = [['civil', 'farmer', 0.34], ['company', 'hauler', 0.26], ['prospectors', 'digger', 0.22], ['british', 'patrol', 0.18]];
 
 export class Traffic {
-  private wait = 0.2; private quiet = 0; private recent: string[] = [];
-  constructor(private g: Game) {}
+  private wait = 0; private quiet = 0; private recent: string[] = []; /** Встреч за этот рейс и метры до следующей. */ met = 0; private left = 500;
+  constructor(private g: Game) { this.leg(); }
+  /** Новый рейс: счёт встреч начинается заново. */
+  leg() { this.met = 0; this.left = this.g.rng.range(CFG.meet.first[0]!, CFG.meet.first[1]!); }
+  /** Встреча состоялась или обещана событием дороги. После третьей дорога пустеет до конца рейса. */
+  count() { this.met++; this.left = this.met >= CFG.meet.most ? CFG.meet.rest : this.g.rng.range(CFG.meet.gap[0]!, CFG.meet.gap[1]!); }
+  get full() { return this.met >= CFG.meet.most; }
   step(dt: number) {
-    const g = this.g; this.quiet -= dt;
-    if ((this.wait -= dt) <= 0) { this.wait = 0.8; const cars = g.npcs.filter((n) => n.brain.tag === 'traffic').length; if (cars < (g.isNight() ? 5 : 9)) this.spawn(); }
+    const g = this.g; this.quiet -= dt; this.left -= Math.abs(g.player.speed) * dt;
+    if (this.left <= 0 && (this.wait -= dt) <= 0) { this.wait = 0.7; if (this.full) this.met = 0; if (g.npcs.filter((n) => n.brain.tag === 'traffic').length < 2 && !g.quests.racing() && this.spawn()) this.count(); }
     if (this.quiet > 0) return;
     for (const n of g.npcs) {
       const d = dist2(n.v.pos, g.player.pos);
       if (n.v.faction === 'bandits' ? n.brain.mood === 'fight' && d < 60 && !n.brain.talked : n.brain.mood === 'travel' && d < 27 && n.brain.age - (n.brain.talked ?? -99) > 45) { n.brain.talked = n.brain.age; this.say(n, this.line(n)); this.quiet = 3.2; return; }
     }
   }
-  spawn() {
-    // Дорог много, поэтому ищем подходящую точку с нескольких попыток.
-    for (let k = 0; k < 14; k++) if (this.tryAt(this.g.rng.chance(0.7) ? 0 : this.g.rng.int(1, this.g.terrain.roads.length - 1))) return;
-  }
-  private tryAt(ri: number): boolean {
-    const g = this.g, rng = g.rng, road = g.terrain.roads[ri]!, i = rng.int(14, road.pts.length - 15), p = road.pts[i]!, d = dist2(p, g.player.pos);
-    if (d < 190 || d > 340 || keys(TOWNS).some((t) => dist2(TOWNS[t], p) < 40) || g.npcs.some((n) => dist2(n.v.pos, p) < 26)) return false;
-    let r = rng.next(); const pick = MIX.find((m) => (r -= m[2]) < 0) ?? MIX[0]!, dir = rng.chance(0.5) ? 1 : -1, q = road.pts[i + dir]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), lane = road.width * 0.22;
-    const n = g.spawnNpc(pick[1], pick[0] as Faction, p.x - Math.cos(yaw) * lane, p.z + Math.sin(yaw) * lane, yaw, 'travel', 1);
+  /** Встречная машина выезжает навстречу издалека, из-за поворота или холма. */
+  spawn(): boolean {
+    const g = this.g, rng = g.rng, at = g.roadAhead(230, 620); if (!at || keys(TOWNS).some((t) => dist2(TOWNS[t], at) < 60) || g.npcs.some((n) => dist2(n.v.pos, at) < 26)) return false;
+    let r = rng.next(); const pick = MIX.find((m) => (r -= m[2]) < 0) ?? MIX[0]!, dir = -at.dir, yaw = at.yaw + Math.PI, lane = at.road.width * 0.22;
+    const n = g.spawnNpc(pick[1], pick[0] as Faction, at.x - Math.cos(yaw) * lane, at.z + Math.sin(yaw) * lane, yaw, 'travel', 1);
     if (n.v.faction === 'british') n.v.spec = { ...n.v.spec, name: 'Британский дозор' };
-    Object.assign(n.brain, { tag: 'traffic', road, roadI: i + dir * 2, roadDir: dir, cruise: rng.range(8, 11.5), name: rng.pick(CHATTER.names[pick[0]]) }); return true;
+    Object.assign(n.brain, { tag: 'traffic', road: at.road, roadI: at.i + dir * 2, roadDir: dir, cruise: rng.range(8, 11.5), name: rng.pick(CHATTER.names[pick[0]]) }); return true;
   }
   private line(n: Npc): string {
     const g = this.g, s = g.state, f = n.v.faction as keyof typeof CHATTER.names, extra: string[] = [], fresh = (l: string[]) => { const k = l.filter((x) => !this.recent.includes(x)); return k.length ? k : l; };

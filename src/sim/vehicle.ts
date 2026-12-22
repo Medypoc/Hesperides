@@ -7,7 +7,9 @@ import type { Surface, Terrain } from './terrain';
 
 export type R = typeof RAPIER;
 export type Faction = 'player' | 'civil' | FactionId;
-export interface Controls { throttle: number; steer: number; handbrake: boolean; boost: boolean; aim: V3; fire: boolean; device: boolean }
+/** Куда смотрит камера: направление, половина угла обзора и дальность. */
+export interface Eye { yaw: number; half: number; far: number }
+export interface Controls { throttle: number; steer: number; handbrake: boolean; boost: boolean; aim: V3; fire: boolean; device: boolean; eye?: Eye }
 export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, boost: false, aim: { x: 0, y: 0, z: 0 }, fire: false, device: false });
 
 const GRIP: Record<Surface, number> = { road: 1, track: 0.86, grass: 0.74, sand: 0.6, mud: 0.42, water: 0.4 };

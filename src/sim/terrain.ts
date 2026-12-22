@@ -10,7 +10,7 @@ export interface RoadPoint extends P2 { y: number }
 export interface Road { id: 'main' | 'track' | 'spur'; width: number; pts: RoadPoint[]; step: number }
 export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 'tank' | 'derrick' | 'crane' | 'lighthouse' | 'airship' | 'barn' | 'goldtree' | 'tent' | 'pier' | 'ship' | 'warehouse' | 'fence'
   | 'tower' | 'church' | 'saloon' | 'fountain' | 'stall' | 'crates' | 'barrels' | 'lamp' | 'pole' | 'hay' | 'windpump' | 'ruin' | 'cow' | 'sign' | 'billboard' | 'cart' | 'mill' | 'chapel' | 'sandbags' | 'hulk' | 'minehead'
-  | 'face' | 'wreckship' | 'station' | 'circus' | 'wagon' | 'cabin' | 'mast' | 'steamtank' | 'stone' | 'crop' | 'person' | 'scarecrow' | 'bridge' | 'milestone' | 'reeds' | 'flag' | 'pipe' | 'cross' | 'flowers' | 'spring' | 'bones';
+  | 'face' | 'wreckship' | 'station' | 'circus' | 'wagon' | 'cabin' | 'mast' | 'steamtank' | 'stone' | 'crop' | 'person' | 'scarecrow' | 'bridge' | 'milestone' | 'reeds' | 'flag' | 'pipe' | 'cross' | 'flowers' | 'spring' | 'bones' | 'shell' | 'lair' | 'palisade' | 'lookout';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number }
 
@@ -27,6 +27,8 @@ const SPURS: number[][][] = [
 ];
 const RIVER: number[][] = [[1330, 330], [1180, 290], [1040, 260], [920, 205], [800, 190], [660, 150], [520, 124], [370, 50], [230, -40], [80, -124], [-40, -165], [-140, -156], [-300, -112], [-430, -150], [-560, -144], [-700, -90], [-800, -64], [-920, -105], [-1000, -90], [-1200, -100]];
 const FARMS: [number, number, number][] = [[20, 1040, 0.2], [-600, 1050, 0.5], [640, -330, -0.3], [-630, 410, 0.8], [380, 520, 0.1], [-40, 560, -0.5], [1120, -420, 0.4], [-320, -800, 0.3], [-240, 470, 1.1], [-420, 760, 0.6], [760, 640, 0.9], [420, 40, -0.2], [620, -900, 0.2], [-60, 160, 0.7], [-700, -380, 0.2]];
+/** Логово бандитов: развалины или самодельная база в стороне от дороги. */
+export interface Base { x: number; z: number; yaw: number; kind: 'ruins' | 'den' }
 export const CAMP = { x: -140, z: -430 };
 /** Просто пейзаж: без отметок на карте и без наград. */
 const SCENERY = { farm: { x: -220, z: 610 }, chapel: { x: -500, z: -670 }, trench: { x: 470, z: 690 }, stones: { x: 90, z: -980 }, wreckship: { x: -985, z: 190 }, weather: { x: -660, z: -1120 }, wagon: { x: 700, z: -1120 }, cabin: { x: -780, z: 1120 }, radio: { x: 1220, z: -1120 }, duel: { x: 370, z: 1170 }, tank: { x: -430, z: -380 }, spring: { x: -80, z: 1200 } };
@@ -63,7 +65,7 @@ function spline(ctrl: number[][], step: number): P2[] {
 export class Terrain {
   heights = new Float32Array(N * N);
   roads: Road[] = [];
-  props: Prop[] = []; fields: Field[] = []; river: RoadPoint[] = []; bridges: { x: number; z: number; y: number; yaw: number; width: number }[] = []; wires: number[][] = [];
+  props: Prop[] = []; fields: Field[] = []; river: RoadPoint[] = []; bridges: { x: number; z: number; y: number; yaw: number; width: number }[] = []; wires: number[][] = []; bases: Base[] = [];
   private seed: number;
   private buckets = new Map<number, { road: Road; i: number }[]>(); private wet = new Map<number, RoadPoint[]>();
   /** Простор вокруг дорог, реки и жилья: хребты растут только вдали от них. */
@@ -243,11 +245,11 @@ export class Terrain {
     for (const id of keys(TOWNS)) if (dist2(TOWNS[id], { x, z }) < town) return false;
     if (poi) for (const id of keys(SPOTS)) if (dist2(SPOTS[id], { x, z }) < poi) return false;
     for (const f of this.fields) { const c = Math.cos(f.rot), q = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * c - dz * q) < f.w / 2 + 3 && Math.abs(dx * q + dz * c) < f.d / 2 + 3) return false; }
-    return dist2(CAMP, { x, z }) > 34;
+    return dist2(CAMP, { x, z }) > 34 && !this.bases.some((b) => dist2(b, { x, z }) < 24);
   }
 
   private placeProps(rng: Rng) {
-    this.farms(rng); this.roadside(rng); this.landmarks(rng); this.buildTown('port', rng); this.buildTown('wells', rng);
+    this.farms(rng); this.dens(new Rng(this.seed + 19)); this.roadside(rng); this.landmarks(rng); this.buildTown('port', rng); this.buildTown('wells', rng);
     for (const b of this.bridges) this.props.push({ kind: 'bridge', x: b.x, z: b.z, y: b.y + 0.12, rot: b.yaw, s: b.width / 10, r: 0, tint: 0.6 });
     for (let i = 4; i < this.river.length - 4; i += 1) for (const s of [-1, 1]) if (rng.chance(0.5)) { const p = this.river[i]!, q = this.river[i + 1]!, l = dist2(p, q) || 1, o = s * rng.range(6, 9), x = p.x + ((q.z - p.z) / l) * o, z = p.z - ((q.x - p.x) / l) * o; const r = this.nearestRoad(x, z); if (!r || r.d > r.road.width / 2 + 3) this.add('reeds', x, z, rng.range(0, 6), rng.range(0.8, 1.5), 0, rng.next()); }
     // Рощи: лес держится шумовых пятен, между ними остаётся простор для манёвра.
@@ -280,6 +282,27 @@ export class Terrain {
       }
       for (let i = 0; i < 3; i++) put('cow', rng.range(20, 34), rng.range(2, 12), rng.range(0, 6), 1, 0.9);
     });
+  }
+
+  /** Логова вдоль дорог: в стороне, на ровном месте, не ближе трёхсот метров друг к другу. */
+  private dens(rng: Rng) {
+    this.bases.push({ x: CAMP.x - 14, z: CAMP.z, yaw: 0, kind: 'den' });
+    const flat = (x: number, z: number) => { let lo = 1e9, hi = -1e9; for (let k = 0; k < 17; k++) { const r = k ? (k % 2 ? 9 : 17) : 0, y = this.height(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo; };
+    for (const r of this.roads) for (let i = 45; i < r.pts.length - 45; i += 20) {
+      let best = 5.5, spot: Base | null = null; const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z);
+      for (let n = 0; n < 12; n++) {
+        const s = n % 2 ? 1 : -1, off = s * rng.range(52, 105), x = p.x + Math.cos(yaw) * off, z = p.z - Math.sin(yaw) * off;
+        if (!this.clear(x, z, 36, 85, 300) || this.riverDist(x, z) < 38 || x - this.shore(z) < 70 || FARMS.some((f) => Math.hypot(f[0] - x, f[1] - z) < 80) || this.bases.some((b) => dist2(b, { x, z }) < 300)) continue;
+        const e = flat(x, z); if (e < best) { best = e; spot = { x, z, yaw: Math.atan2(p.x - x, p.z - z), kind: 'ruins' }; }
+      }
+      if (spot) { spot.kind = this.bases.length % 2 ? 'ruins' : 'den'; this.bases.push(spot); }
+    }
+    for (const b of this.bases.slice(1)) {
+      // Местные оси: вперёд это к дороге. Дом стоит в середине, за ним прячутся машины.
+      const c = Math.cos(b.yaw), s = Math.sin(b.yaw), put = (k: PropKind, a: number, f: number, rot: number, r: number, size = 1) => this.add(k, b.x + a * c + f * s, b.z - a * s + f * c, b.yaw + rot, size, r, rng.next());
+      if (b.kind === 'ruins') { put('shell', 0, 2, 0, 4.4); put('ruin', -11, 6, 0.5, 3); put('ruin', 10.5, 7, -0.6, 3); put('ruin', 12, -5, 1.4, 2.6, 0.9); put('hulk', -10, -4, 0.8, 2); put('barrels', 6.5, -3.5, 0, 1); put('crates', -5.5, -4.5, 0.4, 1.4); put('bones', 6, 10, 0.4, 0); }
+      else { put('lair', 0, 1, 0, 5); put('palisade', -9.5, 9, 0.35, 3.4); put('palisade', 9.5, 9, -0.35, 3.4); put('palisade', 13.5, -2, 1.5, 3.4); put('lookout', -11.5, 1, 0, 2); put('tent', -8.5, -7, 0.5, 1.8); put('barrels', 7, -4.5, 0.6, 1); put('hulk', 9, -9, 2, 2); put('flag', 5.6, 7, 0, 0.3); }
+    }
   }
 
   /** Столбы, вешки, щиты и брошенные вещи: по ним видно скорость и расстояние. */

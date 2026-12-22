@@ -1,10 +1,11 @@
-/** Земля, дороги, вода и трава. Сетка земли разбита на участки по 256 м: камера отсекает далёкие. */
+/** Земля, дороги, вода и трава. Земля разбита на участки по 128 м: за кадром они не рисуются, вдали сетка вдвое реже. */
 import * as THREE from 'three';
 import { flat, Builder } from './build';
 import { CELL, CELLS, HALF, N, type Terrain } from '../sim/terrain';
 import { smooth } from '../sim/math';
 import { TOWNS, POIS, keys } from '../sim/data';
 import { Rng } from '../sim/rng';
+import { Scatter } from './scatter';
 
 const hex = (h: number) => new THREE.Color(h);
 const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAIN2 = hex(0xc9ad62), SAND = hex(0xcfc09a), MUD = hex(0x6a5238), ROCK = hex(0x7f8589), SNOW = hex(0xc9d2d4), DEEP = hex(0x4c6a69), YARD = hex(0xa08c6b), BURNT = hex(0x5b4b40), BANK = hex(0x7f9150), SOIL = hex(0x7a5c3e);
@@ -26,29 +27,39 @@ export function groundColor(t: Terrain, x: number, z: number, slope: number, out
   return out;
 }
 
-export function buildGround(t: Terrain): THREE.Group {
-  const root = new THREE.Group(), n = 12, chunk = CELLS / n, c = new THREE.Color();
-  for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) {
-    const pos = new Float32Array(chunk * chunk * 18), col = new Float32Array(chunk * chunk * 18); let o = 0;
-    for (let j = cj * chunk; j < (cj + 1) * chunk; j++) for (let i = ci * chunk; i < (ci + 1) * chunk; i++) {
-      const P = (a: number, b: number) => [a * CELL - HALF, t.heights[b * N + a]!, b * CELL - HALF] as const;
-      const A = P(i, j), B = P(i + 1, j), D = P(i, j + 1), E = P(i + 1, j + 1);
-      for (const tri of [[A, D, E], [A, E, B]]) {
-        const cx = (tri[0]![0] + tri[1]![0] + tri[2]![0]) / 3, cz = (tri[0]![2] + tri[1]![2] + tri[2]![2]) / 3;
-        const ys = tri.map((p) => p[1]), slope = (Math.max(...ys) - Math.min(...ys)) / CELL;
-        groundColor(t, cx, cz, slope, c).multiplyScalar(0.955 + t.noise(cx * 3.7, cz * 3.7) * 0.055);
-        for (const p of tri) { pos[o] = p[0]; pos[o + 1] = p[1]; pos[o + 2] = p[2]; col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b; o += 3; }
+export interface Ground { root: THREE.Group; grass: Scatter; step: (x: number, z: number, sight: number) => void }
+export function buildGround(t: Terrain): Ground {
+  const root = new THREE.Group(), n = 24, chunk = CELLS / n, wide = chunk * CELL, c = new THREE.Color(), tiles: { x: number; z: number; swap: number; fine: THREE.Mesh; rough: THREE.Mesh }[] = [];
+  const P = (a: number, b: number) => [a * CELL - HALF, t.heights[b * N + a]!, b * CELL - HALF] as const;
+  const patch = (ci: number, cj: number, step: number) => {
+    const pos: number[] = [], col: number[] = [], i0 = ci * chunk, j0 = cj * chunk, i1 = i0 + chunk, j1 = j0 + chunk;
+    const tri = (A: readonly number[], B: readonly number[], D: readonly number[], k: number) => { pos.push(...A, ...B, ...D); for (let i = 0; i < 3; i++) col.push(c.r * k, c.g * k, c.b * k); };
+    for (let j = j0; j < j1; j += step) for (let i = i0; i < i1; i += step) {
+      const A = P(i, j), B = P(i + step, j), D = P(i, j + step), E = P(i + step, j + step);
+      for (const q of [[A, D, E], [A, E, B]] as const) {
+        const cx = (q[0][0] + q[1][0] + q[2][0]) / 3, cz = (q[0][2] + q[1][2] + q[2][2]) / 3, ys = q.map((p) => p[1]), slope = (Math.max(...ys) - Math.min(...ys)) / CELL / step;
+        groundColor(t, cx, cz, slope, c).multiplyScalar(0.955 + t.noise(cx * 3.7, cz * 3.7) * 0.055); tri(...q, 1);
       }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, flat); m.receiveShadow = true; root.add(m);
+    // Юбка вниз по краю прячет щели между участками с разной сеткой.
+    const skirt = (A: readonly number[], B: readonly number[]) => { const a = [A[0]!, A[1]! - 5, A[2]!], b = [B[0]!, B[1]! - 5, B[2]!]; groundColor(t, (A[0]! + B[0]!) / 2, (A[2]! + B[2]!) / 2, 0, c); tri(A, B, b, 0.95); tri(A, b, a, 0.95); };
+    for (let k = 0; k < chunk; k += step) { skirt(P(i0 + k + step, j0), P(i0 + k, j0)); skirt(P(i0 + k, j1), P(i0 + k + step, j1)); skirt(P(i0, j0 + k), P(i0, j0 + k + step)); skirt(P(i1, j0 + k + step), P(i1, j0 + k)); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, flat); m.receiveShadow = true; m.matrixAutoUpdate = false; root.add(m); return m;
+  };
+  for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) {
+    const x = (ci + 0.5) * wide - HALF, z = (cj + 0.5) * wide - HALF; let road = false; for (let a = -2; a <= 2 && !road; a++) for (let b = -2; b <= 2 && !road; b++) road = !!t.nearestRoad(x + a * 30, z + b * 30);
+    // Под дорогой подробная сетка нужна дальше: иначе склон протыкает полотно.
+    tiles.push({ x, z, swap: road ? 330 : 170, fine: patch(ci, cj, 1), rough: patch(ci, cj, 2) });
   }
-  root.add(buildRoads(t), tufts(t), riverMesh(t));
-  return root;
+  const roads = buildRoads(t), grass = tufts(t, root); root.add(...roads, riverMesh(t));
+  return { root, grass, step: (x, z, sight) => { for (const q of tiles) { const d = Math.max(0, Math.hypot(q.x - x, q.z - z) - wide * 0.7), on = d < sight; q.fine.visible = on && d < q.swap; q.rough.visible = on && d >= q.swap; } } };
 }
 
-function buildRoads(t: Terrain): THREE.Mesh {
-  const pos: number[] = [], col: number[] = [], c = new THREE.Color();
+function buildRoads(t: Terrain): THREE.Mesh[] {
+  let pos: number[] = [], col: number[] = []; const c = new THREE.Color(), out: THREE.Mesh[] = [], mat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  // Дорога порезана на куски: за кадром они не рисуются.
+  const flush = () => { if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; out.push(m); pos = []; col = []; };
   for (const r of t.roads) {
     const L = r.pts, across = 6, row = (i: number) => {
       const a = L[Math.max(0, i - 1)]!, b = L[Math.min(L.length - 1, i + 1)]!, p = L[i]!, len = Math.hypot(b.x - a.x, b.z - a.z), nx = (b.z - a.z) / len, nz = -(b.x - a.x) / len;
@@ -64,17 +75,16 @@ function buildRoads(t: Terrain): THREE.Mesh {
           for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); }
         }
       }
-      prev = cur;
+      prev = cur; if (i % 40 === 0) flush();
     }
+    flush();
   }
   // Площадь в центре города сводит дороги вместе.
   for (const id of keys(TOWNS)) for (const [r0, r1, base] of [[0, 6, 0xa08d6f], [6, 11, 0x978669], [11, 15.5, 0x8a7960]] as const) for (let k = 0; k < 20; k++) {
     const P = (r: number, a: number) => { const q = (a / 20) * Math.PI * 2, x = TOWNS[id].x + Math.cos(q) * r, z = TOWNS[id].z + Math.sin(q) * r; return [x, t.height(x, z) + 0.13, z] as const; };
     for (const tri of [[P(r0, k), P(r1, k + 1), P(r1, k)], [P(r0, k), P(r0, k + 1), P(r1, k + 1)]]) { c.setHex(base).multiplyScalar(0.95 + ((k * 7) % 5) * 0.02); for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); } }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); m.receiveShadow = true;
-  return m;
+  flush(); return out;
 }
 
 function riverMesh(t: Terrain): THREE.Mesh {
@@ -85,31 +95,22 @@ function riverMesh(t: Terrain): THREE.Mesh {
 }
 
 /** Мелкая трава: без неё на ровном поле не чувствуется скорость. */
-function tufts(t: Terrain): THREE.Group {
-  const root = new THREE.Group(), rng = new Rng(77), g = new Builder().cone(0.16, 0.7, 0, 0.3, 0, 0xffffff, 3, 0.2).cone(0.13, 0.5, 0.25, 0.2, 0.1, 0xe8e8e8, 3, -0.2, 0, -0.3).geo();
-  const cells = new Map<number, [number, number][]>();
-  for (let i = 0; i < 64000; i++) { const x = rng.range(-1080, 1440), z = rng.range(-1420, 1420), s = t.surface(x, z); if (s !== 'grass' && s !== 'mud') continue; const k = Math.floor((x + HALF) / 384) * 10 + Math.floor((z + HALF) / 384); const l = cells.get(k); if (l) l.push([x, z]); else cells.set(k, [[x, z]]); }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-  for (const l of cells.values()) {
-    const im = new THREE.InstancedMesh(g, flat, l.length);
-    l.forEach(([x, z], i) => { const s = rng.range(0.7, 1.7); m.compose(new THREE.Vector3(x, t.height(x, z), z), q.setFromAxisAngle(up, rng.range(0, 6)), new THREE.Vector3(s, s, s)); im.setMatrixAt(i, m); im.setColorAt(i, groundColor(t, x, z, 0, c).multiplyScalar(rng.range(0.72, 1.18))); });
-    im.receiveShadow = true; im.computeBoundingSphere(); root.add(im);
-  }
-  return root;
+function tufts(t: Terrain, root: THREE.Group): Scatter {
+  const rng = new Rng(77), g = new Builder().cone(0.16, 0.7, 0, 0.3, 0, 0xffffff, 3, 0.2).cone(0.13, 0.5, 0.25, 0.2, 0.1, 0xe8e8e8, 3, -0.2, 0, -0.3).geo(), list: { x: number; z: number }[] = [];
+  for (let i = 0; i < 64000; i++) { const x = rng.range(-1080, 1440), z = rng.range(-1420, 1420), s = t.surface(x, z); if (s === 'grass' || s === 'mud') list.push({ x, z }); }
+  const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  return new Scatter(root, g, flat, list, (i, m, c) => { const { x, z } = list[i]!, s = rng.range(0.7, 1.7); m.compose(new THREE.Vector3(x, t.height(x, z), z), q.setFromAxisAngle(up, rng.range(0, 6)), new THREE.Vector3(s, s, s)); groundColor(t, x, z, 0, c).multiplyScalar(rng.range(0.72, 1.18)); }, { range: 110, swap: 1e4, shadow: false });
 }
 
 export class Water {
-  mesh: THREE.Mesh; private base: Float32Array;
+  mesh: THREE.Mesh; private clock = { value: 0 };
   constructor() {
-    const g = new THREE.PlaneGeometry(700, 2000, 40, 110); g.rotateX(-Math.PI / 2);
-    this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x3f7f86, flatShading: true, transparent: true, opacity: 0.86 }));
-    this.mesh.position.set(-HALF + 180, 0, 0); this.base = (g.getAttribute('position').array as Float32Array).slice();
+    const g = new THREE.PlaneGeometry(700, 2000, 32, 80); g.rotateX(-Math.PI / 2);
+    // Волну считает видеокарта, процессор только передаёт время.
+    const mat = new THREE.MeshLambertMaterial({ color: 0x3f7f86, flatShading: true, transparent: true, opacity: 0.86 });
+    mat.onBeforeCompile = (s) => { s.uniforms.clock = this.clock; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float clock;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += sin(position.x * 0.12 + clock * 0.9) * 0.22 + sin(position.z * 0.09 - clock * 0.7 + position.x * 0.05) * 0.2 - 0.1;'); };
+    this.mesh = new THREE.Mesh(g, mat); this.mesh.position.set(-HALF + 180, 0, 0); this.mesh.frustumCulled = false;
   }
-  /** Плоскость моря едет вдоль берега вслед за игроком. */
-  step(t: number, z0: number) {
-    this.mesh.position.z = Math.round(z0 / 40) * 40;
-    const p = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) { const x = this.base[i * 3]!, z = this.base[i * 3 + 2]!; p.setY(i, Math.sin(x * 0.12 + t * 0.9) * 0.22 + Math.sin(z * 0.09 - t * 0.7 + x * 0.05) * 0.2 - 0.1); }
-    p.needsUpdate = true;
-  }
+  /** Плоскость моря едет вдоль берега вслед за игроком. Вдали от берега её не рисуем. */
+  step(t: number, x: number, z: number, sight: number) { this.mesh.visible = x + HALF - 530 < sight; this.mesh.position.z = Math.round(z / 40) * 40; this.clock.value = t; }
 }
