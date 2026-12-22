@@ -12,11 +12,11 @@ export class Wilds {
   dig: { i: number; t: number; got: number; away: number; thing: Thing } | null = null;
   spots: { x: number; z: number }[] = [];
   constructor(private g: Game) {}
-  /** Расставляет тайники и жилы. Тайник виден только вблизи: грядка камней и палка. */
+  /** Расставляет тайники и жилы. Тайник виден только вблизи: грядка камней и палка. Жила стоит у подножия горы, up смотрит на склон. */
   plant() {
     const g = this.g; this.spots = WILDS.caches.map((c) => this.flat(c.x, c.z, 28));
     this.spots.forEach((p, i) => { if (cacheOf(g.state, i) === 'found') return; const t = g.addThing({ kind: 'cache', x: p.x, z: p.z, yaw: i, r: 8, label: 'Камни сложены нарочно: копать' }); t.use = () => this.open(i, t); });
-    WILDS.digs.forEach((d, i) => { const p = this.flat(d.x, d.z, 130), t = g.addThing({ kind: 'vein', look: d.kind, x: p.x, z: p.z, yaw: i * 1.3, r: 12, label: '' }); t.use = () => this.start(i, t); this.name(i, t); });
+    WILDS.digs.forEach((d, i) => { const p = this.flat(d.x, d.z, 14), t = g.addThing({ kind: 'vein', look: d.kind, x: p.x, z: p.z, yaw: d.up + Math.PI, r: 12, label: '' }); t.use = () => this.start(i, t); this.name(i, t); });
   }
   /** Ровная площадка рядом с точкой: на склоне машина не устоит. */
   private flat(x: number, z: number, reach: number) {

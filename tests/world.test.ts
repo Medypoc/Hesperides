@@ -20,7 +20,7 @@ describe('логова', () => {
   it('стоят вдоль дорог в стороне, вдали от городов и мест', () => {
     console.log('логова', t.bases.length, t.bases.map((b) => `${b.kind}:${Math.round(b.x)},${Math.round(b.z)}`).join(' ')); expect(t.bases.length).toBeGreaterThan(12);
     const forts = t.bases.filter((b) => b.kind === 'fort'); expect(forts.map((b) => b.fort).sort()).toEqual([0, 1, 2, 3, 4]); for (const a of forts) for (const b of forts) if (a !== b) expect(dist2(a, b)).toBeGreaterThan(450);
-    for (const b of t.bases) { const r = t.nearestRoad(b.x, b.z); if (r && b !== t.bases[0]) expect(r.d).toBeGreaterThan(20); for (const id of keys(TOWNS)) expect(dist2(TOWNS[id], b)).toBeGreaterThan(280); for (const id of keys(POIS)) expect(dist2(POIS[id], b), id).toBeGreaterThan(80); }
+    for (const b of t.bases) { expect(t.nearestRoad(b.x, b.z, true)).toBeNull(); for (const id of keys(TOWNS)) expect(dist2(TOWNS[id], b)).toBeGreaterThan(280); for (const id of keys(POIS)) expect(dist2(POIS[id], b), id).toBeGreaterThan(80); }
   });
 });
 describe('опасность', () => {

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
 import { holds, mark, newGame, odds } from '../src/sim/state';
-import { ECHOES, FACTIONS, NAMED, PROLOGUE, QUESTS, RADIO, TOWNS, keys } from '../src/sim/data';
+import { ECHOES, FACTIONS, NAMED, PROLOGUE, QUESTS, TOWNS, keys } from '../src/sim/data';
 import { buyTech, crowd, echoes, favor, office, owner, techOf } from '../src/sim/echo';
 import { buyPrice, collectDebt, dueSum, fuelPrice, makeOffers, payDebt, repairCost, sellPrice } from '../src/sim/economy';
 import { followRoad, steerTo, newBrain } from '../src/sim/ai';
@@ -16,7 +16,6 @@ const rules = (r: string) => r.split(/[|&]/).map((x) => x.replace('!', ''));
 describe('последствия', () => {
   it('ссылаются только на поступки, которые можно совершить', () => {
     for (const e of ECHOES) for (const r of rules(e.if)) expect(marks.has(r), `${e.id}: ${r}`).toBe(true);
-    for (const S of RADIO.stations) for (const l of S.lines) for (const r of l.if ? rules(l.if) : []) expect(marks.has(r), `${S.id}: ${r}`).toBe(true);
     expect(new Set(ECHOES.map((e) => e.id)).size).toBe(ECHOES.length);
   });
   it('двигают цены, топливо, платёж и движение на дорогах', () => {
@@ -51,12 +50,6 @@ describe('проверки в разговорах', () => {
   it('у каждой видимый шанс, своя сцена провала и свой поступок', () => {
     let n = 0; for (const id of keys(QUESTS)) for (const c of [...(QUESTS[id].choices ?? []), ...QUESTS[id].stages.flatMap((x) => x.choices ?? [])]) if (c.check) { n++; expect(c.fail!.text, id).toBeTruthy(); expect(c.fail!.mark, id).toBeTruthy(); expect(c.fail!.text).not.toBe(c.text); const s = newGame(1), low = odds(s, c.check); s.skills[c.check.skill] = 5; expect(odds(s, c.check)).toBeGreaterThan(low); }
     expect(n).toBeGreaterThanOrEqual(12);
-  });
-});
-describe('радио', () => {
-  it('переключается по кругу и говорит о ваших делах', () => {
-    const g = new Game(RAPIER, newGame(1921), 5), s = g.state; s.station = 1; mark(s, 'notes:swap'); const said = new Set<string>(); for (let i = 0; i < 40; i++) said.add(g.radio.line()!); expect([...said].some((t) => t.includes('временно должна'))).toBe(true); expect([...said].some((t) => t.includes('Председатель, как громко'))).toBe(false);
-    for (let i = 0; i < 3; i++) g.radio.tune(); expect(s.station).toBe(0); expect(g.radio.line()).toBeNull();
   });
 });
 describe('пролог', () => {

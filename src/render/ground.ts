@@ -69,7 +69,7 @@ function buildRoads(t: Terrain): THREE.Mesh[] {
     for (let i = 1; i < L.length; i++) {
       const cur = row(i);
       for (let k = 0; k < across; k++) {
-        const rut = k === 1 || k === across - 2, base = r.id === 'main' ? (rut ? 0x7c6c57 : 0x978669) : rut ? 0x7a6244 : 0x927a53;
+        const rut = k === 1 || k === across - 2, base = r.id === 'main' ? (rut ? 0x7c6c57 : 0x978669) : r.id === 'dirt' ? (rut ? 0x6d5738 : 0x9a8a5a) : rut ? 0x7a6244 : 0x927a53;
         for (const tri of [[prev[k]!, cur[k + 1]!, prev[k + 1]!], [prev[k]!, cur[k]!, cur[k + 1]!]]) {
           c.setHex(base).multiplyScalar(0.96 + t.noise(i * 1.7 + k, k * 3.1) * 0.05);
           for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); }

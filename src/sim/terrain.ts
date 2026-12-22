@@ -1,13 +1,14 @@
 /** Рельеф, дороги и расстановка предметов. Не знает ни о физике, ни о графике. */
 import { Rng } from './rng';
 import { clamp, dist2, lerp, smooth, wrap } from './math';
-import { TOWNS, POIS, keys, type PoiId, type TownId } from './data';
+import { TOWNS, POIS, WILDS, keys, type PoiId, type TownId } from './data';
 
 export const SIZE = 3072, HALF = SIZE / 2, CELLS = 480, N = CELLS + 1, CELL = SIZE / CELLS;
 export type Surface = 'road' | 'track' | 'grass' | 'sand' | 'mud' | 'water';
 export interface P2 { x: number; z: number }
 export interface RoadPoint extends P2 { y: number }
-export interface Road { id: 'main' | 'track' | 'spur'; width: number; pts: RoadPoint[]; step: number }
+/** dirt: просёлок к лагерю бандитов, от его двора к большой дороге. */
+export interface Road { id: 'main' | 'track' | 'spur' | 'dirt'; width: number; pts: RoadPoint[]; step: number }
 export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 'tank' | 'derrick' | 'crane' | 'lighthouse' | 'airship' | 'barn' | 'goldtree' | 'tent' | 'pier' | 'ship' | 'warehouse' | 'fence'
   | 'tower' | 'church' | 'saloon' | 'fountain' | 'stall' | 'crates' | 'barrels' | 'lamp' | 'pole' | 'hay' | 'windpump' | 'ruin' | 'cow' | 'sign' | 'billboard' | 'cart' | 'mill' | 'chapel' | 'sandbags' | 'hulk' | 'minehead'
   | 'face' | 'wreckship' | 'station' | 'circus' | 'wagon' | 'cabin' | 'mast' | 'steamtank' | 'stone' | 'crop' | 'person' | 'scarecrow' | 'bridge' | 'milestone' | 'reeds' | 'flag' | 'pipe' | 'cross' | 'flowers' | 'spring' | 'bones' | 'shell' | 'lair' | 'palisade' | 'lookout';
@@ -33,12 +34,14 @@ const CROWN: number[][][] = [
 ];
 const RIVER: number[][] = [[1330, 330], [1180, 290], [1040, 260], [920, 205], [800, 190], [660, 150], [520, 124], [370, 50], [230, -40], [80, -124], [-40, -165], [-140, -156], [-300, -112], [-430, -150], [-560, -144], [-700, -90], [-800, -64], [-920, -105], [-1000, -90], [-1200, -100]];
 const FARMS: [number, number, number][] = [[20, 1040, 0.2], [-600, 1050, 0.5], [640, -330, -0.3], [-630, 410, 0.8], [380, 520, 0.1], [-40, 560, -0.5], [1120, -420, 0.4], [-320, -800, 0.3], [-240, 470, 1.1], [-420, 760, 0.6], [760, 640, 0.9], [420, 40, -0.2], [620, -900, 0.2], [-60, 160, 0.7], [-700, -380, 0.2]];
-/** Логово бандитов: развалины или самодельная база в стороне от дороги. */
-export interface Base { x: number; z: number; yaw: number; kind: 'ruins' | 'den' | 'fort'; /** Номер укреплённой базы, от ближней к порту до самой дальней. */ fort?: number }
+/** Лагерь бандитов: развалины, самодельная база или крепость далеко от дороги. */
+export interface Base { x: number; z: number; yaw: number; kind: 'ruins' | 'den' | 'fort'; /** Номер укреплённой базы, от ближней к порту до самой дальней. */ fort?: number; /** Просёлок: первая точка во дворе, последняя на большой дороге. */ lane?: Road }
 const FORTS = 5;
-export const CAMP = { x: -140, z: -430 };
+export const CAMP = { x: 0, z: -390 };
 /** Радиус частокола крепости. */
-export const FORT_R = 22;
+export const FORT_R = 34;
+/** Радиус двора любого лагеря. */
+export const yard = (b: { kind: Base['kind'] }) => (b.kind === 'fort' ? FORT_R : 27);
 /** Просто пейзаж: без отметок на карте и без наград. */
 const SCENERY = { farm: { x: -220, z: 610 }, chapel: { x: -500, z: -670 }, trench: { x: 470, z: 690 }, stones: { x: 90, z: -980 }, wreckship: { x: -985, z: 190 }, weather: { x: -660, z: -1120 }, wagon: { x: 700, z: -1120 }, cabin: { x: -780, z: 1120 }, radio: { x: 1220, z: -1120 }, duel: { x: 370, z: 1170 }, tank: { x: -430, z: -380 }, spring: { x: -80, z: 1200 } };
 const SPOTS = { ...POIS, ...SCENERY } as Record<PoiId | keyof typeof SCENERY, P2>;
@@ -91,6 +94,9 @@ export class Terrain {
     this.makeRoad('track', 6.5, TRACK);
     for (const l of SPURS) this.makeRoad('spur', 5.5, l);
     for (const l of CROWN) this.makeRoad('track', 7, l);
+    // Русло нужно лагерям раньше, чем его прорежут: просёлки не должны упираться в воду.
+    for (const p of spline(RIVER, 5)) this.soak({ ...p, y: 0 });
+    this.settle(new Rng(seed + 19)); this.wet.clear();
     this.carveRoads();
     this.carveRiver();
     this.placeProps(new Rng(seed + 7));
@@ -150,10 +156,10 @@ export class Terrain {
     }
   }
 
-  private makeRoad(id: Road['id'], width: number, ctrl: number[][]) {
+  private makeRoad(id: Road['id'], width: number, ctrl: number[][]): Road {
     const step = 4;
     const flat = spline(ctrl, step);
-    let ys = flat.map((p) => this.height(p.x, p.z));
+    let ys = flat.map((p) => this.height(p.x, p.z)); if (id === 'dirt') ys[ys.length - 1] = this.nearestRoad(flat.at(-1)!.x, flat.at(-1)!.z)?.y ?? ys.at(-1)!;
     for (let pass = 0; pass < 130; pass++) ys = ys.map((y, i) => (i === 0 || i === ys.length - 1 ? y : (ys[i - 1]! + y + ys[i + 1]!) / 3));
     const road: Road = { id, width, step, pts: flat.map((p, i) => ({ ...p, y: ys[i]! })) };
     this.roads.push(road);
@@ -163,6 +169,7 @@ export class Terrain {
       if (!list) this.buckets.set(key, (list = []));
       list.push({ road, i });
     });
+    return road;
   }
   private bucket(x: number, z: number) { return Math.floor((x + HALF) / 32) * 1000 + Math.floor((z + HALF) / 32); }
 
@@ -179,7 +186,7 @@ export class Terrain {
   private carveRiver() {
     const pts = spline(RIVER, 5); let bed = 1e9;
     this.river = pts.map((p) => { bed = Math.min(bed, this.height(p.x, p.z) - 3); return { ...p, y: Math.max(bed + 0.9, 0.02) }; });
-    for (const p of this.river) { const k = this.bucket(p.x, p.z), l = this.wet.get(k); if (l) l.push(p); else this.wet.set(k, [p]); }
+    for (const p of this.river) this.soak(p);
     const src = this.heights.slice(), out = this.heights;
     for (const p of this.river) this.eachNear(p.x, p.z, 48, (k, d) => {
       const x = (k % N) * CELL - HALF, z = Math.floor(k / N) * CELL - HALF, h = src[k]!, floor = Math.min(p.y - 0.95, h); if (h - floor < 0.05) return;
@@ -192,17 +199,18 @@ export class Terrain {
       const p = road.pts[at]!, a = road.pts[at - 1]!, b = road.pts[at + 1]!; this.bridges.push({ x: p.x, z: p.z, y: p.y, yaw: Math.atan2(b.x - a.x, b.z - a.z), width: road.width });
     }
   }
+  private soak(p: RoadPoint) { const k = this.bucket(p.x, p.z), l = this.wet.get(k); if (l) l.push(p); else this.wet.set(k, [p]); }
   /** Расстояние до русла, не точнее пяти метров. Дальше сорока метров ответ всегда «далеко». */
   riverDist(x: number, z: number): number { let b = 1e9; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const l = this.wet.get(this.bucket(x + i * 32, z + j * 32)); if (l) for (const p of l) { const d = Math.hypot(p.x - x, p.z - z); if (d < b) b = d; } } return b; }
 
-  /** Ближайшая точка дороги в радиусе около 30 м, иначе null. */
-  nearestRoad(x: number, z: number): { road: Road; i: number; d: number } | null {
-    let out: { road: Road; i: number; d: number } | null = null, rel = 1e9;
+  /** Ближайшая точка дороги в радиусе около 30 м, иначе null. С big просёлки к лагерям не считаются: по ним мирные не ездят. */
+  nearestRoad(x: number, z: number, big = false): { road: Road; i: number; d: number; y: number } | null {
+    let out: { road: Road; i: number; d: number; y: number } | null = null, rel = 1e9;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
       const list = this.buckets.get(this.bucket(x + a * 32, z + b * 32));
       if (list) for (const e of list) {
-        const p = e.road.pts[e.i]!, d = Math.hypot(p.x - x, p.z - z), r = d - e.road.width / 2;
-        if (r < rel) { rel = r; out = { road: e.road, i: e.i, d }; }
+        if (big && e.road.id === 'dirt') continue; const p = e.road.pts[e.i]!, d = Math.hypot(p.x - x, p.z - z), r = d - e.road.width / 2;
+        if (r < rel) { rel = r; out = { road: e.road, i: e.i, d, y: p.y }; }
       }
     }
     return out;
@@ -255,7 +263,7 @@ export class Terrain {
     for (const id of keys(TOWNS)) if (dist2(TOWNS[id], { x, z }) < town) return false;
     if (poi) for (const id of keys(SPOTS)) if (dist2(SPOTS[id], { x, z }) < poi) return false;
     for (const f of this.fields) { const c = Math.cos(f.rot), q = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * c - dz * q) < f.w / 2 + 3 && Math.abs(dx * q + dz * c) < f.d / 2 + 3) return false; }
-    return dist2(CAMP, { x, z }) > 34 && !this.bases.some((b) => dist2(b, { x, z }) < (b.kind === 'fort' ? 42 : 24));
+    return !WILDS.digs.some((d) => dist2(d, { x, z }) < 17) && !this.bases.some((b) => dist2(b, { x, z }) < yard(b) + 16);
   }
 
   private placeProps(rng: Rng) {
@@ -294,52 +302,71 @@ export class Terrain {
     });
   }
 
-  /** Логова вдоль дорог: в стороне, на ровном месте, не ближе трёхсот метров друг к другу. */
-  private dens(rng: Rng) {
-    this.bases.push({ x: CAMP.x - 14, z: CAMP.z, yaw: 0, kind: 'den' });
-    const flat = (x: number, z: number) => { let lo = 1e9, hi = -1e9; for (let k = 0; k < 17; k++) { const r = k ? (k % 2 ? 9 : 17) : 0, y = this.height(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo; };
-    for (const r of this.roads) for (let i = 45; i < r.pts.length - 45; i += 20) {
-      let best = 5.5, spot: Base | null = null; const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z);
-      for (let n = 0; n < 12; n++) {
-        const s = n % 2 ? 1 : -1, off = s * rng.range(52, 105), x = p.x + Math.cos(yaw) * off, z = p.z - Math.sin(yaw) * off;
-        if (!this.clear(x, z, 36, 85, 300) || this.riverDist(x, z) < 38 || x - this.shore(z) < 70 || FARMS.some((f) => Math.hypot(f[0] - x, f[1] - z) < 80) || this.bases.some((b) => dist2(b, { x, z }) < 300)) continue;
-        const e = flat(x, z); if (e < best) { best = e; spot = { x, z, yaw: Math.atan2(p.x - x, p.z - z), kind: 'ruins' }; }
+  /** Лагеря выбираются до прокладки дорог: каждому выравниваем площадку и ведём к нему свой просёлок. */
+  private settle(rng: Rng) {
+    const big = this.roads.slice(), way = (b: Base): number[][] | null => {
+      // Просёлок уходит от ворот к ближайшей дороге с лёгким изгибом, в обход воды и чужих дворов.
+      let near = 1e9, at: RoadPoint | null = null; for (const r of big) for (let i = 14; i < r.pts.length - 14; i++) { const p = r.pts[i]!, d = dist2(p, b); if (d < near) { near = d; at = p; } } if (!at || near < 108 || near > 215) return null;
+      b.yaw = Math.atan2(at.x - b.x, at.z - b.z); const s = Math.sin(b.yaw), c = Math.cos(b.yaw), bow = rng.range(10, 22) * (rng.chance(0.5) ? 1 : -1), to = (f: number, a: number) => [b.x + s * f + c * a, b.z + c * f - s * a], R = yard(b);
+      const l = [to(R * 0.3, 0), to(R + 16, 0), to((R + 16 + near) / 2, bow), [at.x, at.z]], y0 = this.height(b.x, b.z);
+      for (const p of spline(l, 10)) { const k = dist2(p, b) / near; if (this.riverDist(p.x, p.z) < 26 || Math.abs(this.height(p.x, p.z) - lerp(y0, at.y, k)) > 9 || FARMS.some((f) => Math.hypot(f[0] - p.x, f[1] - p.z) < 62) || keys(SPOTS).some((t) => dist2(SPOTS[t], p) < 45)) return null; }
+      return l;
+    };
+    const rough = (x: number, z: number) => { let lo = 1e9, hi = -1e9; for (let k = 0; k < 25; k++) { const r = k ? [12, 24, 36][k % 3]! : 0, y = this.height(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo; };
+    const ways = new Map<Base, number[][]>(), first: Base = { ...CAMP, yaw: 0, kind: 'den' }; const mid = big[1]!.pts[(big[1]!.pts.length * 0.55) | 0]!; ways.set(first, way(first) ?? [[CAMP.x, CAMP.z + 8], [mid.x, mid.z]]); this.bases.push(first);
+    for (const r of big) for (let i = 45; i < r.pts.length - 45; i += 16) {
+      let best = 11, spot: Base | null = null, lane: number[][] | null = null; const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z);
+      for (let n = 0; n < 16; n++) {
+        const off = (n % 2 ? 1 : -1) * rng.range(125, 205), x = p.x + Math.cos(yaw) * off, z = p.z - Math.sin(yaw) * off;
+        if (Math.abs(x) > HALF - 170 || Math.abs(z) > HALF - 170 || !this.clear(x, z, 60, 105, 310) || this.riverDist(x, z) < 38 || x - this.shore(z) < 90 || FARMS.some((f) => Math.hypot(f[0] - x, f[1] - z) < 105) || this.bases.some((b) => dist2(b, { x, z }) < 300)) continue;
+        const e = rough(x, z); if (e >= best) continue; const b: Base = { x, z, yaw: 0, kind: 'fort' }, w = way(b); if (w) { best = e; spot = b; lane = w; }
       }
-      if (spot) { spot.kind = this.bases.length % 2 ? 'ruins' : 'den'; this.bases.push(spot); }
+      if (spot) { spot.kind = this.bases.length % 2 ? 'ruins' : 'den'; this.bases.push(spot); ways.set(spot, lane!); }
     }
     this.pickForts();
-    for (const b of this.bases.slice(1)) {
-      // Местные оси: вперёд это к дороге. Дом стоит в середине, за ним прячутся машины.
-      const c = Math.cos(b.yaw), s = Math.sin(b.yaw), put = (k: PropKind, a: number, f: number, rot: number, r: number, size = 1) => this.add(k, b.x + a * c + f * s, b.z - a * s + f * c, b.yaw + rot, size, r, rng.next());
+    for (const b of this.bases) {
+      let y = 0; const R = yard(b); for (let k = 0; k < 16; k++) y += this.height(b.x + Math.cos(k * 0.393) * (k % 2 ? 10 : R * 0.8), b.z + Math.sin(k * 0.393) * (k % 2 ? 10 : R * 0.8)) / 16;
+      this.eachNear(b.x, b.z, R + 32, (k, d) => { this.heights[k] = lerp(y, this.heights[k]!, smooth(R + 6, R + 31, d)); }); b.lane = this.makeRoad('dirt', 4.6, ways.get(b)!);
+    }
+  }
+  /** Обстановка лагерей. Середина двора и круг для объезда всегда свободны. */
+  private dens(rng: Rng) {
+    for (const b of this.bases) {
+      // Местные оси: вперёд это к воротам, откуда уходит просёлок.
+      const c = Math.cos(b.yaw), s = Math.sin(b.yaw), R = yard(b), put = (k: PropKind, a: number, f: number, rot: number, r: number, size = 1) => this.add(k, b.x + a * c + f * s, b.z - a * s + f * c, b.yaw + rot, size, r, rng.next());
+      // Забор кольцом: gap это половина проезда в радианах, holes пропускает звенья, чтобы стена не была сплошной.
+      const wall = (gap: number, holes: number) => { const n = Math.floor((R * 6.283) / 7.1); for (let k = 0; k < n; k++) { const a = (k / n) * 6.283; if (Math.abs(wrap(a)) < gap || rng.chance(holes)) continue; put('palisade', Math.sin(a) * R, Math.cos(a) * R, a, 3.4); } };
       if (b.kind === 'fort') {
-        // Частокол кольцом, ворота смотрят на дорогу. Внутри дом вожака, склад и палатки.
-        for (let n = 0; n < 19; n++) { const a = (n / 19) * 6.283, w = Math.abs(wrap(a)); if (w < 0.24) continue; put('palisade', Math.sin(a) * FORT_R, Math.cos(a) * FORT_R, a, 3.4, 1); }
-        put('lair', -7, -10, 0.5, 5); put('tent', 11, -9, -0.6, 1.8); put('tent', 14, -1, -1.2, 1.8); put('tent', -14.5, 3, 1.2, 1.8); put('lookout', 15, 12, 0, 2); put('lookout', -15, 12, 0, 2); put('barrels', 4, -14, 0.6, 1); put('hulk', -12, 10, 2, 2); put('flag', 2, -17, 0, 0.3);
-        for (const s of [-1, 1]) { put('sandbags', s * 11, FORT_R + 6, s * 0.3, 3); put('flag', s * 5.4, FORT_R + 1.5, 0, 0.3); }
+        // Сплошной частокол и ворота. Внутри дом вожака, мастерская, склад, палатки и вышки по углам.
+        wall(0.17, 0); put('lair', -14, -20, 0.45, 5); put('lair', 15, -20, -0.5, 5); put('shed', 27, -5, -1.4, 3.4); put('tank', -26, -5, 0, 4); put('tent', 26, 5, -1.3, 1.8); put('tent', 25, 13, -1, 1.8); put('tent', -27, 5, 1.3, 1.8); put('tent', -25, 13, 1, 1.8); put('hulk', -4, -28, 1.4, 2); put('hulk', 5, -29, 1.8, 2); put('crates', 23, -13, 0.4, 1.4); put('barrels', -23, -13, 0.6, 1); put('crates', -27, -13, 0.8, 1.4); put('barrels', 28, -13, 0.2, 1);
+        for (const e of [-1, 1]) { put('lookout', e * 15, 26, 0, 2); put('flag', e * 5.6, FORT_R + 1.5, 0, 0.3); put('sandbags', e * 13, FORT_R + 9, e * 0.3, 3); put('sandbags', e * 22, FORT_R + 4, e * 0.6, 3); } put('flag', 0, -24, 0, 0.3);
+      } else if (b.kind === 'ruins') {
+        // Брошенный посёлок: каркасы домов вокруг площади.
+        put('shell', 0, -20, 0, 4.4); put('shell', -20, -5, 1.5, 4.4); put('shell', 20, -3, -1.5, 4.4); put('ruin', -17, 13, 0.8, 3); put('ruin', 18, 13, -0.8, 3); put('ruin', -13, -19, 0.4, 3); put('ruin', 13, -20, 1.7, 2.6, 0.9); put('ruin', -26, 6, 1.5, 3); put('ruin', 27, 8, 1.4, 3); put('hulk', -10, 22, 0.8, 2); put('hulk', 24, -14, 2.1, 2); put('tent', 13, 20, -2.5, 1.8); put('tent', -23, -15, 1, 1.8); put('barrels', 7, -13, 0, 1); put('crates', -13, -11, 0.4, 1.4); put('bones', 8, 24, 0.4, 0); put('flag', -6, 24, 0, 0.3); put('cross', 9, 28, 0.2, 0.4);
+      } else {
+        // Самодельная база: забор с дырами, хибары, палатки и вышка у въезда.
+        wall(0.3, 0.3); put('lair', -8, -18, 0.3, 5); put('lair', 10, -18, -0.4, 5); put('tent', 20, -8, -1.2, 1.8); put('tent', 21, 0, -1.5, 1.8); put('tent', 19, 8, -1.8, 1.8); put('shed', -20, -3, 1.4, 3.4); put('tent', -19, 7, 1.7, 1.8); put('lookout', -13, 18, 0, 2); put('hulk', 14, 17, 2, 2); put('hulk', -18, -13, 0.6, 2); put('barrels', 1, -16, 0.6, 1); put('crates', 16, -13, 0.3, 1.4); put('flag', 7.5, R + 1, 0, 0.3); put('flag', -7.5, R + 1, 0, 0.3);
       }
-      else if (b.kind === 'ruins') { put('shell', 0, 2, 0, 4.4); put('ruin', -11, 6, 0.5, 3); put('ruin', 10.5, 7, -0.6, 3); put('ruin', 12, -5, 1.4, 2.6, 0.9); put('hulk', -10, -4, 0.8, 2); put('barrels', 6.5, -3.5, 0, 1); put('crates', -5.5, -4.5, 0.4, 1.4); put('bones', 6, 10, 0.4, 0); }
-      else { put('lair', 0, 1, 0, 5); put('palisade', -9.5, 9, 0.35, 3.4); put('palisade', 9.5, 9, -0.35, 3.4); put('palisade', 13.5, -2, 1.5, 3.4); put('lookout', -11.5, 1, 0, 2); put('tent', -8.5, -7, 0.5, 1.8); put('barrels', 7, -4.5, 0.6, 1); put('hulk', 9, -9, 2, 2); put('flag', 5.6, 7, 0, 0.3); }
+      // Там, где просёлок сворачивает с дороги, стоит примета: шест с тряпкой и кости.
+      const p = b.lane!.pts, k = p.length - 7, q = p[k]!, o = p[k + 1]!, w = Math.atan2(o.x - q.x, o.z - q.z); this.add('flag', q.x + Math.cos(w) * 4.6, q.z - Math.sin(w) * 4.6, w, 0.8, 0.3, 0.1); this.add('bones', q.x - Math.cos(w) * 4.4, q.z + Math.sin(w) * 4.4, w + 1);
     }
   }
 
-  /** Пять самых удобных логов становятся крепостями: далеко друг от друга, на выровненной площадке. */
+  /** Пять лагерей становятся крепостями: далеко друг от друга и от городов. */
   private pickForts() {
     const port = TOWNS.port, far = (b: Base) => dist2(b, port), pool = this.bases.slice(1).filter((b) => keys(TOWNS).every((t) => dist2(TOWNS[t], b) > 330) && far(b) > 420), out: Base[] = [];
     // Каждая следующая встаёт как можно дальше от уже выбранных.
     while (out.length < FORTS && pool.length) { pool.sort((a, b) => (out.length ? Math.min(...out.map((o) => dist2(o, b))) - Math.min(...out.map((o) => dist2(o, a))) : far(a) - far(b))); out.push(pool.shift()!); }
-    out.sort((a, b) => far(a) - far(b)).forEach((b, i) => {
-      b.kind = 'fort'; b.fort = i; let y = 0; for (let k = 0; k < 16; k++) y += this.height(b.x + Math.cos(k * 0.393) * (k % 2 ? 8 : 18), b.z + Math.sin(k * 0.393) * (k % 2 ? 8 : 18)) / 16;
-      this.eachNear(b.x, b.z, 50, (k, d) => { this.heights[k] = lerp(y, this.heights[k]!, smooth(29, 48, d)); });
-    });
+    out.sort((a, b) => far(a) - far(b)).forEach((b, i) => { b.kind = 'fort'; b.fort = i; });
   }
 
   /** Столбы, вешки, щиты и брошенные вещи: по ним видно скорость и расстояние. */
   private roadside(rng: Rng) {
-    const [main, track, ...spurs] = this.roads as [Road, Road, ...Road[]];
+    const [main, track, ...spurs] = this.roads.filter((r) => r.id !== 'dirt') as [Road, Road, ...Road[]];
     const side = (r: Road, i: number, off: number) => { const p = r.pts[i]!, q = r.pts[Math.min(r.pts.length - 1, i + 1)]!, yaw = Math.atan2(q.x - p.x, q.z - p.z); return { x: p.x + Math.cos(yaw) * off, z: p.z - Math.sin(yaw) * off, yaw }; };
     let line: number[] = [];
     for (let i = 16; i < main.pts.length - 14; i += 9) {
-      const p = side(main, i, -(main.width / 2 + 3.4)); if (this.riverDist(p.x, p.z) < 8) continue;
+      const p = side(main, i, -(main.width / 2 + 3.4)); const cut = this.nearestRoad(p.x, p.z); if (this.riverDist(p.x, p.z) < 8 || (cut?.road.id === 'dirt' && cut.d < 4)) continue;
       this.add('pole', p.x, p.z, p.yaw, 1, 0.4); line.push(p.x, this.height(p.x, p.z) + 6.6, p.z);
       if (i % 27 === 7) this.add('milestone', side(main, i, main.width / 2 + 1.8).x, side(main, i, main.width / 2 + 1.8).z, p.yaw);
     }
@@ -358,8 +385,6 @@ export class Terrain {
   private landmarks(rng: Rng) {
     const p = SPOTS, ring = (id: SpotId, k: PropKind, n: number, R: number, s = 1, r = 1, face = 0) => { for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + 0.2; this.add(k, p[id].x + Math.cos(a) * R, p[id].z + Math.sin(a) * R, -a + face, s, r, rng.next()); } };
     const at = (id: SpotId, k: PropKind, dx: number, dz: number, rot = 0, r = 2, s = 1) => this.add(k, p[id].x + dx, p[id].z + dz, rot, s, r, rng.next());
-    for (let a = 0; a < 6; a++) this.add('tent', CAMP.x - 14 + Math.cos(a * 1.05) * 16, CAMP.z + Math.sin(a * 1.05) * 16, a * 1.05, 1, 1.8, rng.next());
-    this.add('barrels', CAMP.x - 12, CAMP.z + 2, 0, 1, 1); this.add('hulk', CAMP.x + 8, CAMP.z - 14, 1, 1, 2); this.add('flag', CAMP.x - 14, CAMP.z - 3, 0, 1, 0.3, 0.1);
     at('lighthouse', 'lighthouse', -15, 0, 0, 4); at('lighthouse', 'cabin', -8, -15, 0.3, 3); at('lighthouse', 'person', -6, -4, 1.2, 0); at('lighthouse', 'crates', 4, -9, 0.4, 1.4);
     at('airship', 'airship', 8, 15, 0.7, 6); at('airship', 'person', 9, -6, 0.4, 0); at('airship', 'crates', -10, 4, 0.4, 1.4); at('airship', 'cross', -9, -7, 0.2, 0.4);
     at('farm', 'barn', -14, -8, 0.5, 6); at('farm', 'house', 13, -12, -0.4, 5); at('farm', 'windpump', 17, 6, 0, 1.4); at('farm', 'hay', -18, 8, 0, 1.4); for (let a = 0; a < 6; a++) at('farm', 'fence', -18 + a * 6.2, 18, 0, 0);
@@ -367,6 +392,8 @@ export class Terrain {
     at('grove', 'goldtree', 2, -9, 0, 1); at('grove', 'tent', 13, -6, 1, 1.8); at('grove', 'person', 6, -5, 0.5, 0); ring('grove', 'stone', 16, 21, 1.2, 0.5);
     at('windmill', 'mill', -8, -10, 0.4, 3.5); at('windmill', 'person', 1, -9, 2.9, 0); at('windmill', 'cart', 9, -4, 1, 1.6); at('windmill', 'hay', 6, 9, 0, 1.4);
     at('chapel', 'chapel', 0, -13, 0, 4.5); ring('chapel', 'cross', 7, 19, 1, 0.4, 1.57);
+    // Осыпь за спиной у жилы: камни скатились с горы.
+    for (const d of WILDS.digs) for (let i = -2; i <= 2; i++) { const a = d.up + i * 0.34, R = 15 + Math.abs(i) * 1.5; this.add('rock', d.x + Math.sin(a) * R, d.z + Math.cos(a) * R, i * 1.7 + 1, 2.3 - Math.abs(i) * 0.35, 1, rng.next()); }
     for (let i = 0; i < 5; i++) at('trench', 'sandbags', -14 + i * 7, -9 - (i % 2) * 2, (i % 2) * 0.3, 3); at('trench', 'flag', 0, -14, 0, 0.3); at('trench', 'crates', 9, 6, 1, 1.4); at('trench', 'cross', -11, 7, 0.1, 0.4);
     for (let i = 0; i < 15; i++) at('graveyard', 'hulk', -16 + (i % 5) * 8, 14 + Math.floor(i / 5) * 9, 1.57, 2); at('graveyard', 'person', 3, 8, 2.8, 0);
     at('mine', 'minehead', 0, 14, 0, 4); at('mine', 'person', 6, 7, 3, 0); at('mine', 'shed', 14, -6, -0.4, 3.4); at('mine', 'crates', -9, -4, 0.7, 1.4); at('mine', 'rock', -14, 12, 0, 2, 2.2); at('mine', 'rock', 9, 19, 1, 2, 2.6);

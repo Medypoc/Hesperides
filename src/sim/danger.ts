@@ -9,4 +9,4 @@ export function bandAt(x: number, z: number): number {
   return dist2(TOWNS.wells, { x, z }) < D.wells || dist2(TOWNS.crown, { x, z }) < D.wells ? Math.min(b, 1) : b;
 }
 /** Насколько сильны здесь враги: на большой дороге на ступень спокойнее, чем вокруг. */
-export const dangerAt = (t: Terrain, x: number, z: number) => clamp(bandAt(x, z) - (t.nearestRoad(x, z)?.road.id === 'main' ? CFG.danger.road : 0), 0, 3);
+export const dangerAt = (t: Terrain, x: number, z: number) => clamp(bandAt(x, z) - (t.nearestRoad(x, z, true)?.road.id === 'main' ? CFG.danger.road : 0), 0, 3);

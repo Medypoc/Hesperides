@@ -164,16 +164,24 @@ export function mountGun(s: GameState, slot: number, g: GunId): boolean {
   s.money -= cost; const [old, t] = strip(v, slot); arm(v, slot, g); if (old) shelve(s, old, t);
   return true;
 }
-/** Ставит орудие из багажника или с полки. */
-export function mountItem(s: GameState, slot: number, uid: number): boolean {
+/** Куда ложится снятое. В дороге склад далеко, поэтому только в багажник. Место можно указать точно. */
+export type Where = 'trunk' | 'stash' | 'any';
+function lay(s: GameState, it: { id: ItemId; trim?: Trim }, where: Where, at?: Place): boolean {
+  const [list, size] = where === 'stash' ? [s.stash, STASH] as const : [s.trunk, specOf(s).grid] as const, item = { id: it.id, ...(it.trim ? { trim: it.trim } : {}) };
+  if (at && fits(list, size, it.id, at.x, at.y, at.rot)) { list.push({ uid: s.nextId++, ...item, ...at }); return true; }
+  return where === 'any' ? !!keep(s, it.id, it.trim) : stow(list, size, { uid: s.nextId++, x: 0, y: 0, rot: 0, ...item });
+}
+/** Ставит орудие из багажника, со склада или из добычи. Прежнее ложится на его место, а не нашлось места, всё остаётся как было. */
+export function mountItem(s: GameState, slot: number, uid: number, lists: Item[][] = [s.trunk, s.stash], where: Where = 'any'): boolean {
   const v = active(s); if (slot >= specOf(s).guns) return false;
-  for (const list of [s.trunk, s.stash]) {
+  for (const list of lists) {
     const i = list.findIndex((x) => x.uid === uid), it = list[i]; if (!it || ITEMS[it.id].kind !== 'gun') continue;
-    list.splice(i, 1); const [old, t] = strip(v, slot); arm(v, slot, it.id as GunId, it.trim); if (old) shelve(s, old, t); return true;
+    list.splice(i, 1); const [old, t] = strip(v, slot); if (old && !lay(s, { id: old, trim: t ?? undefined }, where)) { arm(v, slot, old, t ?? undefined); list.splice(i, 0, it); return false; }
+    arm(v, slot, it.id as GunId, it.trim); return true;
   }
   return false;
 }
-export function unmount(s: GameState, slot: number): boolean { const v = active(s), g = v.guns[slot]; if (!g || !keep(s, g, v.trims?.[slot] ?? undefined)) return false; strip(v, slot); return true; }
+export function unmount(s: GameState, slot: number, where: Where = 'any', at?: Place): boolean { const v = active(s), g = v.guns[slot]; if (!g || !lay(s, { id: g, trim: v.trims?.[slot] ?? undefined }, where, at)) return false; strip(v, slot); return true; }
 /** Нужны ли машине эти заряды. */
 export const usesAmmo = (v: VehicleState, k: AmmoId) => GADGETS[v.gadget].ammo === k || v.guns.some((g) => g && WEAPONS[g].ammo === k);
 /** Что можно доработать: орудия по слотам и четыре детали. */
@@ -193,12 +201,14 @@ export function tune(s: GameState, spot: TuneSpot, id: TuneId): boolean {
 }
 /** Мест на приборной доске. */
 export const DASH = 2;
-export function setDash(s: GameState, uid: number): boolean {
+export function setDash(s: GameState, uid: number, lists: Item[][] = [s.trunk, s.stash]): boolean {
   const v = active(s); if ((v.dash ??= []).length >= DASH) return false;
-  for (const list of [s.trunk, s.stash]) { const i = list.findIndex((x) => x.uid === uid), it = list[i]; if (!it?.trim || ITEMS[it.id].kind !== 'gear') continue; list.splice(i, 1); const k = v.hp / specOf(s).hp; v.dash.push({ id: it.id, trim: it.trim }); v.hp = Math.round(specOf(s).hp * k); return true; }
+  for (const list of lists) { const i = list.findIndex((x) => x.uid === uid), it = list[i]; if (!it?.trim || ITEMS[it.id].kind !== 'gear') continue; list.splice(i, 1); const k = v.hp / specOf(s).hp; v.dash.push({ id: it.id, trim: it.trim }); v.hp = Math.round(specOf(s).hp * k); return true; }
   return false;
 }
-export function dropDash(s: GameState, i: number): boolean { const v = active(s), d = v.dash?.[i]; if (!d || !keep(s, d.id, d.trim)) return false; const k = v.hp / specOf(s).hp; v.dash!.splice(i, 1); v.hp = Math.round(specOf(s).hp * k); v.fuel = Math.min(v.fuel, specOf(s).tank); return true; }
+export function dropDash(s: GameState, i: number, where: Where = 'any', at?: Place): boolean { const v = active(s), d = v.dash?.[i]; if (!d || !lay(s, d, where, at)) return false; const k = v.hp / specOf(s).hp; v.dash!.splice(i, 1); v.hp = Math.round(specOf(s).hp * k); v.fuel = Math.min(v.fuel, specOf(s).tank); return true; }
+/** Поместится ли груз, если поставить эту деталь. */
+export const partFits = (s: GameState, change: Partial<VehicleState>) => !!repackIf(s.trunk, buildSpec({ ...active(s), ...change }, perks(s)).grid);
 export const paintPrice = (s: GameState, p: PaintId) => (s.paints.includes(p) ? 0 : PAINTS[p].price);
 export function setPaint(s: GameState, p: PaintId): boolean { const c = paintPrice(s, p); if (s.money < c || (active(s).paint ?? 'ochre') === p) return false; s.money -= c; if (!s.paints.includes(p)) s.paints.push(p); active(s).paint = p; return true; }
 /** Полное обслуживание на свои деньги: ремонт, бак и патроны для стоящих орудий. */

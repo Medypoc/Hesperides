@@ -7,7 +7,6 @@ import upgrades from '../data/upgrades.json';
 import skills from '../data/skills.json';
 import echoesRaw from '../data/echoes.json';
 import prologue from '../data/prologue.json';
-import radio from '../data/radio.json';
 import towns from '../data/towns.json';
 import pois from '../data/pois.json';
 import factions from '../data/factions.json';
@@ -172,8 +171,6 @@ export const WILDS = wilds;
 export const NEWS = news as unknown as { town: TownId; days: number; shift: Partial<Record<GoodId, number>>; rumor: string; text: string }[];
 export const CHATTER = chatter;
 export const PROLOGUE = prologue;
-export interface Station { id: string; name: string; about: string; voice: string; bpm: number; beats: number; root: number; scale: number[]; chords: number[]; lead: string; bass: string; swing: number; lines: { if?: string; text: string }[] }
-export const RADIO = radio as unknown as { gap: number[]; stations: Station[]; sky: { rain: string; fog: string }; night: string; war: { bpm: number; root: number; scale: number[] }; boss: { bpm: number; root: number; scale: number[] } };
 export const EPILOGUE = epilogue as unknown as { endings: Record<string, { title: string; text: string }>; heroes: Line[][] };
 export const isPlace = (w: Who): w is PoiId => w in POIS;
 export const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];

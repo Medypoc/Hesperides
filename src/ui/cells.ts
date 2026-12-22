@@ -37,29 +37,31 @@ export function art(id: ItemId, rot = 0): string {
 }
 export interface Mark { price?: string; off?: boolean }
 const at = (i: { x: number; y: number }, [w, h]: Size) => `left:calc(var(--c)*${i.x});top:calc(var(--c)*${i.y});width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
-/** Сетка с предметами. name говорит, чья она: trunk, shop, stash или loot. */
+/** Сетка с предметами. name говорит, чья она: trunk, goods, guns, stash или loot. */
 export function grid(name: string, list: Item[], size: Size, chosen: number | null, note: (i: Item) => Mark = () => ({})): string {
   return `<div class="cells" data-grid="${name}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${own ? ' tied' : ''}${i.trim?.named ? ' rare' : i.trim ? ' fine' : ''}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${itemName(i)}">${art(i.id, i.rot)}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 
 export interface Held { from: string; item: Item }
-/** Перетаскивание. Прямоугольный предмет стоит или лежит, квадратный не вращается. Правая кнопка, колесо и R поворачивают то, что в руке. */
+/** Перетаскивание между клетками и слотами машины. Прямоугольный предмет стоит или лежит, квадратный не вращается. Правая кнопка, колесо и R поворачивают то, что в руке. */
 export class Drag {
-  private held: (Held & { ghost: HTMLElement; dx: number; dy: number; sx: number; sy: number; moved: boolean; id: number }) | null = null; private mx = 0; private my = 0; private last = { uid: -1, t: 0 };
-  constructor(private root: HTMLElement, private cb: { find: (grid: string, uid: number) => Item | undefined; look: (grid: string) => { list: Item[]; size: Size } | null; pick: (h: Held) => void; quick: (h: Held) => void; drop: (h: Held, to: string, at: { x: number; y: number; rot: number }) => void }) {
+  private held: (Held & { ghost: HTMLElement; dx: number; dy: number; sx: number; sy: number; moved: boolean; id: number }) | null = null; private mx = 0; private my = 0; private last = { uid: -1, t: 0 }; private lastPart = { key: '', t: 0 };
+  constructor(private root: HTMLElement, private cb: { find: (grid: string, uid: number) => Item | undefined; look: (grid: string) => { list: Item[]; size: Size } | null; pick: (h: Held) => void; quick: (h: Held) => void; drop: (h: Held, to: string, at?: { x: number; y: number; rot: number }) => void; /** Подходит ли предмет к слоту. */ suits: (id: ItemId, slot: string) => boolean; /** Деталь бросили на машину или выбрали двойным щелчком. */ part: (key: string) => void }) {
+    root.addEventListener('dragstart', (e) => e.preventDefault());
     root.addEventListener('pointerdown', (e) => {
       if (this.held) { if (e.button === 2) { e.preventDefault(); this.turn(); } return; }
+      const tile = (e.target as HTMLElement).closest<HTMLElement>('[data-part]'); if (tile && !e.button) { this.lift(tile, e); return; }
       const el = (e.target as HTMLElement).closest<HTMLElement>('.it'), from = el?.closest<HTMLElement>('[data-grid]')?.dataset.grid; if (!el || !from) return;
       const item = this.cb.find(from, +el.dataset.uid!); if (!item) return; e.preventDefault();
-      if (e.button === 2) { this.cb.drop({ from, item }, from, { x: item.x, y: item.y, rot: spin(item.id, item.rot + 1) }); return; }
+      if (e.button === 2) { if (from.startsWith('slot:')) return; this.cb.drop({ from, item }, from, { x: item.x, y: item.y, rot: spin(item.id, item.rot + 1) }); return; }
       if (e.button) return;
-      const c = this.size(el), r = el.getBoundingClientRect(), ghost = document.createElement('div'); ghost.className = 'ghost'; ghost.style.setProperty('--c', `${c}px`); this.mx = e.clientX; this.my = e.clientY;
-      this.held = { from, item: { ...item }, ghost, dx: (e.clientX - r.left) / c, dy: (e.clientY - r.top) / c, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId };
+      const slot = !el.closest('.cells'), c = slot ? 42 : this.size(el), r = el.getBoundingClientRect(), ghost = document.createElement('div'); ghost.className = 'ghost'; ghost.style.setProperty('--c', `${c}px`); this.mx = e.clientX; this.my = e.clientY;
+      this.held = { from, item: { ...item }, ghost, dx: slot ? box(item.id, 0)[0] / 2 : (e.clientX - r.left) / c, dy: slot ? box(item.id, 0)[1] / 2 : (e.clientY - r.top) / c, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId };
     });
-    addEventListener('pointermove', (e) => { const h = this.held; if (!h || e.pointerId !== h.id) return; this.mx = e.clientX; this.my = e.clientY; if (!h.moved && Math.hypot(e.clientX - h.sx, e.clientY - h.sy) > 5) { h.moved = true; document.body.append(h.ghost); this.paint(); } if (h.moved) this.show(); });
+    addEventListener('pointermove', (e) => { const h = this.held; if (!h || e.pointerId !== h.id) return; this.mx = e.clientX; this.my = e.clientY; if (!h.moved && Math.hypot(e.clientX - h.sx, e.clientY - h.sy) > 5) { h.moved = true; document.body.append(h.ghost); this.paint(); this.mark((s) => this.cb.suits(h.item.id, s)); } if (h.moved) this.show(); });
     addEventListener('pointerup', (e) => {
       const h = this.held; if (!h || e.pointerId !== h.id || e.button) return; const spot = h.moved ? this.over() : null; this.stop();
-      if (h.moved) { if (spot) this.cb.drop(h, spot.name, spot); return; }
+      if (h.moved) { if (spot) this.cb.drop(h, spot.name, spot.at); return; }
       const now = performance.now(), twice = this.last.uid === h.item.uid && now - this.last.t < 380; this.last = { uid: h.item.uid, t: now }; if (twice || e.shiftKey) this.cb.quick(h); else this.cb.pick(h);
     });
     addEventListener('pointercancel', () => this.stop());
@@ -67,23 +69,37 @@ export class Drag {
     root.addEventListener('wheel', (e) => { if (this.held?.moved) { e.preventDefault(); this.turn(); } }, { passive: false });
     addEventListener('keydown', (e) => { if (this.held?.moved && e.code === 'KeyR') this.turn(); });
   }
-  get busy() { return !!this.held?.moved; }
-  stop() { this.held?.ghost.remove(); this.held = null; this.clear(); }
+  get busy() { return !!this.held?.moved || this.part; }
+  private part = false;
+  /** Подсвечивает слоты, куда это можно бросить. */
+  private mark(ok: (slot: string) => boolean) { for (const e of this.root.querySelectorAll<HTMLElement>('[data-slot]')) e.classList.toggle('ready', ok(e.dataset.slot!)); }
+  private slotAt(ok: (slot: string) => boolean) { for (const e of this.root.querySelectorAll<HTMLElement>('[data-slot]')) { const r = e.getBoundingClientRect(); if (this.mx >= r.left && this.mx <= r.right && this.my >= r.top && this.my <= r.bottom && ok(e.dataset.slot!)) return e.dataset.slot!; } return null; }
+  /** Деталь из каталога: её можно бросить на свой слот или прямо на машину. */
+  private lift(tile: HTMLElement, e: PointerEvent) {
+    const key = tile.dataset.part!, kind = key.split(':')[0]!, sx = e.clientX, sy = e.clientY, ghost = document.createElement('div'), ok = (s: string) => s === 'car' || s === kind; ghost.className = 'ghost tilelet'; ghost.innerHTML = tile.querySelector('.pic')!.innerHTML;
+    const move = (m: PointerEvent) => { if (m.pointerId !== e.pointerId) return; this.mx = m.clientX; this.my = m.clientY; if (!this.part && Math.hypot(m.clientX - sx, m.clientY - sy) > 6) { this.part = true; document.body.append(ghost); this.mark(ok); } if (this.part) ghost.style.transform = `translate(${m.clientX - 55}px,${m.clientY - 38}px)`; };
+    const end = (m: PointerEvent) => { if (m.pointerId !== e.pointerId) return; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); ghost.remove(); const was = this.part; this.part = false; this.mark(() => false); if (m.type !== 'pointerup') return; if (was) { if (this.slotAt(ok)) this.cb.part(key); return; }
+      // Экран после щелчка рисуется заново, поэтому двойной щелчок считаем сами.
+      const now = performance.now(), twice = this.lastPart.key === key && now - this.lastPart.t < 380; this.lastPart = { key, t: now }; if (twice) setTimeout(() => this.cb.part(key)); };
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  }
+  stop() { this.held?.ghost.remove(); this.held = null; this.clear(); this.mark(() => false); }
   private size(el: HTMLElement) { return el.closest<HTMLElement>('.cells')!.clientWidth / +el.closest<HTMLElement>('.cells')!.style.getPropertyValue('--w'); }
   private turn() { const h = this.held; if (!h?.moved || turns(h.item.id) < 2) return; h.item.rot = spin(h.item.id, h.item.rot + 1); [h.dx, h.dy] = [h.dy, h.dx]; this.paint(); this.show(); }
   private paint() { const h = this.held!, [w, b] = box(h.item.id, h.item.rot); h.ghost.style.width = `calc(var(--c)*${w})`; h.ghost.style.height = `calc(var(--c)*${b})`; h.ghost.innerHTML = art(h.item.id, h.item.rot); }
-  private over() {
-    const h = this.held!; for (const el of this.root.querySelectorAll<HTMLElement>('.cells')) {
+  private over(): { name: string; at?: { el: HTMLElement; x: number; y: number; rot: number } } | null {
+    const h = this.held!, slot = this.slotAt((s) => this.cb.suits(h.item.id, s)); if (slot) return { name: slot === 'car' ? 'car' : `slot:${slot}` };
+    for (const el of this.root.querySelectorAll<HTMLElement>('.cells')) {
       const r = el.getBoundingClientRect(); if (this.mx < r.left - 8 || this.mx > r.right + 8 || this.my < r.top - 8 || this.my > r.bottom + 8) continue;
-      const c = r.width / +el.style.getPropertyValue('--w'); return { el, name: el.dataset.grid!, x: Math.round((this.mx - r.left) / c - h.dx), y: Math.round((this.my - r.top) / c - h.dy), rot: h.item.rot };
+      const c = r.width / +el.style.getPropertyValue('--w'); return { name: el.dataset.grid!, at: { el, x: Math.round((this.mx - r.left) / c - h.dx), y: Math.round((this.my - r.top) / c - h.dy), rot: h.item.rot } };
     }
     return null;
   }
   private clear() { this.root.querySelectorAll('.spot').forEach((e) => e.remove()); }
   private show() {
     const h = this.held!, c = parseFloat(h.ghost.style.getPropertyValue('--c')); h.ghost.style.transform = `translate(${this.mx - h.dx * c}px,${this.my - h.dy * c}px)`; this.clear();
-    const o = this.over(); if (!o) return; const look = this.cb.look(o.name); if (!look) { const s = document.createElement('i'); s.className = 'spot all'; o.el.append(s); return; }
-    const ok = fits(look.list, look.size, h.item.id, o.x, o.y, o.rot, o.name === h.from ? h.item.uid : -1);
+    const to = this.over(), o = to?.at; if (!to || !o) return; const look = this.cb.look(to.name); if (!look) { const s = document.createElement('i'); s.className = 'spot all'; o.el.append(s); return; }
+    const ok = fits(look.list, look.size, h.item.id, o.x, o.y, o.rot, to.name === h.from ? h.item.uid : -1);
     for (const [x, y] of cells(h.item.id, o.rot)) { const u = x + o.x, v = y + o.y; if (u < 0 || v < 0 || u >= look.size[0] || v >= look.size[1]) continue; const s = document.createElement('i'); s.className = `spot${ok ? '' : ' no'}`; s.style.cssText = at({ x: u, y: v }, [1, 1]); o.el.append(s); }
   }
 }

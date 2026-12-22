@@ -4,7 +4,7 @@ import { CFG, GOODS, TOWNS, keys, type GoodId, type ItemId, type VehicleKind } f
 import { addXp, changeRep, count, has, keep, trait } from './state';
 import { echo, favor } from './echo';
 import { ROLE_NAME, type Role } from './gang';
-import { CAMP } from './terrain';
+import { CAMP, type Base } from './terrain';
 import { dist2 } from './math';
 
 export type EventId = 'stalled' | 'convoy' | 'checkpoint' | 'smoke' | 'leak';
@@ -24,7 +24,7 @@ export class Director {
       if (!this.busy()) {
         this.toEvent -= dt;
         // Груз, ночь и дикие земли привлекают внимание: бандиты появляются чаще.
-        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (g.forts.calm(p.pos) ? 0.5 : 1) * g.weather.lure * (1 + echo(g.state, 'lure')) * (1 + g.danger(p.pos.x, p.pos.z) * 0.22 + (count(g.state, 'whiskey') ? 0.25 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 170) ? 0.5 : 0));
+        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (g.forts.calm(p.pos) ? 0.5 : 1) * g.weather.lure * (1 + echo(g.state, 'lure')) * (1 + g.danger(p.pos.x, p.pos.z) * 0.22 + (count(g.state, 'whiskey') ? 0.25 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 250) ? 0.5 : 0));
       }
       if (this.toEvent <= 0) { this.toEvent = g.rng.range(CFG.eventMin, CFG.eventMax); this.fire(); }
       else if (this.toBandit <= 0 && g.rng.chance(trait(g.state, 'spot') * dt * 4)) { this.toBandit = 45; this.lurk = 0; g.note('«Засада за поворотом. Берите левее», — говорит сержант Сингх. Объехали.', 'good'); }
@@ -48,8 +48,8 @@ export class Director {
   /** Бандиты выезжают из ближнего логова. Если логова рядом долго нет, приезжают из-за холма. */
   private raid(): boolean {
     const g = this.g, p = g.player.pos, f = g.player.forward;
-    const near = g.terrain.bases.filter((b) => b.kind !== 'fort').map((b) => ({ b, d: dist2(b, p), k: ((b.x - p.x) * f.x + (b.z - p.z) * f.z) / (dist2(b, p) || 1) })).filter((n) => n.d > 60 && n.d < 235 && n.k > -0.5).sort((a, b) => b.k - a.k);
-    for (const { b } of near) if (this.ambush(undefined, { x: b.x, z: b.z, r0: 5, r1: 17, from: b.kind === 'den' ? 'с базы' : 'из развалин' })) return true;
+    const near = g.terrain.bases.filter((b) => b.kind !== 'fort').map((b) => ({ b, d: dist2(b, p), k: ((b.x - p.x) * f.x + (b.z - p.z) * f.z) / (dist2(b, p) || 1) })).filter((n) => n.d > 60 && n.d < CFG.camp.raid && n.k > -0.5).sort((a, b) => b.k - a.k);
+    for (const { b } of near) if (g.camps.send(b, 'Дозор заметил вас и выезжает из лагеря') || this.ambush(undefined, { x: b.x, z: b.z, r0: 4, r1: 16, from: b.kind === 'den' ? 'из лагеря' : 'из развалин', camp: b })) return true;
     return this.lurk > CFG.lurk && this.ambush(undefined, { x: p.x, z: p.z, r0: 110, r1: 230 });
   }
 
@@ -57,7 +57,7 @@ export class Director {
   relief() { this.mercy = Math.min(4, this.mercy + 2); this.toBandit = 150; this.toEvent = Math.max(this.toEvent, 45); }
 
   /** Состав засады зависит от земли под колёсами и растёт вместе с игроком. */
-  ambush(n?: number, at: { x: number; z: number; r0: number; r1: number; from?: string } = { x: this.g.player.pos.x, z: this.g.player.pos.z, r0: 65, r1: 170 }): boolean {
+  ambush(n?: number, at: { x: number; z: number; r0: number; r1: number; from?: string; camp?: Base } = { x: this.g.player.pos.x, z: this.g.player.pos.z, r0: 65, r1: 170 }): boolean {
     const g = this.g; if (g.state.rep.bandits >= 25) return true;
     const spot = () => g.hide(at.x, at.z, at.r0, at.r1), first = spot(); if (!first) return false;
     const tier = Math.min(g.danger(first.x, first.z), g.danger(g.player.pos.x, g.player.pos.z)), power = g.state.level + (g.player.state.kind === 'medium' ? 1 : 0) + tier * 2 - this.mercy, hurt = g.player.state.hp < g.player.spec.hp * 0.6;
@@ -67,7 +67,7 @@ export class Director {
     for (let i = 0; i < count; i++) {
       const s = i ? spot() : first, role = roles[i]; if (!s) continue; came++;
       // В банде у каждого своё ремесло, одиночка бывает любым.
-      const kind = role === 'mine' ? 'miner' : role === 'ram' && pool.includes('bull') ? 'bull' : role ? 'jackal' : g.rng.pick(pool), n = g.spawnNpc(kind, 'bandits', s.x, s.z, s.yaw, 'fight', i % 2 ? 1 : -1, { tier, role }); if (role) band.push(ROLE_NAME[n.brain.role!]);
+      const kind = role === 'mine' ? 'miner' : role === 'ram' && pool.includes('bull') ? 'bull' : role ? 'jackal' : g.rng.pick(pool), n = g.spawnNpc(kind, 'bandits', s.x, s.z, s.yaw, 'fight', i % 2 ? 1 : -1, { tier, role }); n.brain.camp = at.camp; if (role) band.push(ROLE_NAME[n.brain.role!]);
     }
     g.emit({ type: 'toast', text: `${came > 1 ? `Бандиты ${at.from ?? 'рядом'}: ${band.filter(Boolean).join(', ') || came}` : at.from ? `Бандит выезжает ${at.from}` : 'Бандит рядом'}${tier ? `. ${CFG.danger.names[tier]}` : ''}`, tone: 'bad' });
     g.emit({ type: 'sound', name: 'alarm' }); return true;

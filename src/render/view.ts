@@ -15,6 +15,7 @@ import { Builder } from './build';
 import { GiantView } from './giants';
 import { Rain, sceneModel } from './scenes';
 import { C } from './palette';
+import { Outline } from './outline';
 import { Eyes, type Scatter } from './scatter';
 import type { Quality } from './quality';
 
@@ -32,7 +33,7 @@ export class View {
   private aimLine: THREE.Line; private land: Ground; private props: Scatter[]; /** Прячет сломанный предмет. */ smash: (i: number) => void; private eyes: Eyes; private count = 0;
 
   constructor(canvas: HTMLCanvasElement, private g: Game, private q: Quality) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.soft, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.soft, stencil: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.25;
     this.renderer.shadowMap.autoUpdate = false; this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z));
@@ -90,8 +91,9 @@ export class View {
       w.sync(a, dt, this.ground); w.root.visible = dist2(v.pos, this.g.player.pos) < this.eyes.sight; w.blob.visible = !this.eyes.shadows; if (w instanceof GiantView && dt) for (const q of w.smoke) if (Math.random() < dt * 7) this.fx.smoke(q.x, q.y, q.z, true, 1.1);
     }
     if (this.dirty) for (const [id, m] of this.flags) m.material.color.set(FACTIONS[owner(this.g.state, id)].color);
-    this.dirty = false;
+    this.dirty = false; this.outline.set(this.mark && live.has(this.mark) ? this.cars.get(this.mark)!.root : null);
   }
+  /** Враг под прицелом: его обводит контур, и над ним видна полоска прочности. */ mark: Vehicle | null = null; private outline = new Outline();
   dirty = true; private flags: [TownId, THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>][] = [];
   /** Видимая поверхность: полотно дороги и площади лежит выше сетки земли. */
   private ground = (x: number, z: number) => { const t = this.g.terrain, r = t.nearestRoad(x, z), on = (r && r.d < r.road.width / 2 + 0.3) || keys(TOWNS).some((id) => dist2(TOWNS[id], { x, z }) < 16); return t.height(x, z) + (on ? 0.13 : 0.02); };

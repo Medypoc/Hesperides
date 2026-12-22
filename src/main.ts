@@ -27,12 +27,11 @@ async function boot() {
   let view: View;
   try { view = new View(canvas, g, quality); } catch (e) { say('Не удалось включить WebGL. Проверьте, что в браузере работает аппаратное ускорение.'); throw e; }
   const podium = new Podium(); podium.soft = card.soft; const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
-  const loud = Number(storage.pref('music') ?? 1); sound.tunes = Number.isFinite(loud) ? loud : 1;
   const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => location.reload()); },
-    sound: (n) => sound.ui(n), mute: () => sound.toggle(), music: (v?: number) => { if (v !== undefined) { sound.tunes = v; storage.pref('music', String(v)); } return sound.tunes; }, muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
+    sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
   const grab = () => { if (view.chase && !screens.open && g.mode === 'drive') input.lock(); };
@@ -47,7 +46,7 @@ async function boot() {
     if (a === 'journal') { if (screens.open === 'journal') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('journal'); return; }
     if (a === 'trunk') { if (screens.open === 'trunk') screens.escape(); else if (!screens.open) { g.prologue.seen('trunk'); screens.show('trunk'); } return; }
     if (screens.open) return;
-    if (a === 'lights') g.weather.toggle(); else if (a === 'radio') g.radio.tune(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
+    if (a === 'lights') g.weather.toggle(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
     else if (a === 'opt1' || a === 'opt2') { const i = +a[3]! - 1; if (g.state.garage[g.state.active]!.guns[i]) g.guns[i] = !g.guns[i]; }
   };
   const input = new Input(canvas, act, () => { if (!screens.open && g.mode === 'drive') screens.show('menu'); });
@@ -89,7 +88,7 @@ async function boot() {
     hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && !input.pad);
     sound.step(g, controls.throttle); 
     // Город и заставка закрывают дорогу целиком, а под остальными окнами она стоит: хватает пары кадров в секунду.
-    if (screens.open === 'town') podium.step(dt); else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open !== 'title' && (still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
+    podium.step(dt); if (screens.open === 'town') { /* город закрывает дорогу целиком */ } else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open !== 'title' && (still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
     hud.all = input.info;
     if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
   }

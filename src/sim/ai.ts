@@ -6,13 +6,15 @@ import { TOWNS, WEAPONS, keys, type BossId, type QuestId, type RivalId } from '.
 import { HALF } from './terrain';
 import { trait } from './state';
 import { ROLE, type Role } from './gang';
-import type { Road } from './terrain';
+import { patrol, sortie } from './camps';
+import type { Base, Road } from './terrain';
 
 export type Mood = 'fight' | 'flee' | 'surrender' | 'travel' | 'parked';
 export interface Brain {
   mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; reverse: number; think: number;
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   /** Хозяин: громадина, соперник или крепость, и место в ней. */ giant?: BossId; rival?: RivalId; fort?: number; post?: string;
+  /** Лагерь, из которого машина, её дозор, место на просёлке и выехала ли она за ворота. */ camp?: Base; beat?: 'yard' | 'lane'; laneI?: number; laneDir?: number; out?: boolean;
   grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
   truce?: number; warned?: boolean; tier?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Видит врага прямо сейчас. */ sure?: boolean; /** Уже разъехался с игроком. */ met?: boolean;
@@ -48,7 +50,7 @@ export function steerTo(g: Game, v: Vehicle, b: Brain, x: number, z: number, spe
 
 export function followRoad(g: Game, v: Vehicle, b: Brain, speed: number, dt: number): Controls {
   if (!b.road) {
-    const n = g.terrain.nearestRoad(v.pos.x, v.pos.z);
+    const n = g.terrain.nearestRoad(v.pos.x, v.pos.z, true);
     b.road = n?.road ?? g.terrain.roads[0]!; b.roadI = n?.i ?? 0; b.roadDir ??= 1;
   }
   const pts = b.road.pts;
@@ -71,6 +73,7 @@ function lead(v: Vehicle, t: Vehicle, speed: number) {
 
 export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   b.age += dt;
+  if (b.mood === 'parked' && b.camp && !v.rail) return patrol(g, v, b, dt);
   if (b.mood === 'surrender' || b.mood === 'parked') return { ...idle(), handbrake: true, throttle: v.speed > 1.5 ? -1 : 0 };
   const foe = g.pickFoe(v);
   if (b.mood === 'travel' && (b.tag === 'chase' || b.tag === 'escort' || !(b.provoked && foe))) {
@@ -86,7 +89,8 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     return c;
   }
   // Противник по заданию ждёт на месте, пока вы не подъедете.
-  if (b.quest && !v.ally && (!foe || (!b.met && v.state.hp >= v.spec.hp))) return { ...idle(), handbrake: true };
+  if (b.quest && !v.ally && (!foe || (!b.met && v.state.hp >= v.spec.hp))) return b.camp ? patrol(g, v, b, dt) : { ...idle(), handbrake: true };
+  const leave = b.camp && !b.quest && !v.rail && !v.ally && b.mood === 'fight' ? sortie(g, v, b, !!foe, dt) : null; if (leave && !foe) return leave;
   if (!foe) return v.ally ? steerTo(g, v, b, g.player.pos.x - g.player.forward.x * 14, g.player.pos.z - g.player.forward.z * 14, clamp((dist2(v.pos, g.player.pos) - 12) * 0.8, 0, 24), dt) : followRoad(g, v, b, 12, dt);
   const d = dist2(v.pos, foe.pos), away = Math.atan2(v.pos.x - foe.pos.x, v.pos.z - foe.pos.z);
 
@@ -141,6 +145,7 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     c = steerTo(g, v, b, p.x, p.z, d > 60 ? 40 : 17, dt);
   }
 
+  if (leave) c = leave;
   const gun = v.state.guns[0];
   if (gun && v.state.parts.gun > 0.12) {
     const w = WEAPONS[gun], slow = w.wait > 0 && w.pellets === 1, aim = lead(v, foe, w.speed);

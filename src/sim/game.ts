@@ -16,13 +16,13 @@ import { ROLE, assemble, type Role } from './gang';
 import { Field } from './field';
 import { Giants } from './giants';
 import { Forts } from './forts';
+import { Camps } from './camps';
 import { Rivals } from './rivals';
 import { Crew } from './crew';
 import { Brittle } from './brittle';
 import { Weather } from './weather';
 import { Allies } from './allies';
 import { Prologue } from './prologue';
-import { Radio } from './radio';
 import { Collectors } from './collectors';
 import { collectLease, turnPage } from './ledger';
 import { Tales } from './tales';
@@ -62,7 +62,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); radio = new Radio(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; leased: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
+  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; leased: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
   near: Thing | null = null; atTown: TownId | null = null; tick = 0; guns: boolean[] = [true, true];
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
@@ -185,7 +185,7 @@ export class Game {
 
   /** Точка впереди по дороге. off задаёт отступ от её оси. */
   spotAhead(distance: number, off: number): { x: number; z: number; yaw: number; dir: number } {
-    const p = this.player, side = this.rng.chance(0.5) ? 1 : -1, n = this.terrain.nearestRoad(p.pos.x, p.pos.z), f = p.forward;
+    const p = this.player, side = this.rng.chance(0.5) ? 1 : -1, n = this.terrain.nearestRoad(p.pos.x, p.pos.z, true), f = p.forward;
     if (n) {
       const pts = n.road.pts, a = pts[Math.max(0, n.i - 1)]!, b = pts[Math.min(pts.length - 1, n.i + 1)]!;
       let dir = (b.x - a.x) * f.x + (b.z - a.z) * f.z >= 0 ? 1 : -1;
@@ -224,7 +224,7 @@ export class Game {
   }
   /** Точка дороги впереди, которую пока не видно. Меньше min и больше max метров не предлагает. */
   roadAhead(min: number, max: number): { x: number; z: number; yaw: number; dir: number; i: number; road: Road } | null {
-    const p = this.player, n = this.terrain.nearestRoad(p.pos.x, p.pos.z); if (!n) return null;
+    const p = this.player, n = this.terrain.nearestRoad(p.pos.x, p.pos.z, true); if (!n) return null;
     const pts = n.road.pts, a = pts[Math.max(0, n.i - 1)]!, b = pts[Math.min(pts.length - 1, n.i + 1)]!, dir = (b.x - a.x) * p.forward.x + (b.z - a.z) * p.forward.z >= 0 ? 1 : -1;
     for (let k = 0; k < 14; k++) {
       const i = n.i + dir * Math.round(this.rng.range(min, max) / n.road.step), q = pts[i], r = pts[i + dir]; if (!q || !r || i < 14 || i > pts.length - 15 || this.sees(q)) continue;
@@ -234,7 +234,7 @@ export class Game {
   }
   /** Мост на текущей дороге, к которому едет игрок: от 60 до 400 метров впереди. yaw смотрит по ходу движения. */
   bridgeAhead(): { x: number; z: number; yaw: number } | null {
-    const p = this.player, n = this.terrain.nearestRoad(p.pos.x, p.pos.z); if (!n) return null;
+    const p = this.player, n = this.terrain.nearestRoad(p.pos.x, p.pos.z, true); if (!n) return null;
     const pts = n.road.pts, a = pts[Math.max(0, n.i - 1)]!, b = pts[Math.min(pts.length - 1, n.i + 1)]!, dir = (b.x - a.x) * p.forward.x + (b.z - a.z) * p.forward.z >= 0 ? 1 : -1;
     for (let d = Math.round(60 / n.road.step); d < 400 / n.road.step; d++) {
       const i = n.i + d * dir, q = pts[i], r = pts[i + dir]; if (!q || !r) break;
@@ -317,8 +317,8 @@ export class Game {
     for (const w of [p, ...this.npcs.map((n) => n.v)]) this.impact(w, w.sync(DT));
     for (const w of this.vehicles()) this.smoulder(w);
     this.moveShots(); this.stepMines(); this.field.step();
-    if (this.prologue.on) this.prologue.step(c, DT); else if (this.bandits) { this.traffic.step(DT); this.director.step(DT); this.forts.step(); this.rivals.step(DT); }
-    this.crew.step(DT); this.radio.step(DT); this.weather.step(DT); this.tales.step(DT); this.wilds.step(); if (this.bandits && !this.prologue.on) { this.collectors.step(); this.allies.step(DT); }
+    if (this.prologue.on) this.prologue.step(c, DT); else if (this.bandits) { this.traffic.step(DT); this.director.step(DT); this.forts.step(); this.camps.step(); this.rivals.step(DT); }
+    this.crew.step(DT); this.weather.step(DT); this.tales.step(DT); this.wilds.step(); if (this.bandits && !this.prologue.on) { this.collectors.step(); this.allies.step(DT); }
     if (this.mode === 'drive') this.quests.step(DT);
     this.cleanup(); this.look();
     this.stuck = Math.abs(c.throttle) > 0.3 && powered && Math.abs(p.speed) < 1.2 ? this.stuck + DT : Math.abs(p.speed) > 3 || this.mode !== 'drive' ? 0 : this.stuck;
@@ -508,7 +508,7 @@ export class Game {
     this.npcs = this.npcs.filter((x) => x !== n);
     this.emit({ type: 'boom', pos: v.pos, size: 1.7 });
     if (n.brain.tag === 'convoy' && v.faction === 'company') this.director.convoyLost();
-    if (n.brain.fort !== undefined) this.forts.gone(n);
+    if (n.brain.fort !== undefined) this.forts.gone(n); this.camps.gone(n);
     if (v.rail && !v.segs) { if (by === this.player) this.gainXp(v.state.kind === 'turret' ? 25 : 15); this.state.scrap++; v.free(); return; }
     const extra: { id: ItemId; trim?: Trim }[] = []; if (n.brain.giant) { if (this.giants.fell(n)) extra.push(...this.spoils(`boss:${n.brain.giant}`), this.odd('gizmo')); } if (n.brain.rival && !this.betrays(n) && n.brain.tag !== 'friend') { this.rivals.close(n); extra.push(...this.spoils(`rival:${n.brain.rival}`)); }
     if (by === this.player && this.betrays(n)) {
@@ -642,7 +642,7 @@ export class Game {
       const d = dist2(n.v.pos, p), b = n.brain; if (b.fort !== undefined || (b.giant && d < CFG.far + 200)) return true; if (b.tag === 'traffic' && d < 60) b.met = true;
       // Задание решает само, когда подопечный отстал. Остальные исчезают только вне поля зрения.
       if (b.tag === 'escort' || b.tag === 'chase') { if (d < (b.tag === 'escort' ? 420 : 330)) return true; }
-      else { const limit = b.quest ? 720 : b.tag === 'traffic' ? (b.met ? 170 : 720) : b.tag === 'convoy' ? 560 : b.mood === 'flee' ? 150 : 300; if (d < limit || (d < limit + 420 && this.sees(n.v.pos))) return true; }
+      else { const limit = b.quest ? 720 : b.tag === 'traffic' ? (b.met ? 170 : 720) : b.tag === 'convoy' ? 560 : b.camp && b.mood !== 'flee' ? CFG.camp.wake + 110 : b.mood === 'flee' ? 150 : 300; if (d < limit || (d < limit + 420 && this.sees(n.v.pos))) return true; }
       if (b.tag === 'escort' || b.tag === 'chase') this.quests.lost(n); else if (b.mood === 'flee') this.quests.beaten(n);
       n.v.free(); return false;
     });

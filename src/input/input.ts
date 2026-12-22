@@ -2,10 +2,10 @@
 import { clamp } from '../sim/math';
 import type { V3 } from '../sim/math';
 import type { Controls } from '../sim/vehicle';
-export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk' | 'lights' | 'bribe' | 'radio';
-const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk', KeyL: 'lights', KeyB: 'bribe', KeyT: 'radio' };
+export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk' | 'lights' | 'bribe';
+const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk', KeyL: 'lights', KeyB: 'bribe' };
 export class Input {
-  nx = 0; ny = 0; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; private hush = 0; pad = false; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 }; private look = { x: 0, y: 0 };
+  nx = 0; ny = 0; /** Где курсор был при прошлом повороте взгляда. */ private old: number | null = null; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; private hush = 0; pad = false; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 }; private look = { x: 0, y: 0 };
   constructor(private canvas: HTMLElement, private act: (a: Action) => void, private lost: () => void) {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -36,11 +36,12 @@ export class Input {
   /** Захват дёргает курсор: короткое время не считаем это поворотом. */
   private settle() { this.hush = performance.now() + 200; this.turnX = this.turnY = 0; }
   unlock() { this.asked = false; if (document.pointerLockElement) document.exitPointerLock(); }
-  /** Накопленный поворот взгляда в радианах. Без захвата курсор у края экрана продолжает крутить камеру. */
+  /** Поворот взгляда в радианах, накопленный с прошлого кадра. Без захвата курсора взгляд привязан к его месту в окне: курсор стоит, и башня стоит. */
   turn(dt: number): { yaw: number; pitch: number } {
     const k = 0.0023, out = { yaw: -this.turnX * k, pitch: -this.turnY * k }; this.turnX = this.turnY = 0;
     if (this.pad) return { yaw: -this.look.x * dt * 2.6, pitch: -this.look.y * dt * 1.5 };
-    if (!this.locked) { const e = (Math.abs(this.nx) - 0.82) / 0.18; if (e > 0) out.yaw -= Math.sign(this.nx) * Math.min(1, e) * dt * 2.2; }
+    // Полтора оборота на ширину окна: так за спину можно посмотреть, не доводя курсор до края.
+    if (!this.locked) { out.yaw = this.old === null ? 0 : -(this.nx - this.old) * 4.7; this.old = this.nx; } else this.old = null;
     return out;
   }
   clear() { this.info = false; this.down.clear(); this.mouse.clear(); }
@@ -49,7 +50,7 @@ export class Input {
     let throttle = (this.k('KeyW', 'ArrowUp') ? 1 : 0) - (this.k('KeyS', 'ArrowDown') ? 1 : 0), steer = (this.k('KeyA', 'ArrowLeft') ? 1 : 0) - (this.k('KeyD', 'ArrowRight') ? 1 : 0), hand = this.k('Space'), boost = this.k('ShiftLeft', 'ShiftRight'), fire = this.mouse.has(0), device = this.mouse.has(2) || this.k('KeyQ');
     const p = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === 'standard');
     if (p) {
-      const b = p.buttons.map((x) => x.pressed), dz = (v: number) => (Math.abs(v) < 0.16 ? 0 : v), edge = (i: number) => b[i] && !this.prev[i];
+      const b = p.buttons.map((x) => x.pressed), dz = (v: number) => (Math.abs(v) < 0.24 ? 0 : v), edge = (i: number) => b[i] && !this.prev[i];
       const lt = p.buttons[6]?.value ?? 0, rt = p.buttons[7]?.value ?? 0, sx = dz(p.axes[0] ?? 0), rx = dz(p.axes[2] ?? 0), ry = dz(p.axes[3] ?? 0);
       if (lt || rt || sx || rx || ry || b.some(Boolean)) this.pad = true;
       throttle = clamp(throttle + rt - lt, -1, 1); steer = clamp(steer - sx, -1, 1); hand ||= !!b[0]; boost ||= !!b[1]; fire ||= !!b[5]; device ||= !!b[4];

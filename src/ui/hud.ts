@@ -21,11 +21,13 @@ const tone = (k: number) => (k > 0.7 ? '#cfc3a4' : k > 0.4 ? '#e0a03c' : '#d8452
 const PX = 1024, M = (v: number) => ((v + HALF) / SIZE) * PX;
 /** Сколько секунд держится всплывшая табличка. */
 const HOLD = 6;
+/** Имя врага видно вблизи, а прицелом его достают дальше. Метры. */
+const NEAR = 60, CALM = 40, REACH = 190;
 
 export class Hud {
   /** Зажат Tab: показать все таблички. */
   all = false; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = '';
-  private map: HTMLCanvasElement; private zones: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
+  private map: HTMLCanvasElement; private zones: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); /** Кого и до какой секунды держим под прицелом, и кто сейчас не за холмом. */ private aimed = { id: -1, t: 0 }; private clear = new Map<number, boolean>(); private peek = 0; private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
   constructor(private g: Game, private view: View) {
     $('hud').innerHTML = `${DEFS}
       <div class="top"><div class="tag" id="tMoney"><b id="money"></b><span id="debt"></span></div><div class="tag" id="tDay"><span id="clock"></span></div><div class="tag" id="tLvl"><span id="lvl"></span><i class="bar"><i id="xp"></i></i></div><div class="tag" id="tStock"><span id="stock"></span></div><div class="tag" id="tZone"><span id="zone"></span></div><div class="tag" id="tJobs"><div id="jobs"></div></div></div>
@@ -56,7 +58,7 @@ export class Hud {
     x.putImageData(im, 0, 0); y.putImageData(zi, 0, 0); x.fillStyle = 'rgba(40,66,50,.5)'; for (const p of t.props) if (p.kind === 'tree' || p.kind === 'pine') x.fillRect(M(p.x) - 0.8, M(p.z) - 0.8, 1.6, 1.6);
     const line = (pts: { x: number; z: number }[]) => { x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(M(p.x), M(p.z)) : x.moveTo(M(p.x), M(p.z)))); x.stroke(); };
     x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#457a80'; x.lineWidth = 5; line(t.river);
-    for (const r of [...t.roads].reverse()) { const main = r.id === 'main'; x.strokeStyle = main ? '#f0e4c4' : r.id === 'spur' ? '#7a5a3c' : '#5a2a1c'; x.lineWidth = main ? 3.6 : r.id === 'spur' ? 1.8 : 2.4; x.setLineDash(main ? [] : [5, 4]); line(r.pts); }
+    for (const r of [...t.roads].reverse()) { const main = r.id === 'main'; x.strokeStyle = main ? '#f0e4c4' : r.id === 'spur' || r.id === 'dirt' ? '#7a5a3c' : '#5a2a1c'; x.lineWidth = main ? 3.6 : r.id === 'dirt' ? 1.1 : r.id === 'spur' ? 1.8 : 2.4; x.setLineDash(main ? [] : r.id === 'dirt' ? [2, 4] : [5, 4]); line(r.pts); }
     x.setLineDash([]);
   }
   /** Рисует карту: малую вокруг машины или большую целиком. */
@@ -109,13 +111,18 @@ export class Hud {
     const g = this.g, drive = g.mode === 'drive'; this.labels.hidden = !drive; if (!drive) { if (g.mode === 'town') this.back = true; return; } this.clock += dt;
     if (this.back) { this.back = false; for (const id of ['tMoney', 'tDay', 'tLvl', 'tStock', 'tZone', 'tJobs']) this.until[id] = this.clock + HOLD; }
     // Полоски соперников следуют за машинами каждый кадр.
-    const ids = new Set<number>(); let aimed: (typeof g.npcs)[0] | null = null, best = 1e9;
+    const ids = new Set<number>(); let aimed: (typeof g.npcs)[0] | null = null, best = 1e9; const foe = (n: (typeof g.npcs)[0]) => !n.v.ally && !n.v.segs && (n.v.faction === 'bandits' || !!n.brain.provoked);
+    // Раз в пятую долю секунды проверяем, кого не заслоняют холмы и стены.
+    if ((this.peek -= dt) <= 0) { this.peek = 0.2; this.clear.clear(); for (const n of g.npcs) if (dist2(n.v.pos, g.player.pos) < REACH) this.clear.set(n.v.id, g.sees(n.v.pos)); }
+    let over: (typeof g.npcs)[0] | null = null, close = 1e9;
+    for (const n of g.npcs) { const d = dist2(n.v.pos, g.player.pos); if (!foe(n) || !this.clear.get(n.v.id)) continue; const c = this.view.project(n.v.pos), k = this.view.project({ x: n.v.pos.x, y: n.v.pos.y + n.v.half[2], z: n.v.pos.z }); if (!c.on) continue; const e = Math.hypot(c.x - mx, c.y - my), r = Math.max(26, Math.abs(k.y - c.y) * 1.25); if (e < r && d < close) { close = d; over = n; } }
+    if (over) this.aimed = { id: over.v.id, t: this.clock + 0.7 }; const lit = this.aimed.t > this.clock ? this.aimed.id : -1; this.view.mark = g.npcs.find((n) => n.v.id === lit)?.v ?? null;
     for (const n of g.npcs) {
       const v = n.v, p = this.view.project({ x: v.pos.x, y: v.pos.y + v.half[1] + 2, z: v.pos.z }); ids.add(v.id); let el = this.bars.get(v.id);
       if (!el) { el = document.createElement('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.innerHTML = `<span>${esc(n.brain.name ?? v.spec.name)}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small>`; this.labels.append(el); this.bars.set(v.id, el); }
-      const calm = v.ally || (v.faction !== 'bandits' && !n.brain.provoked); const show = p.on && !v.segs && v.state.kind !== 'gate' && (!calm || dist2(v.pos, g.player.pos) < 75); el.hidden = !show; const b = this.talk.get(v.id); if (b) { b.t -= dt; b.el.hidden = !p.on; b.el.style.transform = `translate(${p.x}px,${p.y - 34}px) translate(-50%,-100%)`; } if (!show) continue; el.classList.toggle('calm', calm && v.state.hp >= v.spec.hp); el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-100%)`; (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
+      const calm = v.ally || (v.faction !== 'bandits' && !n.brain.provoked); const away = dist2(v.pos, g.player.pos), hot = v.id === lit, show = p.on && !v.segs && (hot || (v.state.kind !== 'gate' && !!this.clear.get(v.id) && away < (calm ? CALM : NEAR))); el.hidden = !show; const b = this.talk.get(v.id); if (b) { b.t -= dt; b.el.hidden = !p.on || away > 110; b.el.style.transform = `translate(${p.x}px,${p.y - 34}px) translate(-50%,-100%)`; } if (!show) continue; el.classList.toggle('calm', !hot && !v.ally); el.classList.toggle('hot', hot); el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-100%)`; (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
       const st = v.state.parts, note = v.surrendered ? 'сдаётся' : v.fire > 0 ? 'горит' : n.brain.mood === 'flee' ? 'уходит' : st.gun <= 0.12 ? 'орудие разбито' : Math.min(st.wheelL, st.wheelR) < 0.4 ? 'пробито колесо' : st.engine < 0.4 ? 'двигатель повреждён' : ''; const s = el.querySelector('small')!; if (s.textContent !== note) s.textContent = note;
-      const hostile = !v.ally && !v.segs && (v.faction === 'bandits' || !!n.brain.provoked), d = Math.hypot(p.x - mx, p.y - my); if (hostile && d < 330 && d < best) { best = d; aimed = n; }
+      const d = Math.hypot(p.x - mx, p.y - my); if (foe(n) && show && d < 330 && d < best) { best = d; aimed = n; }
     }
     for (const [id, el] of this.bars) if (!ids.has(id)) { el.remove(); this.bars.delete(id); }
     for (const [id, b] of this.talk) if (b.t <= 0 || !ids.has(id)) { b.el.remove(); this.talk.delete(id); }

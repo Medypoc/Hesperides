@@ -114,6 +114,7 @@ export class Quests {
       const a = i * 2.4 + 0.6, spot = g.clearSpot(st.x! + Math.sin(a) * 16, st.z! + Math.cos(a) * 16, a, 1);
       const n = g.spawnNpc(kind, st.side ?? 'bandits', spot.x, spot.z, spot.yaw, 'fight', i % 2 ? -1 : 1, { gun: st.guns?.[i], tough: i === st.enemies!.length - 1 ? st.tough ?? 1 : 1 });
       n.v.spec = { ...n.v.spec, name: st.names?.[i] ?? n.v.spec.name }; n.brain.quest = id; n.brain.provoked = true; n.brain.name = n.v.spec.name; if (st.tough || st.side) n.brain.decided = true;
+      const home = g.terrain.bases.find((b) => b.kind !== 'fort' && dist2(b, { x: st.x!, z: st.z! }) < 60); if (home && !st.side) { n.brain.camp = home; n.brain.beat = i % 2 ? 'lane' : 'yard'; }
     });
   }
   /** Первая встреча: враги вас увидели, и те, кому вы помогли, приезжают сами. */
@@ -128,21 +129,21 @@ export class Quests {
   }
   /** Беглец едет по дороге. Половина прочности долой, и он останавливается. */
   private runner(id: QuestId, st: Stage) {
-    const g = this.g, r = g.terrain.nearestRoad(st.x!, st.z!), spot = g.clearSpot(st.x!, st.z!, 0, 1), n = g.spawnNpc(st.enemies![0]!, st.side ?? 'company', spot.x, spot.z, spot.yaw, 'parked', 1, { tier: 1, tough: 1.4 });
+    const g = this.g, r = g.terrain.nearestRoad(st.x!, st.z!, true), spot = g.clearSpot(st.x!, st.z!, 0, 1), n = g.spawnNpc(st.enemies![0]!, st.side ?? 'company', spot.x, spot.z, spot.yaw, 'parked', 1, { tier: 1, tough: 1.4 });
     const f = g.player.vel, pts = r?.road.pts, a = pts?.[r!.i], b = pts?.[Math.min(pts.length - 1, r!.i + 4)], dir = a && b && (b.x - a.x) * (st.x! - g.player.pos.x + f.x) + (b.z - a.z) * (st.z! - g.player.pos.z + f.z) < 0 ? -1 : 1;
     if (a && b) n.v.place(a.x, a.z, Math.atan2((b.x - a.x) * dir, (b.z - a.z) * dir), g.terrain);
     Object.assign(n.brain, { quest: id, name: st.names![0], roadDir: dir }); n.v.spec = { ...n.v.spec, name: st.names![0]! };
   }
   /** Беглец заметил погоню и трогается. */
   private flee(id: QuestId, st: Stage) {
-    const g = this.g, n = g.npcs.find((k) => k.brain.quest === id); if (!n || n.brain.mood !== 'parked') return; n.brain.mood = 'travel'; n.brain.tag = 'chase'; const r = g.terrain.nearestRoad(n.v.pos.x, n.v.pos.z), a = r?.road.pts[r.i], b = r?.road.pts[r.i + 1]; if (a && b) n.brain.roadDir = (b.x - a.x) * (a.x - g.player.pos.x) + (b.z - a.z) * (a.z - g.player.pos.z) < 0 ? -1 : 1; n.brain.cruise = g.player.spec.vmax / 3.6 * 0.74;
+    const g = this.g, n = g.npcs.find((k) => k.brain.quest === id); if (!n || n.brain.mood !== 'parked') return; n.brain.mood = 'travel'; n.brain.tag = 'chase'; const r = g.terrain.nearestRoad(n.v.pos.x, n.v.pos.z, true), a = r?.road.pts[r.i], b = r?.road.pts[r.i + 1]; if (a && b) n.brain.roadDir = (b.x - a.x) * (a.x - g.player.pos.x) + (b.z - a.z) * (a.z - g.player.pos.z) < 0 ? -1 : 1; n.brain.cruise = g.player.spec.vmax / 3.6 * 0.74;
     g.note(`${st.names![0]} уходит. Догоните и остановите огнём.`, 'bad'); g.emit({ type: 'sound', name: 'alarm' });
   }
   private escort(id: QuestId, q: QuestState, st: Stage, d: number, early: boolean) {
     const g = this.g, n = g.npcs.find((k) => k.brain.quest === id && (k.brain.tag === 'escort' || k.brain.mood === 'parked')), to = TOWNS[st.to!];
     if (!n) {
       if (d > 45 && !early) return;
-      const r = g.terrain.nearestRoad(st.x!, st.z!); if (!r) return;
+      const r = g.terrain.nearestRoad(st.x!, st.z!, true); if (!r) return;
       const pts = r.road.pts, dir = dist2(pts0(r.road, 1), to) < dist2(pts0(r.road, 0), to) ? 1 : -1, a = pts[r.i]!, b = pts[r.i + dir * 3]!, t = g.spawnNpc('hauler', 'civil', a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), 'parked', 1, { tough: 1.6, tier: 1 });
       t.v.ally = true; t.v.spec = { ...t.v.spec, name: st.names![0]! }; Object.assign(t.brain, { quest: id, name: st.names![0], road: r.road, roadI: r.i, roadDir: dir, cruise: 11.5 }); return;
     }
@@ -180,11 +181,11 @@ export class Quests {
   reward(r: Reward) {
     const s = this.s; s.money = Math.max(0, s.money + (r.money ?? 0)); s.stats.earned += Math.max(0, r.money ?? 0); s.debt = Math.max(0, s.debt + (r.debt ?? 0)); s.apples = Math.max(0, s.apples + (r.apples ?? 0));
     for (let i = r.parts ?? 0; i > 0; i--) keep(s, 'part');
-    if (r.gun && keep(s, r.gun) === 'stash') this.g.note('Орудие отправлено на полку в гараж.');
+    if (r.gun && keep(s, r.gun) === 'stash') this.g.note('Орудие отправлено на склад.');
     for (const f of keys(r.rep ?? {})) favor(s, f, r.rep![f]!, keys(r.rep!));
     if (r.engine) { const v = active(s); if (v.upgrades.engine < 3) v.upgrades.engine++; else s.money += 120; }
     remember(s, r.mark); if (clean(s)) this.g.free(); s.scrap = Math.max(0, s.scrap + (r.scrap ?? 0)); if (r.xp) this.g.gainXp(r.xp); if (r.deed) this.g.deed(r.deed); if (r.rider) this.g.tales.seat(r.rider); if (r.cost) take(s, r.cost);
-    if (r.odd) { const o = this.g.odd(r.odd); this.g.note(`${itemName(o)}${keep(s, o.id, o.trim) === 'stash' ? ': отправлено на полку' : ''}`, 'good'); }
+    if (r.odd) { const o = this.g.odd(r.odd); this.g.note(`${itemName(o)}${keep(s, o.id, o.trim) === 'stash' ? ': отправлено на склад' : ''}`, 'good'); }
     for (let i = r.rumor ?? 0; i > 0; i--) this.g.wilds.rumor(); if (r.ambush) this.g.director.ambush(r.ambush); if (r.hurt) active(s).hp = Math.max(8, active(s).hp - r.hurt);
   }
   private open(): QuestId[] { return keys(QUESTS).filter((k) => this.status(k) === 'available'); }

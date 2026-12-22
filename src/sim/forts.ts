@@ -23,13 +23,13 @@ export class Forts {
       if (mem.includes(id)) return; const st = newVehicle(kind, [gun]), spec = { ...VEHICLES[kind] }; spec.hp = st.hp = Math.round(spec.hp * hp); const p = this.at(b, a, f), k = g.addNpc(kind, 'bandits', p.x, p.z, b.yaw + turn, 'parked', { st, spec }); k.v.anchor(g.rapier); k.v.power = CFG.danger.power[Math.min(3, n)]!; if (gun) { k.v.mounts = [{ x: 0, y: k.v.half[1] + 0.35, z: 0 }]; }
       Object.assign(k.brain, { fort: n, tag: 'fort', post: id, decided: true, tier: Math.min(3, n) });
     };
-    const car = (id: string, kind: VehicleKind, a: number, f: number, gun: GunId, tough: number, name?: string) => {
-      if (mem.includes(id)) return; const p = this.at(b, a, f), k = g.spawnNpc(kind, 'bandits', p.x, p.z, b.yaw, 'parked', a > 0 ? 1 : -1, { gun, tough, tier: Math.min(3, n) }); Object.assign(k.brain, { fort: n, tag: 'fort', post: id, provoked: true }); if (name) { k.brain.name = name; k.brain.decided = true; k.v.spec = { ...k.v.spec, name }; }
+    const car = (id: string, i: number, kind: VehicleKind, a: number, f: number, gun: GunId, tough: number, name?: string) => {
+      if (mem.includes(id)) return; const p = this.at(b, a, f), k = g.spawnNpc(kind, 'bandits', p.x, p.z, b.yaw, 'parked', a > 0 ? 1 : -1, { gun, tough, tier: Math.min(3, n) }); Object.assign(k.brain, { fort: n, tag: 'fort', post: id, provoked: true, camp: b, beat: id === 'boss' || id === 'guard2' ? 'yard' : 'lane', laneDir: i % 2 ? -1 : 1 }); if (name) { k.brain.name = name; k.brain.decided = true; k.v.spec = { ...k.v.spec, name }; }
     };
     post('gate', 'gate', 0, FORT_R, 0, null, 1 + n * 0.2); F.turrets.forEach((t, i) => post(`turret${i}`, 'turret', i ? -11 : 11, FORT_R + 2.6, 0, t as GunId, 1 + n * 0.15));
-    for (let i = 0; i < F.guards; i++) car(`guard${i}`, i === 1 ? 'miner' : 'jackal', (i - (F.guards - 1) / 2) * 7, i === 2 ? 5 : FORT_R + 12, F.guns[i % F.guns.length] as GunId, 1);
-    car('boss', F.kind as VehicleKind, 3, -2, F.bossGun as GunId, F.hp, F.boss);
-    const q = this.at(b, 8.5, 4), t: Thing = g.addThing({ kind: 'store', x: q.x, z: q.z, yaw: b.yaw + 0.3, r: 11, label: `Склад: ${F.name}` }); t.use = () => this.open(n, t);
+    for (let i = 0; i < F.guards; i++) car(`guard${i}`, i, i === 1 ? 'miner' : 'jackal', i === 2 ? -10 : (i ? 1 : -1) * 3.4, i === 2 ? -8 : FORT_R + 13 + i * 9, F.guns[i % F.guns.length] as GunId, 1);
+    car('boss', 1, F.kind as VehicleKind, 12, 3, F.bossGun as GunId, F.hp, F.boss);
+    const q = this.at(b, 0, -20), t: Thing = g.addThing({ kind: 'store', x: q.x, z: q.z, yaw: b.yaw + 0.3, r: 12, label: `Склад: ${F.name}` }); t.use = () => this.open(n, t);
   }
   step() {
     const g = this.g, p = g.player.pos; if (g.tick % 20) return;
@@ -37,7 +37,7 @@ export class Forts {
       const n = b.fort!; if (this.taken(n)) continue; const d = dist2(b, p), here = g.things.some((t) => t.kind === 'store' && dist2(t, b) < 30);
       if (!here) { if (d < CFG.far) this.build(b); continue; }
       if (d > CFG.far + 160) { for (const k of this.crew(n)) g.drop(k); for (const t of g.things.filter((t) => t.kind === 'store' && dist2(t, b) < 30)) g.removeThing(t); if (this.alarm === n) this.alarm = null; continue; }
-      const gate = this.at(b, 0, FORT_R); if (this.alarm !== n && dist2(gate, p) < Math.min(88, g.weather.reach * 0.5)) this.raise(n);
+      const gate = this.at(b, 0, FORT_R); if (this.alarm !== n && (dist2(gate, p) < Math.min(CFG.camp.fort, g.weather.reach * 0.6) || this.crew(n).some((k) => k.brain.mood === 'parked' && !k.v.rail && k.brain.beat === 'lane' && dist2(k.v.pos, p) < CFG.camp.spot))) this.raise(n);
       if (this.alarm === n) { const inner = this.crew(n).filter((k) => k.brain.mood === 'parked' && !k.v.rail); if (inner.length && !this.crew(n).some((k) => k.brain.post === 'gate')) { for (const k of inner) k.brain.mood = 'fight'; g.note(`${FORTS[n]!.boss} выезжает лично`, 'bad'); } if (d > 330) this.alarm = null; }
     }
   }
