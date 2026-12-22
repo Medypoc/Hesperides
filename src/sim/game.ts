@@ -1,6 +1,6 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { CFG, GOODS, ENGINES, POIS, TOWNS, WEAPONS, WHEELS, keys, type GunId, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
+import { CFG, GOODS, ENGINES, POIS, RAMS, TOWNS, WEAPONS, WHEELS, keys, type GunId, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELLS, HALF, N, CELL, Terrain, type PropKind, type Road } from './terrain';
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
@@ -12,7 +12,8 @@ import { Quests } from './quests';
 import { Traffic } from './traffic';
 import { CHARS, FACTIONS } from './data';
 import { damage, hitPart, partDamage, type Side } from './combat';
-import { assemble } from './gang';
+import { ROLE, assemble, type Role } from './gang';
+import { Field } from './field';
 import { newBrain, think, type Brain, type Mood } from './ai';
 import { Director } from './events';
 import { clamp, dist2, type V3, wrap, yawQuat } from './math';
@@ -26,7 +27,7 @@ export type Out =
   | { type: 'level'; level: number } | { type: 'defeat'; text: string } | { type: 'save' } | { type: 'say'; id: number; name: string; faction: Faction; text: string } | { type: 'model' } | { type: 'ending' };
 export interface Option { label: string; hint: string; disabled?: boolean; run: () => void }
 export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; text: string; options: Option[] }
-export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan';
+export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk';
 export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
@@ -47,7 +48,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; quests: Quests; traffic: Traffic; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
+  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
   near: Thing | null = null; atTown: TownId | null = null; tick = 0; guns: boolean[] = [true, true];
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
@@ -229,16 +230,17 @@ export class Game {
   /** Орудие под стать машине и земле: дальше от порта стволы тяжелее. */
   private armOf(kind: VehicleKind, tier: number): GunId {
     const r = this.rng.next();
-    if (kind === 'bull') return tier >= 2 && r < 0.4 ? 'rocket' : 'cannon';
+    if (kind === 'bull') return tier >= 1 && r < 0.25 ? 'harpoon' : tier >= 2 && r < 0.55 ? 'rocket' : 'cannon';
+    if (tier >= 1 && this.rng.chance(0.1)) return 'flamer';
     if (kind === 'patrol') return tier >= 2 ? 'hmg' : 'mg';
     return tier === 0 ? 'mg' : tier === 1 ? (r < 0.3 ? 'shotgun' : 'mg') : tier === 2 ? (r < 0.35 ? 'hmg' : r < 0.65 ? 'shotgun' : 'mg') : r < 0.5 ? 'hmg' : r < 0.75 ? 'shotgun' : r < 0.9 ? 'rocket' : 'mg';
   }
-  spawnNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, orbit: number, o: { gun?: GunId; tough?: number; tier?: number } = {}): Npc {
-    const war = faction === 'bandits' || mood === 'fight', tier = o.tier ?? (war ? this.danger(x, z) : 0), D = CFG.danger, { st, spec } = assemble(kind, faction, tier, o.gun ?? this.armOf(kind, tier), this.rng);
+  spawnNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, orbit: number, o: { gun?: GunId; tough?: number; tier?: number; role?: Role } = {}): Npc {
+    const war = faction === 'bandits' || mood === 'fight', tier = o.tier ?? (war ? this.danger(x, z) : 0), D = CFG.danger, role = o.role ?? (kind === 'jackal' && war && this.rng.chance(0.25) ? 'ram' : ROLE[kind] ?? 'flank'), { st, spec } = assemble(kind, faction, tier, o.gun ?? (role === 'far' ? (tier > 1 ? this.rng.pick(['hmg', 'rocket'] as const) : 'mg') : this.armOf(kind, tier)), this.rng, role);
     if (war) spec.hp = Math.round(spec.hp * D.hp[tier]! * (o.tough ?? 1)); if (tier >= 3) spec.armor++;
     st.hp = spec.hp; for (const k of keys(st.ammo = noAmmo())) st.ammo[k] = 9999;
     const n: Npc = { v: new Vehicle(this.api, this.world, this.terrain, spec, st, faction, x, z, yaw), brain: newBrain(mood, orbit) };
-    n.v.power = war ? D.power[tier]! : 1; n.brain.tier = tier; n.v.cool[0] = 1.5; this.npcs.push(n); return n;
+    n.v.power = war ? D.power[tier]! : 1; n.brain.tier = tier; n.brain.role = role; if (st.gadget === 'smoke') n.brain.mines = 1; n.v.cool[0] = 1.5; this.npcs.push(n); return n;
   }
   hostiles() { return this.npcs.filter((n) => !n.v.ally && (n.v.faction === 'bandits' || n.brain.provoked) && n.brain.mood === 'fight' && dist2(n.v.pos, this.player.pos) < 170); }
   pickFoe(v: Vehicle): Vehicle | null {
@@ -270,18 +272,18 @@ export class Game {
     this.aim = c.aim; this.eye = c.eye ?? null;
     const off = p.aimAt(c.aim, DT);
     this.guns_(p, c, off);
-    if (c.device) { if (p.state.kit === 'mines') this.dropMine(p); };
+    if (c.device) this.field.use(p);
     for (const n of this.npcs) {
       const k = think(this, n.v, n.brain, DT);
       n.v.drive(k, DT, this.terrain, true);
       const o = n.v.aimAt(k.fire || n.v.state.guns.length ? k.aim : n.v.toWorld({ x: 0, y: 0, z: 9 }), DT);
       this.guns_(n.v, k, o);
-      if (k.device && n.v.mineCool <= 0) { n.brain.mines--; this.dropMine(n.v, 2.4); }
+      if (k.device && n.v.mineCool <= 0) { n.brain.mines--; this.field.use(n.v, 2.4); }
     }
     this.world.step();
     for (const w of [p, ...this.npcs.map((n) => n.v)]) this.impact(w, w.sync(DT));
     for (const w of this.vehicles()) this.smoulder(w);
-    this.moveShots(); this.stepMines();
+    this.moveShots(); this.stepMines(); this.field.step();
     if (this.bandits) { this.traffic.step(DT); this.director.step(DT); }
     if (this.mode === 'drive') this.quests.step(DT);
     this.cleanup(); this.look();
@@ -336,6 +338,7 @@ export class Game {
       if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: R или гараж в городе.', 'bad'); continue; }
       if (v.jammed[i]! > 0) continue;
       if (v.state.ammo[w.ammo] <= 0) { if (mine) { v.cool[i] = 0.6; this.emit({ type: 'sound', name: 'empty' }); } continue; }
+      if (gun === 'harpoon' && this.field.release(v)) { v.cool[i] = 1.2; continue; }
       if (slow && mine && off > w.wait) continue; // Тяжёлое орудие ждёт, пока башня довернётся.
       v.state.ammo[w.ammo]--; v.cool[i] = w.interval / (0.5 + 0.5 * v.state.parts.gun);
       if (w.heat && mine) { v.heat[i]! += w.heat * (this.state.skills.shoot >= 3 ? 0.75 : 1); if (v.heat[i]! >= 1) { v.jammed[i] = 1.6; this.emit({ type: 'sound', name: 'jam' }); } }
@@ -373,12 +376,14 @@ export class Game {
       }
       const ray = this.world.castRay(new this.api.Ray(b.pos, { x: b.vel.x / sp, y: b.vel.y / sp, z: b.vel.z / sp }), sp * DT, true, this.api.QueryFilterFlags.EXCLUDE_DYNAMIC);
       if (ray && ray.timeOfImpact / (sp * DT) < best) {
-        const t = ray.timeOfImpact, at = { x: b.pos.x + b.vel.x / sp * t, y: b.pos.y + b.vel.y / sp * t, z: b.pos.z + b.vel.z / sp * t }, R = WEAPONS[b.gun].blast; this.emit({ type: 'dirt', pos: at, big: b.gun === 'cannon' || R > 0 }); if (R) this.blast(at, b.power, R, b.owner, b.partMul, 'shot'); return false;
+        const t = ray.timeOfImpact, at = { x: b.pos.x + b.vel.x / sp * t, y: b.pos.y + b.vel.y / sp * t, z: b.pos.z + b.vel.z / sp * t }, R = WEAPONS[b.gun].blast; if (b.gun !== 'flamer') this.emit({ type: 'dirt', pos: at, big: b.gun === 'cannon' || R > 0 }); if (R) this.blast(at, b.power, R, b.owner, b.partMul, 'shot'); if (b.gun === 'flamer') this.field.spark(at); return false;
       }
       if (target && hit) {
         const pos = { x: b.pos.x + (to.x - b.pos.x) * best, y: b.pos.y + (to.y - b.pos.y) * best, z: b.pos.z + (to.z - b.pos.z) * best };
         this.wound(target, b.power, hit.side, hit.l, b.partMul, b.owner, pos);
         const R = WEAPONS[b.gun].blast; if (R) this.blast(pos, b.power * 0.6, R, b.owner, b.partMul, 'shot', target);
+        if (b.gun === 'flamer') { this.ignite(target, Math.min(7, target.fire + 0.7), b.owner); this.field.spark(target.pos); }
+        if (b.gun === 'harpoon' && !target.dead) { this.field.hook(b.owner, target); return false; }
         if (WEAPONS[b.gun].wait && !target.dead) target.body.applyImpulse({ x: b.vel.x * b.power * 0.4, y: 0, z: b.vel.z * b.power * 0.4 }, true);
         return false;
       }
@@ -420,12 +425,7 @@ export class Game {
     // Огню всё равно, какая броня.
     v.state.hp -= v.spec.hp * 0.012 + 2; if (v.state.hp <= 0 && v !== this.player) this.kill(v, v.arson && !this.npcs.some((n) => n.v === v.arson) && v.arson !== this.player ? null : v.arson);
   }
-  private dropMine(v: Vehicle, cool = WEAPONS.mine.interval) {
-    if (v.mineCool > 0 || v.state.ammo.mine <= 0) return;
-    v.mineCool = cool; v.state.ammo.mine--;
-    const q = v.toWorld({ x: 0, y: 0, z: -v.half[2] - 0.8 });
-    this.mines.push({ id: this.ids++, pos: { x: q.x, y: this.terrain.height(q.x, q.z), z: q.z }, arm: 0.9, owner: v }); this.emit({ type: 'sound', name: 'mine' });
-  }
+  layMine(v: Vehicle, pos: V3) { this.mines.push({ id: this.ids++, pos, arm: 0.9, owner: v }); this.emit({ type: 'sound', name: 'mine' }); }
   private stepMines() {
     const all = [this.player, ...this.npcs.map((n) => n.v)];
     this.mines = this.mines.filter((m) => {
@@ -446,7 +446,15 @@ export class Game {
     if (v !== this.player && other === this.player && this.npcs.find((x) => x.v === v)?.brain.mood === 'travel') soft = 0.35;
     if (v === this.player && this.state.skills.drive >= 2) soft *= 0.6;
     v.grace = 0.35;
-    this.wound(v, (dv - 2.2) * (other ? 7.5 : 4.4) * soft, side, { x: push.x, y: 0.2, z: push.z }, 0.6, other, v.pos, 'crash');
+    // Таран: считаем, кто бьёт носом, чем он обшит и насколько тяжелее.
+    let part = 0.6;
+    if (other) {
+      const nose = other.toLocal(v.pos), hitter = nose.z > other.half[2] * 0.7 && Math.abs(nose.x) < other.half[0] + v.half[0], M = RAMS[other.state.ram];
+      soft *= clamp(Math.sqrt(other.mass / v.mass), 0.6, 1.6);
+      if (hitter) { soft *= M.deal; part = M.part; if (M.push) { const f = other.forward, J = v.mass * M.push * clamp(dv / 12, 0.2, 1); v.body.applyImpulse({ x: f.x * J, y: J * 0.35, z: f.z * J }, true); } }
+      if (side === 'front') soft *= RAMS[v.state.ram].take;
+    }
+    this.wound(v, (dv - 2.2) * (other ? 7.5 : 4.4) * soft, side, { x: push.x, y: 0.2, z: push.z }, part, other, v.pos, 'crash');
   }
   /** Полторы секунды после белого флага не в счёт: пули уже летели. */
   private betrays(n: Npc) { return n.brain.truce !== undefined && this.tick - n.brain.truce > 90; }
@@ -479,8 +487,10 @@ export class Game {
     for (let i = 0; i < Math.round(parts * k); i++) ids.push('part');
     if (gun && v.state.parts.gun > 0.45 && rng.chance(0.22 + tier * 0.08)) ids.push(gun);
     for (let i = v.state.kind === 'hauler' ? rng.int(3, 5) : rng.int(0, 1) + (rng.chance(tier * 0.3) ? 1 : 0); i > 0; i--) ids.push(rng.pick(goods));
+    // Огонь не разбирает, где враг, а где добыча.
+    const burnt = v.fire > 0; if (burnt) { const n = ids.length; for (let i = ids.length; i-- > 0;) if (rng.chance(0.55)) ids.splice(i, 1); if (ids.length < n) scrap++; money = Math.round(money * 0.5); }
     money = Math.round(money * k); scrap += tier > 1 ? 1 : 0;
-    const t = this.addThing({ kind: 'wreck', x: v.pos.x, z: v.pos.z, yaw: v.yaw, r: 11, label: `Обломки: ${v.spec.name}`, life: 240, vehicle: v.state.kind, build: v.state, items: this.bundle(ids) });
+    const t = this.addThing({ kind: 'wreck', x: v.pos.x, z: v.pos.z, yaw: v.yaw, r: 11, label: `${burnt ? 'Обгоревшие обломки' : 'Обломки'}: ${v.spec.name}`, life: 240, vehicle: v.state.kind, build: v.state, items: this.bundle(ids) });
     t.use = () => {
       const s = this.state;
       if (money || scrap) { s.scrap += scrap; s.money += money; this.gainXp(8); this.note(`Снято: ${money} $, металлолом +${scrap}`, 'good'); this.emit({ type: 'sound', name: 'loot' }); money = scrap = 0; }
@@ -557,7 +567,7 @@ export class Game {
   }
   private clearField() {
     for (const n of this.npcs) n.v.free();
-    for (const n of this.npcs) if (n.brain.tag === 'escort' || n.brain.tag === 'chase') this.quests.lost(n, true); this.npcs = []; this.shots = []; this.mines = []; this.director.convoy = null;
+    for (const n of this.npcs) if (n.brain.tag === 'escort' || n.brain.tag === 'chase') this.quests.lost(n, true); this.npcs = []; this.shots = []; this.mines = []; this.field.clear(); this.director.convoy = null;
     for (const t of [...this.things]) if (t.kind !== 'poi' && t.kind !== 'pile') this.removeThing(t);
   }
   private lose() {

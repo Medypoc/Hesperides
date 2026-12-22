@@ -32,6 +32,8 @@ export class Sound {
         if (e.gun === 'mg' || e.gun === 'hmg') { if (t - this.lastShot < 0.04) return; this.lastShot = t; if (e.gun === 'mg') { this.hiss(0.32 * k, 0.09, 2600); this.tone(0.2 * k, 0.07, 190, 70, 'square'); } else { this.hiss(0.5 * k, 0.15, 1500); this.tone(0.42 * k, 0.13, 120, 44, 'square'); } }
         else if (e.gun === 'shotgun') { this.hiss(0.9 * k, 0.26, 2200); this.tone(0.55 * k, 0.2, 150, 40, 'square'); this.tone(0.1 * k, 0.07, 700, 420, 'square', 0.42); }
         else if (e.gun === 'rocket') { this.hiss(0.55 * k, 1.1, 900, 'bandpass', 2600); this.tone(0.3 * k, 0.5, 240, 620, 'sawtooth'); }
+        else if (e.gun === 'harpoon') { this.hiss(0.5 * k, 0.2, 1800); this.tone(0.4 * k, 0.25, 300, 90, 'square'); this.tone(0.08 * k, 0.6, 900, 500, 'sawtooth', 0.05); }
+        else if (e.gun === 'flamer') { if (t - this.lastShot < 0.12) return; this.lastShot = t; this.hiss(0.32 * k, 0.32, 700, 'bandpass', 400); }
         else { this.hiss(0.8 * k, 0.5, 1100); this.tone(0.7 * k, 0.4, 120, 34); } break;
       }
       case 'hit': { const k = near(e.pos); if (e.weak) this.tone(0.12 * k, 0.16, 1900, 900); else { this.tone(0.22 * k, 0.1, 420, 130, 'square'); this.hiss(0.16 * k, 0.08, 1800); } break; }
@@ -40,7 +42,7 @@ export class Sound {
       case 'dirt': if (e.big) this.hiss(0.4 * near(e.pos), 0.4, 500); break;
       case 'say': this.tone(0.05, 0.05, 520, 430); this.tone(0.05, 0.06, 610, 500, 'triangle', 0.07); break;
       case 'level': [523, 659, 784].forEach((f, i) => this.tone(0.16, 0.3, f, f, 'triangle', i * 0.1)); break;
-      case 'sound': if (e.name === 'alarm') { this.tone(0.2, 0.25, 330, 330, 'sawtooth'); this.tone(0.2, 0.35, 262, 262, 'sawtooth', 0.22); } else if (e.name === 'empty' || e.name === 'jam') this.tone(0.14, 0.06, 900, 300, 'square'); else if (e.name === 'repair') { this.tone(0.2, 0.1, 1100, 700); this.tone(0.2, 0.1, 1200, 720, 'triangle', 0.16); } else if (e.name === 'quest') [392, 523, 659, 784].forEach((f, i) => this.tone(0.14, 0.34, f, f, 'triangle', i * 0.12)); else if (e.name === 'loot') this.ui('coin'); else if (e.name === 'mine') this.tone(0.2, 0.12, 240, 110, 'square'); break;
+      case 'sound': if (e.name === 'alarm') { this.tone(0.2, 0.25, 330, 330, 'sawtooth'); this.tone(0.2, 0.35, 262, 262, 'sawtooth', 0.22); } else if (e.name === 'empty' || e.name === 'jam') this.tone(0.14, 0.06, 900, 300, 'square'); else if (e.name === 'repair') { this.tone(0.2, 0.1, 1100, 700); this.tone(0.2, 0.1, 1200, 720, 'triangle', 0.16); } else if (e.name === 'quest') [392, 523, 659, 784].forEach((f, i) => this.tone(0.14, 0.34, f, f, 'triangle', i * 0.12)); else if (e.name === 'loot') this.ui('coin'); else if (e.name === 'smoke') this.hiss(0.5, 0.9, 1600, 'bandpass', 500); else if (e.name === 'oil') this.hiss(0.35, 0.5, 380); else if (e.name === 'hook') { this.tone(0.3, 0.12, 700, 260, 'square'); this.tone(0.12, 0.5, 180, 240, 'sawtooth', 0.1); } else if (e.name === 'tear') { this.hiss(0.6, 0.35, 2400); this.tone(0.4, 0.3, 240, 60, 'square'); } else if (e.name === 'mine') this.tone(0.2, 0.12, 240, 110, 'square'); break;
     }
   }
 }

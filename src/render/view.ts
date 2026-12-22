@@ -96,8 +96,18 @@ export class View {
       w.root.position.y = 0.95; if (t.kind !== 'stalled') { w.root.rotation.z = 0.14; w.root.position.y = 0.7; w.root.traverse((o) => { if (o instanceof THREE.Mesh) o.material = burnt; }); }
       g.add(w.root);
     } else if (t.kind === 'checkpoint') g.add(new Builder().box(0.5, 1.5, 0.5, -6, 0.7, 0, C.company).box(11, 0.28, 0.28, 0, 1.35, 0, C.bone).box(1.6, 0.3, 0.3, -3, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 0, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 3, 1.35, 0, 0xb3402a).box(3, 2.6, 3, -9, 1.2, 1, C.company).box(3.6, 0.3, 3.6, -9, 2.6, 1, C.companyDark).cyl(0.08, 0.08, 6, -7, 3, -1, C.wood, 5).box(0.06, 1.1, 1.8, -7, 5.4, -0.1, C.bone).box(0.08, 0.35, 1.8, -7, 5.4, -0.1, C.company).mesh());
+    else if (t.kind === 'junk') g.add(new Builder().cyl(0.5, 0.5, 0.26, 0, 0.3, 0, C.tyre, 10, 0.5).cyl(0.28, 0.28, 0.3, 0, 0.32, 0, C.brass, 8, 0.5).box(0.6, 0.3, 0.4, 0.7, 0.2, 0.3, C.iron, 0, 0.6).box(0.08, 1.6, 0.08, 0, 1, 0, 0xf3cf4a).mesh());
     else if (t.kind === 'pile') g.add(new Builder().box(1.2, 1, 1.2, 0, 0.5, 0, 0xc9a15c).box(1, 0.9, 1, 1.4, 0.45, 0.3, 0x5b8a94, 0, 0.5).box(1, 0.9, 1, 0.5, 1.4, 0.1, 0xb0603c, 0, 0.3).mesh());
     g.position.set(t.x, t.y, t.z); g.rotation.y = t.yaw; return g;
+  }
+  private pools = new Map<number, THREE.Mesh>(); private cords = new Map<number, THREE.Mesh>();
+  /** Лужи масла и тросы гарпунов. */
+  private syncField(a: number, dt: number) {
+    const F = this.g.field; this.fx.spills(F.spills, dt);
+    for (const s of F.spills) if (s.kind !== 'smoke') { let m = this.pools.get(s.id); if (!m) { m = new THREE.Mesh(new THREE.CircleGeometry(1, 14), slickMat); m.rotation.x = -Math.PI / 2; m.rotation.z = s.id; m.renderOrder = 1; this.scene.add(m); this.pools.set(s.id, m); } const k = Math.min(1, (s.max - s.life) * 2 + 0.2, s.life); m.scale.set(s.r * k, s.r * k * 0.86, 1); m.position.set(s.pos.x, this.ground(s.pos.x, s.pos.z) + 0.07, s.pos.z); }
+    for (const [id, m] of this.pools) if (!F.spills.some((s) => s.id === id)) { this.scene.remove(m); m.geometry.dispose(); this.pools.delete(id); }
+    for (const r of F.ropes) { let m = this.cords.get(r.id); if (!m) { m = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 1), cordMat); this.scene.add(m); this.cords.set(r.id, m); } const mid = (v: Vehicle, h: number) => new THREE.Vector3(lerp(v.prevPos.x, v.pos.x, a), lerp(v.prevPos.y, v.pos.y, a) + h, lerp(v.prevPos.z, v.pos.z, a)), p = mid(r.a, r.a.half[1] + 0.6), q = mid(r.b, 0.2); m.position.copy(p).add(q).multiplyScalar(0.5); m.lookAt(q); m.scale.z = p.distanceTo(q); }
+    for (const [id, m] of this.cords) if (!F.ropes.some((r) => r.id === id)) { this.scene.remove(m); m.geometry.dispose(); this.cords.delete(id); }
   }
   private syncThings(dt: number) {
     const live = new Set(this.g.things.map((t) => t.id));
@@ -149,7 +159,7 @@ export class View {
   }
   render(alpha: number, dt: number) {
     this.time += dt; const driving = this.g.mode === 'drive';
-    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
+    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
     if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;
@@ -158,4 +168,4 @@ export class View {
   }
   compile() { void active(this.g.state); this.renderer.compile(this.scene, this.cam); }
 }
-const c1 = new THREE.Color(), c2 = new THREE.Color(), burnt = new THREE.MeshLambertMaterial({ color: 0x3b3734, flatShading: true });
+const c1 = new THREE.Color(), c2 = new THREE.Color(), burnt = new THREE.MeshLambertMaterial({ color: 0x3b3734, flatShading: true }), slickMat = new THREE.MeshBasicMaterial({ color: 0x15120f, transparent: true, opacity: 0.78, depthWrite: false }), cordMat = new THREE.MeshLambertMaterial({ color: 0x9a7d4c });

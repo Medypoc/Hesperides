@@ -2,6 +2,7 @@
 import type { Game } from './game';
 import { CFG, GOODS, TOWNS, keys, type GoodId, type ItemId, type VehicleKind } from './data';
 import { addXp, changeRep, count, keep } from './state';
+import { ROLE_NAME, type Role } from './gang';
 import { CAMP } from './terrain';
 import { dist2 } from './math';
 
@@ -58,11 +59,18 @@ export class Director {
     const tier = Math.min(g.danger(first.x, first.z), g.danger(g.player.pos.x, g.player.pos.z)), power = g.state.level + (g.player.state.kind === 'medium' ? 1 : 0) + tier * 2 - this.mercy, hurt = g.player.state.hp < g.player.spec.hp * 0.6;
     const count = n ?? (hurt || power < 5 ? 1 : power < 10 ? g.rng.int(1, 2) : power < 14 ? 2 : g.rng.int(2, 3));
     const pool: VehicleKind[] = power <= 1 ? ['jackal'] : tier === 0 ? ['jackal', 'jackal', 'miner'] : tier === 1 ? ['jackal', 'miner', 'jackal', ...(power >= 5 ? ['bull' as const] : [])] : ['jackal', 'miner', 'bull', 'bull'];
-    let came = 0;
-    for (let i = 0; i < count; i++) { const s = i ? spot() : first; if (s) { came++; g.spawnNpc(g.rng.pick(pool), 'bandits', s.x, s.z, s.yaw, 'fight', i % 2 ? 1 : -1, { tier }); } }
-    g.emit({ type: 'toast', text: `${came > 1 ? `Бандиты ${at.from ?? 'рядом'}: ${came} машины` : at.from ? `Бандит выезжает ${at.from}` : 'Бандит рядом'}${tier ? `. ${CFG.danger.names[tier]}` : ''}`, tone: 'bad' });
+    let came = 0; const band: string[] = [], roles = this.roles(count);
+    for (let i = 0; i < count; i++) {
+      const s = i ? spot() : first, role = roles[i]; if (!s) continue; came++;
+      // В банде у каждого своё ремесло, одиночка бывает любым.
+      const kind = role === 'mine' ? 'miner' : role === 'ram' && pool.includes('bull') ? 'bull' : role ? 'jackal' : g.rng.pick(pool), n = g.spawnNpc(kind, 'bandits', s.x, s.z, s.yaw, 'fight', i % 2 ? 1 : -1, { tier, role }); if (role) band.push(ROLE_NAME[n.brain.role!]);
+    }
+    g.emit({ type: 'toast', text: `${came > 1 ? `Бандиты ${at.from ?? 'рядом'}: ${band.filter(Boolean).join(', ') || came}` : at.from ? `Бандит выезжает ${at.from}` : 'Бандит рядом'}${tier ? `. ${CFG.danger.names[tier]}` : ''}`, tone: 'bad' });
     g.emit({ type: 'sound', name: 'alarm' }); return true;
   }
+
+  /** Кто чем занят в банде: роли не повторяются, пока их хватает. */
+  private roles(n: number): (Role | undefined)[] { if (n < 2) return []; const all: Role[] = ['ram', 'far', 'mine']; for (let i = 2; i > 0; i--) { const j = this.g.rng.int(0, i); [all[i], all[j]] = [all[j]!, all[i]!]; } return Array.from({ length: n }, (_, i) => all[i] ?? 'flank'); }
 
   private stalled() {
     const g = this.g, s = this.spot(5.5); g.traffic.count();

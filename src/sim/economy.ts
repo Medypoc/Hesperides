@@ -1,5 +1,5 @@
 /** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, GOODS, STOCK, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, type AmmoId, type BedId, type CabId, type EngineId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GOODS, RAMS, STOCK, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type RamId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
 import { STASH, active, addXp, ammoMax, buildSpec, changeRep, give, keep, newVehicle, repTier, room, specOf, stock, take, tied, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, canStow, fits, repack, stow, type Item, type ItemId, type Size } from './trunk';
 import { clamp } from './math';
@@ -107,7 +107,7 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   s.money -= c.money; take(s, 'part', c.parts); const v = active(s), k = v.hp / specOf(s).hp; v.upgrades[id]++; v.hp = Math.round(specOf(s).hp * k);
   return true;
 }
-export const kitCost = (s: GameState, kit: Kit) => Math.round((kit === 'mines' ? 60 * perk(s, 'british') : 40 * perk(s, 'prospectors')) * discount(s));
+export const kitCost = (s: GameState, kit: Kit) => (kit === 'none' ? 0 : Math.round(40 * perk(s, 'prospectors') * discount(s)));
 /** Снятое орудие: в багажник, на полку, а если и там тесно, за полцены мастеру. */
 const shelve = (s: GameState, g: GunId) => { if (!keep(s, g)) s.money += Math.round(WEAPONS[g].price / 2); };
 /** Меняет машину, если груз помещается в новую сетку. Лишние орудия уходят в багажник или на полку. */
@@ -123,22 +123,25 @@ const repackIf = (list: Item[], size: Size) => (list.every((i) => fits(list, siz
 export function setKit(s: GameState, kit: Kit): boolean {
   const v = active(s), cost = kitCost(s, kit);
   if (v.kit === kit || s.money < cost || !rebuild(s, { kit })) return false;
-  s.money -= cost; if (kit === 'mines') v.ammo.mine = Math.max(v.ammo.mine, 2);
+  s.money -= cost;
   return true;
 }
 /** Кабины и кузова: купленное остаётся вашим, менять его можно бесплатно. */
-export type Slot = 'cab' | 'bed' | 'wheels' | 'engine';
-export type PartId = CabId | BedId | WheelId | EngineId;
-export const SLOTS: Slot[] = ['cab', 'bed', 'wheels', 'engine'];
+export type Slot = 'cab' | 'bed' | 'wheels' | 'engine' | 'ram' | 'gadget';
+export type PartId = CabId | BedId | WheelId | EngineId | RamId | GadgetId;
+export const SLOTS: Slot[] = ['cab', 'bed', 'wheels', 'engine', 'ram', 'gadget'];
 /** Каталог деталей для своей машины. */
-export const partList = (k: OwnKind, what: Slot): PartId[] => (what === 'cab' ? keys(CABS[k]) : what === 'bed' ? keys(BEDS[k]) : what === 'wheels' ? keys(WHEELS) : keys(ENGINES));
-export const partDef = (k: OwnKind, what: Slot, id: PartId): { name: string; about: string; price: number } => { const d = what === 'cab' ? CABS[k][id as CabId] : what === 'bed' ? BEDS[k][id as BedId] : what === 'wheels' ? WHEELS[id as WheelId] : ENGINES[id as EngineId]; return { name: d.name, about: d.about, price: typeof d.price === 'number' ? d.price : d.price[k] }; };
+export const partList = (k: OwnKind, what: Slot): PartId[] => (what === 'cab' ? keys(CABS[k]) : what === 'bed' ? keys(BEDS[k]) : what === 'wheels' ? keys(WHEELS) : what === 'engine' ? keys(ENGINES) : what === 'ram' ? keys(RAMS) : keys(GADGETS));
+export const partDef = (k: OwnKind, what: Slot, id: PartId): { name: string; about: string; price: number } => { const d = what === 'cab' ? CABS[k][id as CabId] : what === 'bed' ? BEDS[k][id as BedId] : what === 'wheels' ? WHEELS[id as WheelId] : what === 'engine' ? ENGINES[id as EngineId] : what === 'ram' ? RAMS[id as RamId] : GADGETS[id as GadgetId]; return { name: d.name, about: d.about, price: typeof d.price === 'number' ? d.price : d.price[k] }; };
+/** С чем машину продали: это всегда можно вернуть бесплатно. */
+export const stockPart = (k: OwnKind, what: Slot): PartId => (what === 'wheels' || what === 'engine' ? STOCK[k][what] : what === 'ram' || what === 'gadget' ? 'none' : 'stock');
 const bodyKey = (s: GameState, what: Slot, id: string) => `${active(s).kind}:${what}:${id}`;
-export const ownsBody = (s: GameState, what: Slot, id: PartId) => id === (what === 'wheels' || what === 'engine' ? STOCK[active(s).kind as OwnKind][what] : 'stock') || s.owned.includes(bodyKey(s, what, id));
-export const bodyPrice = (s: GameState, what: Slot, id: PartId) => (ownsBody(s, what, id) ? 0 : Math.round(partDef(active(s).kind as OwnKind, what, id).price * discount(s) * (what === 'engine' ? perk(s, 'prospectors') : 1)));
+export const ownsBody = (s: GameState, what: Slot, id: PartId) => id === stockPart(active(s).kind as OwnKind, what) || s.owned.includes(bodyKey(s, what, id));
+export const bodyPrice = (s: GameState, what: Slot, id: PartId) => (ownsBody(s, what, id) ? 0 : Math.round(partDef(active(s).kind as OwnKind, what, id).price * discount(s) * (what === 'engine' ? perk(s, 'prospectors') : what === 'ram' || what === 'gadget' ? perk(s, 'british') : 1)));
 export function setBody(s: GameState, what: Slot, id: PartId): boolean {
   const cost = bodyPrice(s, what, id); if (active(s)[what] === id || s.money < cost) return false;
   if (!rebuild(s, { [what]: id })) return false;
+  if (what === 'gadget') { const v = active(s), a = GADGETS[id as GadgetId].ammo; if (a) v.ammo[a] = Math.max(v.ammo[a], 2); }
   s.money -= cost; if (!ownsBody(s, what, id)) s.owned.push(bodyKey(s, what, id));
   return true;
 }
@@ -160,13 +163,15 @@ export function mountItem(s: GameState, slot: number, uid: number): boolean {
   return false;
 }
 export function unmount(s: GameState, slot: number): boolean { const v = active(s), g = v.guns[slot]; if (!g || !keep(s, g)) return false; v.guns[slot] = null; return true; }
+/** Нужны ли машине эти заряды. */
+export const usesAmmo = (v: VehicleState, k: AmmoId) => GADGETS[v.gadget].ammo === k || v.guns.some((g) => g && WEAPONS[g].ammo === k);
 /** Полное обслуживание на свои деньги: ремонт, бак и патроны для стоящих орудий. */
 export function serviceCost(s: GameState, t: TownId): number { const c = JSON.parse(JSON.stringify({ ...s, money: 1e6 })) as GameState; service(c, t); return 1e6 - c.money; }
 export function service(s: GameState, t: TownId): boolean {
   const was = s.money, v = active(s), cost = repairCost(s);
   if (cost && s.money >= cost) repair(s);
   refuel(s, t);
-  for (const k of keys(AMMO)) if (k === 'mine' ? v.kit === 'mines' : v.guns.includes(k)) while (buyAmmo(s, k));
+  for (const k of keys(AMMO)) if (usesAmmo(v, k)) while (buyAmmo(s, k));
   return s.money < was;
 }
 export const vehiclePrice = (s: GameState, k: VehicleKind) => Math.round(VEHICLES[k].price * discount(s));

@@ -1,6 +1,6 @@
 /** Экраны города, диалоги, навыки, карта и пауза. */
 import type { Game } from '../sim/game';
-import { AMMO, BEDS, CABS, CFG, CHARS, EPILOGUE, FACTIONS, POIS, QUESTS, GOODS, SKILLS, TOWNS, STOCK, UPGRADES, VEHICLES, WEAPONS, ENGINES, OWN, WHEELS, isPlace, keys, otherTown, type AmmoId, type BedId, type CabId, type CharId, type EngineId, type WheelId, type GoodId, type GunId, type OwnKind, type QuestId, type SkillId, type TownId, type UpgradeId, type VehicleKind, type Who } from '../sim/data';
+import { AMMO, BEDS, CABS, CFG, CHARS, EPILOGUE, FACTIONS, POIS, QUESTS, GOODS, SKILLS, TOWNS, UPGRADES, VEHICLES, WEAPONS, ENGINES, GADGETS, RAMS, OWN, WHEELS, isPlace, keys, otherTown, type AmmoId, type BedId, type CabId, type CharId, type EngineId, type GadgetId, type RamId, type WheelId, type GoodId, type GunId, type OwnKind, type QuestId, type SkillId, type TownId, type UpgradeId, type VehicleKind, type Who } from '../sim/data';
 import * as E from '../sim/economy';
 import { STASH, active, ammoMax, buildSpec, learn, newVehicle, repTier, specOf, stock, tied, xpFor, type Contract, type Kit, type VehicleState } from '../sim/state';
 import { ITEMS, area, repack, spin, turns, used, type Item, type Size } from '../sim/trunk';
@@ -13,10 +13,10 @@ import { MODES, type Mode } from '../render/quality';
 
 type Tab = 'office' | 'bar' | 'market' | 'garage';
 /** Каталоги гаража: каждая кнопка открывает свой список. */
-type Cat = 'cars' | 'cabs' | 'beds' | 'wheels' | 'motors' | 'body' | 'guns' | 'gear' | 'service';
-const CATS: [Cat, string][] = [['cars', 'Машины'], ['cabs', 'Кабины'], ['beds', 'Кузова'], ['wheels', 'Колёса и гусеницы'], ['motors', 'Двигатели'], ['guns', 'Орудия'], ['body', 'Улучшения'], ['gear', 'Оснастка'], ['service', 'Ремонт и запасы']];
+type Cat = 'cars' | 'cabs' | 'beds' | 'wheels' | 'motors' | 'body' | 'guns' | 'ram' | 'gear' | 'kit' | 'service';
+const CATS: [Cat, string][] = [['cars', 'Машины'], ['cabs', 'Кабины'], ['beds', 'Кузова'], ['wheels', 'Колёса и гусеницы'], ['motors', 'Двигатели'], ['guns', 'Орудия'], ['body', 'Улучшения'], ['ram', 'Таран'], ['gear', 'Оснастка'], ['kit', 'Бак и багажник'], ['service', 'Ремонт и запасы']];
 const TABS: [Tab, string][] = [['office', 'Контракты'], ['bar', 'Бар'], ['market', 'Лавка и багажник'], ['garage', 'Гараж']];
-const KITS: Record<Exclude<Kit, 'none'>, [string, string]> = { tank: ['Дополнительный бак', 'Бак больше в полтора раза'], rack: ['Багажник на крыше', 'Ещё один ряд клеток'], mines: ['Миноукладчик', 'Сбрасывает мины с кормы правой кнопкой мыши. Две мины в подарок'] };
+const KITS: Record<Exclude<Kit, 'none'>, [string, string]> = { tank: ['Дополнительный бак', 'Бак больше в полтора раза'], rack: ['Багажник на крыше', 'Ещё один ряд клеток'] };
 const TAGS: Record<Contract['type'], string> = { delivery: 'Доставка', express: 'Срочно', hunt: 'Охота', salvage: 'Добыча', duty: 'Запасная работа', smuggle: 'Контрабанда', raid: 'Налёт' };
 const KIND = { story: 'Главная история', branch: 'История героя', place: 'Дело места', side: 'Поручение' };
 /** Прилавок: по одному образцу каждого предмета, разложенному по тем же клеткам. */
@@ -30,6 +30,8 @@ const pips = (n: number, max: number) => `<span class="pips" aria-label="${n} и
 const five = (n: number) => pips(Math.max(1, Math.min(5, Math.round(n))), 5);
 const landFacts = (id: WheelId) => { const w = WHEELS[id]; return `<span>дорога ${five(w.grip[0]! * 5 - 0.2)}</span><span>поле ${five((w.grip[1]! * w.top[1]!) * 2.8)}</span><span>грязь ${five((w.grip[2]! * w.top[2]!) * 1.2)}</span><span>живучесть ${five(w.tough * 1.5)}</span>`; };
 const motorFacts = (id: EngineId) => { const e = ENGINES[id]; return `<span>разгон с места ${five(5 - e.spool * 1.4)}</span><span>тяга с грузом ${five((e.pull - e.load * 0.5) * 4.2)}</span><span>экономия ${five(6.4 - e.burn * 3.6)}</span>${e.fire ? '<span class="bad">может загореться</span>' : '<span class="good">не горит</span>'}`; };
+
+const ramFacts = (id: RamId) => { const r = RAMS[id]; return `<span>урон врагу ${five(r.deal * 2.2)}</span><span>защита носа ${five((1.2 - r.take) * 5)}</span>${r.part > 1 ? '<span class="good">рвёт колёса</span>' : ''}${r.push ? '<span class="good">отбрасывает</span>' : ''}`; };
 
 /** Подсказка для тех, у кого браузер не пускает игру к видеокарте. */
 const SLOW = `<div class="slow"><b>Видеокарта не работает</b><p>Браузер рисует игру процессором, поэтому она тормозит. В Chrome и Edge откройте «Настройки», раздел «Система», включите аппаратное (графическое) ускорение и перезапустите браузер. Если оно уже включено, верните в chrome://flags пункт «Choose ANGLE graphics backend» в положение Default.</p></div>`;
@@ -122,7 +124,7 @@ export class Screens {
       case 'gun': ok = E.mountGun(s, +x, y as GunId); g.refit(); break;
       case 'fit': ok = E.mountItem(s, +x, +y) ? null : false; g.refit(); break;
       case 'off': ok = E.unmount(s, +x) ? null : false; if (ok === false) g.note('Некуда положить: багажник и полка полны', 'bad'); g.refit(); break;
-      case 'cab': case 'bed': case 'wheels': case 'engine': { const p = E.bodyPrice(s, cmd, x as E.PartId); ok = E.setBody(s, cmd, x as E.PartId); if (!ok) g.note(s.money < p ? 'Не хватает денег' : 'Груз не поместится. Сначала освободите багажник', 'bad'); else if (!p) ok = null; g.refit(); break; }
+      case 'cab': case 'bed': case 'wheels': case 'engine': case 'ram': case 'gadget': { const p = E.bodyPrice(s, cmd, x as E.PartId); ok = E.setBody(s, cmd, x as E.PartId); if (!ok) g.note(s.money < p ? 'Не хватает денег' : 'Груз не поместится. Сначала освободите багажник', 'bad'); else if (!p) ok = null; g.refit(); break; }
       case 'car': ok = E.buyVehicle(s, x as VehicleKind); this.pick = null; g.refit(); if (ok) g.note(`${VEHICLES[x as VehicleKind].name} теперь ваш. Отец бы не поверил.`, 'good'); break;
       case 'use': ok = E.switchVehicle(s, +x); this.pick = null; if (!ok) g.note('Груз не поместится в эту машину', 'bad'); g.refit(); break;
       case 'learn': ok = learn(s, x as SkillId); g.refit(); break;
@@ -147,7 +149,7 @@ export class Screens {
   private menu() {
     const s = this.g.state, st = s.stats, m = (n: number) => `${Math.floor(n / 60)} мин`;
     return `<div class="sheet"><header><h2>Пауза</h2>${btn('close', 'Вернуться', false, 'main')}</header><div class="panel two"><section><h3>Управление</h3><table>
-      ${[['W A S D', 'газ, тормоз, руль'], ['Мышь', 'поворот камеры, башня идёт за прицелом'], ['ЛКМ', 'огонь'], ['ПКМ или Q', 'сбросить мину, если стоит миноукладчик'], ['1 и 2', 'включить или выключить орудие'], ['Пробел', 'ручной тормоз, занос'], ['Shift', 'рывок, если изучен'], ['E', 'въехать, осмотреть, поговорить'], ['R', 'починка металлоломом на стоянке'], ['V', 'вид от третьего лица или сверху'], ['Колесо', 'ближе или дальше'], ['I', 'багажник: переложить и повернуть вещи'], ['J', 'журнал заданий и репутация'], ['Tab', 'показать деньги, груз и задания'], ['M, K, N', 'карта, навыки, звук']].map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('')}</table></section>
+      ${[['W A S D', 'газ, тормоз, руль'], ['Мышь', 'поворот камеры, башня идёт за прицелом'], ['ЛКМ', 'огонь'], ['ПКМ или Q', 'оснастка: мины, дым, масло или ремкомплект'], ['1 и 2', 'включить или выключить орудие'], ['Пробел', 'ручной тормоз, занос'], ['Shift', 'рывок, если изучен'], ['E', 'въехать, осмотреть, поговорить'], ['R', 'починка металлоломом на стоянке'], ['V', 'вид от третьего лица или сверху'], ['Колесо', 'ближе или дальше'], ['I', 'багажник: переложить и повернуть вещи'], ['J', 'журнал заданий и репутация'], ['Tab', 'показать деньги, груз и задания'], ['M, K, N', 'карта, навыки, звук']].map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('')}</table></section>
       <section><h3>Как идут дела</h3><table>${[['Время за рулём', m(st.seconds)], ['Выполнено контрактов', st.trips], ['Побеждено бандитов', st.kills], ['Поражения', st.defeats], ['Заработано', `${st.earned} $`], ['Грузовик куплен', st.secondsToMule ? `на ${Math.round(st.secondsToMule / 60)}-й минуте` : 'пока нет']].map(([a, b]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join('')}</table>
       <h3>Графика</h3><div class="acts">${keys(MODES).map((k) => btn(`gfx:${k}`, MODES[k], false, this.cb.gfx().mode === k ? 'main' : '')).join('')}</div><p class="small">${this.cb.gfx().fps ? `Сейчас ${this.cb.gfx().fps} кадров в секунду. ` : ''}«Авто» само подбирает качество под ваш компьютер.</p>${this.cb.soft ? SLOW : ''}
       <div class="acts">${btn('mute', this.cb.muted() ? 'Включить звук' : 'Выключить звук')}${btn('new', this.confirmNew ? 'Точно стереть всё?' : 'Начать заново')}</div><p class="small">${this.cb.savedOk() ? 'Игра сохраняется сама: в городах и каждые 15 секунд пути.' : 'Браузер не даёт сохранять игру. Прогресс исчезнет, когда вы закроете вкладку.'}</p></section></div></div>`;
@@ -228,6 +230,8 @@ export class Screens {
     if (cmd === 'cab') v.cab = x as CabId;
     if (cmd === 'bed') { v.bed = x as BedId; fit(); }
     if (cmd === 'wheels') v.wheels = x as WheelId;
+    if (cmd === 'ram') v.ram = x as RamId;
+    if (cmd === 'gadget') v.gadget = x as GadgetId;
     if (cmd === 'engine') v.engine = x as EngineId;
     if (cmd === 'gun') v.guns[+x] = y as GunId;
     return v;
@@ -242,7 +246,7 @@ export class Screens {
   private garage(t: TownId) { return `<div class="hangar"><div class="stand"><div id="podium"></div><div id="stats"></div></div><div class="shelf">${this.cat ? `<div class="shelfhead">${btn('cat:', '← Каталоги')}<h3>${CATS.find(([c]) => c === this.cat)![1]}</h3></div>${this[this.cat](t)}` : this.menuOf()}</div></div>`; }
   private menuOf() {
     const s = this.g.state, v = active(s), sp = specOf(s), up = keys(UPGRADES).reduce((n, k) => n + v.upgrades[k], 0), max = keys(UPGRADES).reduce((n, k) => n + UPGRADES[k].max, 0);
-    const K = v.kind as OwnKind, line: Record<Cat, string> = { cars: `В гараже машин: ${s.garage.length}`, cabs: CABS[K][v.cab].name, wheels: WHEELS[v.wheels].name, motors: ENGINES[v.engine].name, beds: `${BEDS[K][v.bed].name}, клеток ${cellsOf(sp.grid)}`, body: `Улучшений: ${up} из ${max}`, guns: v.guns.map((k) => (k ? WEAPONS[k].name : 'пустая площадка')).join(' и '), gear: v.kit === 'none' ? 'Место свободно' : KITS[v.kit][0], service: `Прочность ${Math.round(v.hp)} из ${sp.hp}, топливо ${v.fuel.toFixed(0)} из ${sp.tank} л` };
+    const K = v.kind as OwnKind, line: Record<Cat, string> = { cars: `В гараже машин: ${s.garage.length}`, cabs: CABS[K][v.cab].name, wheels: WHEELS[v.wheels].name, motors: ENGINES[v.engine].name, beds: `${BEDS[K][v.bed].name}, клеток ${cellsOf(sp.grid)}`, body: `Улучшений: ${up} из ${max}`, guns: v.guns.map((k) => (k ? WEAPONS[k].name : 'пустая площадка')).join(' и '), ram: RAMS[v.ram].name, gear: GADGETS[v.gadget].name, kit: v.kit === 'none' ? 'Место свободно' : KITS[v.kit][0], service: `Прочность ${Math.round(v.hp)} из ${sp.hp}, топливо ${v.fuel.toFixed(0)} из ${sp.tank} л` };
     return `<h3>Каталоги</h3><div class="cats">${CATS.map(([c, n]) => `<button data-act="cat:${c}"><b>${n}</b><small>${line[c]}</small></button>`).join('')}</div>`;
   }
   private cars() {
@@ -254,16 +258,18 @@ export class Screens {
   private motors() { return this.bodies('engine'); }
   /** Каталог кабин, кузовов, колёс или двигателей. Купленное остаётся вашим и меняется бесплатно. */
   private bodies(what: E.Slot) {
-    const s = this.g.state, v = active(s), K = v.kind as OwnKind, base = buildSpec({ ...v, [what]: what === 'wheels' || what === 'engine' ? STOCK[K][what] : 'stock' }), sign = (n: number, u: string) => (Math.round(n) ? `<span class="${n > 0 ? 'good' : 'bad'}">${u} ${n > 0 ? '+' : '−'}${Math.abs(Math.round(n))}</span>` : '');
+    const s = this.g.state, v = active(s), K = v.kind as OwnKind, base = buildSpec({ ...v, [what]: E.stockPart(K, what) }), sign = (n: number, u: string) => (Math.round(n) ? `<span class="${n > 0 ? 'good' : 'bad'}">${u} ${n > 0 ? '+' : '−'}${Math.abs(Math.round(n))}</span>` : '');
     return E.partList(K, what).map((id) => { const B = E.partDef(K, what, id), sp = buildSpec({ ...v, [what]: id }), p = E.bodyPrice(s, what, id), on = v[what] === id, own = E.ownsBody(s, what, id);
-      const facts = [sign(sp.vmax - base.vmax, 'скорость'), sign(sp.hp - base.hp, 'прочность'), sign(sp.armor - base.armor, 'броня'), what === 'bed' ? `<span>багажник ${sp.grid[0]} × ${sp.grid[1]}</span><span>${sp.guns > 1 ? 'два орудия' : 'одно орудие'}</span>` : '', what === 'wheels' ? landFacts(id as WheelId) : '', what === 'engine' ? motorFacts(id as EngineId) : ''].join('');
+      const facts = [sign(sp.vmax - base.vmax, 'скорость'), sign(sp.hp - base.hp, 'прочность'), sign(sp.armor - base.armor, 'броня'), what === 'bed' ? `<span>багажник ${sp.grid[0]} × ${sp.grid[1]}</span><span>${sp.guns > 1 ? 'два орудия' : 'одно орудие'}</span>` : '', what === 'wheels' ? landFacts(id as WheelId) : '', what === 'engine' ? motorFacts(id as EngineId) : '', what === 'ram' && id !== 'none' ? ramFacts(id as RamId) : ''].join('');
       return `<section class="card col${on ? ' here' : ''}" data-try="${what}:${id}"><b>${B.name}</b><p>${B.about}</p>${facts ? `<p class="facts">${facts}</p>` : ''}<div class="acts">${on ? '<span class="good">Стоит на машине</span>' : btn(`${what}:${id}`, own ? 'Поставить' : `Купить за ${p} $`, s.money < p, 'main')}</div></section>`; }).join('') + '<p class="note">Купленное остаётся у вас: менять его можно в любой день и бесплатно.</p>';
   }
   private body() {
     const s = this.g.state, v = active(s);
     return keys(UPGRADES).map((k) => { const c = E.upgradeCost(s, k); return `<div class="card" data-try="up:${k}"><div><b>${UPGRADES[k].name}</b> ${pips(v.upgrades[k], UPGRADES[k].max)}<p>${UPGRADES[k].effect}</p></div>${c ? btn(`up:${k}`, `${c.money} $${c.parts ? ` и ${c.parts} зап.` : ''}`, s.money < c.money || stock(s, 'part') < c.parts) : '<span class="dim">предел</span>'}</div>`; }).join('') + `<p class="note">Запчасти снимают с подбитых машин. У вас: ${stock(s, 'part')}.</p>`;
   }
-  private gear() {
+  private ram() { return this.bodies('ram') + '<p class="note">Удар зависит от скорости и от того, кто тяжелее. Бейте носом в борт.</p>'; }
+  private gear() { return this.bodies('gadget') + '<p class="note">Работает правой кнопкой мыши или Q. Ставится что-то одно, запас пополняют в «Ремонте и запасах».</p>'; }
+  private kit() {
     const s = this.g.state, v = active(s);
     return keys(KITS).map((k) => { const c = E.kitCost(s, k); return `<div class="card" data-try="kit:${k}"><div><b>${KITS[k][0]}</b><p>${KITS[k][1]}</p></div>${v.kit === k ? '<span class="dim">стоит</span>' : btn(`kit:${k}`, `${c} $`, s.money < c)}</div>`; }).join('') + '<p class="note">Помещается что-то одно.</p>';
   }
@@ -278,6 +284,6 @@ export class Screens {
     const s = this.g.state, v = active(s), sp = specOf(s), cost = E.repairCost(s), need = sp.tank - v.fuel, fp = E.fuelPrice(s, t), fuel = Math.min(s.money, Math.ceil(need * fp));
     return `<div class="card"><div><b>Ремонт</b><p>${cost ? (s.money < cost && !s.overdue ? 'Недостающее запишут в долг' : 'Корпус, двигатель, колёса и орудия') : 'Чинить нечего'}</p></div>${btn('repair', cost ? `${cost} $` : 'Цела', !cost || (s.overdue && s.money < 1))}</div>
       <div class="card"><div><b>Топливо</b><p>${v.fuel.toFixed(0)} из ${sp.tank} л, на рейс уходит около ${Math.max(1, Math.round(this.way() * sp.burn * 1.15))} л</p></div>${btn('fuel', need < 0.5 ? 'Полный' : `${Math.max(1, fuel)} $`, need < 0.5 || s.money < 1)}</div>
-      ${keys(AMMO).map((k) => { const A = AMMO[k], p = E.ammoPrice(s, k), use = k === 'mine' ? v.kit === 'mines' : v.guns.includes(k); return use ? `<div class="card"><div><b>${A.name}</b><p>${v.ammo[k]} из ${ammoMax(k)}, пачка ${A.pack}</p></div>${btn(`ammo:${k}`, `${p} $`, s.money < p || v.ammo[k] >= ammoMax(k))}</div>` : ''; }).join('')}`;
+      ${keys(AMMO).map((k) => { const A = AMMO[k], p = E.ammoPrice(s, k), use = E.usesAmmo(v, k); return use ? `<div class="card"><div><b>${A.name}</b><p>${v.ammo[k]} из ${ammoMax(k)}, пачка ${A.pack}</p></div>${btn(`ammo:${k}`, `${p} $`, s.money < p || v.ammo[k] >= ammoMax(k))}</div>` : ''; }).join('')}`;
   }
 }

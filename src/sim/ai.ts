@@ -4,6 +4,7 @@ import { idle, type Controls, type Vehicle } from './vehicle';
 import { clamp, dist2, wrap } from './math';
 import { TOWNS, WEAPONS, type QuestId } from './data';
 import { HALF } from './terrain';
+import { ROLE, type Role } from './gang';
 import type { Road } from './terrain';
 
 export type Mood = 'fight' | 'flee' | 'surrender' | 'travel' | 'parked';
@@ -12,7 +13,7 @@ export interface Brain {
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
-  truce?: number; warned?: boolean; tier?: number; /** Уже разъехался с игроком. */ met?: boolean;
+  truce?: number; warned?: boolean; tier?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Уже разъехался с игроком. */ met?: boolean;
 }
 export const newBrain = (mood: Mood, orbit = 1): Brain => ({
   mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,
@@ -103,17 +104,27 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     return steerTo(g, v, b, v.pos.x + Math.sin(a) * 60, v.pos.z + Math.cos(a) * 60, 40, dt);
   }
 
-  let c: Controls;
+  let c: Controls; const role = b.role ?? ROLE[v.state.kind] ?? 'flank', kind = v.state.kind;
+  // Сквозь дым никто не видит: едут туда, где вас видели, и не стреляют.
+  if (g.field.smoked(v.pos, foe.pos)) { b.windup = 0; b.seenAt ??= { x: foe.pos.x, z: foe.pos.z }; const k = b.seenAt; return dist2(k, v.pos) < 12 ? { ...idle(), handbrake: true } : steerTo(g, v, b, k.x, k.z, 11, dt); }
+  b.seenAt = undefined;
   const flank = (r: number, turn: number) => ({ x: foe.pos.x + foe.vel.x * 0.7 + Math.sin(away + b.orbit * turn) * r, z: foe.pos.z + foe.vel.z * 0.7 + Math.cos(away + b.orbit * turn) * r });
-  const kind = v.state.kind;
-  if (kind === 'bull') {
+  if (role === 'ram' && kind === 'bull') {
     // «Бык» держит к врагу лоб и время от времени идёт на таран.
     b.charge -= dt;
     if (b.charge < -5 && d < 48) b.charge = 3.2;
     if (b.charge > 0) c = steerTo(g, v, b, foe.pos.x + foe.vel.x * 0.5, foe.pos.z + foe.vel.z * 0.5, 40, dt);
     else c = d > 42 ? steerTo(g, v, b, foe.pos.x, foe.pos.z, 13, dt) : steerTo(g, v, b, foe.pos.x, foe.pos.z, d < 20 ? 2.2 : 5, dt);
-  } else if (kind === 'miner') {
-    // «Крот» обгоняет, подрезает и сыплет мины перед носом.
+  } else if (role === 'ram') {
+    // Лёгкий таран разгоняется издалека, бьёт и уходит на новый круг.
+    b.charge -= dt; if (b.charge < -3.4 && d > 14) b.charge = 4; if (b.charge > 0 && d < 5.5 && b.charge < 3.4) b.charge = 0;
+    const t = clamp(d / 26, 0.1, 0.9), p = b.charge > 0 ? { x: foe.pos.x + foe.vel.x * t, z: foe.pos.z + foe.vel.z * t } : flank(34, 0.7); c = steerTo(g, v, b, p.x, p.z, b.charge > 0 ? 40 : 20, dt);
+  } else if (role === 'far') {
+    // Стрелок держит дистанцию, а раненый прячется в дыму.
+    if (g.rng.chance(dt * 0.1)) b.orbit *= -1; const p = d > 72 ? foe.pos : flank(56, d < 40 ? 0.35 : 0.6); c = steerTo(g, v, b, p.x, p.z, d < 40 || d > 72 ? 32 : 10, dt);
+    c.device = b.mines > 0 && v.state.gadget === 'smoke' && v.state.hp < v.spec.hp * 0.6 && d < 50;
+  } else if (role === 'mine') {
+    // «Крот» обгоняет, подрезает и сыплет мины или масло перед носом.
     const s = Math.max(Math.hypot(foe.vel.x, foe.vel.z), 6), fx = foe.vel.x / s, fz = foe.vel.z / s;
     const ahead = d < 14 ? 60 : 24;
     c = steerTo(g, v, b, foe.pos.x + fx * ahead + fz * 4 * b.orbit, foe.pos.z + fz * ahead - fx * 4 * b.orbit, 40, dt);
@@ -121,8 +132,8 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     c.device = b.mines > 0 && inFront > 9 && d < 34;
     if (d < 6) c.throttle = 1;
   } else {
-    // «Шакал» и патруль кружат и ищут борт.
-    const r = v.state.guns[0] === 'shotgun' ? 11 : v.state.guns[0] === 'rocket' ? 38 : kind === 'patrol' ? 26 : 20;
+    // Налётчики и патруль кружат и ищут борт.
+    const w = v.state.guns[0], r = w === 'shotgun' ? 11 : w === 'flamer' ? 7 : w === 'rocket' ? 38 : kind === 'patrol' ? 26 : 20;
     if (g.rng.chance(dt * 0.12)) b.orbit *= -1;
     const p = d > 60 ? { x: foe.pos.x, z: foe.pos.z } : flank(r, 0.85);
     c = steerTo(g, v, b, p.x, p.z, d > 60 ? 40 : 17, dt);
@@ -132,11 +143,11 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   if (gun && v.state.parts.gun > 0.12) {
     const w = WEAPONS[gun], slow = w.wait > 0 && w.pellets === 1, aim = lead(v, foe, w.speed);
     c.aim = { x: aim.x, y: gun === 'rocket' ? foe.pos.y - 0.5 : foe.pos.y, z: aim.z };
-    const range = Math.min(78, w.range * 0.64), off = Math.abs(wrap(Math.atan2(v.toLocal(c.aim).x, v.toLocal(c.aim).z) - v.turret));
+    const range = gun === 'flamer' ? 14 : Math.min(78, w.range * 0.64), off = Math.abs(wrap(Math.atan2(v.toLocal(c.aim).x, v.toLocal(c.aim).z) - v.turret));
     if (slow) {
       // Перед выстрелом тяжёлое орудие замирает: это окно, чтобы уйти с линии.
       if (b.windup > 0) { b.windup -= dt; c.aim = b.aimLock ?? c.aim; if (b.windup <= 0) c.fire = true; }
-      else if (d < range && d > (w.blast ? 14 : 0) && off < 0.05 && v.cool[0]! <= 0) { b.windup = 0.75; b.aimLock = c.aim; }
+      else if (d < range && d > (w.blast ? 14 : 0) && off < 0.05 && v.cool[0]! <= 0 && !(gun === 'harpoon' && g.field.roped(v))) { b.windup = 0.75; b.aimLock = c.aim; }
     } else {
       b.burst -= dt;
       if (b.burst < -1.7) b.burst = 1.1;

@@ -4,5 +4,10 @@
   "shotgun": {"name": "Картечь", "pack": 6, "price": 2, "max": 60, "low": 8},
   "cannon": {"name": "Снаряды", "pack": 4, "price": 4, "max": 32, "low": 4},
   "rocket": {"name": "Ракеты", "pack": 2, "price": 6, "max": 16, "low": 2},
-  "mine": {"name": "Мины", "pack": 1, "price": 4, "max": 8, "low": 1}
+  "mine": {"name": "Мины", "pack": 1, "price": 4, "max": 8, "low": 1},
+  "harpoon": {"name": "Гарпуны", "pack": 3, "price": 3, "max": 24, "low": 3},
+  "flamer": {"name": "Горючая смесь", "pack": 60, "price": 4, "max": 480, "low": 60},
+  "smoke": {"name": "Дымовые шашки", "pack": 1, "price": 3, "max": 6, "low": 1},
+  "oil": {"name": "Вёдра масла", "pack": 1, "price": 3, "max": 6, "low": 1},
+  "patch": {"name": "Заплаты", "pack": 1, "price": 9, "max": 4, "low": 1}
 }

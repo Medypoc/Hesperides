@@ -7,10 +7,12 @@ import { OWN, type OwnKind } from '../src/sim/data';
 import { buildSpec, newVehicle, type VehicleState } from '../src/sim/state';
 
 beforeAll(async () => { await RAPIER.init(); });
+/** Одна ровная земля на все заезды: строить её заново долго. */
+const flat = new Terrain(); flat.heights.fill(5);
 
 function rig(kind: OwnKind, parts: Partial<VehicleState> = {}, land: Surface = 'road') {
   const st = { ...newVehicle(kind), ...parts };
-  const t = new Terrain(); t.heights.fill(5); t.surface = () => land;
+  const t = flat;  t.surface = () => land;
   const w = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 }); w.timestep = 1 / 60;
   w.createCollider(RAPIER.ColliderDesc.cuboid(900, 1, 900).setTranslation(0, 4, 0));
   const v = new Vehicle(RAPIER, w, t, buildSpec(st), st, 'player', 0, 0, 0);

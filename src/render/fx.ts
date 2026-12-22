@@ -1,10 +1,11 @@
 /** Дым, пыль, искры и трассеры одним набором инстансов. */
 import * as THREE from 'three';
 import type { Game, Shot } from '../sim/game';
+import type { Spill } from '../sim/field';
 interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; g: number; c: THREE.Color; spin: number; soft: number }
 const MAX = 620, SHOTS = 240, R = Math.random;
 /** Толщина и длина следа у каждого орудия. */
-const SHAPE: Record<Shot['gun'], [number, number]> = { mg: [0.11, 2.6], hmg: [0.19, 3.4], shotgun: [0.09, 1.1], cannon: [0.34, 1.6], rocket: [0.26, 1.5] };
+const SHAPE: Record<Shot['gun'], [number, number]> = { mg: [0.11, 2.6], hmg: [0.19, 3.4], shotgun: [0.09, 1.1], cannon: [0.34, 1.6], rocket: [0.26, 1.5], harpoon: [0.12, 2.2], flamer: [0.02, 0.1] };
 export class Fx {
   root = new THREE.Group(); private list: P[] = []; private mesh: THREE.InstancedMesh; private puffs: THREE.InstancedMesh; private fade = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); private tracer: THREE.InstancedMesh; private rings: { m: THREE.Mesh; t: number; s: number }[] = [];
   constructor() {
@@ -45,11 +46,20 @@ export class Fx {
     for (let j = 0; j < n; j++) {
       const b = shots[j]!, [thick, len] = SHAPE[b.gun];
       if (b.gun === 'rocket') { if (R() < dt * 70) this.add(b.pos.x, b.pos.y, b.pos.z, { color: 0xcfc9bc, vy: 0.4, size: 0.35, grow: 1.1, life: 0.9, soft: 0.5 }); this.add(b.prev.x, b.prev.y, b.prev.z, { color: 0xffb04a, size: 0.42, life: 0.07 }); }
+      if (b.gun === 'flamer' && R() < dt * 38) { const k = 1 - b.left / 0.6; this.add(b.pos.x, b.pos.y + 0.1, b.pos.z, { color: R() < 0.55 ? 0xffc04a : 0xe8641e, vx: b.vel.x * 0.35, vy: 0.9 + R(), vz: b.vel.z * 0.35, size: 0.35 + k * 0.7, grow: 1.6, life: 0.24 + R() * 0.12 }); if (R() < 0.2) this.smoke(b.pos.x, b.pos.y + 0.7, b.pos.z, true, 0.8); }
       v.set(b.prev.x + (b.pos.x - b.prev.x) * alpha, b.prev.y + (b.pos.y - b.prev.y) * alpha, b.prev.z + (b.pos.z - b.prev.z) * alpha);
       q.setFromUnitVectors(fw, dir.set(b.vel.x, b.vel.y, b.vel.z).normalize()); m4.compose(v, q, sc.set(thick, thick, len)); this.tracer.setMatrixAt(j, m4); this.tracer.setColorAt(j, col.setHex(b.gun === 'rocket' ? 0xb3402a : b.owner.faction === 'player' || b.owner.ally ? 0xfff0b0 : 0xff8f6a));
     }
     this.tracer.count = n; this.tracer.instanceMatrix.needsUpdate = true; if (this.tracer.instanceColor) this.tracer.instanceColor.needsUpdate = true;
     this.rings = this.rings.filter((r) => { r.t += dt * 2.6; const s = r.s * Math.sqrt(r.t); r.m.scale.set(s, s, s); (r.m.material as THREE.MeshBasicMaterial).opacity = 1 - r.t; if (r.t < 1) return true; this.root.remove(r.m); r.m.geometry.dispose(); (r.m.material as THREE.Material).dispose(); return false; });
+  }
+  /** Дым и пламя луж. Само масло рисует View. */
+  spills(list: Spill[], dt: number) {
+    for (const s of list) {
+      const a = R() * 6.28, r = Math.sqrt(R()) * s.r;
+      if (s.kind === 'smoke' && R() < dt * 9 * Math.min(1, s.life)) this.add(s.pos.x + Math.cos(a) * r * 0.8, s.pos.y + 0.8 + R() * 1.8, s.pos.z + Math.sin(a) * r * 0.8, { color: R() < 0.5 ? 0xcfcac0 : 0xb5b0a6, vx: (R() - 0.5) * 0.8, vy: 0.35, vz: (R() - 0.5) * 0.8, size: 2.6 + R() * 1.6, grow: 1.1, life: 1.7, soft: 0.8 });
+      if (s.kind === 'fire' && R() < dt * 34) this.add(s.pos.x + Math.cos(a) * r, s.pos.y + 0.2, s.pos.z + Math.sin(a) * r, { color: R() < 0.5 ? 0xffb03a : 0xe0561c, vy: 2 + R() * 2.4, size: 0.7 + R() * 0.6, life: 0.5, grow: -0.6 });
+    }
   }
   /** Пыль из-под колёс и пар из труб. */
   trail(g: Game, dt: number) {

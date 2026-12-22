@@ -14,6 +14,8 @@ import cabs from '../data/cabs.json';
 import beds from '../data/beds.json';
 import wheels from '../data/wheels.json';
 import engines from '../data/engines.json';
+import rams from '../data/rams.json';
+import gadgets from '../data/gadgets.json';
 import paints from '../data/paints.json';
 import chatter from '../data/chatter.json';
 import epilogue from '../data/epilogue.json';
@@ -30,6 +32,8 @@ export type BedId = keyof typeof beds.light;
 export type WheelId = keyof typeof wheels;
 export type EngineId = keyof typeof engines;
 export type PaintId = keyof typeof paints;
+export type RamId = keyof typeof rams;
+export type GadgetId = keyof typeof gadgets;
 export type AmmoId = keyof typeof ammo;
 export type GoodId = keyof typeof goods;
 export type UpgradeId = keyof typeof upgrades;
@@ -66,6 +70,12 @@ export interface Engine { name: string; about: string; price: Record<OwnKind, nu
 export const WHEELS = wheels as Record<WheelId, Wheels>;
 export const ENGINES = engines as Record<EngineId, Engine>;
 export const PAINTS = paints as Record<PaintId, { name: string; main: string; dark: string; price: number; gang?: boolean }>;
+/** Таран: во сколько раз больнее чужому и своему борту. */
+export interface Ram { name: string; about: string; price: Record<OwnKind, number>; deal: number; take: number; part: number; push: number; mass: number; vmax: number }
+/** Оснастка на правой кнопке. */
+export interface Gadget { name: string; about: string; price: Record<OwnKind, number>; ammo: AmmoId | null; cool: number }
+export const RAMS = rams as Record<RamId, Ram>;
+export const GADGETS = gadgets as Record<GadgetId, Gadget>;
 /** С чем машину продают. */
 export const STOCK: Record<OwnKind, { wheels: WheelId; engine: EngineId }> = { light: { wheels: 'road', engine: 'petrol' }, medium: { wheels: 'road', engine: 'steam' }, buggy: { wheels: 'field', engine: 'petrol' } };
 export const CABS = cabs as Record<OwnKind, Record<CabId, Cab>>;

@@ -140,7 +140,7 @@ describe('0.10: детали и багажник', () => {
   });
   it('старое сохранение с фигурными вещами открывается', () => {
     const s = newGame(1); s.trunk = [{ uid: 1, id: 'tools', x: 0, y: 0, rot: 3 }, { uid: 2, id: 'copper', x: 1, y: 0, rot: 2 }, { uid: 3, id: 'part', x: 0, y: 1, rot: 1 }]; const old = JSON.parse(JSON.stringify(s)); for (const v of old.garage) { delete v.wheels; delete v.engine; }
-    const l = loadGame(JSON.stringify(old))!; expect(active(l).wheels).toBe('road'); expect(l.trunk.length + l.stash.length).toBe(3); const seen = new Set<string>(); for (const i of l.trunk) for (const [x, y] of cells(i.id, i.rot)) { const k = `${x + i.x}:${y + i.y}`; expect(seen.has(k)).toBe(false); seen.add(k); }
+    const l = loadGame(JSON.parse(JSON.stringify(old)))!; expect(active(l).wheels).toBe('road'); expect(l.trunk.length + l.stash.length).toBe(3); const seen = new Set<string>(); for (const i of l.trunk) for (const [x, y] of cells(i.id, i.rot)) { const k = `${x + i.x}:${y + i.y}`; expect(seen.has(k)).toBe(false); seen.add(k); }
   });
   it('колёса и двигатель покупают один раз', () => {
     const s = newGame(1); s.money = 300; const p = E.bodyPrice(s, 'wheels', 'field'); expect(p).toBeGreaterThan(30); expect(E.setBody(s, 'wheels', 'field')).toBe(true); expect(s.money).toBe(300 - p); expect(E.setBody(s, 'wheels', 'road')).toBe(true); expect(E.setBody(s, 'wheels', 'field')).toBe(true); expect(s.money).toBe(300 - p);
@@ -158,7 +158,7 @@ describe('кабины, кузова и орудия', () => {
     expect(mountGun(s, 1, 'shotgun')).toBe(true); const m = s.money; expect(E.setBody(s, 'bed', 'van')).toBe(true); expect(s.money).toBe(m); expect(active(s).guns).toEqual(['mg']); expect(s.trunk.map((i) => i.id)).toEqual(['shotgun']);
   });
   it('миноукладчик покупается отдельно, без него мины не падают', () => {
-    const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const s = g.state, c = { throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, device: true, aim: g.aim }; active(s).ammo.mine = 3; g.step(c); expect(g.mines).toHaveLength(0); s.money = 100; expect(E.setKit(s, 'mines')).toBe(true); g.refit(); g.step(c); expect(g.mines).toHaveLength(1);
+    const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const s = g.state, c = { throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, device: true, aim: g.aim }; active(s).ammo.mine = 3; g.step(c); expect(g.mines).toHaveLength(0); s.money = 100; expect(E.setBody(s, 'gadget', 'mines')).toBe(true); g.refit(); g.step(c); expect(g.mines).toHaveLength(1);
   });
   for (const gun of ['mg', 'hmg', 'shotgun', 'cannon', 'rocket'] as const) it(`${gun}: стреляет и ранит цель вблизи`, () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; g.state.garage[0]!.guns = [gun]; for (const a of keys(active(g.state).ammo)) active(g.state).ammo[a] = 200; g.refit(); const f = g.player.forward, n = g.spawnNpc('jackal', 'bandits', g.player.pos.x + f.x * 17, g.player.pos.z + f.z * 17, 0, 'parked', 1), hp = n.v.state.hp; n.brain.decided = true;

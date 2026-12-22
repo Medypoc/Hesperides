@@ -10,6 +10,8 @@
   "shotgun": {"name": "Дробовик", "shape": ["XXXX"], "color": "#7d5a46", "kind": "gun"},
   "cannon": {"name": "Пушка", "shape": ["XXX", "XXX"], "color": "#5a6468", "kind": "gun"},
   "rocket": {"name": "Ракетный станок", "shape": ["XXX", "XXX"], "color": "#8a4a3a", "kind": "gun"},
+  "harpoon": {"name": "Гарпун", "shape": ["XXXX"], "color": "#6a5f4a", "kind": "gun"},
+  "flamer": {"name": "Огнемёт", "shape": ["XXX", "XXX"], "color": "#94502c", "kind": "gun"},
   "packet": {"name": "Пакет", "shape": ["X"], "color": "#d9c08a", "kind": "job"},
   "sack": {"name": "Мешок бумаг", "shape": ["XX"], "color": "#cdb583", "kind": "job"},
   "crate": {"name": "Ящик", "shape": ["XX", "XX"], "color": "#c9a15c", "kind": "job"},

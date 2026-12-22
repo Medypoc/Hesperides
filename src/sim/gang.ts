@@ -4,6 +4,10 @@ import { newVehicle, type VehicleState } from './state';
 import type { Faction } from './vehicle';
 import type { Rng } from './rng';
 
+/** Ремесло в банде: один таранит, другой бьёт издалека, третий портит дорогу, остальные заходят с борта. */
+export type Role = 'ram' | 'far' | 'mine' | 'flank';
+export const ROLE: Partial<Record<VehicleKind, Role>> = { bull: 'ram', miner: 'mine' };
+export const ROLE_NAME: Record<Role, string> = { ram: 'таран', far: 'стрелок', mine: 'минёр', flank: '' };
 interface Recipe { frame: OwnKind[]; cab: CabId[]; bed: BedId[]; wheels: WheelId[]; engine: EngineId[] }
 /** Чем дальше от порта, тем больше выбор: список длиннее на ступень земли. */
 const RECIPES: Partial<Record<VehicleKind, Recipe>> = {
@@ -13,10 +17,11 @@ const RECIPES: Partial<Record<VehicleKind, Recipe>> = {
 };
 const NICK: Record<CabId, string> = { stock: '', swift: 'Быстрый ', heavy: 'Толстолобый ' };
 
-export function assemble(kind: VehicleKind, faction: Faction, tier: number, gun: GunId, rng: Rng): { st: VehicleState; spec: Spec } {
+export function assemble(kind: VehicleKind, faction: Faction, tier: number, gun: GunId, rng: Rng, role: Role = ROLE[kind] ?? 'flank'): { st: VehicleState; spec: Spec } {
   const st = newVehicle(kind, [gun]), R = RECIPES[kind], b = VEHICLES[kind]; if (!R) return { st, spec: { ...b } };
   const pick = <T,>(l: T[]) => l[Math.min(l.length - 1, rng.int(0, 1 + tier))]!, frame = pick(R.frame), F = VEHICLES[frame];
   Object.assign(st, { frame, cab: pick(R.cab), bed: pick(R.bed), wheels: pick(R.wheels), engine: pick(R.engine), upgrades: { engine: 0, armor: tier > 1 ? rng.int(0, tier) : 0 } });
+  st.ram = role === 'ram' ? (kind === 'bull' ? 'plow' : 'spikes') : 'none'; st.gadget = role === 'mine' ? (tier > 0 && rng.chance(0.4) ? 'oil' : 'mines') : role === 'far' && tier > 0 ? 'smoke' : 'none';
   if (faction === 'bandits') st.paint = rng.pick(keys(PAINTS).filter((p) => PAINTS[p].gang)) as PaintId;
   const cab = CABS[frame][st.cab], bed = BEDS[frame][st.bed], W = WHEELS[st.wheels], E = ENGINES[st.engine], thin = frame === 'buggy';
   // На кузове с турелью в диких землях стоит второе орудие.
