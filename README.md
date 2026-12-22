@@ -7,6 +7,7 @@
 - **Просто поиграть:** откройте `dist/index.html` двойным щелчком. Интернет нужен только для шрифтов.
 - **Разрабатывать:** установите Node.js 22 или новее, затем `npm install` и `npm run dev`.
 - **Собрать:** `npm run build`. **Проверить правила:** `npm test`, около минуты.
+- **Собрать для Nintendo Switch:** `npm run build:switch`, получится папка `dist-switch`. На карте памяти она лежит как `switch/brewser/apps/com.medypoc.hesperida`, запускает её программа [Brewser](https://github.com/natureglass/Brewser).
 
 ## Что готово по этапам диздока
 

@@ -11,6 +11,8 @@ import { Sound } from './platform/audio';
 import * as storage from './platform/storage';
 import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
+import { Pad } from './input/pad';
+import { SWITCH, keyText, report, restart } from './platform/switch';
 import { idle } from './sim/vehicle';
 import type { GunId } from './sim/data';
 
@@ -22,19 +24,19 @@ async function boot() {
   await RAPIER.init(); say('Прокладываем дороги…'); await breathe();
   const state = loadGame(await storage.load()) ?? { ...newGame(1921), intro: 0 }, g = new Game(RAPIER, state);
   say('Высаживаем лес…'); await breathe();
-  const card = probe(), mark = card.soft ? 's' : 'g', kept = storage.pref('gfxAuto') ?? '', asked = storage.pref('gfx') as Mode | null;
+  const card = SWITCH ? { name: 'switch', soft: false } : probe(), mark = card.soft ? 's' : 'g', kept = storage.pref('gfxAuto') ?? '', asked = storage.pref('gfx') as Mode | null;
   const quality = new Quality(asked && asked in MODES ? asked : 'auto', card.soft, kept[0] === mark && kept.length === 2 ? +kept[1]! : null, (i) => storage.pref('gfxAuto', mark + i));
   let view: View;
   try { view = new View(canvas, g, quality); } catch (e) { say('Не удалось включить WebGL. Проверьте, что в браузере работает аппаратное ускорение.'); throw e; }
-  const podium = new Podium(); podium.soft = card.soft; const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
+  const podium = new Podium(); podium.soft = card.soft; if (SWITCH) podium.host = view.renderer; const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
   const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
-    fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => location.reload()); },
+    fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => { if (SWITCH) restart(); else location.reload(); }); },
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
-  const grab = () => { if (view.chase && !screens.open && g.mode === 'drive') input.lock(); };
+  const grab = () => { if (!SWITCH && view.chase && !screens.open && g.mode === 'drive') input.lock(); };
   const act = (a: Action) => {
     if (a.startsWith('opt') && screens.open) return screens.key(+a[3]! - 1);
     if (a === 'interact' && screens.open === 'loot') return screens.key(0);
@@ -49,23 +51,26 @@ async function boot() {
     if (a === 'lights') g.weather.toggle(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
   };
   const input = new Input(canvas, act, () => { if (!screens.open && g.mode === 'drive') screens.show('menu'); });
+  const pad = SWITCH ? new Pad(act, screens) : null; if (pad) input.pad = true;
   view.chase = storage.pref('cam') !== 'top'; canvas.addEventListener('pointerdown', grab);
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
 
   let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false, still = 0;
+  const aim = (x: number, y: number) => (view.chase ? view.aim(0, 0) : view.aim(x, y));
   const frame = (now: number) => {
-    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; advance(dt); if (!halted) requestAnimationFrame(frame);
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; if (SWITCH) { try { advance(dt); } catch (e) { report(e); } } else advance(dt); if (!halted) requestAnimationFrame(frame);
   };
   function advance(dt: number) {
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
-    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (running && view.chase) view.turn(look.yaw, look.pitch);
-    controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };
+    if (pad) { pad.poll(!!screens.open || g.mode !== 'drive'); pad.menu(dt); }
+    const running = !screens.open && g.mode === 'drive', look = pad ? pad.turn(dt) : input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (running && view.chase) view.turn(look.yaw, look.pitch);
+    controls = running ? (pad ? pad.drive(aim) : input.read(aim)) : { ...idle(), aim: g.aim };
     if (running) { controls.eye = view.eye(); quality.frame(dt); acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
     for (const e of g.drain()) {
       sound.play(e, g.player.pos);
       switch (e.type) {
-        case 'toast': toasts.add(e.text, e.tone); break;
+        case 'toast': toasts.add(keyText(e.text), e.tone); break;
         case 'hit': hud.pop(e); view.fx.burst(e.pos, e.weak ? 4 : 7, e.weak ? 0xcfe0e0 : 0xffc65c, 6, 0.22, 0.35); if (e.own) view.shake = Math.min(1.3, view.shake + e.dmg * 0.035); break;
         case 'shot': {
           const big = { mg: 0.6, hmg: 0.95, shotgun: 1.4, cannon: 1.7, rocket: 1.5, harpoon: 0.8, flamer: 0.5 }[e.gun as GunId]; view.fx.add(e.pos.x, e.pos.y, e.pos.z, { color: e.gun === 'flamer' ? 0xff9a3a : 0xffe08a, size: big, life: 0.09 });
@@ -84,16 +89,16 @@ async function boot() {
       }
     }
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'loot') { input.clear(); screens.show('loot'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
-    hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && !input.pad);
+    hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && (SWITCH || !input.pad));
     sound.step(g, controls.throttle); 
     // Город и заставка закрывают дорогу целиком, а под остальными окнами она стоит: хватает пары кадров в секунду.
     podium.step(dt); if (screens.open === 'town') { /* город закрывает дорогу целиком */ } else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open !== 'title' && (still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
-    hud.all = input.info;
+    hud.all = pad ? pad.info : input.info;
     if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
   }
   view.compile(); view.render(1, 0); screens.show('title');
   // Доступ из консоли для проверки и настройки баланса.
-  Object.assign(window, { hesperida: { g, view, screens, podium, quality, input, advance, stop: () => { halted = true; } } });
+  Object.assign(window, { hesperida: { g, view, screens, podium, quality, input, pad, advance, stop: () => { halted = true; } } });
   requestAnimationFrame(frame);
 }
-boot().catch((e) => { console.error(e); say(`Не удалось запустить: ${e instanceof Error ? e.message : e}`); });
+boot().catch((e) => { console.error(e); if (SWITCH) report(e); say(`Не удалось запустить: ${e instanceof Error ? e.message : e}`); });

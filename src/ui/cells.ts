@@ -1,5 +1,6 @@
 /** Клетки багажника на экране: рисунки предметов и перетаскивание мышью. Правила лежат в src/sim/trunk.ts. */
 import { itemName } from '../sim/gear';
+import { SWITCH } from '../platform/switch';
 import { ITEMS, box, cells, fits, qty, spin, turns, under, type Item, type ItemId, type Size } from '../sim/trunk';
 
 const U = 40, ink = '#1d1a14';
@@ -37,15 +38,21 @@ export function art(id: ItemId, rot = 0): string {
 }
 export interface Mark { price?: string; off?: boolean }
 const at = (i: { x: number; y: number }, [w, h]: Size) => `left:calc(var(--c)*${i.x});top:calc(var(--c)*${i.y});width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
+/** Brewser не видит переменных, заданных прямо на элементе: на Switch считаем пиксели сами. */
+const baked = (css: string, c: number) => css.replace(/calc\(var\(--c\)\*(-?[\d.]+)(?: \+ (\d+)px)?\)/g, (_, n: string, more = '0') => `${Math.round(+n * c) + +more}px`);
+export function bake(cells: HTMLElement, c: number) {
+  const n = (k: string) => +cells.dataset[k]!; cells.dataset.c = String(c); cells.style.width = `${n('w') * c}px`; cells.style.height = `${n('h') * c}px`; cells.style.backgroundSize = `${c}px ${c}px`;
+  for (const e of cells.querySelectorAll<HTMLElement>('.it,.it em')) { const s = (e.dataset.css ??= e.getAttribute('style') ?? ''); const t = baked(s, c); e.setAttribute('style', t); e.querySelector('svg')?.setAttribute('style', t.replace(/^.*?(?=width:)/, '')); }
+}
 /** Сетка с предметами. name говорит, чья она: trunk, goods, guns, stash или loot. */
 export function grid(name: string, list: Item[], size: Size, chosen: number | null, note: (i: Item) => Mark = () => ({})): string {
-  return `<div class="cells" data-grid="${name}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${own ? ' tied' : ''}${i.trim?.named ? ' rare' : i.trim ? ' fine' : ''}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${itemName(i)}${qty(i) > 1 ? `, ${qty(i)} шт.` : ''}">${art(i.id, i.rot)}${qty(i) > 1 ? `<b class="pile">${qty(i)}</b>` : ''}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
+  return `<div class="cells" data-grid="${name}" data-w="${size[0]}" data-h="${size[1]}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${own ? ' tied' : ''}${i.trim?.named ? ' rare' : i.trim ? ' fine' : ''}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${itemName(i)}${qty(i) > 1 ? `, ${qty(i)} шт.` : ''}">${art(i.id, i.rot)}${qty(i) > 1 ? `<b class="pile">${qty(i)}</b>` : ''}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 
 export interface Held { from: string; item: Item }
 /** Перетаскивание между клетками и слотами машины. Прямоугольный предмет стоит или лежит, квадратный не вращается. Правая кнопка, колесо и R поворачивают то, что в руке. */
 export class Drag {
-  private held: (Held & { ghost: HTMLElement; dx: number; dy: number; sx: number; sy: number; moved: boolean; id: number }) | null = null; private mx = 0; private my = 0; private last = { uid: -1, t: 0 }; private lastPart = { key: '', t: 0 };
+  private held: (Held & { ghost: HTMLElement; dx: number; dy: number; sx: number; sy: number; moved: boolean; id: number; c: number }) | null = null; private mx = 0; private my = 0; private last = { uid: -1, t: 0 }; private lastPart = { key: '', t: 0 };
   constructor(private root: HTMLElement, private cb: { find: (grid: string, uid: number) => Item | undefined; look: (grid: string) => { list: Item[]; size: Size } | null; pick: (h: Held) => void; quick: (h: Held) => void; drop: (h: Held, to: string, at?: { x: number; y: number; rot: number }) => void; /** Подходит ли предмет к слоту. */ suits: (id: ItemId, slot: string) => boolean; /** Деталь бросили на машину или выбрали двойным щелчком. */ part: (key: string) => void }) {
     root.addEventListener('dragstart', (e) => e.preventDefault());
     root.addEventListener('pointerdown', (e) => {
@@ -56,7 +63,7 @@ export class Drag {
       if (e.button === 2) { if (from.startsWith('slot:')) return; this.cb.drop({ from, item }, from, { x: item.x, y: item.y, rot: spin(item.id, item.rot + 1) }); return; }
       if (e.button) return;
       const slot = !el.closest('.cells'), c = slot ? 42 : this.size(el), r = el.getBoundingClientRect(), ghost = document.createElement('div'); ghost.className = 'ghost'; ghost.style.setProperty('--c', `${c}px`); this.mx = e.clientX; this.my = e.clientY;
-      this.held = { from, item: { ...item }, ghost, dx: slot ? box(item.id, 0)[0] / 2 : (e.clientX - r.left) / c, dy: slot ? box(item.id, 0)[1] / 2 : (e.clientY - r.top) / c, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId };
+      this.held = { from, item: { ...item }, ghost, dx: slot ? box(item.id, 0)[0] / 2 : (e.clientX - r.left) / c, dy: slot ? box(item.id, 0)[1] / 2 : (e.clientY - r.top) / c, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId, c };
     });
     addEventListener('pointermove', (e) => { const h = this.held; if (!h || e.pointerId !== h.id) return; this.mx = e.clientX; this.my = e.clientY; if (!h.moved && Math.hypot(e.clientX - h.sx, e.clientY - h.sy) > 5) { h.moved = true; document.body.append(h.ghost); this.paint(); this.mark((s) => this.cb.suits(h.item.id, s)); } if (h.moved) this.show(); });
     addEventListener('pointerup', (e) => {
@@ -84,24 +91,26 @@ export class Drag {
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   }
   stop() { this.held?.ghost.remove(); this.held = null; this.clear(); this.mark(() => false); }
-  private size(el: HTMLElement) { return el.closest<HTMLElement>('.cells')!.clientWidth / +el.closest<HTMLElement>('.cells')!.style.getPropertyValue('--w'); }
+  private size(el: HTMLElement) { return el.closest<HTMLElement>('.cells')!.clientWidth / +el.closest<HTMLElement>('.cells')!.dataset.w!; }
   private turn() { const h = this.held; if (!h?.moved || turns(h.item.id) < 2) return; h.item.rot = spin(h.item.id, h.item.rot + 1); [h.dx, h.dy] = [h.dy, h.dx]; this.paint(); this.show(); }
-  private paint() { const h = this.held!, [w, b] = box(h.item.id, h.item.rot); h.ghost.style.width = `calc(var(--c)*${w})`; h.ghost.style.height = `calc(var(--c)*${b})`; h.ghost.innerHTML = art(h.item.id, h.item.rot) + (qty(h.item) > 1 ? `<b class="pile">${qty(h.item)}</b>` : ''); }
+  /** Сторона клетки у сетки. */
+  private unit(el: HTMLElement) { return el.getBoundingClientRect().width / +el.dataset.w!; }
+  private paint() { const h = this.held!, [w, b] = box(h.item.id, h.item.rot); const c = h.c; h.ghost.style.width = SWITCH ? `${w * c}px` : `calc(var(--c)*${w})`; h.ghost.style.height = SWITCH ? `${b * c}px` : `calc(var(--c)*${b})`; h.ghost.innerHTML = art(h.item.id, h.item.rot) + (qty(h.item) > 1 ? `<b class="pile">${qty(h.item)}</b>` : ''); }
   private over(): { name: string; at?: { el: HTMLElement; x: number; y: number; rot: number } } | null {
     const h = this.held!, slot = this.slotAt((s) => this.cb.suits(h.item.id, s)); if (slot) return { name: slot === 'car' ? 'car' : `slot:${slot}` };
     for (const el of this.root.querySelectorAll<HTMLElement>('.cells')) {
       const r = el.getBoundingClientRect(); if (this.mx < r.left - 8 || this.mx > r.right + 8 || this.my < r.top - 8 || this.my > r.bottom + 8) continue;
-      const c = r.width / +el.style.getPropertyValue('--w'); return { name: el.dataset.grid!, at: { el, x: Math.round((this.mx - r.left) / c - h.dx), y: Math.round((this.my - r.top) / c - h.dy), rot: h.item.rot } };
+      const c = r.width / +el.dataset.w!; return { name: el.dataset.grid!, at: { el, x: Math.round((this.mx - r.left) / c - h.dx), y: Math.round((this.my - r.top) / c - h.dy), rot: h.item.rot } };
     }
     return null;
   }
   private clear() { this.root.querySelectorAll('.spot').forEach((e) => e.remove()); }
   private show() {
-    const h = this.held!, c = parseFloat(h.ghost.style.getPropertyValue('--c')); h.ghost.style.transform = `translate(${this.mx - h.dx * c}px,${this.my - h.dy * c}px)`; this.clear();
+    const h = this.held!, c = h.c; h.ghost.style.transform = `translate(${this.mx - h.dx * c}px,${this.my - h.dy * c}px)`; this.clear();
     const to = this.over(), o = to?.at; if (!to || !o) return; const look = this.cb.look(to.name); if (!look) { const s = document.createElement('i'); s.className = 'spot all'; o.el.append(s); return; }
     const ok = fits(look.list, look.size, h.item.id, o.x, o.y, o.rot, to.name === h.from ? h.item.uid : -1);
     // Такой же предмет ложится в стопку: подсвечиваем её целиком.
-    const pile = ok ? undefined : under(look.list, h.item, o.x, o.y, o.rot); if (pile) { const s = document.createElement('i'); s.className = 'spot onto'; s.style.cssText = at(pile, box(pile.id, pile.rot)); o.el.append(s); return; }
-    for (const [x, y] of cells(h.item.id, o.rot)) { const u = x + o.x, v = y + o.y; if (u < 0 || v < 0 || u >= look.size[0] || v >= look.size[1]) continue; const s = document.createElement('i'); s.className = `spot${ok ? '' : ' no'}`; s.style.cssText = at({ x: u, y: v }, [1, 1]); o.el.append(s); }
+    const pile = ok ? undefined : under(look.list, h.item, o.x, o.y, o.rot); if (pile) { const s = document.createElement('i'); s.className = 'spot onto'; s.style.cssText = SWITCH ? baked(at(pile, box(pile.id, pile.rot)), this.unit(o.el)) : at(pile, box(pile.id, pile.rot)); o.el.append(s); return; }
+    for (const [x, y] of cells(h.item.id, o.rot)) { const u = x + o.x, v = y + o.y; if (u < 0 || v < 0 || u >= look.size[0] || v >= look.size[1]) continue; const s = document.createElement('i'); s.className = `spot${ok ? '' : ' no'}`; s.style.cssText = SWITCH ? baked(at({ x: u, y: v }, [1, 1]), this.unit(o.el)) : at({ x: u, y: v }, [1, 1]); o.el.append(s); }
   }
 }

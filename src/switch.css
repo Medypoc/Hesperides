@@ -1,0 +1,35 @@
+/* Только сборка для Switch: шрифты рядом с игрой, замена того, чего нет в движке Brewser, и размеры под экран 1280 × 720. */
+@font-face{font-family:"PT Sans";src:url("./fonts/PT_Sans-Web-Regular.ttf")}
+@font-face{font-family:"PT Sans Bold";src:url("./fonts/PT_Sans-Web-Bold.ttf")}
+@font-face{font-family:"PT Sans Narrow";src:url("./fonts/PT_Sans-Narrow-Web-Regular.ttf")}
+@font-face{font-family:"PT Sans Narrow Bold";src:url("./fonts/PT_Sans-Narrow-Web-Bold.ttf")}
+@font-face{font-family:Oranienbaum;src:url("./fonts/Oranienbaum-Regular.ttf")}
+:root{--numb:"PT Sans Narrow Bold","PT Sans Narrow",sans-serif}
+b{font-family:"PT Sans Bold","PT Sans",sans-serif;font-weight:400}#hud b,#labels b,.foe small,.pop{font-family:var(--numb);font-weight:400}
+#cursor{position:fixed;left:0;top:0;width:28px;height:36px;z-index:40;pointer-events:none}#cursor svg{display:block;width:28px;height:36px}
+/* сетка Brewser не ставит окно по центру, а :has там нет */
+#screen{display:flex;align-items:center;justify-content:center}
+#fault{position:fixed;left:8px;bottom:8px;z-index:60;width:900px;margin:0;padding:10px 14px;background:#6e281af2;color:#fff;font:14px/1.3 monospace;white-space:pre-wrap;pointer-events:none}
+.seg10::after{inset:auto;top:2px;bottom:2px;right:2px;left:auto;width:calc(var(--k,1)*100px);background:#9ccf4a;clip-path:none}.seg10.fuel::after{right:auto;left:2px;background:#5fb0d0;clip-path:none}.seg10.alarm::after{background:#e5533a}
+.compass{box-shadow:none}#mini{clip-path:none}#stock span{margin-right:12px}td{white-space:nowrap}td+td{white-space:normal}
+button small,.opts small,.crowd small{font-family:"PT Sans",sans-serif}
+.city nav em,.crowd em{display:block;width:22px;height:24px;line-height:22px;padding:0;text-align:center;border-radius:6px}.city nav em{display:inline-block}
+/* гараж: сетка не растягивает строки сама, поэтому высоты заданы числами под 720 точек */
+.city.wide header h1{font-size:34px}.city.wide header{padding:8px 18px 4px}.city.wide .boss,.city.wide .wallet>span:last-child{display:none}.city.wide .wallet b{font-size:26px}
+.city.wide .yard,.city.wide .rig,.city.wide .right{height:488px}.city.wide .frame,.city.wide .hold{height:488px}.city.wide #podium,.city.wide .slots{height:472px}.city.wide .slots{grid-template-rows:repeat(5,89px)}
+.yardbox .yard,.yardbox .rig,.yardbox .right{height:596px}.yardbox .frame,.yardbox .hold{height:596px}.yardbox #podium,.yardbox .slots{height:580px}.yardbox .slots{grid-template-rows:repeat(5,111px)}
+.slot,.slot.hov:not(:disabled){height:100%}.rig{background:#24251f}
+.look.idle{background:#e9dfc3;border:1px solid #b9a878}
+.slot .held,.slot .held svg{height:52px}.stat .bar{align-self:center;height:6px}
+#toasts{display:flex;flex-direction:column;align-items:flex-start}
+.look{height:134px;overflow:hidden;grid-template-columns:84px 1fr 150px;gap:10px;padding:6px 10px}.look .pic{height:80px;width:84px}.look p{font-size:13px;line-height:16px}.look .facts{font-size:13px;margin-top:2px}.look .acts{display:flex;flex-direction:column;gap:4px;width:150px}.look .acts button{width:150px;min-height:32px;padding:3px 6px;font-size:13px}.look.idle{display:block;padding:12px}.look.idle p{font-size:15px;line-height:20px}
+.ret::after{left:13px;top:13px}kbd{display:inline-block;white-space:nowrap}
+/* карта: квадрат целиком и подписи сбоку */
+.sheet header h2{white-space:nowrap}.map .sheet{width:980px}.mapbox{display:flex;gap:24px;text-align:left;overflow:hidden;padding:0 4px}.mapbox canvas{width:584px;height:584px;flex:none}.legend{display:block;flex:1;color:#efe6cf}.legend p{display:flex;gap:10px;align-items:center;margin-bottom:9px}
+/* навыки: ступени одной высоты */
+.tree{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px}.tree section{display:block}.tree h3{height:30px}.step{display:flex;gap:6px;margin-bottom:8px}.skill{height:138px;margin:0;padding:7px 8px;overflow:hidden;gap:2px}.skill b{font-size:14px;line-height:16px}.skill p{font-size:12.5px;line-height:15px;white-space:normal}.skill button{min-height:28px;padding:2px 10px;font-size:13px}.skill:not(:last-child)::after{display:none}
+.rep{display:block}.rep b{margin-right:10px}.rep .bar{height:8px;margin:4px 0}
+.stock .bar{height:8px;align-self:center}
+.step .skill{flex:none;width:276px}.step.fork .skill{flex:none;width:135px}.skill p{width:256px}.step.fork .skill p{width:111px}.step.fork .skill b{width:117px;white-space:normal;font-size:13px}.skill{height:150px}
+.gun kbd{z-index:5;display:block}.gun u::after{inset:auto;left:1px;right:1px;bottom:1px;height:calc(var(--k,1)*40px);background:#9ccf4a;clip-path:none}
+.yardbox header p{display:none}.hold h3{font-size:20px}.hold h3 small{font-size:14px;margin-left:4px}.hold .thin{padding:3px 8px;font-size:14px}

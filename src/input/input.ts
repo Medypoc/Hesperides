@@ -18,7 +18,7 @@ export class Input {
     });
     addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === 'Tab') this.info = false; });
     addEventListener('blur', () => this.clear());
-    addEventListener('pointermove', (e) => { this.pad = false; if (performance.now() > this.hush) { this.turnX += e.movementX; this.turnY += e.movementY; } this.nx = (e.clientX / innerWidth) * 2 - 1; this.ny = -(e.clientY / innerHeight) * 2 + 1; });
+    addEventListener('pointermove', (e) => { if (e.pointerType === 'pad') return; this.pad = false; if (performance.now() > this.hush) { this.turnX += e.movementX; this.turnY += e.movementY; } this.nx = (e.clientX / innerWidth) * 2 - 1; this.ny = -(e.clientY / innerHeight) * 2 + 1; });
     canvas.addEventListener('pointerdown', (e) => { this.mouse.add(e.button); }); addEventListener('pointerup', (e) => this.mouse.delete(e.button));
     document.addEventListener('pointerlockchange', () => {
       const now = document.pointerLockElement === canvas, was = this.locked; this.locked = now; this.settle();

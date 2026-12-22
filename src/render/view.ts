@@ -1,4 +1,6 @@
 /** Отображение: читает состояние симуляции и рисует его. Правил игры здесь нет. */
+import { Upscale } from './offscreen';
+import { SWITCH, context } from '../platform/switch';
 import * as THREE from 'three';
 import type { Game, Thing } from '../sim/game';
 import { FACTIONS, TOWNS, keys, type TownId } from '../sim/data';
@@ -26,6 +28,7 @@ const SKY: [number, number, number, number, number][] = [
 ];
 
 export class View {
+  /** На Switch холст всегда во весь экран, а мельче рисуем сами. */ private small = SWITCH ? new Upscale() : null;
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 1, 1500); fx = new Fx();
   zoom = 64; chase = true; camYaw = 0; camPitch = -0.13; private dist = 12; private beams: THREE.Mesh[] = []; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
   private water = new Water(); private storm = new Rain(); private cars = new Map<Vehicle, VehicleView | GiantView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
@@ -33,8 +36,8 @@ export class View {
   private aimLine: THREE.Line; private land: Ground; private props: Scatter[]; /** Прячет сломанный предмет. */ smash: (i: number) => void; private eyes: Eyes; private count = 0;
 
   constructor(canvas: HTMLCanvasElement, private g: Game, private q: Quality) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.soft, stencil: true, powerPreference: 'high-performance' });
-    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18;
+    this.renderer = new THREE.WebGLRenderer({ canvas, context: context(canvas), antialias: !q.soft, stencil: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = SWITCH ? THREE.BasicShadowMap : THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.25;
     this.renderer.shadowMap.autoUpdate = false; this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z));
     this.scene.add(this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.land.root, props.root, this.water.mesh, this.fx.root, this.storm.mesh);
@@ -71,7 +74,7 @@ export class View {
     });
   }
   resize() {
-    const w = innerWidth, h = innerHeight; const r = this.q.level.ratio; this.renderer.setPixelRatio(r > 1 ? Math.min(devicePixelRatio, r) : r); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    const w = innerWidth, h = innerHeight; const r = this.q.level.ratio; this.small?.size(w, h, r); this.renderer.setPixelRatio(SWITCH ? 1 : r > 1 ? Math.min(devicePixelRatio, r) : r); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
   }
   private lookOf(v: Vehicle): Look {
     const s = this.g.state, mine = v === this.g.player, cargo: string[] = [];
@@ -187,7 +190,7 @@ export class View {
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;
     if (bull) { const m = bull.v.muzzle(0), p = bull.brain.aimLock!, at = this.aimLine.geometry.getAttribute('position') as THREE.BufferAttribute; at.setXYZ(0, m.x, m.y, m.z); at.setXYZ(1, p.x, p.y, p.z); at.needsUpdate = true; }
-    this.renderer.render(this.scene, this.cam);
+    if (this.small) this.small.render(this.renderer, this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
   }
   compile() { void active(this.g.state); this.renderer.compile(this.scene, this.cam); }
 }

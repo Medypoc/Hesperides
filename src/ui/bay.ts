@@ -8,7 +8,8 @@ import { STASH, active, ammoMax, buildSpec, count, newVehicle, perks, specOf, st
 import { ITEMS, fits, qty, repack, spin, turns, used, type Item, type ItemId, type Size } from '../sim/trunk';
 import { buyRare, fillOrder, running } from '../sim/ledger';
 import { buyTech, techOf } from '../sim/echo';
-import { art, grid, type Held, type Mark } from './cells';
+import { SWITCH } from '../platform/switch';
+import { art, bake, grid, type Held, type Mark } from './cells';
 import { esc } from './hud';
 import type { Focus, Podium } from '../render/podium';
 
@@ -325,7 +326,7 @@ export class Bay {
   }
   /** Подгоняет клетки под свободное место. */
   size(root: HTMLElement) {
-    const cell = (e: HTMLElement, max: number, tall: number) => { const c = e.querySelector<HTMLElement>('.cells'); if (c) c.style.setProperty('--c', `${Math.max(16, Math.floor(Math.min(max, (e.clientWidth - 18) / +e.dataset.w!, tall / +e.dataset.h!)))}px`); };
+    const cell = (e: HTMLElement, max: number, tall: number) => { const c = e.querySelector<HTMLElement>('.cells'); if (!c) return; const px = Math.max(16, Math.floor(Math.min(max, (e.clientWidth - 18) / +e.dataset.w!, tall / +e.dataset.h!))); if (SWITCH) bake(c, px); else c.style.setProperty('--c', `${px}px`); };
     for (const e of root.querySelectorAll<HTMLElement>('.fit')) { const hold = e.closest<HTMLElement>('.hold'); cell(e, hold ? 46 : 50, hold ? Math.max(90, hold.getBoundingClientRect().bottom - e.getBoundingClientRect().top - 20) : 330); }
   }
 }

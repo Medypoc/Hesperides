@@ -1,0 +1,19 @@
+{
+  "id": "com.medypoc.hesperida",
+  "name": "Гесперида",
+  "version": "1.5.6",
+  "description": "Экшн-RPG на машинах, 1921 год, вымышленный тихоокеанский материк.",
+  "summary": "Экшн-RPG на машинах",
+  "logo": "assets/appbanner.jpg",
+  "entry": "index.html",
+  "categories": ["Games"],
+  "tags": ["rpg", "action"],
+  "permissions": ["storage"],
+  "compatibility": ["switch"],
+  "developer": "Medypoc",
+  "fullscreen": true,
+  "hideMouseDocked": true,
+  "hideMouseUndocked": true,
+  "freshProcessOnExit": true,
+  "buttonMapping": { "leftClick": "HOME", "rightClick": "HOME", "middleClick": "HOME", "back": "HOME", "forward": "HOME", "reload": "HOME", "addressBar": "HOME", "home": "HOME", "settings": "HOME", "bookmark": "HOME", "scrollUp": "HOME", "scrollDown": "HOME", "scrollLeft": "HOME", "scrollRight": "HOME", "exit": "HOME" }
+}
