@@ -8,6 +8,7 @@ import { GOODS, TOWNS, keys, otherTown, type GoodId, type TownId } from '../src/
 
 export class Bot {
   b: Brain = newBrain('travel'); to: TownId = 'wells'; by = { shot: 0, mine: 0, crash: 0 }; hits = { got: 0, dealt: 0 }; log: string[] = []; fights: number[] = []; private fight = 0; private lost = false;
+  private was = { x: 0, z: 0 };
   constructor(public g: Game) { this.head('wells'); }
   head(t: TownId) { this.to = t; this.b = newBrain('travel'); this.b.lane = true; this.b.road = this.g.terrain.roads[0]!; const n = this.g.terrain.nearestRoad(this.g.player.pos.x, this.g.player.pos.z); this.b.roadI = n?.road.id === 'main' ? n.i : this.g.gate(otherTown(t)); this.b.roadDir = t === 'wells' ? 1 : -1; }
   tick() {
@@ -29,6 +30,8 @@ export class Bot {
       this.lost = true;
     } else {
       if (this.fight > 2) this.fights.push(this.fight); this.fight = 0;
+      // Человек выехал бы из тупика задним ходом, бот четверть минуты топчется и зовёт лебёдку.
+      if (g.tick % 900 === 0) { if (dist2(this.was, p.pos) < 10) g.stuck = 4; this.was = { x: p.pos.x, z: p.pos.z }; }
       if (g.stuck > 3 || (g.near?.use && g.near.kind === 'wreck')) g.interact();
     }
     g.step(c);
@@ -44,7 +47,7 @@ export class Bot {
     const only = process.env.BRANCH; for (const k of ['drive', 'shoot', 'mech', 'trade'] as const) if (!only || only === k) while (learn(s, k) && only);
     while (active(s).ammo.mg < 240 && buyAmmo(s, 'mg'));
     refuel(s, t);
-    for (const c of [...openOffers(s, t)].sort((a, b) => b.pay - a.pay)) if (c.type !== 'salvage' && s.contracts.length < 3 && (c.type !== 'duty' || !s.contracts.length)) takeContract(s, t, c.id);
+    for (const c of [...openOffers(s, t)].sort((a, b) => b.pay - a.pay)) if (c.type !== 'salvage' && c.to !== 'crown' && s.contracts.length < 3 && (c.type !== 'duty' || !s.contracts.length)) takeContract(s, t, c.id);
     const good = (keys(GOODS).filter((k) => k !== 'whiskey') as GoodId[]).sort((a, b) => (t === 'port' ? GOODS[b].wells - GOODS[b].port - GOODS[a].wells + GOODS[a].port : GOODS[b].port - GOODS[b].wells - GOODS[a].port + GOODS[a].wells))[0]!;
     while (s.money > 15 && buyItem(s, t, good));
     g.leaveTown(); this.head(otherTown(t));

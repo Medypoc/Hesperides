@@ -20,6 +20,8 @@ import { Rivals } from './rivals';
 import { Crew } from './crew';
 import { Brittle } from './brittle';
 import { Weather } from './weather';
+import { Collectors } from './collectors';
+import { collectLease, turnPage } from './ledger';
 import { Tales } from './tales';
 import { Wilds } from './wilds';
 import { itemName, rollTrim, trimWorth, weaponOf, type Trim } from './gear';
@@ -57,7 +59,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); wilds = new Wilds(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
+  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); wilds = new Wilds(this); collectors = new Collectors(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; leased: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
   near: Thing | null = null; atTown: TownId | null = null; tick = 0; guns: boolean[] = [true, true];
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
@@ -313,7 +315,7 @@ export class Game {
     for (const w of this.vehicles()) this.smoulder(w);
     this.moveShots(); this.stepMines(); this.field.step();
     if (this.bandits) { this.traffic.step(DT); this.director.step(DT); this.forts.step(); this.rivals.step(DT); }
-    this.crew.step(DT); this.weather.step(DT); this.tales.step(DT); this.wilds.step();
+    this.crew.step(DT); this.weather.step(DT); this.tales.step(DT); this.wilds.step(); if (this.bandits) this.collectors.step();
     if (this.mode === 'drive') this.quests.step(DT);
     this.cleanup(); this.look();
     this.stuck = Math.abs(c.throttle) > 0.3 && powered && Math.abs(p.speed) < 1.2 ? this.stuck + DT : Math.abs(p.speed) > 3 || this.mode !== 'drive' ? 0 : this.stuck;
@@ -343,7 +345,7 @@ export class Game {
   }
   refreshOffers() {
     const s = this.state; if (s.offersDay === s.day) return;
-    s.offersDay = s.day; for (const t of keys(TOWNS)) s.offers[t] = makeOffers(s, t, this.rng);
+    s.offersDay = s.day; turnPage(s, this.rng); for (const t of keys(TOWNS)) s.offers[t] = makeOffers(s, t, this.rng);
     for (const c of keys(CHARS)) s.jobs[c] = makeJob(s, c, this.rng);
   }
   private burnFuel(c: Controls, powered: boolean) {
@@ -600,7 +602,7 @@ export class Game {
     this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; this.bar = null; this.clearField();
     this.tales.arrive(); const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups);
     // Сначала платят вам, потом Компания берёт своё. После буксира дают отдышаться.
-    this.charged = towed ? null : collectDebt(this.state); this.refreshOffers(); this.refit();
+    this.charged = towed ? null : collectDebt(this.state); this.leased = towed ? null : collectLease(this.state); this.refreshOffers(); this.refit();
     this.parkIn(t); this.emit({ type: 'save' });
   }
   /** Точка дороги у ворот города. */

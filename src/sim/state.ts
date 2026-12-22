@@ -2,6 +2,7 @@
 import { AMMO, BEDS, CABS, CFG, ENGINES, GUNNERS, PERKS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { trimFx, type Fx, type Trim } from './gear';
 import { clamp } from './math';
+import type { Lease, Loan, NewsState, Order, Rarity } from './ledger';
 import { canStow, mend, stow, type Item, type ItemId, type Size } from './trunk';
 
 export const SAVE_VERSION = 2;
@@ -30,6 +31,7 @@ export interface GameState {
   /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; drinks: Partial<Record<CharId, number>>; dueDays: number; pile: CargoPile | null; leak: boolean; lastTown: TownId;
   rivals: Partial<Record<RivalId, RivalState>>; /** Стрелок, который едет с вами. */ gunner: GunnerId | null; /** Когда друг приезжал на помощь. */ friendDay: number;
   sky: 'clear' | 'rain' | 'fog'; /** Секунды до перемены погоды. */ skyLeft: number; lights: boolean; /** В какой день рассказана история. */ tales: Partial<Record<TaleId, number>>; rider: RiderId | null; /** Известные тайники, день последнего слуха в баре и выбранные жилы. */ rumors: number[]; heardDay: Partial<Record<TownId, number>>; dug: Record<number, number>;
+  news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; lease: Lease | null; /** Грузовик в кредит уже забирали. */ lapsed: boolean; loan: Loan | null;
   pos: { x: number; z: number; yaw: number }; hint: number;
   stats: { trips: number; kills: number; defeats: number; earned: number; seconds: number; secondsToMule: number };
 }
@@ -47,7 +49,7 @@ export function newGame(seed: number): GameState {
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [], stash: [], owned: [], scrap: 1, apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [] }, offersDay: 0, nextId: 1, market: { port: {}, wells: {}, crown: {} },
-    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, drinks: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, rumors: [], heardDay: {}, dug: {},
+    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, drinks: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, rumors: [], heardDay: {}, dug: {}, news: [], orders: {}, rare: {}, lease: null, lapsed: false, loan: null,
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }

@@ -1,6 +1,7 @@
 /** Сюжет, ветви героев, дела мест и поручения. Содержание лежит в src/data/quests.json и src/data/pois.json. */
 import type { Game, Npc, Option } from './game';
 import { CFG, CHARS, POIS, QUESTS, SKILLS, TOWNS, WILDS, isPlace, keys, type CharId, type Choice, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
+import { hearNews, loanLate, loanTerms, payLoan, takeLoan } from './ledger';
 import { itemName } from './gear';
 import { active, changeRep, count, give, holds, keep, mark as remember, odds, room, stock, take, type QuestState } from './state';
 import { jobHint, jobSlots, takeJob } from './economy';
@@ -234,7 +235,11 @@ export class Quests {
     const c = bar.char, C = CHARS[c], out = this.lines(c, bar); if (bar.offer || this.active().some(([, q, st]) => q.ask && st.who === c)) return out;
     const j = s.jobs[c];
     if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: `Работа: ${j.title}`, hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); bar.line = no ? `«${no}».` : `«${j.text}»`; g.refit(); } }); }
-    if (!bar.rumor) out.push({ label: 'Что слышно?', hint: 'Слухи', run: () => { bar.rumor = true; const at = s.heardDay[C.town] !== s.day && s.level > 1 ? g.wilds.rumor() : null; if (at !== null) s.heardDay[C.town] = s.day; bar.line = at === null ? `«${C.rumor}»` : WILDS.caches[at]!.map ? `«Слухи не по моей части. Зато вот, под стаканом лежало». ${WILDS.caches[at]!.hint}` : WILDS.caches[at]!.hint; } });
+    if (!bar.rumor) out.push({ label: 'Что слышно?', hint: 'Слухи', run: () => { bar.rumor = true; const fresh = s.heardDay[C.town] !== s.day && s.level > 1, price = fresh ? hearNews(s) : null, at = fresh && !price ? g.wilds.rumor() : null; if (at !== null || price) s.heardDay[C.town] = s.day; bar.line = price ? `«${price}»` : at === null ? `«${C.rumor}»` : WILDS.caches[at]!.map ? `«Слухи не по моей части. Зато вот, под стаканом лежало». ${WILDS.caches[at]!.hint}` : WILDS.caches[at]!.hint; } });
+    if (c === 'moritz') {
+      if (!s.loan) for (const n of CFG.loan.sums) { const T = loanTerms(n); out.push({ label: `Занять ${n} $`, hint: s.level < CFG.loan.level ? `С уровня ${CFG.loan.level}` : `Вернуть ${T.back} $ за ${T.days} дней, иначе приедут сборщики`, disabled: s.level < CFG.loan.level, run: () => { takeLoan(s, n); bar.line = '«Пересчитывать не надо, я обидчивый. Срок запомните, а то запомнят за вас».'; } }); }
+      else { const l = s.loan; for (const n of new Set([Math.min(50, l.left), l.left])) out.push({ label: n === l.left ? 'Вернуть всё' : `Вернуть ${n} $`, hint: `Осталось ${l.left} $, ${loanLate(s) ? 'срок вышел' : `срок до дня ${l.until}`}`, disabled: s.money < n, run: () => { payLoan(s, n); bar.line = s.loan ? '«Частями тоже красиво».' : '«Вот видите. А говорили, у вас нет принципов»'; } }); }
+    }
     if (s.drinks[c] !== s.day) out.push({ label: 'Угостить выпивкой', hint: '−3 $, репутация +2', disabled: s.money < 3, run: () => { s.money -= 3; s.drinks[c] = s.day; changeRep(s, C.faction, 2); bar.line = this.greet(c, false); } });
     return out;
   }

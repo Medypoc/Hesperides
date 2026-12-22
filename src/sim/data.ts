@@ -27,6 +27,7 @@ import forts from '../data/forts.json';
 import rivals from '../data/rivals.json';
 import gunners from '../data/gunners.json';
 import tales from '../data/tales.json';
+import news from '../data/news.json';
 import wilds from '../data/wilds.json';
 import chatter from '../data/chatter.json';
 import epilogue from '../data/epilogue.json';
@@ -161,6 +162,8 @@ export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; 
 export const TALES = tales.tales as unknown as Record<TaleId, Tale>;
 export const RIDERS = tales.riders as unknown as Record<RiderId, Reward & { name: string; line: string; arrive: string }>;
 export const WILDS = wilds;
+/** Новость двигает цены в одном городе на несколько дней. Слух о ней ходит раньше. */
+export const NEWS = news as unknown as { town: TownId; days: number; shift: Partial<Record<GoodId, number>>; rumor: string; text: string }[];
 export const CHATTER = chatter;
 export const EPILOGUE = epilogue as unknown as { endings: Record<string, { title: string; text: string }>; heroes: Line[][] };
 export const isPlace = (w: Who): w is PoiId => w in POIS;

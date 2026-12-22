@@ -35,6 +35,11 @@
  "eventMax": 100,
  "meet": { "first": [200, 700], "gap": [900, 1500], "most": 3, "rest": 2600 },
  "lurk": 35,
+ "news": { "chance": 0.6, "lead": [1, 2] }, "crownLevel": 3,
+ "credit": { "trips": 6, "over": 1.6, "daily": 28, "misses": 3 },
+ "loan": { "sums": [120, 260], "over": 1.4, "days": 6, "grow": 0.12, "level": 3 },
+ "order": { "pay": 1.5, "days": 3 }, "bribe": { "base": 14, "tier": 9, "reach": 95 },
+
  "weather": { "clear": [170, 330], "rain": [90, 170], "fog": [80, 140], "wet": { "road": 0.14, "track": 0.26, "grass": 0.24, "sand": 0.04, "mud": 0.42, "water": 0 } },
  "sight": { "day": 260, "dark": 95, "lit": 235, "shot": 170, "fog": 0.62, "rain": 0.2 }, "nightPay": 0.3,
 

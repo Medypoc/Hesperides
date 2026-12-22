@@ -1,9 +1,10 @@
 /** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
 import { STASH, active, addXp, ammoMax, buildSpec, changeRep, deed, give, has, keep, newVehicle, nightAt, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, canStow, fits, repack, stow, type Item, type ItemId, type Size } from './trunk';
 import { trimWorth, type Trim } from './gear';
 import { clamp } from './math';
+import { creditDay, running } from './ledger';
 import type { Rng } from './rng';
 
 const discount = (s: GameState) => repTier(s.rep.company).price * (1 + trait(s, 'price'));
@@ -17,7 +18,7 @@ export const perk = (s: GameState, f: FactionId) => (s.rep[f] >= 25 ? 0.85 : 1);
 /** Средняя цена: зависит от города и от того, сколько товара игрок недавно купил или продал. */
 export function midPrice(s: GameState, t: TownId, g: GoodId): number {
   const good = GOODS[g];
-  return good.base * good[t] * (1 + (s.market[t][g] ?? 0));
+  return good.base * good[t] * (1 + (s.market[t][g] ?? 0)) * running(s).reduce((n, k) => n * (NEWS[k.id]!.town === t ? 1 + (NEWS[k.id]!.shift[g] ?? 0) : 1), 1);
 }
 export function buyPrice(s: GameState, t: TownId, g: GoodId): number {
   return Math.max(1, Math.round(midPrice(s, t, g) * (1 + CFG.spread) * (has(s, 'haggle') ? 0.96 : 1) * Math.max(1, discount(s))));
@@ -211,13 +212,15 @@ export const vehiclePrice = (s: GameState, k: VehicleKind) => Math.round(VEHICLE
 export function buyVehicle(s: GameState, k: VehicleKind): boolean {
   const p = vehiclePrice(s, k);
   if (s.money < p || s.garage.some((v) => v.kind === k)) return false;
-  s.money -= p;
+  s.money -= p; if (k === 'medium') s.lease = null; addVehicle(s, k); return true;
+}
+/** Ставит новую машину в гараж и сажает вас за руль. */
+export function addVehicle(s: GameState, k: VehicleKind) {
   const v = newVehicle(k);
   v.ammo.mg = 160; v.fuel = Math.min(v.fuel, 30); while (v.guns.length < buildSpec(v).guns) v.guns.push(null);
   s.garage.push(v);
   switchVehicle(s, s.garage.length - 1);
   if (k === 'medium' && !s.stats.secondsToMule) s.stats.secondsToMule = s.stats.seconds;
-  return true;
 }
 export function switchVehicle(s: GameState, i: number): boolean {
   const v = s.garage[i];
@@ -240,7 +243,7 @@ export const dueSum = (s: GameState) => Math.min(Math.round(CFG.debtPayment * (h
 export function newDay(s: GameState) {
   s.day++;
   for (const t of keys(TOWNS)) for (const g of keys(GOODS)) if (s.market[t][g]) s.market[t][g]! *= 1 - CFG.saturationRecovery;
-  if (s.debt > 0) s.dueDays++;
+  if (s.debt > 0) s.dueDays++; creditDay(s);
 }
 /** Списание долга в конторе при въезде. Не хватило денег: просрочка, а платёж ждёт следующего раза. */
 export function collectDebt(s: GameState): { result: 'none' | 'paid' | 'late'; sum: number } {
@@ -261,7 +264,8 @@ const LOADS: [string, string][] = [
   ['Пианино губернатора', 'Расстроено. Дорога его не исправит.'],
 ];
 export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
-  const big = specOf(s).grid[0] >= 7, to = otherTown(t), pay = (n: number) => Math.round(n * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
+  // Из форта возят в любую сторону, а в форт зовут тех, кто уже показал себя.
+  const big = specOf(s).grid[0] >= 7, to: TownId = t === 'crown' && rng.chance(0.5) ? 'wells' : otherTown(t), pay = (n: number) => Math.round(n * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
   const base = (c: Omit<Contract, 'id' | 'from'>): Contract => ({ id: s.nextId++, from: t, ...c });
   const list: Contract[] = [];
   const dest = TOWNS[to].name;
@@ -281,6 +285,9 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
   if (s.level >= CFG.classLevel && repTier(s.rep.company).contracts) list.push(rng.chance(0.5)
     ? base({ type: 'express', cls: 'light', to, title: rng.pick(['Сыворотка для лазарета', 'Чертежи под сиденьем', 'Живые почтовые голуби']), text: 'Нужна лёгкая машина: ехать быстро и никого не дожидаться.', item: 'packet', pay: pay(rng.int(112, 128)), xp: 80, timeLeft: 235 })
     : base({ type: 'delivery', cls: 'heavy', to, title: rng.pick(['Турбина для насосной', 'Колокол для часовни', 'Сейф без ключа']), text: 'Нужна тяжёлая машина: лёгкую этот груз раздавит вместе с водителем.', item: 'bulky', pay: pay(rng.int(176, 200)), xp: 110 }));
+  if (t !== 'crown' && s.level >= CFG.crownLevel && repTier(s.rep.company).contracts) list.push(rng.chance(0.5)
+    ? base({ type: 'delivery', to: 'crown', title: rng.pick(['Мундиры для гарнизона', 'Чайный сервиз, хрупко', 'Флаги, двадцать штук']), text: 'Британцы платят хорошо, потому что дорога к ним плохая.', item: big ? 'bulky' : 'crate', pay: pay(big ? rng.int(158, 178) : rng.int(92, 106)), xp: big ? 105 : 80 })
+    : base({ type: 'express', to: 'crown', title: 'Депеша в форт', text: 'Пакет с сургучом. Если опоздать, его прочтут без уважения.', item: 'packet', pay: pay(rng.int(98, 112)), xp: 85, timeLeft: 330 }));
   list.push(base({ type: 'duty', to, title: 'Дежурный рейс', text: 'Мешок казённых бумаг. Платят мало, зато Компания заправит 12 литров и залатает машину в долг.', item: 'sack', pay: 26, xp: 30 }));
   return list;
 }
