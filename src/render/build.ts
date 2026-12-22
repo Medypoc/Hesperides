@@ -3,6 +3,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+/** Крона между камерой и машиной редеет точками, чтобы лес не прятал игрока. eye и car двигает View. */
+export const CANOPY = { eye: { value: new THREE.Vector3() }, car: { value: new THREE.Vector3() } };
+export const leafy = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+leafy.onBeforeCompile = (s) => {
+  Object.assign(s.uniforms, CANOPY);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 spot = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nspot = instanceMatrix * spot;\n#endif\nvSpot = (modelMatrix * spot).xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;\nuniform vec3 eye;\nuniform vec3 car;').replace('void main() {', 'void main() {\nvec3 ray = car - eye; float along = clamp(dot(vSpot - eye, ray) / dot(ray, ray), 0.0, 0.94), off = distance(vSpot, eye + ray * along);\nif (off < 4.2 && off < 1.4 + 2.8 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711, 0.00584))))) discard;');
+};
 const col = new THREE.Color();
 
 export class Builder {
@@ -34,6 +42,17 @@ export class Builder {
     for (let i = 1; i < n - 1; i++) { tri(P(0, -1), P(i, -1), P(i + 1, -1)); tri(P(0, 1), P(i + 1, 1), P(i, 1)); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return this.put(g, 0, 0, 0, c);
   }
+  /** Тело по поперечным сечениям вдоль z: [z, низ, верх, полуширина внизу, полуширина вверху]. Из него собраны суда и лодки. */
+  loft(cuts: [number, number, number, number, number][], c: number): this {
+    const v: number[] = [], ring = ([z, y0, y1, a, b]: [number, number, number, number, number]) => [[-a, y0, z], [a, y0, z], [b, y1, z], [-b, y1, z]], tri = (...p: number[][]) => { for (const q of p) v.push(...q); };
+    for (let k = 1; k < cuts.length; k++) { const p = ring(cuts[k - 1]!), q = ring(cuts[k]!); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tri(p[i]!, p[j]!, q[j]!); tri(p[i]!, q[j]!, q[i]!); } }
+    const a = ring(cuts[0]!), b = ring(cuts[cuts.length - 1]!); tri(a[0]!, a[2]!, a[1]!); tri(a[0]!, a[3]!, a[2]!); tri(b[0]!, b[1]!, b[2]!); tri(b[0]!, b[2]!, b[3]!);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return this.put(g, 0, 0, 0, c);
+  }
+  /** Поворачивает всё, что уже собрано. */
+  turn(rx: number, ry: number, rz: number): this { const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)); for (const p of this.parts) p.applyMatrix4(m); return this; }
+  /** Опускает собранное, например в песок. */
+  drop(y: number): this { for (const p of this.parts) p.translate(0, -y, 0); return this; }
   /** Крыло дугой над колесом. */
   arc(x: number, y: number, z: number, r: number, w: number, from: number, to: number, n: number, c: number, t = 0.06): this {
     for (let i = 0; i < n; i++) { const a = from + ((to - from) * (i + 0.5)) / n, len = (2 * r * Math.sin(Math.abs(to - from) / n / 2)) * 1.12; this.box(w, t, len, x, y + Math.sin(a) * r, z + Math.cos(a) * r, c, Math.PI / 2 - a); }

@@ -4,15 +4,17 @@ import { LANDS } from '../sim/lands';
 import { flat, Builder } from './build';
 import { CELL, type Terrain } from '../sim/terrain';
 import { smooth } from '../sim/math';
-import { TOWNS, POIS } from '../sim/data';
+import { TOWNS, POIS, type TownId } from '../sim/data';
 import { Rng } from '../sim/rng';
 import { Scatter } from './scatter';
 
 const hex = (h: number) => new THREE.Color(h);
-const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAIN2 = hex(0xc9ad62), SAND = hex(0xcfc09a), MUD = hex(0x6a5238), ROCK = hex(0x7f8589), SNOW = hex(0xc9d2d4), DEEP = hex(0x4c6a69), YARD = hex(0xa08c6b), BURNT = hex(0x5b4b40), BANK = hex(0x7f9150), SOIL = hex(0x7a5c3e);
+const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAIN2 = hex(0xc9ad62), SAND = hex(0xcfc09a), MUD = hex(0x6a5238), ROCK = hex(0x7f8589), SNOW = hex(0xc9d2d4), DEEP = hex(0x4c6a69), BURNT = hex(0x5b4b40), BANK = hex(0x7f9150), SOIL = hex(0x7a5c3e);
 /** Нагорье: на севере красная глина и охра, на юге тёмная хвоя. */
 const CLAY = hex(0xa5583a), CLAY2 = hex(0xb96b43), OCHRE = hex(0xc08a50), MOSS = hex(0x5f7a4c), MOSS2 = hex(0x728a55), CLIFF = hex(0x8a5040);
 
+/** Земля в городах: брусчатка порта, пыль и нефть промысла, серый щебень форта, красная глина, стриженый газон. */
+const STREET: Record<TownId, [THREE.Color, THREE.Color]> = { port: [hex(0x8d8b84), hex(0x7d7c78)], wells: [hex(0xa88a5c), hex(0x6f5a42)], crown: [hex(0xaaa796), hex(0x9a988a)], copper: [hex(0xa64f32), hex(0x7c4334)], evergreen: [hex(0x6f9c52), hex(0x7aa85a)] };
 /** Выжженный круг у дерева на нагорье. */
 const OLD = { x: LANDS.high.x + LANDS.high.scenery.tree!.x, z: LANDS.high.z + LANDS.high.scenery.tree!.z };
 export function groundColor(t: Terrain, x: number, z: number, slope: number, out: THREE.Color): THREE.Color {
@@ -27,7 +29,7 @@ export function groundColor(t: Terrain, x: number, z: number, slope: number, out
   if (h > 88) out.lerp(SNOW, smooth(88, 108, h));
   const rv = t.riverDist(x, z); if (rv < 34) out.lerp(BANK, smooth(34, 12, rv) * 0.75); if (rv < 9) out.lerp(MUD, smooth(9, 5, rv) * 0.7);
   for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2) out.lerp(SOIL, 0.75); }
-  for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(YARD, smooth(84, 52, q) * 0.85); }
+  for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(n > 0.25 ? STREET[id][1] : STREET[id][0], id === 'evergreen' ? smooth(108, 96, q) * 0.9 : smooth(92, 62, q) * 0.9); }
   const O = high ? OLD : POIS.grove, g = Math.hypot(O.x - x, O.z - z); if (g < 34) out.lerp(high ? BURNT : BANK, smooth(34, 24, g));
   return out;
 }

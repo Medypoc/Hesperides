@@ -31,7 +31,7 @@ export class Fx {
   }
   /** Щепки и листья от сломанного предмета летят по ходу машины. */
   chips(p: { x: number; y: number; z: number }, v: { x: number; z: number }, kind: string) {
-    const c = kind === 'bush' || kind === 'reeds' ? [0x6f7a3c, 0x55643a] : kind === 'tree' || kind === 'pine' ? [0x99924a, 0x65503c, 0x3c6e5e] : kind === 'hay' ? [0xd0b050, 0xb8963c] : kind === 'rock' || kind === 'stone' ? [0x7a807b, 0x5d625f] : [0x8a6644, 0xa5835a, 0x5d4636], n = kind === 'bush' || kind === 'reeds' ? 7 : 16, up = kind === 'pole' || kind === 'tree' || kind === 'pine' ? 3 : 0;
+    const c = ['bush', 'reeds', 'hedge', 'topiary'].includes(kind) ? [0x6f7a3c, 0x55643a] : ['tree', 'pine', 'fir', 'oak'].includes(kind) ? [0x99924a, 0x65503c, 0x3c6e5e] : kind === 'hay' ? [0xd0b050, 0xb8963c] : kind === 'rock' || kind === 'stone' ? [0x7a807b, 0x5d625f] : [0x8a6644, 0xa5835a, 0x5d4636], n = kind === 'bush' || kind === 'reeds' ? 7 : 16, up = kind === 'pole' || ['tree', 'pine', 'fir', 'oak', 'deadtree'].includes(kind) ? 3 : 0;
     for (let i = 0; i < n; i++) this.add(p.x + (R() - 0.5) * 1.2, p.y + R() * up, p.z + (R() - 0.5) * 1.2, { color: c[i % c.length]!, vx: v.x * (0.4 + R() * 0.6) + (R() - 0.5) * 5, vy: 2 + R() * 5, vz: v.z * (0.4 + R() * 0.6) + (R() - 0.5) * 5, size: 0.14 + R() * 0.26, life: 0.7 + R() * 0.6, g: 14 });
   }
   smoke(x: number, y: number, z: number, dark: boolean, size = 0.7) { this.add(x + (R() - 0.5) * 0.3, y, z + (R() - 0.5) * 0.3, { color: dark ? 0x3a3a3a : 0xd9d5ca, vx: 0.8 + R() * 0.7, vy: 1.8 + R() * 1.4, vz: (R() - 0.5) * 0.7, size: size * 0.8, grow: size * 1.1, life: 1 + R() * 0.7, soft: dark ? 0.5 : 0.34 }); }

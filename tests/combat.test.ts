@@ -13,6 +13,8 @@ function arena(car: Partial<VehicleState> & { kind?: OwnKind }, foe: VehicleKind
   const g = new Game(RAPIER, s, 7); g.bandits = false; const r = g.terrain.roads[0]!.pts, a = r[300]!, b = r[300 + Math.round(d / 4)]!, yaw = Math.atan2(b.x - a.x, b.z - a.z); g.player.place(a.x, a.z, yaw, g.terrain);
   const n = g.spawnNpc(foe, o.faction ?? 'bandits', a.x + Math.sin(yaw) * d, a.z + Math.cos(yaw) * d, yaw, o.mood ?? 'parked', 1, { tier: 0, role: o.role });
   const run = (sec: number, c: Partial<Controls> | (() => Partial<Controls>)) => { for (let i = 0; i < sec * 60; i++) { if (g.dialog) g.answer(g.dialog.options.length - 1); g.step({ ...idle(), aim: { ...n.v.pos }, ...(typeof c === 'function' ? c() : c) }); } };
+  // Площадка без леса: тут меряют машины и орудия, а не объезд деревьев.
+  g.terrain.props.forEach((p, i) => { if (Math.hypot(p.x - a.x, p.z - a.z) < 170) g.brittle.smash(i, { x: 0, y: 0, z: 0 }); }); g.drain();
   run(0.5, { handbrake: true }); return { g, n, run };
 }
 

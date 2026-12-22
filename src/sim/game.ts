@@ -57,9 +57,12 @@ export interface Npc { v: Vehicle; brain: Brain }
 const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> = {
   pine: (s) => [0.35 * s, 3, 0.35 * s], tree: (s) => [0.4 * s, 3, 0.4 * s], rock: (s) => [1.0 * s, 0.9 * s, 0.9 * s],
   house: (s) => [4 * s, 3.2, 3.2 * s], shed: (s) => [2.6 * s, 2, 2.2 * s], warehouse: (s) => [6 * s, 3.4, 4 * s], tank: (s) => [3 * s, 3, 3 * s],
-  derrick: () => [2.2, 6, 2.2], crane: () => [1.8, 6, 1.8], lighthouse: () => [3, 10, 3], barn: () => [5, 3.4, 4], tent: () => [1.6, 1.4, 1.6], goldtree: () => [0.6, 3, 0.6], airship: () => [3.6, 4, 13],
+  derrick: () => [2.2, 6, 2.2], crane: () => [1.8, 6, 1.8], lighthouse: () => [3, 10, 3], barn: () => [5, 3.4, 4], tent: () => [1.6, 1.4, 1.6], goldtree: () => [0.6, 3, 0.6], airship: () => [4.6, 5, 14],
   tower: (s) => [2.4 * s, 6, 2.4 * s], church: () => [4, 6, 7], saloon: () => [6, 4, 4.5], fountain: () => [2.6, 1, 2.6], stall: () => [1.7, 1.3, 1.1], crates: () => [1.3, 1, 1.1], barrels: () => [1, 0.8, 0.8], lamp: () => [0.18, 2.5, 0.18], pole: () => [0.2, 4, 0.2],
   hay: () => [1.2, 0.9, 1.2], windpump: () => [1, 5, 1], ruin: () => [3.2, 1.2, 0.5], cow: () => [0.4, 0.7, 0.9], sign: () => [0.2, 1.5, 0.2], billboard: () => [2.8, 3, 0.25], cart: () => [1, 0.8, 1.7], mill: () => [3, 6, 3], chapel: () => [2.6, 4, 4], sandbags: () => [3.4, 0.6, 0.6],
+  fir: (s) => [0.6 * s, 5, 0.6 * s], oak: (s) => [0.85 * s, 5, 0.85 * s], deadtree: () => [0.4, 3, 0.4], stump: () => [0.9, 0.7, 0.9], log: () => [4.4, 0.8, 0.7], crag: (s) => [2.7 * s, 4.5 * s, 2.5 * s], cairn: () => [0.9, 1.2, 0.8], totem: () => [0.7, 3, 0.7], traction: () => [1.4, 1.7, 2.6],
+  terrace: () => [3.95, 5, 3.6], clocktower: () => [2.6, 9, 2.6], cargo: () => [2.4, 1.9, 1.3], boat: () => [1.1, 0.9, 2.9], falsefront: () => [3.9, 3, 4.6], pumpjack: () => [1.1, 2.5, 3.5], cottage: () => [3.8, 3.4, 3.2], barrack: () => [7.6, 2.8, 3.6], rampart: () => [6.1, 2.9, 1.2], bastion: () => [3.8, 5, 3.8], cannon: () => [0.9, 0.8, 1.6],
+  adobe: (s) => [3.9 * s, 3, 3.3 * s], smelter: () => [7.6, 4, 4], slag: (s) => [4 * s, 1.8, 3.2 * s], trolley: () => [0.8, 0.9, 3.6], villa: () => [4.2, 4, 3.4], gazebo: () => [3.2, 2.6, 3.2], glasshouse: () => [6.1, 2.5, 3.1],
   shell: () => [4.6, 2.2, 2.9], lair: () => [4.8, 2.1, 3.3], palisade: () => [3.4, 1.5, 0.3], lookout: () => [1.4, 4, 1.4],
   hulk: () => [0.95, 0.8, 1.9], minehead: () => [3, 5, 3], face: () => [0.9, 2, 0.8], wreckship: () => [15, 5, 4.4], station: () => [2.4, 2, 2.4], circus: () => [7, 4, 7], wagon: () => [1.7, 2, 7], cabin: () => [3, 2, 2.6], mast: () => [0.9, 9, 0.9], steamtank: () => [2, 1.7, 3.4], stone: () => [0.4, 0.4, 0.4],
 };
@@ -321,10 +324,11 @@ export class Game {
     const far = best === this.player && v.faction === 'bandits' ? this.weather.reach * (me?.sure ? 1.5 : 1) : 260, ok = !!best && dist2(v.pos, best.pos) < far; if (me) me.sure = ok; return ok ? best : null;
   }
   /** Доля свободного пути по направлению, 1 означает, что преграды нет. */
-  obstacle(v: Vehicle, yaw: number, reach: number): number {
-    const from = { x: v.pos.x, y: v.pos.y + 0.5, z: v.pos.z }, dir = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
-    const h = this.world.castRay(new this.api.Ray(from, dir), reach, true, undefined, undefined, undefined, v.body);
-    return h && h.collider.parent()?.handle !== this.player.body.handle ? h.timeOfImpact / reach : 1;
+  obstacle(v: Vehicle, yaw: number, reach: number, off = 0): number {
+    const from = { x: v.pos.x + Math.cos(yaw) * off, y: v.pos.y + 0.5, z: v.pos.z - Math.sin(yaw) * off }, dir = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
+    const h = this.world.castRayAndGetNormal(new this.api.Ray(from, dir), reach, true, undefined, undefined, undefined, v.body);
+    // Пологий подъём впереди не препятствие.
+    return h && h.normal.y < 0.6 && h.collider.parent()?.handle !== this.player.body.handle ? h.timeOfImpact / reach : 1;
   }
 
   // ---------- шаг ----------
@@ -538,7 +542,8 @@ export class Game {
     }
     // Ворота и громадины сами не вздрагивают: удар по ним считаем от того, кто бьёт.
     if (other?.rail) this.wound(other, (dv - 2.2) * 8 * RAMS[v.state.ram].deal * Math.sqrt(v.mass / 1500) * (v === this.player && has(this.state, 'ramming') ? 1.45 : 1), 'front', other.toLocal(v.pos), 1, v, v.pos, 'crash');
-    this.wound(v, (dv - 2.2) * (other ? 7.5 : 4.4) * soft, side, { x: push.x, y: 0.2, z: push.z }, part, other, v.pos, 'crash');
+    // Дерево на обочине наказывает, но не убивает с одного раза.
+    this.wound(v, other ? (dv - 2.2) * 7.5 * soft : Math.min((dv - 2.2) * 4.4 * soft, v.spec.hp * 0.4), side, { x: push.x, y: 0.2, z: push.z }, part, other, v.pos, 'crash');
   }
   /** Полторы секунды после белого флага не в счёт: пули уже летели. */
   private betrays(n: Npc) { return n.brain.truce !== undefined && this.tick - n.brain.truce > 90; }

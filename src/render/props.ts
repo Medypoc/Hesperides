@@ -1,11 +1,14 @@
 /** Предметы мира. Каждый вид рисуется россыпью: рядом подробно, вдали проще или никак. */
 import * as THREE from 'three';
-import { Builder, flat } from './build';
+import { Builder, flat, leafy } from './build';
+import { HOUSES } from './houses';
 import { C } from './palette';
+import { WOODS, WOODS_FAR } from './woods';
 import { type Prop, type PropKind, type Terrain } from '../sim/terrain';
 import { Scatter, type Style } from './scatter';
 
-const make: Record<PropKind, () => Builder> = {
+const make: Partial<Record<PropKind, () => Builder>> = {
+  ...WOODS, ...HOUSES,
   pine: () => new Builder().cyl(0.22, 0.34, 2, 0, 1, 0, 0x5d4636, 5).cone(1.9, 3, 0, 3, 0, 0x2f5a50, 6).cone(1.4, 2.6, 0.1, 4.9, 0, 0x376658, 6, 0, 0.5).cone(0.8, 2, 0, 6.6, 0, 0x437565, 6),
   tree: () => new Builder().cyl(0.2, 0.36, 2.6, 0, 1.3, 0, 0x65503c, 5).ball(1.9, 0, 3.8, 0, 0x8d8a3c, 1, 0.8, 1).ball(1.3, 1, 4.6, 0.5, 0xa39a45, 1, 0.8, 1).ball(1.1, -0.9, 4.4, -0.5, 0x7b7c38),
   bush: () => new Builder().ball(0.7, 0, 0.35, 0, 0x6f7a45, 1.2, 0.7, 1).ball(0.45, 0.6, 0.3, 0.3, 0x82874a, 1, 0.8, 1),
@@ -17,12 +20,10 @@ const make: Record<PropKind, () => Builder> = {
   derrick: () => { const b = new Builder(); for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) b.cyl(0.1, 0.16, 13.2, x * 1.2, 6.4, z * 1.2, 0x5a4636, 4, -z * 0.13, 0, x * 0.13); for (let i = 0; i < 4; i++) { const s = 3.6 - i * 0.8, y = 1.5 + i * 3.1; b.box(s, 0.16, 0.16, 0, y, s / 2, 0x6e5642).box(s, 0.16, 0.16, 0, y, -s / 2, 0x6e5642).box(0.16, 0.16, s, s / 2, y, 0, 0x6e5642).box(0.16, 0.16, s, -s / 2, y, 0, 0x6e5642); } return b.box(1.4, 0.6, 1.4, 0, 13, 0, C.rust).cyl(0.25, 0.25, 12, 0, 6, 0, C.iron, 6); },
   crane: () => new Builder().box(3, 1.2, 3, 0, 0.6, 0, C.iron).box(0.9, 11, 0.9, 0, 6, 0, 0x9c6b2e).box(12, 0.7, 0.7, -4, 11.4, 0, 0x9c6b2e).box(2, 1.4, 1.6, 2.2, 10.6, 0, C.iron).cyl(0.05, 0.05, 6, -9, 8.4, 0, C.dark, 4).box(1.6, 1.4, 1.6, -9, 5, 0, C.wood),
   lighthouse: () => new Builder().cyl(2.3, 3.3, 14, 0, 7, 0, C.bone, 10).cyl(2.62, 2.8, 2.6, 0, 8.6, 0, 0xa84433, 10).cyl(3, 3, 0.4, 0, 14.2, 0, C.iron, 10).cyl(1.6, 1.6, 2.2, 0, 15.4, 0, C.glass, 8).cone(2.2, 1.8, 0, 17.4, 0, 0xa84433, 8),
-  airship: () => { const b = new Builder().ball(5.2, 0, 3.2, -9, 0xb5ab95, 1, 0.8, 1.7, 1).box(2.2, 2.2, 7, 1, 1, 6, C.wood, 0, 0.1, 0.2); for (let i = 0; i < 6; i++) { const r = 5 - i * 0.45; b.put_ring(r, -2 + i * 3.2); } return b.box(0.3, 0.3, 19, 0, 8, 6, C.iron, 0.08).box(0.3, 5, 4, 0, 6, 15, 0xa84433, 0.3); },
   barn: () => new Builder().box(9.6, 4.6, 7.6, 0, 2.1, 0, 0x97493a).box(10.2, 0.3, 5, 0, 5.4, 2, 0x55504a, 0.66).box(10.2, 0.3, 5, 0, 5.4, -2, 0x4d4843, -0.66).box(9.4, 2.4, 3.2, 0, 5, 0, 0x86402f).box(3, 3.2, 0.15, 0, 1.4, 3.85, 0xd8cdb4),
   goldtree: () => new Builder().cyl(0.4, 0.8, 4.4, 0, 2.2, 0, 0x4d3a34, 6, 0, 0, 0.08).cyl(0.16, 0.3, 3, 1.1, 4.4, 0, 0x4d3a34, 5, 0, 0, -0.8).cyl(0.16, 0.3, 3, -1.1, 4.6, 0.3, 0x4d3a34, 5, 0.3, 0, 0.8).ball(1.5, 2.2, 5.6, 0, 0xb68c2e, 1.2, 0.6, 1).ball(1.6, -2, 5.9, 0.6, 0xc79a34, 1.2, 0.6, 1).ball(1.7, 0, 6.8, 0, 0xd8ab3d, 1.2, 0.6, 1),
   tent: () => new Builder().cone(2.2, 2.7, 0, 1.3, 0, 0x8a4434, 5).cyl(0.06, 0.06, 1.2, 0, 3, 0, C.wood, 4).box(0.05, 0.4, 0.7, 0, 3.4, 0.35, C.dark),
   pier: () => { const b = new Builder().box(70, 0.4, 7, -18, 2.4, 0, 0x7a6550); for (let i = 0; i < 11; i++) b.cyl(0.3, 0.3, 9, -50 + i * 6.6, -1.6, 3, 0x57473a, 5).cyl(0.3, 0.3, 9, -50 + i * 6.6, -1.6, -3, 0x57473a, 5); return b.box(3, 2, 2.4, -30, 3.6, 1, 0x8c5a3c).box(2.4, 1.6, 2.2, -26, 3.4, -1.4, 0x5b8a94); },
-  ship: () => new Builder().box(46, 5, 9, 0, 2, 0, 0x2b3436).cone(4.6, 9, 26, 2, 0, 0x2b3436, 4, 0, 0, -Math.PI / 2).box(46.4, 0.8, 9.3, 0, 0.2, 0, 0x9c3f30).box(16, 4, 7, -6, 6.2, 0, C.bone).box(10, 2.4, 6, -5, 9.2, 0, 0xd0c7b2).cyl(1.5, 1.7, 8, -9, 13, 0, 0xa84433, 8).cyl(1.5, 1.7, 8, -2, 13, 0, 0xa84433, 8).cyl(0.2, 0.3, 14, 14, 10, 0, C.wood, 5),
   fence: () => new Builder().box(6, 0.14, 0.1, 0, 0.9, 0, 0x8b7355).box(6, 0.14, 0.1, 0, 0.45, 0, 0x8b7355).box(0.18, 1.3, 0.18, -2.9, 0.6, 0, 0x6d5842).box(0.18, 1.3, 0.18, 0, 0.6, 0, 0x6d5842),
   tower: () => { const b = new Builder().cyl(2.3, 2.1, 3.4, 0, 9, 0, 0x8c5a3c, 10).cone(2.7, 1.6, 0, 11.4, 0, 0x4d4a48, 10).cyl(2.36, 2.36, 0.25, 0, 8.4, 0, C.iron, 10); for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) b.cyl(0.16, 0.2, 7.6, x * 1.6, 3.7, z * 1.6, 0x6d5842, 4); return b.box(3.4, 0.16, 0.16, 0, 3.6, 1.6, 0x6d5842).box(3.4, 0.16, 0.16, 0, 3.6, -1.6, 0x6d5842).cyl(0.2, 0.2, 7, 0, 3.6, 0, C.iron, 5); },
   church: () => new Builder().box(7, 5.4, 12, 0, 2.6, 0, 0xcfc6b0).box(4.8, 0.3, 12.8, 1.9, 6.5, 0, 0x4a5a60, 0, 0, -0.75).box(4.8, 0.3, 12.8, -1.9, 6.5, 0, 0x53646a, 0, 0, 0.75).box(4.4, 3, 11.8, 0, 6, 0, 0xc3b99f, 0, 0, Math.PI / 4).box(3, 11, 3, 0, 5.4, 6.4, 0xd8cfb8).cone(2.4, 5, 0, 13.3, 6.4, 0x4a5a60, 4, 0, Math.PI / 4).box(0.18, 1.8, 0.18, 0, 16.6, 6.4, C.brass).box(1, 0.18, 0.18, 0, 16.8, 6.4, C.brass).box(1.6, 2.6, 0.2, 0, 1.2, 7.95, 0x5a3a2c).cyl(0.8, 0.8, 0.2, 0, 7.4, 7.95, 0xe0c071, 8, Math.PI / 2),
@@ -47,7 +48,6 @@ const make: Record<PropKind, () => Builder> = {
   hulk: () => new Builder().box(1.7, 0.5, 3.6, 0, 0.6, 0, 0x7a4a38).box(1.5, 0.7, 1.2, 0, 1.1, -0.2, 0x6a4236).cyl(0.35, 0.35, 1.2, 0, 1, 1.2, 0x5b4a44, 7, Math.PI / 2).cyl(0.45, 0.45, 0.22, 0.95, 0.42, 1.1, 0x33302e, 8, 0, 0, Math.PI / 2).cyl(0.45, 0.45, 0.22, -0.95, 0.42, -1.2, 0x33302e, 8, 0, 0, Math.PI / 2).box(1.4, 0.1, 0.8, 0, 1.6, -0.3, 0x5a3a30, 0.2),
   minehead: () => { const b = new Builder().box(6, 4, 5, 0, 1.8, -1, 0x7a6550).box(6.8, 0.3, 6, 0, 4, -1, 0x55504a, 0.12).box(3, 3, 0.3, 0, 1.4, 1.6, 0x1d1a18); for (const s of [-1, 1]) b.box(0.4, 11, 0.4, s * 1.8, 5.5, 0, 0x5a4636, 0, 0, s * 0.09); return b.cyl(1.5, 1.5, 0.35, 0, 10.8, 0, C.iron, 10, 0, 0, Math.PI / 2).box(0.14, 0.14, 9, 0.7, 0.1, 6, C.iron).box(0.14, 0.14, 9, -0.7, 0.1, 6, C.iron).box(1.5, 0.9, 2, 0, 0.8, 5, 0x6a4236).ball(0.7, 0, 1.3, 5, 0xc0714a, 1, 0.6, 1.3); },
   face: () => new Builder().box(1.7, 4, 1.5, 0, 1.9, 0, 0x7d837c).box(1.9, 0.5, 1.7, 0, 3.1, 0.1, 0x6e746d).box(0.42, 1.2, 0.5, 0, 2.3, 0.85, 0x8a9088).box(1.1, 0.22, 0.2, 0, 1.3, 0.76, 0x4a4f4b).box(0.4, 0.26, 0.2, 0.48, 2.7, 0.78, 0x3b403c).box(0.4, 0.26, 0.2, -0.48, 2.7, 0.78, 0x3b403c),
-  wreckship: () => new Builder().box(28, 5, 8, 0, 2, 0, 0x6a3c30, 0.12, 0, 0.07).cone(4.3, 8, 17, 3, 0, 0x5f362c, 4, 0, 0, -Math.PI / 2 + 0.07).box(9, 3.4, 6, -7, 5.6, 0, 0xb5aa94, 0.12, 0, 0.07).cyl(1.2, 1.4, 6, -8, 9.6, -0.6, 0x8a4434, 8, 0.12).box(5, 2.4, 0.3, 4, 1.6, 4.4, 0x241d1a, 0.12).cyl(0.16, 0.24, 11, 7, 8, 0, C.wood, 5, 0.3, 0, -0.15),
   station: () => new Builder().box(4.2, 3, 4.2, 0, 1.4, 0, 0xd3cbb8).box(4.9, 0.3, 4.9, 0, 3, 0, 0x4a5a60).cyl(0.1, 0.1, 4, 1.4, 5, 1.4, C.iron, 5).box(2, 0.08, 0.08, 1.4, 6.8, 1.4, C.iron).ball(0.24, 0.4, 6.8, 1.4, 0xb3402a).ball(0.24, 2.4, 6.8, 1.4, 0xb3402a).box(1.1, 1.3, 1.1, -4, 1.6, 0, C.bone).cyl(0.08, 0.08, 1.2, -4, 0.5, 0, C.wood, 4),
   circus: () => { const b = new Builder().cyl(0.2, 0.2, 12, 0, 6, 0, C.wood, 5).box(0.08, 0.9, 1.8, 0, 11.4, 0.9, 0xb3402a); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; b.box(4, 3.2, 0.2, Math.sin(a) * 7.4, 1.5, Math.cos(a) * 7.4, i % 2 ? 0xb3402a : C.bone, 0, a); } return b.cyl(3.4, 8.2, 3, 0, 4.5, 0, 0xc4553f, 12).cone(3.5, 4, 0, 8, 0, C.bone, 12); },
   wagon: () => new Builder().box(3, 2.6, 13, 0, 2.2, 0, 0x2f5a50).box(3.3, 0.4, 13.4, 0, 3.7, 0, 0x4d4a48).box(3.06, 0.8, 10.6, 0, 2.7, 0, 0xe0c98a).box(3.1, 0.16, 13, 0, 1.7, 0, C.brass).cyl(0.6, 0.6, 3.1, 0, 0.55, 4.2, C.dark, 9, 0, 0, Math.PI / 2).cyl(0.6, 0.6, 3.1, 0, 0.55, 2.8, C.dark, 9, 0, 0, Math.PI / 2).cyl(0.6, 0.6, 3.1, 0, 0.55, -4.2, C.dark, 9, 0, 0, Math.PI / 2).cyl(0.6, 0.6, 3.1, 0, 0.55, -2.8, C.dark, 9, 0, 0, Math.PI / 2),
@@ -72,17 +72,13 @@ const make: Record<PropKind, () => Builder> = {
   palisade: () => { const b = new Builder(), r = (i: number) => { const s = Math.sin(i * 77.7) * 43758.5; return s - Math.floor(s); }; for (let i = 0; i < 8; i++) b.box(0.86, 2.5 + r(i) * 1.1, 0.14, (i - 3.5) * 0.84, 1.2 + r(i) * 0.4, r(i + 9) * 0.16, [0x6a4a36, 0x8a5a42, 0x5a5550, 0x6f7a5c][Math.floor(r(i + 20) * 4)]!, 0, 0, (r(i + 30) - 0.5) * 0.16); return b.box(7, 0.18, 0.14, 0, 0.9, -0.16, C.wood).box(7, 0.18, 0.14, 0, 2, -0.16, C.wood).cone(0.1, 1.2, -2, 2.6, 0.6, C.bone, 4, 0.9).cone(0.1, 1.2, 1.4, 2.4, 0.6, C.bone, 4, 0.9).cyl(0.5, 0.5, 0.3, 2.6, 0.5, 0.35, C.tyre, 8, Math.PI / 2); },
   lookout: () => { const b = new Builder(); for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) b.cyl(0.13, 0.17, 7.4, x * 1.15, 3.5, z * 1.15, 0x5d4636, 4, -z * 0.06, 0, x * 0.06); return b.box(3.2, 0.2, 3.2, 0, 6.2, 0, C.wood).box(3.2, 0.9, 0.12, 0, 6.8, 1.55, 0x8a5a42).box(3.2, 0.9, 0.12, 0, 6.8, -1.55, 0x6a4a36).box(0.12, 0.9, 3.2, 1.55, 6.8, 0, 0x5a5550).box(3.8, 0.16, 3.8, 0, 8.8, 0, 0x7c4632, 0.1, 0, 0.06).cyl(0.07, 0.07, 2.6, 1.4, 7.6, 1.4, C.wood, 4).cyl(0.07, 0.07, 2.6, -1.4, 7.6, -1.4, C.wood, 4).box(0.14, 0.14, 3, 0, 2.6, 1.3, C.wood, 0.8).box(0.05, 0.9, 1.5, 1.5, 9.8, 0.7, 0xb3402a).cyl(0.05, 0.05, 2, 1.5, 9.5, 0, C.wood, 4); },
 };
-declare module './build' { interface Builder { put_ring(r: number, z: number): Builder } }
-Builder.prototype.put_ring = function (r: number, z: number) {
-  for (let i = 0; i < 9; i++) { const a = -0.5 + (i / 8) * (Math.PI + 1); this.box(0.28, 0.28, r * 0.56, Math.cos(a) * r, 3 + Math.sin(a) * r, z, 0x6c6a62, 0, Math.PI / 2, 0); }
-  return this;
-};
-
-const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring']);
+const LEAFY = new Set<PropKind>(['fir', 'oak', 'pine', 'tree']);
+const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring', 'campfire', 'stump']);
 /** Мелочь вдали не разглядеть: дальше этих расстояний её нет. */
-const RANGE: Partial<Record<PropKind, number>> = { bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, person: 230, barrels: 260, crates: 280, cross: 220, bones: 160, sign: 260, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520 };
+const RANGE: Partial<Record<PropKind, number>> = { bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, person: 230, barrels: 260, crates: 280, cross: 220, bones: 160, sign: 260, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520, stump: 200, log: 300, campfire: 170, cairn: 330, boat: 300, cargo: 420, cannon: 260, trolley: 300, topiary: 260, hedge: 420, traction: 380 };
 /** Издалека дерево это ствол и два объёма. */
 const FAR: Partial<Record<PropKind, () => Builder>> = {
+  ...WOODS_FAR,
   pine: () => new Builder().cone(1.9, 4.6, 0, 3.4, 0, 0x2f5a50, 4).cone(1.2, 3.4, 0, 6, 0, 0x3c6e5e, 4),
   tree: () => new Builder().cyl(0.24, 0.3, 2.6, 0, 1.3, 0, 0x65503c, 3).cone(1.9, 2, 0, 5, 0, 0x99924a, 5).cone(1.9, 1.6, 0, 3.3, 0, 0x86833c, 5, Math.PI),
   rock: () => new Builder().cone(1.5, 1.7, 0, 0.6, 0, 0x7a807b, 5),
@@ -92,11 +88,11 @@ export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; hi
   const place: number[] = [], by = new Map<PropKind, Scatter>(); for (const p of t.props) { const l = kinds.get(p.kind); place.push(l?.length ?? 0); if (l) l.push(p); else kinds.set(p.kind, [p]); }
   for (const [kind, list] of kinds) {
     const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (FAR[kind]) style.far = FAR[kind]!().geo();
-    const one = new Scatter(root, make[kind]().geo(), flat, list, (i, m, c) => {
+    const one = new Scatter(root, make[kind]!().geo(), LEAFY.has(kind) ? leafy : flat, list, (i, m, c) => {
       const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Люди одеты по-разному, посевы двух видов, дома чуть отличаются краской.
-      if (kind === 'person') c.setHSL([0.02, 0.1, 0.52, 0.12, 0.3][Math.floor(p.tint * 4.99)]!, 0.4, 0.5); else if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
+      if (kind === 'person') c.setHSL([0.02, 0.1, 0.52, 0.12, 0.3][Math.floor(p.tint * 4.99)]!, 0.4, 0.5); else if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else if (kind === 'terrace') c.setHSL([0.04, 0.08, 0.02, 0.1][Math.floor(p.tint * 3.99)]!, 0.3, 0.72 + (p.tint * 7 % 1) * 0.2); else if (kind === 'falsefront') c.setHSL([0.09, 0.03, 0.12, 0.45][Math.floor(p.tint * 3.99)]!, 0.28, 0.8); else if (kind === 'villa') c.setHSL([0.12, 0.55, 0.02, 0.14][Math.floor(p.tint * 3.99)]!, 0.35, 0.92); else if (kind === 'fir' || kind === 'oak') c.setHSL(0.12 + p.tint * 0.12, 0.16, 0.66 + (p.tint * 5 % 1) * 0.3); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
     }, style); out.push(one); by.set(kind, one);
   }
   // Телеграфные провода между столбами.

@@ -11,7 +11,7 @@ import { buildGround, Water, type Ground } from './ground';
 import { buildProps } from './props';
 import { Fx } from './fx';
 import { VehicleView, lookOf, type Look } from './vehicles';
-import { Builder } from './build';
+import { Builder, CANOPY } from './build';
 import { GiantView } from './giants';
 import { GuardView } from './guard';
 import { Rain, sceneModel } from './scenes';
@@ -178,7 +178,7 @@ export class View {
     } else {
       const pitch = (50 * Math.PI) / 180, D = this.zoom * Math.max(1, 1.3 / this.cam.aspect); this.cam.fov = 30; this.cam.position.set(this.focus.x + r(), y + Math.sin(pitch) * D + r(), this.focus.z + Math.cos(pitch) * D); this.cam.lookAt(this.focus);
     }
-    this.cam.updateProjectionMatrix(); this.first = false;
+    this.cam.updateProjectionMatrix(); this.first = false; CANOPY.eye.value.copy(this.cam.position); CANOPY.car.value.set(x, y + 1.2, z);
   }
   private light() {
     const t = this.g.state.time; let i = 0; while (i < SKY.length - 2 && SKY[i + 1]![0] < t) i++;

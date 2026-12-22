@@ -33,12 +33,12 @@ export function steerTo(g: Game, v: Vehicle, b: Brain, x: number, z: number, spe
   b.think -= dt;
   if (b.think <= 0) {
     b.think = 0.12;
-    const reach = clamp(Math.abs(v.speed) * 1.1, 7, 24);
-    const hit = (a: number) => g.obstacle(v, v.yaw + a, reach);
-    const mid = hit(0), l = hit(0.3), r = hit(-0.3);
-    b.feeler = mid + l + r < 2.95 ? (l === r ? (err >= 0 ? 0.9 : -0.9) : l > r ? 1 : -1) * (1.25 - Math.min(mid, l, r)) : 0;
+    const reach = Math.min(clamp(Math.abs(v.speed) * 1.1, 7, 24), Math.hypot(x - v.pos.x, z - v.pos.z) + 4);
+    // Два луча по ширине машины, на малом ходу уже, чтобы не теряться в тесном дворе: между толстыми стволами один луч посередине проходит, а крыло цепляет.
+    const wide = v.half[0] * (Math.abs(v.speed) > 7 ? 1.2 : 0.5), hit = (a: number) => Math.min(g.obstacle(v, v.yaw + a, reach, wide), g.obstacle(v, v.yaw + a, reach, -wide)), goal = clamp(err, -0.45, 0.45);
+    b.feeler = 0; if (hit(0) < 0.97 || (Math.abs(goal) > 0.1 && hit(goal) < 0.7)) { let top = -9; for (const a of DODGE) { const k = hit(a) - Math.abs(a - goal) * 0.22 - Math.abs(a) * 0.05; if (k > top) { top = k; b.feeler = a || 0.01; } } }
   }
-  c.steer = clamp(err * 2.4 + b.feeler * 1.6, -1, 1);
+  c.steer = clamp((b.feeler || err) * 2.4, -1, 1);
   const turnSlow = Math.abs(err) > 1 ? 0.55 : 1, want = speed * turnSlow * (b.feeler ? 0.7 : 1);
   c.throttle = v.speed < want ? 1 : v.speed > want + 4 ? -0.6 : 0;
   c.handbrake = Math.abs(err) > 1.5 && v.speed > 11;
@@ -47,6 +47,8 @@ export function steerTo(g: Game, v: Vehicle, b: Brain, x: number, z: number, spe
   return c;
 }
 
+/** Куда свернуть от препятствия, радианы от носа. */
+const DODGE = [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1];
 export function followRoad(g: Game, v: Vehicle, b: Brain, speed: number, dt: number): Controls {
   if (!b.road) {
     const n = g.terrain.nearestRoad(v.pos.x, v.pos.z, true);
