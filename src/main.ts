@@ -11,6 +11,7 @@ import * as storage from './platform/storage';
 import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
 import { idle } from './sim/vehicle';
+import type { GunId } from './sim/data';
 
 const say = (t: string) => { const e = document.getElementById('loadline'); if (e) e.textContent = t; };
 const breathe = () => new Promise((r) => setTimeout(r, 20));
@@ -32,12 +33,14 @@ async function boot() {
   const grab = () => { if (view.chase && !screens.open && g.mode === 'drive') input.lock(); };
   const act = (a: Action) => {
     if (a.startsWith('opt') && screens.open) return screens.key(+a[3]! - 1);
+    if (a === 'interact' && screens.open === 'loot') return screens.key(0);
     if (a === 'mute') { toasts.add(sound.toggle() ? 'Звук выключен' : 'Звук включён'); return; }
     if (screens.open === 'title') return;
     if (a === 'menu') return screens.escape();
     if (a === 'map') { if (screens.open === 'map') screens.escape(); else if (!screens.open) screens.show('map'); return; }
     if (a === 'skills') { if (screens.open === 'skills') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('skills'); return; }
     if (a === 'journal') { if (screens.open === 'journal') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('journal'); return; }
+    if (a === 'trunk') { if (screens.open === 'trunk') screens.escape(); else if (!screens.open) screens.show('trunk'); return; }
     if (screens.open) return;
     if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
     else if (a === 'opt1' || a === 'opt2') { const i = +a[3]! - 1; if (g.state.garage[g.state.active]!.guns[i]) g.guns[i] = !g.guns[i]; }
@@ -61,7 +64,11 @@ async function boot() {
       switch (e.type) {
         case 'toast': toasts.add(e.text, e.tone); break;
         case 'hit': hud.pop(e); view.fx.burst(e.pos, e.weak ? 4 : 7, e.weak ? 0xcfe0e0 : 0xffc65c, 6, 0.22, 0.35); if (e.own) view.shake = Math.min(1.3, view.shake + e.dmg * 0.035); break;
-        case 'shot': view.fx.add(e.pos.x, e.pos.y, e.pos.z, { color: 0xffe08a, size: e.gun === 'cannon' ? 1.7 : 0.6, life: 0.09 }); if (e.gun === 'cannon') { for (let i = 0; i < 6; i++) view.fx.smoke(e.pos.x + e.dir.x * i * 0.4, e.pos.y, e.pos.z + e.dir.z * i * 0.4, false, 0.6); view.shake = Math.max(view.shake, 0.45); } break;
+        case 'shot': {
+          const big = { mg: 0.6, hmg: 0.95, shotgun: 1.4, cannon: 1.7, rocket: 1.5 }[e.gun as GunId]; view.fx.add(e.pos.x, e.pos.y, e.pos.z, { color: 0xffe08a, size: big, life: 0.09 });
+          if (big > 1) { for (let i = 0; i < 6; i++) view.fx.smoke(e.pos.x + e.dir.x * i * 0.4 * (e.gun === 'rocket' ? -1 : 1), e.pos.y, e.pos.z + e.dir.z * i * 0.4 * (e.gun === 'rocket' ? -1 : 1), false, 0.6); if (e.own) view.shake = Math.max(view.shake, e.gun === 'cannon' ? 0.45 : 0.3); }
+          break;
+        }
         case 'dirt': view.fx.burst(e.pos, e.big ? 14 : 3, 0x8f7a58, e.big ? 7 : 3.5, e.big ? 0.6 : 0.25, 0.5, 12, 1.5); break;
         case 'boom': view.fx.boom(e.pos, e.size); view.shake = Math.min(1.5, view.shake + e.size * 0.7); break;
         case 'crash': view.fx.burst(e.pos, 8, 0xffc65c, 7, 0.25, 0.4); view.shake = Math.min(1.3, view.shake + e.power * 0.05); break;
@@ -69,9 +76,10 @@ async function boot() {
         case 'model': view.dirty = true; break;
         case 'save': save(); break;
         case 'defeat': screens.lose(e.text); break;
+        case 'ending': input.clear(); screens.show('ending'); break;
       }
     }
-    if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
+    if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'loot') { input.clear(); screens.show('loot'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
     hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && !input.pad);
     sound.step(g, controls.throttle); if (screens.open === 'town') podium.step(dt); else view.render(Math.min(1, acc / DT), dt); // В городе дорогу закрывает панорама, рисовать её незачем.
     hud.all = input.info;

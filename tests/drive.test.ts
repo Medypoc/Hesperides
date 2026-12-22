@@ -47,6 +47,6 @@ describe('рельеф', () => {
       expect(worst).toBeLessThan(0.35);
     }
     const c: Record<string, number> = {}; for (const p of t.props) c[p.kind] = (c[p.kind] ?? 0) + 1;
-    console.log(JSON.stringify(c), N, CELL, HALF, Math.min(...t.heights), Math.max(...t.heights));
+    console.log(JSON.stringify(c), N, CELL, HALF, t.heights.reduce((a, b) => Math.min(a, b)), t.heights.reduce((a, b) => Math.max(a, b)));
   });
 });

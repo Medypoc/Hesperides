@@ -1,4 +1,4 @@
-/** Земля, дороги, вода и трава. Сетка земли разбита на участки по 256 м. */
+/** Земля, дороги, вода и трава. Сетка земли разбита на участки по 256 м: камера отсекает далёкие. */
 import * as THREE from 'three';
 import { flat, Builder } from './build';
 import { CELL, CELLS, HALF, N, type Terrain } from '../sim/terrain';
@@ -11,14 +11,14 @@ const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAI
 
 export function groundColor(t: Terrain, x: number, z: number, slope: number, out: THREE.Color): THREE.Color {
   const h = t.height(x, z), d = x - t.shore(z), n = t.noise(x / 17, z / 17), m = t.noise(x / 70, z / 70);
-  const k = smooth(130, 520, d + m * 90);
+  const k = smooth(180, 1100, d + m * 160);
   out.copy(n > 0 ? COAST : COAST2).lerp(n > 0.1 ? PLAIN : PLAIN2, k);
   out.multiplyScalar(0.95 + m * 0.09);
   if (d < 52) out.lerp(SAND, smooth(52, 26, d));
   if (h < 0) out.lerp(DEEP, smooth(0, -3, h));
   if (t.mud(x, z) && d > 42) out.lerp(MUD, 0.8);
-  if (slope > 0.42 || h > 30) out.lerp(ROCK, Math.max(smooth(0.42, 0.7, slope), smooth(30, 44, h)));
-  if (h > 54) out.lerp(SNOW, smooth(54, 66, h));
+  if (slope > 0.42 || h > 52) out.lerp(ROCK, Math.max(smooth(0.42, 0.72, slope), smooth(52, 72, h)));
+  if (h > 88) out.lerp(SNOW, smooth(88, 108, h));
   const rv = t.riverDist(x, z); if (rv < 34) out.lerp(BANK, smooth(34, 12, rv) * 0.75); if (rv < 9) out.lerp(MUD, smooth(9, 5, rv) * 0.7);
   for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2) out.lerp(SOIL, 0.75); }
   for (const id of keys(TOWNS)) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(YARD, smooth(84, 52, q) * 0.85); }
@@ -27,8 +27,8 @@ export function groundColor(t: Terrain, x: number, z: number, slope: number, out
 }
 
 export function buildGround(t: Terrain): THREE.Group {
-  const root = new THREE.Group(), chunk = CELLS / 6, c = new THREE.Color();
-  for (let cj = 0; cj < 6; cj++) for (let ci = 0; ci < 6; ci++) {
+  const root = new THREE.Group(), n = 12, chunk = CELLS / n, c = new THREE.Color();
+  for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) {
     const pos = new Float32Array(chunk * chunk * 18), col = new Float32Array(chunk * chunk * 18); let o = 0;
     for (let j = cj * chunk; j < (cj + 1) * chunk; j++) for (let i = ci * chunk; i < (ci + 1) * chunk; i++) {
       const P = (a: number, b: number) => [a * CELL - HALF, t.heights[b * N + a]!, b * CELL - HALF] as const;
@@ -88,7 +88,7 @@ function riverMesh(t: Terrain): THREE.Mesh {
 function tufts(t: Terrain): THREE.Group {
   const root = new THREE.Group(), rng = new Rng(77), g = new Builder().cone(0.16, 0.7, 0, 0.3, 0, 0xffffff, 3, 0.2).cone(0.13, 0.5, 0.25, 0.2, 0.1, 0xe8e8e8, 3, -0.2, 0, -0.3).geo();
   const cells = new Map<number, [number, number][]>();
-  for (let i = 0; i < 22000; i++) { const x = rng.range(-560, 700), z = rng.range(-690, 690), s = t.surface(x, z); if (s !== 'grass' && s !== 'mud') continue; const k = Math.floor((x + 768) / 384) * 10 + Math.floor((z + 768) / 384); const l = cells.get(k); if (l) l.push([x, z]); else cells.set(k, [[x, z]]); }
+  for (let i = 0; i < 64000; i++) { const x = rng.range(-1080, 1440), z = rng.range(-1420, 1420), s = t.surface(x, z); if (s !== 'grass' && s !== 'mud') continue; const k = Math.floor((x + HALF) / 384) * 10 + Math.floor((z + HALF) / 384); const l = cells.get(k); if (l) l.push([x, z]); else cells.set(k, [[x, z]]); }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   for (const l of cells.values()) {
     const im = new THREE.InstancedMesh(g, flat, l.length);
@@ -101,11 +101,13 @@ function tufts(t: Terrain): THREE.Group {
 export class Water {
   mesh: THREE.Mesh; private base: Float32Array;
   constructor() {
-    const g = new THREE.PlaneGeometry(420, 1700, 26, 100); g.rotateX(-Math.PI / 2);
+    const g = new THREE.PlaneGeometry(700, 2000, 40, 110); g.rotateX(-Math.PI / 2);
     this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x3f7f86, flatShading: true, transparent: true, opacity: 0.86 }));
-    this.mesh.position.set(-705, 0, 0); this.base = (g.getAttribute('position').array as Float32Array).slice();
+    this.mesh.position.set(-HALF + 180, 0, 0); this.base = (g.getAttribute('position').array as Float32Array).slice();
   }
-  step(t: number) {
+  /** Плоскость моря едет вдоль берега вслед за игроком. */
+  step(t: number, z0: number) {
+    this.mesh.position.z = Math.round(z0 / 40) * 40;
     const p = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) { const x = this.base[i * 3]!, z = this.base[i * 3 + 2]!; p.setY(i, Math.sin(x * 0.12 + t * 0.9) * 0.22 + Math.sin(z * 0.09 - t * 0.7 + x * 0.05) * 0.2 - 0.1); }
     p.needsUpdate = true;

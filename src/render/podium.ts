@@ -1,6 +1,6 @@
 /** Подиум в гараже: отдельная маленькая сцена, где машина медленно поворачивается. */
 import * as THREE from 'three';
-import { VEHICLES, WEAPONS } from '../sim/data';
+import { VEHICLES } from '../sim/data';
 import type { VehicleState } from '../sim/state';
 import { Builder } from './build';
 import { C } from './palette';
@@ -42,7 +42,7 @@ export class Podium {
   mount(slot: HTMLElement) { if (!this.renderer) this.start(); if (this.canvas.parentElement !== slot) { slot.append(this.canvas); this.w = 0; } }
   /** Показывает машину с её улучшениями. Новая машина чуть опускается на диск. */
   show(v: VehicleState) {
-    const look = { kind: v.kind, upgrades: { ...v.upgrades }, kit: v.kit, guns: v.guns.filter((k) => WEAPONS[k]), cargo: [], faction: 'player' as const }, key = JSON.stringify(look); if (key === this.key) return;
+    const look = { kind: v.kind, cab: v.cab, bed: v.bed, upgrades: { ...v.upgrades }, kit: v.kit, guns: [...v.guns], cargo: [], faction: 'player' as const }, key = JSON.stringify(look); if (key === this.key) return;
     if (this.car?.look.kind !== v.kind) this.drop = 0.5; this.key = key;
     if (this.car) { this.table.remove(this.car.root); this.car.dispose(); }
     this.car = new VehicleView(null, look); this.table.add(this.car.root);

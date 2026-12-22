@@ -25,6 +25,20 @@ export class Builder {
   cyl(r1: number, r2: number, h: number, x: number, y: number, z: number, c: number, seg = 8, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.CylinderGeometry(r1, r2, h, seg), x, y, z, c, rx, ry, rz); }
   cone(r: number, h: number, x: number, y: number, z: number, c: number, seg = 6, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.ConeGeometry(r, h, seg), x, y, z, c, rx, ry, rz); }
   ball(r: number, x: number, y: number, z: number, c: number, sx = 1, sy = 1, sz = 1, d = 0) { const g = new THREE.IcosahedronGeometry(r, d); g.scale(sx, sy, sz); return this.put(g, x, y, z, c); }
+  /** Тело по боковому профилю: точки [z, y, полуширина] по кругу. Из него собираются капоты, кабины и крылья. */
+  hull(pts: [number, number, number][], x: number, c: number): this {
+    const v: number[] = [], n = pts.length, P = (i: number, s: number) => { const p = pts[i % n]!; return [x + s * p[2], p[1], p[0]]; }; let area = 0;
+    for (let i = 0; i < n; i++) { const a = pts[i]!, b = pts[(i + 1) % n]!; area += a[0] * b[1] - b[0] * a[1]; }
+    const tri = (a: number[], b: number[], d: number[]) => { if (area > 0) v.push(...a, ...b, ...d); else v.push(...a, ...d, ...b); };
+    for (let i = 0; i < n; i++) { const a = P(i, -1), b = P(i, 1), d = P(i + 1, 1), e = P(i + 1, -1); tri(a, b, d); tri(a, d, e); }
+    for (let i = 1; i < n - 1; i++) { tri(P(0, -1), P(i, -1), P(i + 1, -1)); tri(P(0, 1), P(i + 1, 1), P(i, 1)); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return this.put(g, 0, 0, 0, c);
+  }
+  /** Крыло дугой над колесом. */
+  arc(x: number, y: number, z: number, r: number, w: number, from: number, to: number, n: number, c: number, t = 0.06): this {
+    for (let i = 0; i < n; i++) { const a = from + ((to - from) * (i + 0.5)) / n, len = (2 * r * Math.sin(Math.abs(to - from) / n / 2)) * 1.12; this.box(w, t, len, x, y + Math.sin(a) * r, z + Math.cos(a) * r, c, Math.PI / 2 - a); }
+    return this;
+  }
   private wear: { y0: number; h: number; k: number } | null = null;
   /** Старит краску: снизу налипает грязь, по граням ползут ржавчина и копоть. */
   weather(y0: number, h: number, k: number): this { this.wear = { y0, h, k }; return this; }

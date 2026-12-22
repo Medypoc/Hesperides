@@ -1,8 +1,9 @@
 /** Отображение: читает состояние симуляции и рисует его. Правил игры здесь нет. */
 import * as THREE from 'three';
 import type { Game, Thing } from '../sim/game';
-import { GOODS, TOWNS, keys } from '../sim/data';
+import { TOWNS, keys } from '../sim/data';
 import { active } from '../sim/state';
+import { ITEMS, area } from '../sim/trunk';
 import { clamp, dist2, lerp, smooth, type V3 } from '../sim/math';
 import type { Vehicle } from '../sim/vehicle';
 import { buildGround, Water } from './ground';
@@ -19,7 +20,7 @@ const SKY: [number, number, number, number, number][] = [
 ];
 
 export class View {
-  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 1, 1400); fx = new Fx();
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 1, 1500); fx = new Fx();
   zoom = 64; chase = true; camYaw = 0; camPitch = -0.13; private dist = 12; private beams: THREE.Mesh[] = []; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
   private water = new Water(); private cars = new Map<Vehicle, VehicleView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
   private look = new THREE.Vector3(); private focus = new THREE.Vector3(); private time = 0; private rings: THREE.Mesh[] = []; private first = true; private ray = new THREE.Raycaster();
@@ -57,9 +58,9 @@ export class View {
   }
   private lookOf(v: Vehicle): Look {
     const s = this.g.state, mine = v === this.g.player, cargo: string[] = [];
-    if (mine) { for (const c of s.contracts) if (!c.lost) for (let i = 0; i < c.slots; i++) cargo.push('#c9a15c'); for (const k of keys(s.cargo)) for (let i = 0; i < (s.cargo[k] ?? 0); i++) cargo.push(GOODS[k].color); }
+    if (mine) for (const t of s.trunk) for (let i = area(t.id); i > 0; i -= 2) cargo.push(ITEMS[t.id].color);
     else if (v.state.kind === 'hauler') for (let i = 0; i < 12; i++) cargo.push(i % 3 ? '#c9a15c' : '#5b8a94');
-    return { kind: v.state.kind, upgrades: { ...v.state.upgrades }, kit: v.state.kit, guns: [...v.state.guns], cargo, faction: v.faction };
+    return { kind: v.state.kind, cab: v.state.cab, bed: v.state.bed, upgrades: { ...v.state.upgrades }, kit: v.state.kit, guns: [...v.state.guns], cargo, faction: v.faction };
   }
   private syncCars(a: number, dt: number) {
     const live = new Set<Vehicle>([this.g.player, ...this.g.npcs.map((n) => n.v)]);
@@ -70,16 +71,18 @@ export class View {
         const l = this.lookOf(v), key = JSON.stringify(l);
         if (!w || w.key !== key) { const spin = w?.spin ?? 0; if (w) { this.scene.remove(w.root); w.dispose(); } w = new VehicleView(v, l); w.key = key; w.spin = spin; this.cars.set(v, w); this.scene.add(w.root); }
       }
-      w.sync(a, dt);
+      w.sync(a, dt, this.ground);
     }
     this.dirty = false;
   }
   dirty = false;
+  /** Видимая поверхность: полотно дороги и площади лежит выше сетки земли. */
+  private ground = (x: number, z: number) => { const t = this.g.terrain, r = t.nearestRoad(x, z), on = (r && r.d < r.road.width / 2 + 0.3) || keys(TOWNS).some((id) => dist2(TOWNS[id], { x, z }) < 16); return t.height(x, z) + (on ? 0.13 : 0.02); };
 
   private thingModel(t: Thing): THREE.Object3D {
-    const g = new THREE.Group(), none = { engine: 0, front: 0, side: 0, rear: 0 };
+    const g = new THREE.Group(), none = { engine: 0, armor: 0 };
     if (t.kind === 'stalled' || t.kind === 'wreck' || t.kind === 'wreckSmoke') {
-      const kind = t.vehicle ?? (t.kind === 'stalled' ? 'light' : 'patrol'), w = new VehicleView(null, { kind, upgrades: none, kit: 'none', guns: [], cargo: t.kind === 'stalled' ? ['#5b8a94', '#c9a15c'] : [], faction: 'company' });
+      const kind = t.vehicle ?? (t.kind === 'stalled' ? 'light' : 'patrol'), w = new VehicleView(null, { kind, cab: 'stock', bed: 'stock', upgrades: none, kit: 'none', guns: [], cargo: t.kind === 'stalled' ? ['#5b8a94', '#c9a15c'] : [], faction: 'company' });
       w.root.position.y = 0.95; if (t.kind !== 'stalled') { w.root.rotation.z = 0.14; w.root.position.y = 0.7; w.root.traverse((o) => { if (o instanceof THREE.Mesh) o.material = burnt; }); }
       g.add(w.root);
     } else if (t.kind === 'checkpoint') g.add(new Builder().box(0.5, 1.5, 0.5, -6, 0.7, 0, C.company).box(11, 0.28, 0.28, 0, 1.35, 0, C.bone).box(1.6, 0.3, 0.3, -3, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 0, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 3, 1.35, 0, 0xb3402a).box(3, 2.6, 3, -9, 1.2, 1, C.company).box(3.6, 0.3, 3.6, -9, 2.6, 1, C.companyDark).cyl(0.08, 0.08, 6, -7, 3, -1, C.wood, 5).box(0.06, 1.1, 1.8, -7, 5.4, -0.1, C.bone).box(0.08, 0.35, 1.8, -7, 5.4, -0.1, C.company).mesh());
@@ -128,7 +131,7 @@ export class View {
   private light() {
     const t = this.g.state.time; let i = 0; while (i < SKY.length - 2 && SKY[i + 1]![0] < t) i++;
     const a = SKY[i]!, b = SKY[i + 1]!, k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1), sky = c1.setHex(a[1]).lerp(c2.setHex(b[1]), k);
-    (this.scene.background as THREE.Color).copy(sky); const fog = this.scene.fog as THREE.Fog; fog.color.copy(sky); fog.near = this.chase ? 110 : this.zoom + 60; fog.far = this.chase ? 620 : this.zoom + 330;
+    (this.scene.background as THREE.Color).copy(sky); const fog = this.scene.fog as THREE.Fog; fog.color.copy(sky); fog.near = this.chase ? 140 : this.zoom + 60; fog.far = this.chase ? 780 : this.zoom + 330;
     this.sun.color.setHex(a[2]).lerp(c2.setHex(b[2]), k); this.sun.intensity = lerp(a[3], b[3], k); this.hemi.intensity = lerp(a[4], b[4], k);
     const day = clamp((t - 0.24) / 0.6, 0.12, 0.88), ang = Math.PI * day, P = this.g.player.pos, ahead = this.chase ? 26 : 0, f = { x: P.x + Math.sin(this.camYaw) * ahead, y: P.y, z: P.z + Math.cos(this.camYaw) * ahead }, R = 52 + this.zoom * 0.35, cam = this.sun.shadow.camera;
     this.sun.target.position.set(f.x + this.look.x, f.y, f.z + this.look.z); this.sun.position.set(f.x + this.look.x + Math.cos(ang) * 90, f.y + 35 + Math.sin(ang) * 85, f.z + this.look.z - 45); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = 5; cam.far = 260; cam.updateProjectionMatrix();
@@ -136,7 +139,7 @@ export class View {
   }
   render(alpha: number, dt: number) {
     this.time += dt; const driving = this.g.mode === 'drive';
-    this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); this.light(); this.syncCars(alpha, dt); this.syncThings(driving ? dt : 0); this.water.step(this.time);
+    this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); this.light(); this.syncCars(alpha, dt); this.syncThings(driving ? dt : 0); this.water.step(this.time, this.g.player.pos.z);
     if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;

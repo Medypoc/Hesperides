@@ -2,13 +2,15 @@
 import * as THREE from 'three';
 import type { Game, Shot } from '../sim/game';
 interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; g: number; c: THREE.Color; spin: number; soft: number }
-const MAX = 520, R = Math.random;
+const MAX = 620, SHOTS = 240, R = Math.random;
+/** Толщина и длина следа у каждого орудия. */
+const SHAPE: Record<Shot['gun'], [number, number]> = { mg: [0.11, 2.6], hmg: [0.19, 3.4], shotgun: [0.09, 1.1], cannon: [0.34, 1.6], rocket: [0.26, 1.5] };
 export class Fx {
   root = new THREE.Group(); private list: P[] = []; private mesh: THREE.InstancedMesh; private puffs: THREE.InstancedMesh; private fade = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); private tracer: THREE.InstancedMesh; private rings: { m: THREE.Mesh; t: number; s: number }[] = [];
   constructor() {
     const plain = new THREE.MeshLambertMaterial({ flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.12 });
     this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 0), plain, MAX); this.mesh.frustumCulled = false; this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
-    this.tracer = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }), 90); this.tracer.frustumCulled = false; this.tracer.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.tracer = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }), SHOTS); this.tracer.frustumCulled = false; this.tracer.setColorAt(0, new THREE.Color(1, 1, 1));
     // Дым и пыль просвечивают: прозрачность у каждого клуба своя и тает со временем.
     const haze = new THREE.MeshLambertMaterial({ flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.1, transparent: true, depthWrite: false });
     haze.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fade; varying float vFade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;'); };
@@ -39,11 +41,12 @@ export class Fx {
     }
     this.list = next; this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.puffs.count = h; this.puffs.instanceMatrix.needsUpdate = this.fade.needsUpdate = true; if (this.puffs.instanceColor) this.puffs.instanceColor.needsUpdate = true;
-    const n = Math.min(90, shots.length);
+    const n = Math.min(SHOTS, shots.length);
     for (let j = 0; j < n; j++) {
-      const b = shots[j]!, big = b.gun === 'cannon', len = big ? 1.6 : 2.6;
+      const b = shots[j]!, [thick, len] = SHAPE[b.gun];
+      if (b.gun === 'rocket') { if (R() < dt * 70) this.add(b.pos.x, b.pos.y, b.pos.z, { color: 0xcfc9bc, vy: 0.4, size: 0.35, grow: 1.1, life: 0.9, soft: 0.5 }); this.add(b.prev.x, b.prev.y, b.prev.z, { color: 0xffb04a, size: 0.42, life: 0.07 }); }
       v.set(b.prev.x + (b.pos.x - b.prev.x) * alpha, b.prev.y + (b.pos.y - b.prev.y) * alpha, b.prev.z + (b.pos.z - b.prev.z) * alpha);
-      q.setFromUnitVectors(fw, dir.set(b.vel.x, b.vel.y, b.vel.z).normalize()); m4.compose(v, q, sc.set(big ? 0.34 : 0.11, big ? 0.34 : 0.11, len)); this.tracer.setMatrixAt(j, m4); this.tracer.setColorAt(j, col.setHex(b.owner.faction === 'player' ? 0xfff0b0 : 0xff8f6a));
+      q.setFromUnitVectors(fw, dir.set(b.vel.x, b.vel.y, b.vel.z).normalize()); m4.compose(v, q, sc.set(thick, thick, len)); this.tracer.setMatrixAt(j, m4); this.tracer.setColorAt(j, col.setHex(b.gun === 'rocket' ? 0xb3402a : b.owner.faction === 'player' || b.owner.ally ? 0xfff0b0 : 0xff8f6a));
     }
     this.tracer.count = n; this.tracer.instanceMatrix.needsUpdate = true; if (this.tracer.instanceColor) this.tracer.instanceColor.needsUpdate = true;
     this.rings = this.rings.filter((r) => { r.t += dt * 2.6; const s = r.s * Math.sqrt(r.t); r.m.scale.set(s, s, s); (r.m.material as THREE.MeshBasicMaterial).opacity = 1 - r.t; if (r.t < 1) return true; this.root.remove(r.m); r.m.geometry.dispose(); (r.m.material as THREE.Material).dispose(); return false; });

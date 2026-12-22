@@ -7,7 +7,7 @@ import { Bot } from './bot';
 export async function session(seed: number) {
   await RAPIER.init();
   const g = new Game(RAPIER, newGame(1921), seed), bot = new Bot(g), t0 = performance.now();
-  while (g.state.stats.seconds < 1800) {
+  while (g.state.stats.seconds < +(process.env.SEC ?? 1800)) {
     bot.tick();
     if (!Number.isFinite(g.player.pos.x + g.player.pos.y)) throw new Error('физика развалилась');
   }

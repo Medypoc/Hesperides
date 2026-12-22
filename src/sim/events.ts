@@ -1,7 +1,8 @@
 /** Режиссёр дороги: пять случайных событий, бандиты и находки. Следит, чтобы пауза без решения не затягивалась. */
 import type { Game } from './game';
-import { CFG, GOODS, TOWNS, keys, type GoodId } from './data';
-import { addXp, cargoFree, changeRep } from './state';
+import { CFG, GOODS, TOWNS, keys, type GoodId, type ItemId, type VehicleKind } from './data';
+import { addXp, changeRep, count, keep } from './state';
+import { CAMP } from './terrain';
 import { dist2 } from './math';
 
 export type EventId = 'stalled' | 'convoy' | 'checkpoint' | 'smoke' | 'leak';
@@ -20,8 +21,8 @@ export class Director {
     if (!nearTown && Math.abs(p.speed) > 3 && !g.quests.racing()) {
       if (!this.busy()) {
         this.toEvent -= dt;
-        // Груз и ночь привлекают внимание: бандиты появляются чаще.
-        this.toBandit -= dt * (1 + (g.state.cargo.whiskey ? 0.25 : 0) + (g.isNight() ? 0.3 : 0) + (dist2({ x: -70, z: -215 }, p.pos) < 230 ? 1.2 : 0));
+        // Груз, ночь и дикие земли привлекают внимание: бандиты появляются чаще.
+        this.toBandit -= dt * (1 + g.danger(p.pos.x, p.pos.z) * 0.22 + (count(g.state, 'whiskey') ? 0.25 : 0) + (g.isNight() ? 0.3 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : 0));
       }
       if (this.toEvent <= 0) { this.toEvent = g.rng.range(CFG.eventMin, CFG.eventMax); this.fire(); }
       else if (this.toBandit <= 0) { this.toBandit = g.rng.range(CFG.banditMin, CFG.banditMax); this.ambush(); }
@@ -38,17 +39,17 @@ export class Director {
   /** Передышка после поражения: дорога даёт хотя бы один спокойный рейс. */
   relief() { this.mercy = Math.min(4, this.mercy + 2); this.toBandit = 150; this.toEvent = Math.max(this.toEvent, 45); }
 
-  /** Состав засады растёт вместе с игроком. */
+  /** Состав засады зависит от земли под колёсами и растёт вместе с игроком. */
   ambush(n?: number, near = 120) {
-    const g = this.g, power = g.state.level + (g.player.state.kind === 'medium' ? 1 : 0) - this.mercy, hurt = g.player.state.hp < g.player.spec.hp * 0.8;
+    const g = this.g, first = g.spotAhead(near, 34), tier = Math.min(g.danger(first.x, first.z), g.danger(g.player.pos.x, g.player.pos.z)), power = g.state.level + (g.player.state.kind === 'medium' ? 1 : 0) + tier * 2 - this.mercy, hurt = g.player.state.hp < g.player.spec.hp * 0.6;
     if (g.state.rep.bandits >= 25) return;
-    const count = n ?? (hurt ? 1 : power >= 8 ? g.rng.int(2, 3) : power >= 5 ? g.rng.int(1, 2) : 1);
+    const count = n ?? (hurt || power < 5 ? 1 : power < 10 ? g.rng.int(1, 2) : power < 14 ? 2 : g.rng.int(2, 3));
+    const pool: VehicleKind[] = power <= 1 ? ['jackal'] : tier === 0 ? ['jackal', 'jackal', 'miner'] : tier === 1 ? ['jackal', 'miner', 'jackal', ...(power >= 5 ? ['bull' as const] : [])] : ['jackal', 'miner', 'bull', 'bull'];
     for (let i = 0; i < count; i++) {
-      const kind = power <= 1 || (hurt && power < 6) ? 'jackal' : g.rng.pick(power >= 4 ? ['jackal', 'miner', 'bull', 'bull'] as const : ['jackal', 'miner', 'jackal'] as const);
-      const spot = g.spotAhead(near + i * 14, 34);
-      g.spawnNpc(kind, 'bandits', spot.x, spot.z, spot.yaw + Math.PI, 'fight', i % 2 ? 1 : -1);
+      const spot = i ? g.spotAhead(near + i * 14, 34) : first;
+      g.spawnNpc(g.rng.pick(pool), 'bandits', spot.x, spot.z, spot.yaw + Math.PI, 'fight', i % 2 ? 1 : -1, { tier });
     }
-    g.emit({ type: 'toast', text: count > 1 ? `Бандиты впереди: ${count} машины` : 'Бандит впереди', tone: 'bad' });
+    g.emit({ type: 'toast', text: `${count > 1 ? `Бандиты впереди: ${count} машины` : 'Бандит впереди'}${tier ? `. ${CFG.danger.names[tier]}` : ''}`, tone: 'bad' });
     g.emit({ type: 'sound', name: 'alarm' });
   }
 
@@ -63,10 +64,10 @@ export class Director {
         { label: 'Помочь', hint: '−1 металлолом', disabled: g.state.scrap < 1, run: () => {
           g.state.scrap--; g.removeThing(t); g.gainXp(20);
           if (g.rng.chance(0.25)) { g.note('Пока вы чинили котёл, шляпа свистнула в два пальца. Это засада.', 'bad'); this.ambush(1, 70); }
-          else { changeRep(g.state, 'company', 4); g.state.money += 12; g.note('Он платит 12 $ и обещает рассказать о вас хорошее. Репутация +4.', 'good'); }
+          else { changeRep(g.state, 'company', 4); g.state.money += 18; g.note('Он платит 18 $ и обещает рассказать о вас хорошее. Репутация +4.', 'good'); }
         } },
         { label: 'Ограбить', hint: 'Репутация Компании −12', run: () => {
-          const m = g.rng.int(14, 26); g.state.money += m; g.state.scrap += 2; changeRep(g.state, 'company', -12); changeRep(g.state, 'bandits', 6); g.removeThing(t);
+          const m = g.rng.int(20, 36); g.state.money += m; g.state.scrap += 2; changeRep(g.state, 'company', -12); changeRep(g.state, 'bandits', 6); g.removeThing(t);
           g.note(`${m} $ и 2 металлолома. Шляпу вы ему оставили. Благородно.`, 'bad');
         } },
         { label: 'Проехать мимо', hint: '', run: () => { g.removeThing(t); } },
@@ -75,17 +76,18 @@ export class Director {
   }
 
   private smoke() {
-    const g = this.g, s = g.spotAhead(170, 60);
+    const g = this.g, s = g.spotAhead(180, 60);
     const t = g.addThing({ kind: 'wreckSmoke', x: s.x, z: s.z, yaw: g.rng.range(0, 6), r: 13, label: 'Дымящиеся обломки', event: true, life: 90 });
     g.emit({ type: 'toast', text: 'Дым на горизонте, в стороне от дороги' });
     const trap = g.rng.chance(0.45);
+    const tier = Math.min(g.danger(s.x, s.z), g.danger(g.player.pos.x, g.player.pos.z)), ids: ItemId[] = []; let scrap = g.rng.int(2, 4) + tier;
+    for (let i = g.rng.int(0, 1) + tier; i > 0; i--) ids.push('part');
+    for (let i = g.rng.int(1, 2) + (tier > 1 ? 1 : 0); i > 0; i--) ids.push(g.rng.pick(keys(GOODS)) as GoodId);
+    if (g.rng.chance(0.05 + tier * 0.12)) ids.push(g.rng.pick(['mg', 'shotgun', 'hmg', 'cannon'] as const));
+    t.items = g.bundle(ids);
     t.use = () => {
-      const scrap = g.rng.int(2, 4), parts = g.rng.chance(0.6) ? 1 : 0, free = Math.min(2, cargoFree(g.state)), good = g.rng.pick(keys(GOODS)) as GoodId;
-      g.state.scrap += scrap; g.state.parts += parts;
-      if (free > 0) g.state.cargo[good] = (g.state.cargo[good] ?? 0) + free;
-      g.removeThing(t); g.gainXp(15); g.refit();
-      g.note(`Обломки: ${scrap} металлолома${parts ? ', 1 запчасть' : ''}${free ? `, ${GOODS[good].name.toLowerCase()} ×${free}` : ''}.`, 'good');
-      if (trap) { g.note('Мародёры тоже видели дым.', 'bad'); this.ambush(1, 75); }
+      if (scrap) { g.state.scrap += scrap; g.gainXp(15); g.note(`Обломки: металлолом +${scrap}`, 'good'); scrap = 0; if (trap) { g.note('Мародёры тоже видели дым.', 'bad'); this.ambush(1, 75); } }
+      g.openLoot(t, 'Дымящиеся обломки', 'Мотор ещё тёплый. Водитель, судя по следам, ушёл пешком и быстро.');
     };
   }
 
@@ -107,7 +109,7 @@ export class Director {
     const t = g.addThing({ kind: 'checkpoint', x: s.x, z: s.z, yaw: s.yaw, r: 17, label: 'Дорожный пост Компании', event: true, life: 120, auto: true });
     g.emit({ type: 'toast', text: 'Впереди на мосту пост Компании' });
     t.use = () => {
-      const st = g.state, crates = st.contracts.filter((c) => c.type === 'smuggle' && !c.lost), whiskey = (st.cargo.whiskey ?? 0) + crates.length * 2, hidden = st.skills.trade >= 3, fee = 9;
+      const st = g.state, crates = st.contracts.filter((c) => c.type === 'smuggle' && !c.lost), whiskey = count(st, 'whiskey') + crates.length, hidden = st.skills.trade >= 3, fee = 12;
       const go = () => { g.removeThing(t); };
       g.ask({
         title: 'Дорожный пост', face: 'guard', speaker: 'Сержант Компании',
@@ -115,7 +117,7 @@ export class Director {
         options: [
           { label: 'Заплатить', hint: `−${fee} $`, disabled: st.money < fee, run: () => {
             st.money -= fee; go();
-            if (whiskey && !hidden) { delete st.cargo.whiskey; st.contracts = st.contracts.filter((c) => !crates.includes(c)); g.refit(); g.note(`Сержант изъял виски: ${whiskey}. Протокол он тоже оставил себе.`, 'bad'); } else g.note('Шлагбаум поднят. Квитанции не будет.', 'plain');
+            if (whiskey && !hidden) { st.trunk = st.trunk.filter((i) => !(i.id === 'whiskey' && i.quest === undefined) && !crates.some((c) => c.id === i.contract)); st.contracts = st.contracts.filter((c) => !crates.includes(c)); g.refit(); g.note(`Сержант изъял виски: ${whiskey}. Протокол он тоже оставил себе.`, 'bad'); } else g.note('Шлагбаум поднят. Квитанции не будет.', 'plain');
           } },
           { label: 'Предъявить контракт Компании', hint: 'Нужна репутация 12', disabled: st.rep.company < 12, run: () => { go(); g.gainXp(10); g.note('«Свои, значит. Проезжайте и не звените».', 'good'); } },
           { label: 'Прорваться', hint: 'Репутация −10 и погоня', run: () => {
@@ -160,8 +162,8 @@ export class Director {
     if (!foes.length) {
       this.convoy = null; truck.brain.tag = undefined;
       if (c.joined) {
-        g.state.money += 20; changeRep(g.state, 'company', 8); const ups = addXp(g.state, 40); g.levelUp(ups);
-        g.note('Караван спасён. Водитель бросает вам 20 $ и уезжает, не снижая скорости. Репутация +8.', 'good');
+        g.state.money += 35; keep(g.state, 'part'); changeRep(g.state, 'company', 8); const ups = addXp(g.state, 40); g.levelUp(ups);
+        g.note('Караван спасён. Водитель бросает вам 35 $ и запчасть и уезжает, не снижая скорости. Репутация +8.', 'good');
       }
     }
   }

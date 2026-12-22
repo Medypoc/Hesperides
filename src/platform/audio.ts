@@ -27,7 +27,13 @@ export class Sound {
   play(e: Out, ear: V3) {
     if (!this.ctx) return; const near = (p: V3) => clamp(1 - dist2(p, ear) / 130, 0.05, 1);
     switch (e.type) {
-      case 'shot': { const k = near(e.pos); if (e.gun === 'mg') { if (this.ctx.currentTime - this.lastShot < 0.04) return; this.lastShot = this.ctx.currentTime; this.hiss(0.32 * k, 0.09, 2600); this.tone(0.2 * k, 0.07, 190, 70, 'square'); } else { this.hiss(0.8 * k, 0.5, 1100); this.tone(0.7 * k, 0.4, 120, 34); } break; }
+      case 'shot': {
+        const k = near(e.pos), t = this.ctx.currentTime;
+        if (e.gun === 'mg' || e.gun === 'hmg') { if (t - this.lastShot < 0.04) return; this.lastShot = t; if (e.gun === 'mg') { this.hiss(0.32 * k, 0.09, 2600); this.tone(0.2 * k, 0.07, 190, 70, 'square'); } else { this.hiss(0.5 * k, 0.15, 1500); this.tone(0.42 * k, 0.13, 120, 44, 'square'); } }
+        else if (e.gun === 'shotgun') { this.hiss(0.9 * k, 0.26, 2200); this.tone(0.55 * k, 0.2, 150, 40, 'square'); this.tone(0.1 * k, 0.07, 700, 420, 'square', 0.42); }
+        else if (e.gun === 'rocket') { this.hiss(0.55 * k, 1.1, 900, 'bandpass', 2600); this.tone(0.3 * k, 0.5, 240, 620, 'sawtooth'); }
+        else { this.hiss(0.8 * k, 0.5, 1100); this.tone(0.7 * k, 0.4, 120, 34); } break;
+      }
       case 'hit': { const k = near(e.pos); if (e.weak) this.tone(0.12 * k, 0.16, 1900, 900); else { this.tone(0.22 * k, 0.1, 420, 130, 'square'); this.hiss(0.16 * k, 0.08, 1800); } break; }
       case 'boom': { const k = near(e.pos); this.hiss(1.1 * k, 1.1, 900, 'lowpass', 60); this.tone(0.9 * k, 0.7, 90, 26); break; }
       case 'crash': { const k = near(e.pos) * clamp(e.power / 12, 0.15, 1); this.hiss(0.6 * k, 0.25, 700); this.tone(0.4 * k, 0.2, 160, 50, 'square'); break; }

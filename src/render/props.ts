@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Builder, flat } from './build';
 import { C } from './palette';
-import type { Prop, PropKind, Terrain } from '../sim/terrain';
+import { HALF, type Prop, type PropKind, type Terrain } from '../sim/terrain';
 
 const make: Record<PropKind, () => Builder> = {
   pine: () => new Builder().cyl(0.22, 0.34, 2, 0, 1, 0, 0x5d4636, 5).cone(1.9, 3, 0, 3, 0, 0x2f5a50, 6).cone(1.4, 2.6, 0.1, 4.9, 0, 0x376658, 6, 0, 0.5).cone(0.8, 2, 0, 6.6, 0, 0x437565, 6),
@@ -76,7 +76,7 @@ const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'm
 export function buildProps(t: Terrain): THREE.Group {
   const root = new THREE.Group(), groups = new Map<string, Prop[]>();
   // Делим мир на квадраты 512 м: далёкие рощи отсекаются камерой целиком.
-  for (const p of t.props) { const k = `${p.kind}:${Math.floor((p.x + 768) / 512)}:${Math.floor((p.z + 768) / 512)}`; const l = groups.get(k); if (l) l.push(p); else groups.set(k, [p]); }
+  for (const p of t.props) { const k = `${p.kind}:${Math.floor((p.x + HALF) / 512)}:${Math.floor((p.z + HALF) / 512)}`; const l = groups.get(k); if (l) l.push(p); else groups.set(k, [p]); }
   const geos = new Map<PropKind, THREE.BufferGeometry>(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
   for (const list of groups.values()) {
     const kind = list[0]!.kind; let g = geos.get(kind); if (!g) geos.set(kind, (g = make[kind]().geo()));

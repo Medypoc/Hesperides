@@ -1,10 +1,79 @@
 {
-  "offerLevel": { "delivery": 1, "express": 1, "hunt": 2, "salvage": 2, "duty": 1 },
-  "jobLevel": { "delivery": 2, "salvage": 2, "scout": 2, "hunt": 2, "smuggle": 3, "raid": 3 },
-  "betrayBandits": -25, "betrayOthers": -10,
-  "startMoney": 25, "startDebt": 600, "daySeconds": 360, "debtPayment": 15, "lateFee": 5,
-  "fuelPrice": 1.0, "repairPerHp": 0.16, "partRepair": 3, "scrapHeal": 14,
-  "towToTownFee": 10, "defeatRepairFee": 18, "salvageHours": 24,
-  "saturationPerUnit": 0.035, "saturationRecovery": 0.35, "spread": 0.04,
-  "eventMin": 55, "eventMax": 85, "banditMin": 50, "banditMax": 85, "maxLevel": 30
+ "offerLevel": {
+  "delivery": 1,
+  "express": 1,
+  "hunt": 2,
+  "salvage": 2,
+  "duty": 1
+ },
+ "jobLevel": {
+  "delivery": 2,
+  "salvage": 2,
+  "hunt": 2,
+  "smuggle": 3,
+  "raid": 3,
+  "courier": 2
+ },
+ "betrayBandits": -25,
+ "betrayOthers": -10,
+ "startMoney": 35,
+ "startDebt": 600,
+ "daySeconds": 540,
+ "debtPayment": 15,
+ "lateFee": 5,
+ "fuelPrice": 0.9,
+ "repairPerHp": 0.08,
+ "partRepair": 3,
+ "scrapHeal": 28,
+ "towToTownFee": 10,
+ "defeatRepairFee": 18,
+ "salvageHours": 24,
+ "saturationPerUnit": 0.05,
+ "saturationRecovery": 0.35,
+ "spread": 0.04,
+ "eventMin": 65,
+ "eventMax": 100,
+ "banditMin": 60,
+ "banditMax": 100,
+ "maxLevel": 30,
+ "danger": {
+  "step": 640, "wells": 450,
+  "road": 1,
+  "names": [
+   "Спокойные земли",
+   "Неспокойные земли",
+   "Дикие земли",
+   "Ничья земля"
+  ],
+  "colors": [
+   "#7f9150",
+   "#d9a441",
+   "#cf6a34",
+   "#a8281c"
+  ],
+  "hp": [
+   1,
+   1.12,
+   1.3,
+   1.5
+  ],
+  "power": [
+   0.8,
+   0.92,
+   1.05,
+   1.2
+  ],
+  "xp": [
+   1,
+   1.2,
+   1.5,
+   1.9
+  ],
+  "loot": [
+   1,
+   1.4,
+   1.9,
+   2.6
+  ]
+ }
 }

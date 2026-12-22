@@ -1,0 +1,84 @@
+/** Клетки багажника на экране: рисунки предметов и перетаскивание мышью. Правила лежат в src/sim/trunk.ts. */
+import { ITEMS, box, cells, fits, type Item, type ItemId, type Size } from '../sim/trunk';
+
+const U = 40, ink = '#1d1a14';
+/** Рисунок поверх формы. Координаты даны для неповёрнутого предмета, клетка 40 × 40. */
+const ART: Record<ItemId, string> = {
+  tins: [12, 32, 52].map((x) => `<rect x="${x}" y="11" width="15" height="19" rx="2" fill="#dfe6df"/><rect x="${x}" y="16" width="15" height="7" fill="#a8432e"/>`).join(''),
+  tools: `<path d="M12 28 50 12" stroke="#d9dfdc" stroke-width="7"/><path d="M46 7l10 1-4 6 4 5-10 2z" fill="#d9dfdc"/><path d="M20 68V44" stroke="#7a4a2a" stroke-width="7"/><path d="M11 42h18v8H11z" fill="#c9cfca"/>`,
+  oil: `<rect x="9" y="9" width="62" height="22" rx="9" fill="#23211d"/><path d="M26 9v22M54 9v22" stroke="#8b8375" stroke-width="4"/><circle cx="40" cy="20" r="5" fill="#d9a441"/>`,
+  copper: [10, 47, 84].map((x) => `<path d="M${x} 29l5-17h16l5 17z" fill="#e39a6c"/><path d="M${x + 5} 12h16l-3 6h-10z" fill="#f6c39b"/>`).join(''),
+  whiskey: [13, 33, 53].map((x) => `<path d="M${x + 4} 12h6v14l4 7v33H${x}V33l4-7z" fill="#d08a35"/><rect x="${x}" y="42" width="14" height="13" fill="#efe5ca"/>`).join(''),
+  part: `<circle cx="20" cy="20" r="11" fill="none" stroke="#4b3512" stroke-width="7" stroke-dasharray="5.8 5.7"/><circle cx="20" cy="20" r="7" fill="none" stroke="#4b3512" stroke-width="5"/>`,
+  mg: `<path d="M36 20H112" stroke="${ink}" stroke-width="6"/><path d="M62 20h40" stroke="#c4cbb2" stroke-width="2" stroke-dasharray="4 4"/><rect x="12" y="12" width="34" height="16" rx="2" fill="${ink}"/><circle cx="32" cy="20" r="7" fill="#b98d3e"/>`,
+  hmg: `<path d="M44 20H153" stroke="${ink}" stroke-width="11"/><path d="M62 20h78" stroke="#c4cbb2" stroke-width="4" stroke-dasharray="6 5"/><rect x="9" y="9" width="42" height="22" rx="2" fill="${ink}"/><rect x="17" y="13" width="20" height="14" fill="#b98d3e"/>`,
+  shotgun: `<path d="M38 15H112M38 24H112" stroke="${ink}" stroke-width="7"/><rect x="24" y="10" width="26" height="20" fill="#c79a4a"/><path d="M12 12h16v18l-4 40H11z" fill="#4a2c1c"/>`,
+  cannon: `<path d="M50 20H138" stroke="${ink}" stroke-width="15"/><path d="M138 9h12v22h-12z" fill="${ink}"/><rect x="12" y="8" width="58" height="26" fill="#2e3638"/><circle cx="26" cy="55" r="14" fill="#2e3638"/><circle cx="26" cy="55" r="5" fill="#b98d3e"/><path d="M42 34h24v32H48z" fill="#3e484b"/>`,
+  rocket: [17, 40, 63].map((y) => `<path d="M12 ${y}h80" stroke="${ink}" stroke-width="15"/><path d="M92 ${y - 7}l16 7-16 7z" fill="#e9c46a"/><path d="M20 ${y}h50" stroke="#c98a6a" stroke-width="3"/>`).join(''),
+  packet: `<path d="M8 11h24v18H8z" fill="#f4ead0"/><path d="M8 11l12 10 12-10" fill="none" stroke="#8c3a22" stroke-width="2"/><circle cx="20" cy="23" r="4" fill="#a8281c"/>`,
+  sack: `<path d="M14 30c-6-8 0-18 12-18h30c10 0 16 10 10 18z" fill="#a58a56"/><path d="M52 10l10 4-8 6z" fill="#7a5626"/><path d="M26 22h20" stroke="#5c4420" stroke-width="3"/>`,
+  crate: `<path d="M9 9h62v62H9z" fill="#dcb673"/><path d="M9 29h62M9 50h62M9 9l62 62" stroke="#8a6534" stroke-width="4"/>`,
+  long: `<path d="M9 9h102v62H9z" fill="#cda463"/><path d="M9 29h102M9 50h102M28 9v62M92 9v62" stroke="#7a5626" stroke-width="4"/>`,
+  bulky: `<path d="M8 8h144v64h-40v40H48V72H8z" fill="#bb9156"/><path d="M8 40h144M48 8v104M112 8v104M48 76h64" stroke="#6d4a20" stroke-width="4"/>`,
+};
+/** Контур из клеток: соседние клетки сливаются в одну фигуру. */
+function body(id: ItemId): string {
+  const list = cells(id, 0), has = (x: number, y: number) => list.some(([a, b]) => a === x && b === y);
+  return list.map(([x, y]) => { const l = has(x - 1, y) ? 0 : 2, t = has(x, y - 1) ? 0 : 2, r = has(x + 1, y) ? 0 : 2, b = has(x, y + 1) ? 0 : 2; return `M${x * U + l} ${y * U + t}H${(x + 1) * U - r}V${(y + 1) * U - b}H${x * U + l}Z`; }).join('');
+}
+export function art(id: ItemId, rot = 0): string {
+  const [w, h] = box(id, 0), [W, H] = box(id, rot), turn = [`` , `translate(${h * U} 0) rotate(90)`, `translate(${w * U} ${h * U}) rotate(180)`, `translate(0 ${w * U}) rotate(270)`][rot & 3];
+  return `<svg viewBox="0 0 ${W * U} ${H * U}" aria-hidden="true"><g transform="${turn}"><path d="${body(id)}" fill="${ITEMS[id].color}"/>${ART[id]}</g></svg>`;
+}
+export interface Mark { price?: string; off?: boolean }
+const at = (i: { x: number; y: number }, [w, h]: Size) => `left:calc(var(--c)*${i.x});top:calc(var(--c)*${i.y});width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
+/** Сетка с предметами. name говорит, чья она: trunk, shop, stash или loot. */
+export function grid(name: string, list: Item[], size: Size, chosen: number | null, note: (i: Item) => Mark = () => ({})): string {
+  return `<div class="cells" data-grid="${name}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${own ? ' tied' : ''}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${ITEMS[i.id].name}">${art(i.id, i.rot)}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
+}
+
+export interface Held { from: string; item: Item }
+/** Перетаскивание. Правая кнопка, колесо и R поворачивают то, что в руке. */
+export class Drag {
+  private held: (Held & { ghost: HTMLElement; dx: number; dy: number; sx: number; sy: number; moved: boolean; id: number }) | null = null; private mx = 0; private my = 0; private last = { uid: -1, t: 0 };
+  constructor(private root: HTMLElement, private cb: { find: (grid: string, uid: number) => Item | undefined; look: (grid: string) => { list: Item[]; size: Size } | null; pick: (h: Held) => void; quick: (h: Held) => void; drop: (h: Held, to: string, at: { x: number; y: number; rot: number }) => void }) {
+    root.addEventListener('pointerdown', (e) => {
+      if (this.held) { if (e.button === 2) { e.preventDefault(); this.turn(); } return; }
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.it'), from = el?.closest<HTMLElement>('[data-grid]')?.dataset.grid; if (!el || !from) return;
+      const item = this.cb.find(from, +el.dataset.uid!); if (!item) return; e.preventDefault();
+      if (e.button === 2) { this.cb.drop({ from, item }, from, { x: item.x, y: item.y, rot: (item.rot + 1) & 3 }); return; }
+      if (e.button) return;
+      const c = this.size(el), r = el.getBoundingClientRect(), ghost = document.createElement('div'); ghost.className = 'ghost'; ghost.style.setProperty('--c', `${c}px`); this.mx = e.clientX; this.my = e.clientY;
+      this.held = { from, item: { ...item }, ghost, dx: (e.clientX - r.left) / c, dy: (e.clientY - r.top) / c, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId };
+    });
+    addEventListener('pointermove', (e) => { const h = this.held; if (!h || e.pointerId !== h.id) return; this.mx = e.clientX; this.my = e.clientY; if (!h.moved && Math.hypot(e.clientX - h.sx, e.clientY - h.sy) > 5) { h.moved = true; document.body.append(h.ghost); this.paint(); } if (h.moved) this.show(); });
+    addEventListener('pointerup', (e) => {
+      const h = this.held; if (!h || e.pointerId !== h.id || e.button) return; const spot = h.moved ? this.over() : null; this.stop();
+      if (h.moved) { if (spot) this.cb.drop(h, spot.name, spot); return; }
+      const now = performance.now(), twice = this.last.uid === h.item.uid && now - this.last.t < 380; this.last = { uid: h.item.uid, t: now }; if (twice || e.shiftKey) this.cb.quick(h); else this.cb.pick(h);
+    });
+    addEventListener('pointercancel', () => this.stop());
+    root.addEventListener('contextmenu', (e) => { if ((e.target as HTMLElement).closest('.cells') || this.held) e.preventDefault(); });
+    root.addEventListener('wheel', (e) => { if (this.held?.moved) { e.preventDefault(); this.turn(); } }, { passive: false });
+    addEventListener('keydown', (e) => { if (this.held?.moved && e.code === 'KeyR') this.turn(); });
+  }
+  get busy() { return !!this.held?.moved; }
+  stop() { this.held?.ghost.remove(); this.held = null; this.clear(); }
+  private size(el: HTMLElement) { return el.closest<HTMLElement>('.cells')!.clientWidth / +el.closest<HTMLElement>('.cells')!.style.getPropertyValue('--w'); }
+  private turn() { const h = this.held; if (!h?.moved) return; const [w, b] = box(h.item.id, h.item.rot); h.item.rot = (h.item.rot + 1) & 3; [h.dx, h.dy] = [b - h.dy, h.dx]; void w; this.paint(); this.show(); }
+  private paint() { const h = this.held!, [w, b] = box(h.item.id, h.item.rot); h.ghost.style.width = `calc(var(--c)*${w})`; h.ghost.style.height = `calc(var(--c)*${b})`; h.ghost.innerHTML = art(h.item.id, h.item.rot); }
+  private over() {
+    const h = this.held!; for (const el of this.root.querySelectorAll<HTMLElement>('.cells')) {
+      const r = el.getBoundingClientRect(); if (this.mx < r.left - 8 || this.mx > r.right + 8 || this.my < r.top - 8 || this.my > r.bottom + 8) continue;
+      const c = r.width / +el.style.getPropertyValue('--w'); return { el, name: el.dataset.grid!, x: Math.round((this.mx - r.left) / c - h.dx), y: Math.round((this.my - r.top) / c - h.dy), rot: h.item.rot };
+    }
+    return null;
+  }
+  private clear() { this.root.querySelectorAll('.spot').forEach((e) => e.remove()); }
+  private show() {
+    const h = this.held!, c = parseFloat(h.ghost.style.getPropertyValue('--c')); h.ghost.style.transform = `translate(${this.mx - h.dx * c}px,${this.my - h.dy * c}px)`; this.clear();
+    const o = this.over(); if (!o) return; const look = this.cb.look(o.name); if (!look) { const s = document.createElement('i'); s.className = 'spot all'; o.el.append(s); return; }
+    const ok = fits(look.list, look.size, h.item.id, o.x, o.y, o.rot, o.name === h.from ? h.item.uid : -1);
+    for (const [x, y] of cells(h.item.id, o.rot)) { const u = x + o.x, v = y + o.y; if (u < 0 || v < 0 || u >= look.size[0] || v >= look.size[1]) continue; const s = document.createElement('i'); s.className = `spot${ok ? '' : ' no'}`; s.style.cssText = at({ x: u, y: v }, [1, 1]); o.el.append(s); }
+  }
+}

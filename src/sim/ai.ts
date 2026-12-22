@@ -2,7 +2,8 @@
 import type { Game } from './game';
 import { idle, type Controls, type Vehicle } from './vehicle';
 import { clamp, dist2, wrap } from './math';
-import { TOWNS, type QuestId } from './data';
+import { TOWNS, WEAPONS, type QuestId } from './data';
+import { HALF } from './terrain';
 import type { Road } from './terrain';
 
 export type Mood = 'fight' | 'flee' | 'surrender' | 'travel' | 'parked';
@@ -11,7 +12,7 @@ export interface Brain {
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
-  truce?: number; warned?: boolean;
+  truce?: number; warned?: boolean; tier?: number;
 }
 export const newBrain = (mood: Mood, orbit = 1): Brain => ({
   mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,
@@ -69,8 +70,11 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   b.age += dt;
   if (b.mood === 'surrender' || b.mood === 'parked') return { ...idle(), handbrake: true, throttle: v.speed > 1.5 ? -1 : 0 };
   const foe = g.pickFoe(v);
-  if (b.mood === 'travel' && !(b.provoked && foe)) {
+  if (b.mood === 'travel' && (b.tag === 'chase' || b.tag === 'escort' || !(b.provoked && foe))) {
+    // Подопечный ждёт отставшего, но под огнём не останавливается.
+    if (b.tag === 'escort' && dist2(v.pos, g.player.pos) > 110) return { ...idle(), handbrake: true, throttle: v.speed > 1.5 ? -1 : 0 };
     const c = followRoad(g, v, b, b.cruise ?? v.spec.vmax / 3.6 * 0.7, dt);
+    if (b.tag === 'chase') { const k = g.player; if (dist2(k.pos, v.pos) > 90) c.throttle = Math.min(c.throttle, 0.4); }
     if (b.tag !== 'traffic') return c;
     // Пропускаем того, кто впереди. Если он стоит слишком долго, объезжаем.
     const ahead = g.vehicles().some((o) => { if (o === v) return false; const l = v.toLocal(o.pos); return l.z > 0 && l.z < v.half[2] + o.half[2] + 3 + Math.max(0, v.speed) * 0.9 && Math.abs(l.x) < v.half[0] + o.half[0] + 0.3; });
@@ -78,20 +82,22 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     if (ahead && b.blocked < 4) { b.stuck = 0; c.throttle = v.speed > 0.6 ? -1 : 0; c.handbrake = v.speed < 2; } else if (ahead) c.steer = clamp(c.steer - 0.8, -1, 1);
     return c;
   }
-  if (!foe) return followRoad(g, v, b, 12, dt);
+  if (!foe) return v.ally ? steerTo(g, v, b, g.player.pos.x - g.player.forward.x * 14, g.player.pos.z - g.player.forward.z * 14, clamp((dist2(v.pos, g.player.pos) - 12) * 0.8, 0, 24), dt) : followRoad(g, v, b, 12, dt);
   const d = dist2(v.pos, foe.pos), away = Math.atan2(v.pos.x - foe.pos.x, v.pos.z - foe.pos.z);
 
   // Раненый решает один раз: сбежать, сдаться или драться дальше.
-  if (!b.decided && v.state.hp < v.spec.hp * 0.32 && v.faction === 'bandits') {
+  if (!b.decided && v.state.hp < v.spec.hp * 0.32 && v.faction === 'bandits' && !v.ally) {
     b.decided = true;
     const r = g.rng.next();
     if (r < 0.35) { b.mood = 'surrender'; v.surrendered = true; g.surrendered(v); return idle(); }
     if (r < 0.65) { b.mood = 'flee'; g.emit({ type: 'toast', text: `${v.spec.name} уходит. Можно догнать.` }); }
   }
-  for (const id of ['port', 'wells'] as const) if (v.faction === 'bandits' && dist2(TOWNS[id], v.pos) < 125) b.mood = 'flee';
+  // Затянувшаяся возня никому не нужна: через полторы минуты бандит уезжает.
+  if (v.faction === 'bandits' && !b.quest && !b.tag && b.age > 90) b.mood = 'flee';
+  for (const id of ['port', 'wells'] as const) if (v.faction === 'bandits' && !v.ally && dist2(TOWNS[id], v.pos) < 125) b.mood = 'flee';
   if (b.mood === 'flee') {
     const home = Math.atan2(-v.pos.x, -v.pos.z);
-    const a = Math.hypot(v.pos.x, v.pos.z) > 520 ? home : away;
+    const a = Math.hypot(v.pos.x, v.pos.z) > HALF * 0.72 ? home : away;
     return steerTo(g, v, b, v.pos.x + Math.sin(a) * 60, v.pos.z + Math.cos(a) * 60, 40, dt);
   }
 
@@ -114,7 +120,7 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     if (d < 6) c.throttle = 1;
   } else {
     // «Шакал» и патруль кружат и ищут борт.
-    const r = kind === 'patrol' ? 26 : 20;
+    const r = v.state.guns[0] === 'shotgun' ? 11 : v.state.guns[0] === 'rocket' ? 38 : kind === 'patrol' ? 26 : 20;
     if (g.rng.chance(dt * 0.12)) b.orbit *= -1;
     const p = d > 60 ? { x: foe.pos.x, z: foe.pos.z } : flank(r, 0.85);
     c = steerTo(g, v, b, p.x, p.z, d > 60 ? 40 : 17, dt);
@@ -122,13 +128,13 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
 
   const gun = v.state.guns[0];
   if (gun && v.state.parts.gun > 0.12) {
-    const cannon = gun === 'cannon', aim = lead(v, foe, cannon ? 95 : 150);
-    c.aim = { x: aim.x, y: foe.pos.y, z: aim.z };
-    const range = cannon ? 75 : 52, off = Math.abs(wrap(Math.atan2(v.toLocal(c.aim).x, v.toLocal(c.aim).z) - v.turret));
-    if (cannon) {
-      // Перед выстрелом пушка замирает: это окно, чтобы уйти с линии.
+    const w = WEAPONS[gun], slow = w.wait > 0 && w.pellets === 1, aim = lead(v, foe, w.speed);
+    c.aim = { x: aim.x, y: gun === 'rocket' ? foe.pos.y - 0.5 : foe.pos.y, z: aim.z };
+    const range = Math.min(78, w.range * 0.64), off = Math.abs(wrap(Math.atan2(v.toLocal(c.aim).x, v.toLocal(c.aim).z) - v.turret));
+    if (slow) {
+      // Перед выстрелом тяжёлое орудие замирает: это окно, чтобы уйти с линии.
       if (b.windup > 0) { b.windup -= dt; c.aim = b.aimLock ?? c.aim; if (b.windup <= 0) c.fire = true; }
-      else if (d < range && off < 0.05 && v.cool[0]! <= 0) { b.windup = 0.75; b.aimLock = c.aim; }
+      else if (d < range && d > (w.blast ? 14 : 0) && off < 0.05 && v.cool[0]! <= 0) { b.windup = 0.75; b.aimLock = c.aim; }
     } else {
       b.burst -= dt;
       if (b.burst < -1.7) b.burst = 1.1;

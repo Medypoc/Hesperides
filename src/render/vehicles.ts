@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import { Builder } from './build';
 import { C } from './palette';
+import { rig } from './rigs';
 import { VEHICLES, type GunId, type VehicleKind } from '../sim/data';
 import type { VehicleState } from '../sim/state';
-import type { Faction, Vehicle } from '../sim/vehicle';
+import { mountAt, type Faction, type Vehicle } from '../sim/vehicle';
 
-export interface Look { kind: VehicleKind; upgrades: VehicleState['upgrades']; kit: VehicleState['kit']; guns: GunId[]; cargo: string[]; faction: Faction }
+export interface Look { kind: VehicleKind; cab: VehicleState['cab']; bed: VehicleState['bed']; upgrades: VehicleState['upgrades']; kit: VehicleState['kit']; guns: (GunId | null)[]; cargo: string[]; faction: Faction }
 const LIGHT = new Set<VehicleKind>(['light', 'jackal', 'miner', 'farmer', 'digger']);
-const PAINT: Record<Faction, [number, number]> = { player: [0xc2922f, 0x86621f], bandits: [0x8f3c26, 0x5c291c], company: [0x376b80, 0x274a58], british: [0x8f8a5a, 0x5f5c3c], prospectors: [0x8c6a48, 0x5f8a7c], civil: [0xc9c2ae, 0x6f8a6a] };
+const PAINT: Record<Faction, [number, number]> = { player: [0xcf9a35, 0x3d4a48], bandits: [0x8f3c26, 0x5c291c], company: [0x376b80, 0x274a58], british: [0x8f8a5a, 0x5f5c3c], prospectors: [0x8c6a48, 0x5f8a7c], civil: [0xc9c2ae, 0x6f8a6a] };
 
 /** Колёса сборные: спицы от телеги, стальной диск, заплатка на шине. */
 function wheelGeo(r: number, w: number, kind: number) {
@@ -17,16 +18,20 @@ function wheelGeo(r: number, w: number, kind: number) {
   else { b.cyl(r * 0.74, r * 0.74, w + 0.03, 0, 0, 0, 0x3a3029, 9, 0, 0, X).cyl(r * 0.2, r * 0.2, w + 0.16, 0, 0, 0, C.brass, 6, 0, 0, X); for (let i = 0; i < 4; i++) b.box(w + 0.08, r * 1.42, 0.08, 0, 0, 0, kind ? 0x8f918a : 0x9b7a50, i * 0.785); }
   return b.weather(-r, r * 2, 0.7).geo();
 }
-function gunMesh(g: GunId) {
-  const b = new Builder().cyl(0.4, 0.5, 0.26, 0, -0.18, 0, C.iron, 8);
-  b.cyl(0.07, 0.07, 0.5, 0.25, -0.42, 0, C.iron, 5).cyl(0.07, 0.07, 0.5, -0.25, -0.42, 0, C.iron, 5);
-  if (g === 'mg') b.cyl(0.17, 0.17, 0.16, 0.3, 0, 0, 0x6f7a5c, 8, 0, 0, Math.PI / 2).box(0.3, 0.22, 0.05, -0.5, 0.06, 0.46, 0x8a5a42, 0, 0, 0.2).box(0.34, 0.3, 0.7, 0, 0.05, 0.05, C.dark).cyl(0.08, 0.08, 1.2, -0.09, 0.08, 0.85, C.iron, 6, Math.PI / 2).cyl(0.08, 0.08, 1.2, 0.09, 0.08, 0.85, C.iron, 6, Math.PI / 2).box(0.8, 0.5, 0.06, 0, 0.1, 0.42, C.brass);
-  else b.box(0.7, 0.55, 0.95, 0, 0.12, 0, C.iron).cyl(0.13, 0.17, 1.9, 0, 0.16, 1.2, C.dark, 8, Math.PI / 2).cyl(0.2, 0.2, 0.25, 0, 0.16, 2.1, C.brass, 8, Math.PI / 2).box(1.05, 0.75, 0.08, 0, 0.12, 0.5, C.copper);
-  return b.weather(-0.5, 1.2, 0.5).mesh();
+/** Пять орудий, пять силуэтов: щиток, кожух с кассетой, раструб, длинный ствол, рама с ракетами. */
+export function gunMesh(g: GunId) {
+  const X = Math.PI / 2, b = new Builder().cyl(0.4, 0.5, 0.26, 0, -0.18, 0, C.iron, 10).cyl(0.07, 0.07, 0.5, 0.25, -0.42, 0, C.iron, 5).cyl(0.07, 0.07, 0.5, -0.25, -0.42, 0, C.iron, 5);
+  if (g === 'mg') b.cyl(0.17, 0.17, 0.16, 0.3, 0, 0, 0x6f7a5c, 8, 0, 0, X).box(0.34, 0.3, 0.7, 0, 0.05, 0.05, C.dark).cyl(0.08, 0.08, 1.2, -0.09, 0.08, 0.85, C.iron, 6, X).cyl(0.08, 0.08, 1.2, 0.09, 0.08, 0.85, C.iron, 6, X).box(0.8, 0.5, 0.06, 0, 0.1, 0.42, C.brass);
+  else if (g === 'hmg') b.box(0.46, 0.42, 0.95, 0, 0.1, -0.05, C.iron).cyl(0.19, 0.19, 1.25, 0, 0.14, 1.0, 0x6f7a5c, 10, X).cyl(0.075, 0.075, 0.5, 0, 0.14, 1.8, C.dark, 7, X).cyl(0.13, 0.1, 0.16, 0, 0.14, 2.05, C.brass, 8, X).cyl(0.32, 0.32, 0.22, 0.42, 0.1, -0.02, C.dark, 12, 0, 0, X).cyl(0.12, 0.12, 0.26, 0.42, 0.1, -0.02, C.brass, 6, 0, 0, X).box(0.5, 0.62, 0.07, -0.42, 0.16, 0.46, 0x4d565a, 0, 0.25).box(0.5, 0.62, 0.07, 0.42, 0.16, 0.46, 0x4d565a, 0, -0.25).box(0.06, 0.06, 0.3, 0, 0.36, 0.3, C.brass);
+  else if (g === 'shotgun') b.box(0.5, 0.36, 0.7, 0, 0.06, -0.05, 0x7a5a3e).box(0.56, 0.1, 0.74, 0, 0.24, -0.05, C.brass).cyl(0.13, 0.13, 0.95, -0.15, 0.1, 0.75, C.dark, 8, X).cyl(0.13, 0.13, 0.95, 0.15, 0.1, 0.75, C.dark, 8, X).cyl(0.24, 0.14, 0.3, -0.17, 0.1, 1.32, C.copper, 9, X).cyl(0.24, 0.14, 0.3, 0.17, 0.1, 1.32, C.copper, 9, X).box(0.7, 0.2, 0.24, 0, -0.02, 0.5, 0x8a6644).box(0.3, 0.4, 0.3, 0.42, 0.02, -0.1, 0xb3402a);
+  else if (g === 'cannon') b.box(0.62, 0.5, 0.9, 0, 0.12, -0.05, C.iron).cyl(0.13, 0.17, 1.9, 0, 0.16, 1.2, C.dark, 9, X).cyl(0.2, 0.2, 0.26, 0, 0.16, 2.1, C.brass, 9, X).cyl(0.09, 0.09, 0.9, 0, 0.36, 0.7, C.copper, 7, X).box(0.56, 0.78, 0.08, -0.36, 0.16, 0.5, 0x5a6468, 0, 0.3).box(0.56, 0.78, 0.08, 0.36, 0.16, 0.5, 0x5a6468, 0, -0.3);
+  else { b.box(0.16, 0.5, 0.16, 0, 0.0, -0.1, C.iron); for (const x of [-0.3, 0, 0.3]) for (const y of [0.18, 0.5]) b.cyl(0.13, 0.13, 1.5, x, y, 0.3, x ? 0x5c6b4a : 0x6a5238, 9, X).cone(0.11, 0.3, x, y, 1.16, C.rust, 8, X); for (const z of [-0.25, 0.8]) b.box(1.02, 0.72, 0.07, 0, 0.34, z, C.brass); b.box(0.06, 0.3, 0.06, 0.6, 0.4, -0.3, C.iron); }
+  return b.weather(-0.5, 1.2, 0.35).mesh();
 }
 
 /** Кузов из рабочих деталей: котлы, заплаты, хлам. Ни одна сторона не повторяет другую. */
 function body(l: Look): THREE.Mesh {
+  if (l.kind === 'light' || l.kind === 'medium') return rig(l, ...PAINT[l.faction]).mesh();
   const [w, h, d] = VEHICLES[l.kind].size as [number, number, number], b = new Builder(), hw = w / 2, hh = h / 2, hd = d / 2, light = LIGHT.has(l.kind);
   const [main, dark] = PAINT[l.faction], u = l.upgrades, Y = (y: number) => y - hh, X = Math.PI / 2, primer = 0x8a5a42, tin = 0x8f918a, canvas = 0x9b8a66;
   const salt = l.kind.length * 1.7 + l.faction.length, r = (i: number) => { const s = Math.sin(i * 91.7 + salt * 13.1) * 43758.5; return s - Math.floor(s); };
@@ -42,7 +47,7 @@ function body(l: Look): THREE.Mesh {
   b.cyl(0.07, 0.09, d * 0.5, hw * 0.62, Y(0.24), -hd * 0.6, primer, 6, X).cyl(0.13, 0.09, 0.2, hw * 0.62, Y(0.26), -hd - 0.12, C.iron, 7, X);
 
   if (light) {
-    const er = 0.34 + u.engine * 0.06, tall = l.kind === 'light' ? 0.12 : 0, cx = l.kind === 'light' ? 0.07 : l.kind === 'digger' ? -0.12 : 0;
+    const er = 0.34 + u.engine * 0.06, tall = 0, cx = l.kind === 'digger' ? -0.12 : 0;
     // Котёл вместо капота: обручи, вентиль, наклёпанная заплата, решётка-оскал.
     b.cyl(er, er * 0.94, d * 0.36, cx, Y(0.68), hd * 0.6, C.copper, 9, X, 0, 0).ball(er * 0.92, cx, Y(0.68), hd * 0.95, tin, 1, 1, 0.5);
     for (let i = 0; i < 3; i++) b.cyl(er + 0.04, er + 0.04, 0.07, cx, Y(0.68), hd * (0.3 + i * 0.29), i === 1 ? primer : C.brass, 9, X);
@@ -60,7 +65,7 @@ function body(l: Look): THREE.Mesh {
     b.box(w * 0.86, 0.3, 0.07, 0, Y(0.56), -hd * 0.98, dark, 0.12); patch(-0.3, Y(0.58), -hd * 1.02, 0.28, 0.46, false, 31); patch(hw * 0.89, Y(0.58), 0.05, 0.36, 0.42, true, 33); patch(-hw * 0.89, Y(0.5), -0.1, 0.3, 0.55, true, 37);
     // Крылья разного вида: одно железное, другое из бочки.
     for (const s of [-1, 1]) { b.box(0.32, 0.07, 0.8, s * hw * 1.0, Y(0.6), hd * 0.62, s > 0 ? main : primer, 0.06 * s).box(0.32, 0.07, 0.4, s * hw * 1.0, Y(0.46), hd * 0.62 - 0.52, s > 0 ? main : primer, -0.75); if (s > 0) b.box(0.32, 0.07, 0.95, s * hw * 1.0, Y(0.68), -hd * 0.62, dark, -0.05); }
-    lamp(hw * 0.62, Y(0.8), hd * 0.98, 0.19, true); lamp(-hw * 0.64, Y(0.72), hd * 0.94, 0.12, l.kind !== 'light');
+    lamp(hw * 0.62, Y(0.8), hd * 0.98, 0.19, true); lamp(-hw * 0.64, Y(0.72), hd * 0.94, 0.12, true);
     // Граммофонная труба вместо гудка и печная труба с крышкой из кабины.
     if (l.faction !== 'bandits') b.cyl(0.04, 0.04, 0.4, hw * 0.82, Y(1.28), 0.42, C.iron, 5, 0.9).cyl(0.24, 0.05, 0.42, hw * 0.86, Y(1.5), 0.66, C.brass, 8, 1.15).cyl(0.2, 0.2, 0.03, hw * 0.86, Y(1.58), 0.85, C.dark, 8, 1.15);
     b.cyl(0.07, 0.08, 0.75, -hw * 0.62, Y(1.72), -0.42, tin, 6, 0, 0, 0.14).cone(0.17, 0.14, -hw * 0.68, Y(2.16), -0.42, primer, 6);
@@ -91,21 +96,6 @@ function body(l: Look): THREE.Mesh {
     b.box(w * 0.96, 0.2, 0.18, 0, Y(0.18), hd * 1.04, C.iron, 0, 0, 0.03).cyl(0.42, 0.42, 0.2, hw * 0.45, Y(0.42), -hd * 1.06, C.tyre, 9, X).cyl(0.17, 0.17, 0.24, hw * 0.45, Y(0.42), -hd * 1.06, primer, 6, X);
     b.cyl(0.22, 0.22, 0.7, -hw * 1.06, Y(0.5), -hd * 0.12, 0x5c6b4a, 8, X).box(0.3, 0.34, 0.7, hw * 1.04, Y(0.42), -hd * 0.1, C.wood).box(0.32, 0.05, 0.72, hw * 1.04, Y(0.58), -hd * 0.1, C.brass); lantern(-hw * 0.8, Y(0.5), -hd * 1.08); b.cyl(0.16, 0.16, w * 0.5, -0.2, Y(1.24), -hd * 0.99, 0x6d6a4c, 7, 0, 0, X);
   }
-  // Второе орудие стоит на площадке: навес над кузовом на железных стойках, под ним возят груз.
-  if (VEHICLES[l.kind].guns > 1) {
-    const zc = -hd * 0.55, len = d * 0.42, top = Y(1.98), px = w * 0.44;
-    for (const s of [-1, 1]) { for (const k of [-0.5, 0, 0.5]) b.box(0.1, top - Y(0.6), 0.1, s * px, (top + Y(0.6)) / 2, zc + k * (len - 0.12), C.iron); b.box(0.07, 0.07, len, s * px, Y(1.5), zc, primer).box(0.07, 1.1, 0.07, s * px, Y(1.42), zc + len * 0.25, C.iron, s * 0.9); }
-    for (let i = 0; i < 6; i++) b.box(w * 0.165, 0.09, len + 0.2 + (r(i + 90) - 0.5) * 0.16, (i - 2.5) * w * 0.168, top, zc, i % 3 === 1 ? main : [C.wood, 0x8b7355][i % 2]!);
-    b.box(1.35, 0.1, 1.35, 0, top + 0.08, -hd * 0.62, C.iron); for (const x of [-1, 1]) for (const z of [-1, 1]) b.cyl(0.05, 0.05, 0.06, x * 0.58, top + 0.15, -hd * 0.62 + z * 0.58, C.brass, 6);
-    for (const s of [-1, 1]) { b.box(0.05, 0.05, len, s * px, top + 0.34, zc, C.brass); for (const k of [-0.48, 0, 0.48]) b.box(0.05, 0.34, 0.05, s * px, top + 0.17, zc + k * len, C.brass); }
-    b.cyl(0.13, 0.13, 0.9, px * 0.72, top + 0.18, zc + len * 0.42, canvas, 7, 0, 0, X);
-  }
-  const plate = (n: number) => 0.09 + n * 0.07;
-  if (u.front) { b.box(w * 1.04, 0.62, plate(u.front), 0, Y(0.45), hd + 0.2, C.iron, 0.28); rivets(0, Y(0.66), hd + 0.24 + plate(u.front) / 2, 6, w * 0.17, false); if (u.front > 1) for (const x of [-0.6, 0, 0.6]) b.cone(0.14, 0.5, x * hw, Y(0.4), hd + 0.5, C.brass, 5, X); }
-  if (u.side) for (const s of [-1, 1]) { b.box(plate(u.side), 0.55 + u.side * 0.14, d * 0.36, s * (hw + 0.16), Y(0.75), 0.1, s > 0 ? C.iron : tin, 0, 0, s * 0.1); rivets(s * (hw + 0.2 + plate(u.side) / 2), Y(0.95), 0.1, 5, d * 0.075, true); }
-  if (u.rear) { b.box(w * 0.98, 0.5 + u.rear * 0.14, plate(u.rear), 0, Y(0.65), -hd - 0.24, C.iron, -0.14); rivets(0, Y(0.8), -hd - 0.27 - plate(u.rear) / 2, 6, w * 0.16, false); }
-  if (l.kit === 'tank') b.cyl(0.24, 0.24, w * 0.9, 0, Y(1.05), -hd * 0.28, C.copper, 8, 0, 0, X).cyl(0.27, 0.27, 0.07, w * 0.25, Y(1.05), -hd * 0.28, C.brass, 8, 0, 0, X).cyl(0.27, 0.27, 0.07, -w * 0.25, Y(1.05), -hd * 0.28, C.brass, 8, 0, 0, X);
-  if (l.kit === 'rack') { b.box(w * 0.8, 0.07, d * 0.24, 0, hh + 0.25, light ? -0.1 : hd * 0.16, C.brass); for (const s of [-1, 1]) b.box(0.05, 0.2, d * 0.24, s * w * 0.4, hh + 0.34, light ? -0.1 : hd * 0.16, C.brass); }
   // Приметы соперников: силуэт читается раньше, чем подпись.
   if (l.kind === 'jackal') { for (const s of [-1, 1]) b.cone(0.12, 0.9, s * hw * 0.7, Y(0.5), hd + 0.35, C.bone, 5, X, 0, s * 0.2).cone(0.1, 0.6, s * (hw + 0.2), Y(0.6), 0, C.bone, 5, 0, 0, -s * X); b.ball(0.24, 0, Y(1.08), hd * 0.98, C.bone, 1, 0.9, 1.2).box(0.1, 0.08, 0.05, 0.1, Y(1.1), hd * 1.12, C.dark).box(0.1, 0.08, 0.05, -0.1, Y(1.1), hd * 1.12, C.dark); }
   if (l.kind === 'bull') { b.box(w * 1.25, 1.1, 0.35, 0, Y(0.75), hd + 0.3, C.iron, 0.15); rivets(0, Y(1.1), hd + 0.52, 7, w * 0.17, false); for (const s of [-1, 1]) b.cone(0.22, 1.3, s * hw * 1.05, Y(1.45), hd + 0.75, C.bone, 6, X - 0.3, 0, s * 0.15); b.ball(0.45, 0, Y(1.0), -hd - 0.1, C.apple, 1, 1, 0.6); }
@@ -128,11 +118,12 @@ export class VehicleView {
     this.bodyMesh = body(look); this.root.add(this.bodyMesh);
     const s = VEHICLES[look.kind], light = LIGHT.has(look.kind), geos = [0, 1, 2].map((k) => wheelGeo(s.wheelRadius, light ? 0.26 : 0.4, k));
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[[0, 1, 2, 0][(i + look.kind.length) % 4]!]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
-    look.guns.forEach((k, i) => { const m = gunMesh(k); const at = v?.gunMount(i) ?? { x: 0, y: s.size[1]! / 2 + 0.55, z: i ? -s.size[2]! * 0.31 : s.guns > 1 ? 0.35 : -0.25 }; m.position.set(at.x, at.y, at.z); if (light && k === 'cannon') { m.scale.setScalar(0.58); m.position.y -= 0.2; } this.root.add(m); this.guns.push(m); });
+    look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i); m.position.set(at.x, at.y, at.z); if (light && k !== 'mg') { const q = k === 'shotgun' ? 0.78 : 0.62; m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; } this.root.add(m); this.guns.push(m); });
   }
   /** Задние колёса лёгких машин крупнее передних: отсюда посадка кузнечика. */
-  private fit(i: number) { return !LIGHT.has(this.look.kind) ? 1 : i < 2 ? 0.92 : 1.16; }
-  sync(a: number, dt: number) {
+  private fit(i: number) { return !LIGHT.has(this.look.kind) || this.look.kind === 'light' ? 1 : i < 2 ? 0.92 : 1.16; }
+  /** ground даёт видимую высоту дороги: колесо не должно в неё уходить. */
+  sync(a: number, dt: number, ground?: (x: number, z: number) => number) {
     const v = this.v!; this.age += dt;
     this.root.position.set(v.prevPos.x + (v.pos.x - v.prevPos.x) * a, v.prevPos.y + (v.pos.y - v.prevPos.y) * a, v.prevPos.z + (v.pos.z - v.prevPos.z) * a);
     qa.set(v.prevRot.x, v.prevRot.y, v.prevRot.z, v.prevRot.w); qb.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w); this.root.quaternion.slerpQuaternions(qa, qb, a);
@@ -142,6 +133,11 @@ export class VehicleView {
       const w = v.wheel(i), m = this.wheels[i]!, worn = (i % 2 ? broken.wheelR : broken.wheelL) < 0.4;
       m.position.set(w.x, w.y + (this.fit(i) - 1) * v.spec.wheelRadius, w.z); m.rotation.set(this.spin, i < 2 ? v.steer : 0, worn ? (i % 2 ? -0.22 : 0.22) : 0);
     }
+    if (ground) {
+      // Подвеска считается по центру колеса и на шаг отстаёт, а полотно дороги лежит чуть выше земли. Приподнимаем колесо ровно на эту разницу.
+      this.root.updateMatrixWorld();
+      for (let i = 0; i < 4; i++) { const m = this.wheels[i]!, R = v.spec.wheelRadius * this.fit(i) * 1.02; hub.copy(m.position).applyMatrix4(this.root.matrixWorld); const low = Math.max(ground(hub.x, hub.z), ground(hub.x + v.forward.x * R * 0.5, hub.z + v.forward.z * R * 0.5), ground(hub.x - v.forward.x * R * 0.5, hub.z - v.forward.z * R * 0.5)) - (hub.y - R); if (low > 0) m.position.y += Math.min(low, 0.4); }
+    }
     for (const g of this.guns) { g.rotation.y = v.turret; g.rotation.x = broken.gun <= 0.12 ? 0.35 : 0; }
     this.bodyMesh.position.y = Math.sin(this.age * 41) * 0.012;
     if (v.surrendered && !this.flag) { this.flag = new Builder().cyl(0.04, 0.04, 2.2, 0, 1.6, 0, C.wood, 5).box(0.05, 0.7, 1, 0, 2.3, 0.5, 0xffffff).mesh(); this.root.add(this.flag); }
@@ -149,4 +145,4 @@ export class VehicleView {
   }
   dispose() { this.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); }
 }
-const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+const hub = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();

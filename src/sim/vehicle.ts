@@ -11,10 +11,13 @@ export interface Controls { throttle: number; steer: number; handbrake: boolean;
 export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, boost: false, aim: { x: 0, y: 0, z: 0 }, fire: false, device: false });
 
 const GRIP: Record<Surface, number> = { road: 1, track: 0.86, grass: 0.74, sand: 0.6, mud: 0.42, water: 0.4 };
-const DRAG: Record<Surface, number> = { road: 0, track: 0.05, grass: 0.12, sand: 0.3, mud: 0.62, water: 1.6 };
-const TOP: Record<Surface, number> = { road: 1, track: 0.88, grass: 0.76, sand: 0.62, mud: 0.45, water: 0.25 };
+const DRAG: Record<Surface, number> = { road: 0, track: 0.05, grass: 0.12, sand: 0.3, mud: 0.62, water: 1.0 };
+const TOP: Record<Surface, number> = { road: 1, track: 0.88, grass: 0.76, sand: 0.62, mud: 0.45, water: 0.38 };
 export const GRAVITY = 13;
 let nextId = 1;
+
+/** Где стоит орудие: первое над кабиной, второе над кузовом. Высота одна у всех кабин. */
+export function mountAt(size: number[], i: number): V3 { const [, h, l] = size as [number, number, number]; return { x: 0, y: h / 2 + 0.55, z: i ? -l * 0.31 : l > 5.8 ? 0.42 : l === 3.9 ? -0.14 : -0.25 }; }
 
 export class Vehicle {
   id = nextId++;
@@ -22,7 +25,7 @@ export class Vehicle {
   ctrl: RAPIER.DynamicRayCastVehicleController;
   prevPos: V3; prevRot: Q4; pos: V3; rot: Q4;
   vel: V3 = { x: 0, y: 0, z: 0 }; lastVel: V3 = { x: 0, y: 0, z: 0 };
-  speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat = 0; jammed = 0; mineCool = 0;
+  speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat: number[] = [0, 0]; jammed: number[] = [0, 0]; mineCool = 0; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Воюет на стороне игрока. */ ally = false;
   boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 8; dead = false; surrendered = false;
   half: [number, number, number];
   private world: RAPIER.World;
@@ -63,7 +66,7 @@ export class Vehicle {
   get yaw(): number { const f = this.forward; return Math.atan2(f.x, f.z); }
   toLocal(p: V3): V3 { return rotate(conj(this.rot), { x: p.x - this.pos.x, y: p.y - this.pos.y, z: p.z - this.pos.z }); }
   toWorld(p: V3): V3 { const r = rotate(this.rot, p); return { x: r.x + this.pos.x, y: r.y + this.pos.y, z: r.z + this.pos.z }; }
-  gunMount(i: number): V3 { return { x: 0, y: this.half[1] + 0.55, z: i === 0 ? (this.spec.guns > 1 ? 0.35 : -0.25) : -this.half[2] * 0.62 }; }
+  gunMount(i: number): V3 { return mountAt(this.spec.size, i); }
   muzzle(i: number): V3 {
     const m = this.gunMount(i), reach = 1.5;
     return this.toWorld({ x: m.x + Math.sin(this.turret) * reach, y: m.y, z: m.z + Math.cos(this.turret) * reach });

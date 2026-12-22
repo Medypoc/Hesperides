@@ -4,7 +4,6 @@ import type { Parts } from './state';
 export type Side = 'front' | 'side' | 'rear';
 /** Урон = max(0,15·A, A − B): слабое оружие слабеет, но не становится бесполезным. */
 export const damage = (power: number, armor: number) => Math.max(0.15 * power, power - armor);
-export const armorOf = (armor: number[], side: Side) => armor[side === 'front' ? 0 : side === 'side' ? 1 : 2]!;
 
 /** Какая часть пострадала: зависит от точки попадания в осях машины. */
 export function hitPart(side: Side, lx: number, ly: number, lz: number, half: number[], rng: Rng): keyof Parts | null {
@@ -15,4 +14,4 @@ export function hitPart(side: Side, lx: number, ly: number, lz: number, half: nu
   return null;
 }
 /** Доля прочности части, которую снимает попадание. */
-export const partDamage = (dmg: number, maxHp: number, mul: number) => (dmg / maxHp) * 2.4 * mul;
+export const partDamage = (dmg: number, maxHp: number, mul: number) => (dmg / maxHp) * 2.6 * mul;
