@@ -149,6 +149,7 @@ export class View {
   }
   project(p: V3): { x: number; y: number; on: boolean } { const v = new THREE.Vector3(p.x, p.y, p.z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 }; }
 
+  /** Насколько камера растянута рывком. */ private rush = 0;
   private camera(a: number, dt: number) {
     const v = this.g.player, x = lerp(v.prevPos.x, v.pos.x, a), y = lerp(v.prevPos.y, v.pos.y, a), z = lerp(v.prevPos.z, v.pos.z, a), k = this.first ? 1 : 1 - Math.exp(-dt * 2.6);
     const lead = this.chase ? 0 : 0.55; this.look.lerp(new THREE.Vector3(v.vel.x * lead, 0, v.vel.z * lead), k);
@@ -158,7 +159,7 @@ export class View {
       const d = this.gaze(), py = y + 2.5, want = 8 + this.zoom * 0.09, w = this.g.world, big = (c: { halfExtents(): { x: number; z: number } | null }) => { const e = c.halfExtents(); return !e || Math.max(e.x, e.z) > 1.7; };
       const h = w.castRay(this.g.ray({ x, y: py, z }, { x: -d.x, y: -d.y, z: -d.z }), want + 0.6, true, this.g.fixedOnly, undefined, undefined, undefined, big as never), free = h ? Math.max(2.6, h.timeOfImpact - 0.6) : want;
       this.dist = this.first || free < this.dist ? free : lerp(this.dist, free, 1 - Math.exp(-dt * 3)); const cx = x - d.x * this.dist, cz = z - d.z * this.dist, cy = Math.max(py - d.y * this.dist, this.g.terrain.height(cx, cz) + 0.9);
-      this.cam.fov = 58; this.cam.position.set(cx + r(), cy + r(), cz); this.cam.lookAt(cx + d.x * 50, cy + d.y * 50, cz + d.z * 50);
+      this.rush = lerp(this.rush, v.boost > 0 ? 1 : 0, 1 - Math.exp(-dt * (v.boost > 0 ? 7 : 2.5))); this.cam.fov = 58 + this.rush * 12; this.cam.position.set(cx + r(), cy + r(), cz); this.cam.lookAt(cx + d.x * 50, cy + d.y * 50, cz + d.z * 50);
     } else {
       const pitch = (50 * Math.PI) / 180, D = this.zoom * Math.max(1, 1.3 / this.cam.aspect); this.cam.fov = 30; this.cam.position.set(this.focus.x + r(), y + Math.sin(pitch) * D + r(), this.focus.z + Math.cos(pitch) * D); this.cam.lookAt(this.focus);
     }

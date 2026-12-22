@@ -224,7 +224,7 @@ export const vehiclePrice = (s: GameState, k: VehicleKind) => Math.round(VEHICLE
 export function buyVehicle(s: GameState, k: VehicleKind): boolean {
   const p = vehiclePrice(s, k);
   if (s.money < p || s.garage.some((v) => v.kind === k)) return false;
-  s.money -= p; if (k === 'medium') s.lease = null; addVehicle(s, k); return true;
+  s.money -= p; addVehicle(s, k); return true;
 }
 /** Ставит новую машину в гараж и сажает вас за руль. */
 export function addVehicle(s: GameState, k: VehicleKind) {

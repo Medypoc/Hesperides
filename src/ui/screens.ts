@@ -5,7 +5,7 @@ import * as E from '../sim/economy';
 import { active, has, learn, nightAt, repTier, specOf, stock, xpFor, type Contract } from '../sim/state';
 import { ITEMS, area, used, type Size } from '../sim/trunk';
 import { HALF, SIZE } from '../sim/terrain';
-import { loanLate, payLease, payLoan } from '../sim/ledger';
+import { loanLate, payLoan } from '../sim/ledger';
 import { about as townAbout, clerk, echo, echoes, office, owner } from '../sim/echo';
 import { cacheOf } from '../sim/wilds';
 import { Drag, art } from './cells';
@@ -71,7 +71,6 @@ export class Screens {
       case 'skipIntro': this.close(); g.prologue.skip(); this.cb.sound('click'); return;
       case 'opt': { const o = g.dialog?.options[+x]; if (!o || o.disabled) return this.cb.sound('no'); this.cb.sound('click'); this.close(); g.answer(+x); return; }
       case 'tab': this.tab = x as Tab; this.bay.reset(); break;
-      case 'payLease': ok = payLease(s, +x); break;
       case 'payLoan': ok = payLoan(s, +x); break;
       case 'rest': g.rest(); ok = null; break;
       case 'leave': this.close(); g.leaveTown(); this.cb.sound('click'); return;
@@ -108,7 +107,7 @@ export class Screens {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Отец оставил вам долг в ${CFG.startDebt} $ и машину с дырой в полу. Торговая компания купила и то и другое. Вместе с вами.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> огонь <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 1.5.2.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> огонь <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 1.5.3.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   private menu() {
     const s = this.g.state, st = s.stats, m = (n: number) => `${Math.floor(n / 60)} мин`;
@@ -182,18 +181,17 @@ export class Screens {
   }
   private town() {
     const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), fix = E.serviceCost(s, t), done = g.report, ch = g.charged, news = g.quests.present(t).some((c) => g.quests.mark(c));
-    const lz = g.leased, lease = !lz || lz.result === 'none' ? '' : lz.result === 'taken' ? '<p class="bad">Третий пропуск. Компания забрала грузовик вместе с орудиями</p>' : lz.result === 'late' ? `<p class="bad">На платёж за грузовик, ${lz.sum} $, не хватило. На третий раз его заберут</p>` : `<p>Платёж за грузовик <b>−${lz.sum} $</b>${lz.result === 'closed' ? ', кредит закрыт' : ''}</p>`;
     return `${panorama(t)}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${T.name}</h1><p>${townAbout(s, t) ?? T.about}</p></div><div class="wallet"><b>${s.money} $</b><span class="${s.overdue ? 'bad' : ''}">долг ${s.debt} $${s.overdue ? ', просрочен' : ''}</span><span class="boss"><i class="sw" style="background:${FACTIONS[boss].color}"></i>Город держат: ${FACTIONS[boss].short}. Вы для них ${WARM[rep.name]} (${s.rep[boss]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
-      ${done.length || lease || (ch && ch.result !== 'none') ? `<div class="report">${done.map((d) => `<p>${d.late ? 'С опозданием' : d.night ? 'Готово, с ночной надбавкой' : 'Готово'}: ${esc(d.contract.title)} <b>+${d.pay} $</b></p>`).join('')}${ch?.result === 'paid' ? `<p>Платёж по долгу за прошедшие дни <b>−${ch.sum} $</b></p>` : ch?.result === 'late' ? `<p class="bad">На платёж ${ch.sum} $ не хватило. Штраф ${CFG.lateFee} $ к долгу</p>` : ''}${lease}</div>` : ''}
+      ${done.length || (ch && ch.result !== 'none') ? `<div class="report">${done.map((d) => `<p>${d.late ? 'С опозданием' : d.night ? 'Готово, с ночной надбавкой' : 'Готово'}: ${esc(d.contract.title)} <b>+${d.pay} $</b></p>`).join('')}${ch?.result === 'paid' ? `<p>Платёж по долгу за прошедшие дни <b>−${ch.sum} $</b></p>` : ch?.result === 'late' ? `<p class="bad">На платёж ${ch.sum} $ не хватило. Штраф ${CFG.lateFee} $ к долгу</p>` : ''}</div>` : ''}
       ${s.stats.trips || !s.marks.includes('amos') || s.contracts.length ? '' : `<div class="report amos">${g.prologue.farewell ? `<p>${esc(g.prologue.farewell)}</p>` : ''}${PROLOGUE.tips.map((x) => `<p class="tip">${x}</p>`).join('')}</div>`}
       <nav>${TABS.map(([id, n]) => `<button data-act="tab:${id}" aria-pressed="${this.tab === id}">${n}${id === 'bar' && news ? ' <em>!</em>' : ''}</button>`).join('')}${btn('rest', nightAt(s.time) ? 'Ждать утра' : 'Ждать ночи')}${btn('journalOpen', 'Журнал')}${btn('skillsOpen', `Навыки${s.points ? ` (${s.points})` : ''}`)}</nav>
       <div class="panel${this.tab === 'market' ? ' flush' : ''}">${this[this.tab](t)}</div>
       <footer><span>Прочность <b>${Math.round(v.hp)}/${sp.hp}</b></span><span>Топливо <b class="${v.fuel < 9 ? 'bad' : ''}">${v.fuel.toFixed(0)}/${sp.tank} л</b></span><span>Багажник <b>${used(s.trunk)}/${cellsOf(sp.grid)}</b></span><span>Запчасти <b>${stock(s, 'part')}</b></span>${fix ? btn('service', s.money >= fix ? `Обслужить всё за ${fix} $` : 'Обслужить на все деньги', s.money < 1, 'svc') : '<span class="ok">Машина готова</span>'}${btn('leave', 'Выехать на дорогу', false, 'main')}</footer></div>`;
   }
-  /** Грузовик в кредит и заём у Братства: сколько осталось и когда придут. */
+  /** Заём у Братства: сколько осталось и когда придут. */
   private lenders() {
-    const s = this.g.state, l = s.lease, b = s.loan, pay = (cmd: string, left: number) => `<div class="acts">${[...new Set([Math.min(50, left), left])].map((n) => btn(`${cmd}:${n}`, n === left ? `Закрыть, ${n} $` : `Внести ${n} $`, s.money < n)).join('')}</div>`;
-    return `${l ? `<h3>Грузовик в кредит</h3><p>Осталось ${l.left} $, по ${CFG.credit.daily} $ за день.${l.missed ? ` <b class="bad">Пропущено платежей: ${l.missed}, на третьем заберут.</b>` : ''}</p>${pay('payLease', l.left)}` : ''}${b ? `<h3>Заём Братства</h3><p>Осталось ${b.left} $. ${loanLate(s) ? '<b class="bad">Срок вышел, сборщики уже в пути.</b>' : `Вернуть до конца дня ${b.until}.`}</p>${pay('payLoan', b.left)}` : ''}`;
+    const s = this.g.state, b = s.loan; if (!b) return '';
+    return `<h3>Заём Братства</h3><p>Осталось ${b.left} $. ${loanLate(s) ? '<b class="bad">Срок вышел, сборщики уже в пути.</b>' : `Вернуть до конца дня ${b.until}.`}</p><div class="acts">${[...new Set([Math.min(50, b.left), b.left])].map((n) => btn(`payLoan:${n}`, n === b.left ? `Закрыть, ${n} $` : `Внести ${n} $`, s.money < n)).join('')}</div>`;
   }
   private market(t: TownId) { return this.bay.market(t); }
   private trunk() { return this.bay.trunk(); }

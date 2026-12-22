@@ -76,7 +76,9 @@ export class Fx {
       if (R() < dt * (sp * dust * 1.5 + v.slip * 6)) { const s = R() < 0.5 ? -1 : 1, p = v.toWorld({ x: s * v.spec.track, y: -v.half[1] - 0.4, z: -v.half[2] * 0.8 }); this.add(p.x, p.y + 0.2, p.z, { color, vy: 0.8 + R(), vx: (R() - 0.5) * 1.5, vz: (R() - 0.5) * 1.5, size: 0.45 + v.slip * 0.05, grow: 1.1, life: 0.6, soft: 0.38, g: v.surface === 'mud' ? 6 : 0 }); }
       if (v.fire > 0 && R() < dt * 45) { const p = v.toWorld({ x: (R() - 0.5) * v.half[0] * 1.6, y: v.half[1] * 0.6, z: (R() - 0.2) * v.half[2] }); this.add(p.x, p.y, p.z, { color: R() < 0.5 ? 0xffb03a : 0xe0561c, hot: true, vy: 2.4 + R() * 2, vx: v.vel.x * 0.5, vz: v.vel.z * 0.5, size: 0.5 + R() * 0.4, life: 0.4, grow: -0.5 }); if (R() < 0.4) this.smoke(p.x, p.y + 0.8, p.z, true, 0.9); }
       const hurt = v.state.hp / v.spec.hp, big = v.half[2] > 2.3;
-// Выхлоп идёт из трубы у заднего моста, стелется над дорогой и частично тянется за машиной, поэтому не долетает до камеры.
+// Рывок: струи пара с искрами из-под кормы.
+      if (v.boost > 0) for (const x of [-0.6, 0.6]) if (R() < dt * 70) { const p = v.toWorld({ x: v.half[0] * x, y: -v.half[1] + 0.35, z: -v.half[2] - 0.3 }), f = v.forward, hot = R() < 0.45; this.add(p.x, p.y, p.z, { color: hot ? 0xffb347 : 0xe9e4d6, hot, vx: v.vel.x * 0.5 - f.x * 7 + (R() - 0.5), vy: 0.4 + R() * 0.8, vz: v.vel.z * 0.5 - f.z * 7 + (R() - 0.5), size: hot ? 0.24 : 0.42, grow: hot ? -0.3 : 1.3, life: hot ? 0.28 : 0.55, soft: hot ? undefined : 0.4 }); }
+      // Выхлоп идёт из трубы у заднего моста, стелется над дорогой и частично тянется за машиной, поэтому не долетает до камеры.
       const sick = hurt < 0.4 || v.state.parts.engine < 0.4;
       if (R() < dt * (5 + sp * 0.3 + (sick ? 7 : 0) + (v.boost > 0 ? 20 : 0))) { const p = v.toWorld({ x: v.half[0] * 0.62, y: -v.half[1] + 0.28, z: -v.half[2] - 0.25 }), f = v.forward; this.add(p.x, p.y, p.z, { color: sick ? 0x2f2c2a : 0x8d877b, vx: v.vel.x * 0.45 - f.x * 1.2 + (R() - 0.5) * 0.5, vy: 0.12 + R() * 0.25, vz: v.vel.z * 0.45 - f.z * 1.2 + (R() - 0.5) * 0.5, size: big ? 0.26 : 0.17, grow: big ? 0.6 : 0.45, life: 0.45 + R() * 0.35, soft: sick ? 0.42 : 0.24 }); }
     }

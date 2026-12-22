@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from '../src/sim/game';
 import * as E from '../src/sim/economy';
-import { damage, hitPart } from '../src/sim/combat';
+import { damage, dps, hitPart } from '../src/sim/combat';
 import { Rng } from '../src/sim/rng';
 import { active, addXp, buildSpec, give, loadGame, newGame, newVehicle, repTier, specOf, xpFor } from '../src/sim/state';
 import { buyItem, collectDebt, dueSum, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, payDebt, repair, repairCost, sellItem, sellPrice, settle, takeContract } from '../src/sim/economy';
@@ -13,6 +13,10 @@ import { ITEMS, area, cells, fits, repack, spin, stow, used, type Item, type Ite
 describe('бой', () => {
   it('урон = max(0,15·A, A − B)', () => { expect(damage(36, 12)).toBe(24); expect(damage(5, 12)).toBeCloseTo(0.75); expect(damage(5, 0)).toBe(5); });
   it('броню грузовика вражеский пулемёт почти не берёт, а пушка берёт', () => { const a = specOf({ ...newGame(1), garage: [newVehicle('medium')] }).armor; expect(damage(WEAPONS.mg.foe!, a) / WEAPONS.mg.foe!).toBeLessThan(0.5); expect(damage(WEAPONS.cannon.power, a) / WEAPONS.cannon.power).toBeGreaterThan(0.9); });
+  it('урон орудий в секунду растёт с ценой и по жести, и по броне', () => {
+    const list = (['mg', 'shotgun', 'hmg', 'cannon', 'rocket'] as const).map((k) => WEAPONS[k]); for (const armor of [2, 3, 5]) for (let i = 1; i < list.length; i++) { expect(list[i]!.price).toBeGreaterThan(list[i - 1]!.price); if (armor < 5 || i > 1) expect(dps(list[i]!, armor), `${list[i]!.name}, броня ${armor}`).toBeGreaterThan(dps(list[i - 1]!, armor)); }
+    expect(dps(WEAPONS.flamer, 2)).toBeGreaterThan(dps(WEAPONS.mg, 2)); expect(dps(WEAPONS.harpoon, 3)).toBeLessThan(dps(WEAPONS.mg, 3)); expect(dps(WEAPONS.hmg)).toBeLessThan((WEAPONS.hmg.power * WEAPONS.hmg.pellets) / WEAPONS.hmg.interval);
+  });
   it('борт бьёт по колёсам', () => { const r = new Rng(3); const c = Array.from({ length: 60 }, () => hitPart('side', 1, -0.4, 1.5, [1, 1, 2], r)); expect(c.filter((x) => x === 'wheelL').length).toBeGreaterThan(25); });
 });
 describe('прокачка', () => {

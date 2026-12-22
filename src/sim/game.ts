@@ -1,6 +1,6 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { BOSSES, CFG, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, WEAPONS, WHEELS, keys, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
+import { BOSSES, CFG, FORTS, GOODS, ENGINES, POIS, RAMS, SKILLS, TOWNS, WEAPONS, WHEELS, keys, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELLS, HALF, N, CELL, Terrain, type PropKind, type Road } from './terrain';
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
@@ -23,7 +23,7 @@ import { Weather } from './weather';
 import { Allies } from './allies';
 import { Prologue } from './prologue';
 import { Collectors } from './collectors';
-import { collectLease, turnPage } from './ledger';
+import { turnPage } from './ledger';
 import { Tales } from './tales';
 import { Wilds } from './wilds';
 import { itemName, rollTrim, trimWorth, weaponOf, type Trim } from './gear';
@@ -61,11 +61,11 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; leased: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
+  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); wilds = new Wilds(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean } | null = null; charged: { result: string; sum: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port'; report: Settled[] = [];
   near: Thing | null = null; atTown: TownId | null = null; tick = 0; guns: boolean[] = [true, true];
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
-  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
+  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Подсказали, что рывок ещё не изучен. */ private told = false; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
 
   constructor(private api: R, public state: GameState, seed = Date.now()) {
     this.rng = new Rng(seed);
@@ -116,7 +116,7 @@ export class Game {
       this.bodyBed = `${v.bed}${v.wheels}`; const o = this.player, yaw = o.yaw; o.free(); this.player = this.makePlayer(o.pos.x, o.pos.z, yaw);
     }
     this.player.spec = sp; const P = this.player;
-    P.gripBonus = p('drift') ? 1.35 : 1; P.gripMul = 1 + (f.grip ?? 0); P.wheelTough = 1 + (f.tough ?? 0); P.partTough = p('tough') ? 1.67 : 1; P.boostWait = p('wind') ? 2.5 : 5; P.boostTime = p('wind') ? 2.1 : 1.6; P.feel = p('feel'); P.tops = [p('asphalt') ? 1.1 : 1, p('mudder') ? 1.2 : 1];
+    P.gripBonus = p('drift') ? 1.35 : 1; P.gripMul = 1 + (f.grip ?? 0); P.wheelTough = 1 + (f.tough ?? 0); P.partTough = p('tough') ? 1.67 : 1; P.boostWait = CFG.boost.gap[p('wind') ? 1 : 0]!; P.boostTime = CFG.boost.sec[p('wind') ? 1 : 0]!; P.feel = p('feel'); P.tops = [p('asphalt') ? 1.1 : 1, p('mudder') ? 1.2 : 1];
     this.player.setLoad(used(s.trunk) * this.player.spec.cargoMass + v.fuel * 0.8); this.player.setMass();
     v.hp = Math.min(v.hp, this.player.spec.hp); v.fuel = Math.min(v.fuel, this.player.spec.tank);
     this.emit({ type: 'model' });
@@ -299,9 +299,10 @@ export class Game {
     this.clock();
     if (this.mode !== 'drive') return;
     const powered = v.fuel > 0; if (this.fixing !== null) c = this.mend(c);
-    const boostOk = has(s, 'boost');
+    const boostOk = has(s, 'boost'), rushed = p.boost;
+    if (c.boost && !boostOk && !this.told) { this.told = true; this.note(`Рывка пока нет: это третий навык ветки «${SKILLS.drive.name}», клавиша K`); }
     if (has(s, 'nurse') && p.fire <= 0 && v.hp < p.spec.hp * 0.6 && this.tick % 30 === 0 && !this.hostiles().length) v.hp = Math.min(p.spec.hp * 0.6, v.hp + p.spec.hp * 0.004);
-    p.drive({ ...c, boost: c.boost && boostOk }, DT, this.terrain, powered);
+    p.drive({ ...c, boost: c.boost && boostOk }, DT, this.terrain, powered); if (p.boost > rushed) this.emit({ type: 'sound', name: 'boost' });
     this.burnFuel(c, powered);
     this.aim = c.aim; this.eye = c.eye ?? null;
     const off = p.aimAt(c.aim, DT);
@@ -374,7 +375,7 @@ export class Game {
   private guns_(v: Vehicle, c: Controls, off: number) {
     v.mineCool = Math.max(0, v.mineCool - DT);
     for (let i = 0; i < v.state.guns.length; i++) {
-      v.cool[i] = Math.max(0, (v.cool[i] ?? 0) - DT); v.heat[i] = Math.max(0, (v.heat[i] ?? 0) - DT * 0.32); v.jammed[i] = Math.max(0, (v.jammed[i] ?? 0) - DT);
+      v.cool[i] = Math.max(0, (v.cool[i] ?? 0) - DT); v.heat[i] = Math.max(0, (v.heat[i] ?? 0) - DT * CFG.heat.cool); v.jammed[i] = Math.max(0, (v.jammed[i] ?? 0) - DT);
       const gun = v.state.guns[i], mine = v === this.player; if (!gun) continue;
       const w = weaponOf(gun, v.state.trims?.[i]), slow = w.wait > 0, P = (id: string) => mine && has(this.state, id);
       if (!c.fire || v.cool[i]! > 0 || (mine && !this.guns[i])) continue;
@@ -384,7 +385,7 @@ export class Game {
       if (gun === 'harpoon' && this.field.release(v)) { v.cool[i] = 1.2; continue; }
       if (slow && mine && off > w.wait) continue; // Тяжёлое орудие ждёт, пока башня довернётся.
       if (!this.rng.chance((w.save ?? 0) + (P('frugal') ? 0.2 : 0))) v.state.ammo[w.ammo]--; v.cool[i] = (w.interval * (P('cool') ? 0.92 : 1) * (P('volley') && v.state.guns.filter(Boolean).length > 1 ? 0.85 : 1)) / (0.5 + 0.5 * v.state.parts.gun) / (mine ? 1 + trait(this.state, 'reload') : 1);
-      if (w.heat && mine) { v.heat[i]! += w.heat * (P('cool') ? 0.75 : 1); if (v.heat[i]! >= 1) { v.jammed[i] = 1.6; this.emit({ type: 'sound', name: 'jam' }); } }
+      if (w.heat && mine) { v.heat[i]! += w.heat * (P('cool') ? 0.75 : 1); if (v.heat[i]! >= 1) { v.jammed[i] = CFG.heat.jam; this.emit({ type: 'sound', name: 'jam' }); } }
       const pos = v.muzzle(i), m = v.gunMount(i), f = v.mounts ? c.aim : v.toWorld({ x: m.x + Math.sin(v.turret) * 30, y: m.y, z: m.z + Math.cos(v.turret) * 30 });
       const flat = Math.max(3, dist2(pos, c.aim)), dy = clamp((c.aim.y - pos.y) / flat, -0.6, 0.4), wide = w.spread * (mine ? 1.2 : w.pellets > 1 ? 1.4 : slow ? 2.5 : 3);
       let first: V3 | null = null;
@@ -404,7 +405,7 @@ export class Game {
     for (const v of this.vehicles()) {
       const d = dist2(v.pos, at); if (v === skip || v.dead || d > radius + v.half[2] * (v.rail ? 0.8 : 0.4) || (v !== owner && this.friendly(owner, v))) continue;
       const l = v.toLocal(at), side: Side = Math.abs(l.x / v.half[0]) > Math.abs(l.z / v.half[2]) ? 'side' : l.z > 0 ? 'front' : 'rear', k = 1 - 0.6 * Math.min(1, d / radius);
-      this.wound(v, power * k * (v === owner && cause === 'shot' ? 0.5 : v.feel && cause === 'mine' ? 0.5 : 1), side, { x: l.x, y: -0.4, z: l.z }, partMul, owner, v.pos, cause);
+      this.wound(v, power * k * (v === owner && cause === 'shot' ? 0.25 : v.feel && cause === 'mine' ? 0.5 : 1), side, { x: l.x, y: -0.4, z: l.z }, partMul, owner, v.pos, cause);
       if (!v.dead) v.body.applyImpulse({ x: 0, y: v.mass * 2.2 * k, z: 0 }, true);
     }
   }
@@ -618,7 +619,7 @@ export class Game {
     this.fixing = null; this.player.fire = 0; this.town = t; this.mode = 'town'; this.state.lastTown = t; this.bar = null; this.clearField();
     this.tales.arrive(); this.prologue.arrive(); const r = settle(this.state, t); this.report = r.done; this.levelUp(r.ups);
     // Сначала платят вам, потом Компания берёт своё. После буксира дают отдышаться.
-    const owed = this.state.debt > 0; this.charged = towed ? null : collectDebt(this.state); if (owed && !this.state.debt) this.free(); this.leased = towed ? null : collectLease(this.state); this.refreshOffers(); this.refit();
+    const owed = this.state.debt > 0; this.charged = towed ? null : collectDebt(this.state); if (owed && !this.state.debt) this.free(); this.refreshOffers(); this.refit();
     this.parkIn(t); this.emit({ type: 'save' });
   }
   /** Долг выплачен до последнего цента. */

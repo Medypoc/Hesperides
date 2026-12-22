@@ -50,3 +50,10 @@ describe('0.11: роли в банде', () => {
   });
   it('в банде из трёх машин роли не повторяются', () => { const { g } = arena({}, 'jackal', 80); g.npcs[0]!.v.free(); g.npcs = []; expect(g.director.ambush(3)).toBe(true); expect(new Set(g.npcs.map((n) => n.brain.role)).size).toBe(g.npcs.length); });
 });
+
+describe('навык «Рывок»', () => {
+  it('без навыка подсказывает, где он, с навыком резко добавляет скорость, и только раз в пять секунд', () => {
+    const go = (steps: number, kind: OwnKind) => { const { g, run } = arena({ kind }, 'jackal', 900); g.state.skills.drive = steps; g.refit(); run(1, { throttle: 1 }); const a = g.player.speed; g.drain(); run(1.2, { throttle: 1, boost: true }); const gain = (g.player.speed - a) * 3.6, out = g.drain(); return { g, run, gain, out }; };
+    for (const kind of ['light', 'medium', 'buggy'] as const) { const no = go(0, kind), yes = go(3, kind); expect(yes.gain, kind).toBeGreaterThan(no.gain + 25); expect(no.out.some((e) => e.type === 'toast' && e.text.includes('Рывка пока нет'))).toBe(true); expect(yes.out.filter((e) => e.type === 'sound' && e.name === 'boost')).toHaveLength(1); yes.run(2, { throttle: 1, boost: true }); expect(yes.g.player.boost).toBe(0); }
+  });
+});

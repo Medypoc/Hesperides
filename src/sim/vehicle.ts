@@ -94,14 +94,14 @@ export class Vehicle {
     const land = LAND[this.surface], off = (this.surface === 'road' ? 1 : this.gripBonus) * this.gripMul * W.grip[land]! * (this.slick > 0 ? (this.feel ? 0.7 : 0.16) : 1); this.slick = Math.max(0, this.slick - dt);
     const engine = 0.35 + 0.65 * p.engine;
     this.boostCool = Math.max(0, this.boostCool - dt); this.boost = Math.max(0, this.boost - dt);
-    if (c.boost && this.boostCool <= 0 && powered && c.throttle > 0) { this.boost = this.boostTime; this.boostCool = this.boostWait; }
-    const boosted = this.boost > 0 ? 1.35 : 1;
-    const top = (s.vmax / 3.6) * this.tops[land ? 1 : 0]! * Math.min(1, TOP[this.surface] * W.top[land]!) * (0.55 + 0.45 * p.engine) * boosted;
+    if (c.boost && this.boostCool <= 0 && powered && c.throttle >= 0 && !c.handbrake) { this.boost = this.boostTime; this.boostCool = this.boostWait; }
+    const B = CFG.boost, rush = this.boost > 0; if (rush && c.throttle >= 0) c = { ...c, throttle: 1 };
+    const top = (s.vmax / 3.6) * this.tops[land ? 1 : 0]! * Math.min(1, TOP[this.surface] * W.top[land]!) * (0.55 + 0.45 * p.engine) * (rush ? B.top : 1);
     // Момент с места держит машину живой, у предела скорости тяга сходит на нет.
     let force = 0, brake = 0;
     const t = powered ? clamp(c.throttle, -1, 1) : 0;
     if (t > 0 && v < -1) brake = 1; else if (t < 0 && v > 1.5) brake = -t;
-    else if (t > 0) force = t * s.accel * clamp(1.15 - Math.pow(Math.max(v, 0) / top, 3) * 1.15, -0.2, 1.15) * boosted;
+    else if (t > 0) force = t * s.accel * clamp(1.15 - Math.pow(Math.max(v, 0) / top, 3) * 1.15, -0.2, 1.15) * (rush ? B.force : 1);
     else if (t < 0) force = v < -top * 0.32 ? 0 : t * s.accel * 0.75;
     else brake = Math.abs(v) < 1 ? 0.5 : 0.05;
     const empty = s.mass / this.mass;
@@ -126,6 +126,8 @@ export class Vehicle {
       this.ctrl.setWheelSideFrictionStiffness(i, hb ? 0.55 : 1);
       if (this.ctrl.wheelIsInContact(i)) contacts++;
     }
+    // Рывок толкает саму машину: на грязи колёса сорвались бы, и его никто не заметил бы.
+    if (rush && contacts > 1 && c.throttle > 0 && v < top) { const k = B.push * (0.5 + 0.5 * p.engine) * this.mass * dt; this.body.applyImpulse({ x: f.x * k, y: 0, z: f.z * k }, true); }
     if (contacts && DRAG[this.surface]) {
       const k = DRAG[this.surface] * (1 + terrain.damp * (land === 2 ? 0.45 : 0)) * W.drag * this.mass * dt;
       this.body.applyImpulse({ x: -this.vel.x * k, y: 0, z: -this.vel.z * k }, true);

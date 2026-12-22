@@ -1,15 +1,14 @@
-/** Деньги сверх обычного: новости и цены, особые сделки, кредит Компании и заём у Братства. */
+/** Деньги сверх обычного: новости и цены, особые сделки и заём у Братства. */
 import { CFG, GOODS, NAMED, NEWS, TOWNS, keys, type GoodId, type TownId } from './data';
 import { rollTrim, trimWorth, type Trim } from './gear';
 import type { Rng } from './rng';
 import { changeRep, count, deed, has, keep, take, type GameState } from './state';
 import { ITEMS, type ItemId } from './trunk';
-import { addVehicle, askPrice, midPrice, switchVehicle, vehiclePrice } from './economy';
+import { askPrice, midPrice } from './economy';
 
 export interface NewsState { id: number; from: number; until: number; /** Слышали заранее. */ heard?: boolean }
 export interface Order { good: GoodId; n: number; pay: number; until: number }
 export interface Rarity { id: ItemId; trim: Trim; price: number }
-export interface Lease { left: number; due: number; missed: number }
 export interface Loan { left: number; until: number; /** День, когда приезжали сборщики. */ sent: number }
 
 // ---------- новости ----------
@@ -46,34 +45,11 @@ export function buyRare(s: GameState, t: TownId): boolean {
   s.money -= r.price; if (r.trim.named) s.found.push(r.trim.named); s.rare[t] = undefined; return true;
 }
 
-// ---------- грузовик в кредит ----------
-export const leaseSum = (s: GameState) => Math.round(vehiclePrice(s, 'medium') * CFG.credit.over);
-/** Почему Компания не даст грузовик, или null. */
-export function leaseRefuse(s: GameState): string | null {
-  if (s.garage.some((v) => v.kind === 'medium')) return 'Грузовик у вас уже есть';
-  if (s.stats.trips < CFG.credit.trips) return `Сначала выполните контракты: ${s.stats.trips} из ${CFG.credit.trips}`;
-  if (s.overdue) return 'Сначала закройте просрочку'; return s.lapsed ? 'Второй раз в кредит не дадут' : null;
-}
-export function takeLease(s: GameState): boolean {
-  if (leaseRefuse(s)) return false; s.lease = { left: leaseSum(s), due: 0, missed: 0 }; addVehicle(s, 'medium'); return true;
-}
-/** Платёж за грузовик при въезде. После третьего пропуска его забирают. */
-export function collectLease(s: GameState): { result: 'none' | 'paid' | 'late' | 'taken' | 'closed'; sum: number } {
-  const l = s.lease; if (!l || !l.due) return { result: 'none', sum: 0 }; const sum = Math.min(l.left, l.due * CFG.credit.daily); l.due = 0;
-  if (s.money >= sum) { s.money -= sum; l.left -= sum; if (l.left <= 0) { s.lease = null; return { result: 'closed', sum }; } return { result: 'paid', sum }; }
-  l.missed++; l.left += CFG.lateFee * 2; changeRep(s, 'company', -5); if (l.missed < CFG.credit.misses) return { result: 'late', sum };
-  // Забирают вместе с тем, что привинчено. Груз и личные вещи отдают.
-  const i = s.garage.findIndex((v) => v.kind === 'medium'); s.lease = null; s.lapsed = true; if (i < 0) return { result: 'late', sum };
-  if (s.active === i) { const j = s.garage.findIndex((_, k) => k !== i); s.contracts = s.contracts.filter((c) => c.cls !== 'heavy'); if (!switchVehicle(s, j)) { for (const it of s.trunk.filter((x) => x.contract === undefined && x.quest === undefined)) keep(s, it.id, it.trim); s.trunk = []; s.contracts = s.contracts.filter((c) => !c.item); s.active = j; } }
-  const now = s.garage[s.active]!; s.garage.splice(i, 1); s.active = s.garage.indexOf(now); return { result: 'taken', sum };
-}
-export function payLease(s: GameState, sum: number): boolean { const l = s.lease; if (!l) return false; sum = Math.min(sum, l.left); if (s.money < sum) return false; s.money -= sum; l.left -= sum; l.due = Math.max(0, l.due - Math.floor(sum / CFG.credit.daily)); if (l.left <= 0) s.lease = null; return true; }
-
 // ---------- заём у Братства ----------
 export const loanTerms = (n: number) => ({ back: Math.round(n * CFG.loan.over), days: CFG.loan.days });
 export function takeLoan(s: GameState, n: number): boolean { if (s.loan || s.level < CFG.loan.level) return false; s.loan = { left: loanTerms(n).back, until: s.day + CFG.loan.days, sent: 0 }; s.money += n; return true; }
 export function payLoan(s: GameState, n: number): boolean { const l = s.loan; if (!l) return false; n = Math.min(n, l.left); if (s.money < n || n <= 0) return false; s.money -= n; l.left -= n; if (l.left <= 0) { s.loan = null; changeRep(s, 'bandits', 6); } return true; }
 export const loanLate = (s: GameState) => !!s.loan && s.day > s.loan.until;
 
-/** Смена дня для кредиторов. */
-export function creditDay(s: GameState) { if (s.lease) s.lease.due++; if (s.loan && s.day > s.loan.until) s.loan.left = Math.round(s.loan.left * (1 + CFG.loan.grow)); }
+/** Просроченный заём растёт каждый день. */
+export function creditDay(s: GameState) { if (s.loan && s.day > s.loan.until) s.loan.left = Math.round(s.loan.left * (1 + CFG.loan.grow)); }

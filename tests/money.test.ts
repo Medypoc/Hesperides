@@ -1,10 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DT, Game } from '../src/sim/game';
-import { CFG, GOODS, NAMED, NEWS, TOWNS, keys } from '../src/sim/data';
+import { GOODS, NAMED, NEWS, TOWNS, keys } from '../src/sim/data';
 import { give, loadGame, newGame, type GameState } from '../src/sim/state';
 import { makeOffers, midPrice, newDay, refuse } from '../src/sim/economy';
-import { buyRare, collectLease, coming, fillOrder, hearNews, leaseRefuse, leaseSum, loanLate, payLoan, running, takeLease, takeLoan, turnPage } from '../src/sim/ledger';
+import { buyRare, coming, fillOrder, hearNews, loanLate, payLoan, running, takeLoan, turnPage } from '../src/sim/ledger';
 import { Rng } from '../src/sim/rng';
 import { idle } from '../src/sim/vehicle';
 
@@ -36,9 +36,9 @@ describe('ветка торговли', () => {
   });
 });
 describe('кредиторы', () => {
-  it('грузовик в кредит: после шести контрактов, дороже и с платежом выше отцовского', () => {
-    const s = newGame(1); expect(leaseRefuse(s)).toContain('0 из 6'); s.stats.trips = 6; expect(takeLease(s)).toBe(true); expect(s.garage[s.active]!.kind).toBe('medium'); expect(leaseSum(s)).toBeGreaterThan(300); expect(CFG.credit.daily).toBeGreaterThan(CFG.debtPayment * 1.5); newDay(s); newDay(s); s.money = 200; expect(collectLease(s)).toEqual({ result: 'paid', sum: 2 * CFG.credit.daily });
-    s.money = 0; for (let i = 0; i < 3; i++) { newDay(s); expect(collectLease(s).result).toBe(i < 2 ? 'late' : 'taken'); } expect(s.garage).toHaveLength(1); expect(s.active).toBe(0); expect(s.garage[0]!.kind).toBe('light'); expect(leaseRefuse(s)).toContain('Второй раз');
+  it('машину в кредит больше не дают, а взятая раньше остаётся без платежей', () => {
+    const s = JSON.parse(JSON.stringify(newGame(1))); s.garage.push({ ...s.garage[0], kind: 'medium' }); s.active = 1; s.lease = { left: 300, due: 4, missed: 2 }; s.lapsed = true; const m = s.money, t = loadGame(s)!;
+    expect('lease' in t || 'lapsed' in t).toBe(false); newDay(t); expect(t.garage.map((v) => v.kind)).toEqual(['light', 'medium']); expect(t.money).toBe(m);
   });
   it('заём: переплата, рост после срока и сборщики на дороге', () => {
     const g = new Game(RAPIER, newGame(1921), 7), s = g.state; s.level = 4; const m = s.money; expect(takeLoan(s, 120)).toBe(true); expect(s.money).toBe(m + 120); expect(s.loan!.left).toBe(168); for (let i = 0; i < 7; i++) newDay(s); expect(loanLate(s)).toBe(true); expect(s.loan!.left).toBeGreaterThan(168);
