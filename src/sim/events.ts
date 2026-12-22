@@ -1,7 +1,7 @@
 /** Режиссёр дороги: пять случайных событий, бандиты и находки. Следит, чтобы пауза без решения не затягивалась. */
 import type { Game } from './game';
 import { CFG, GOODS, TOWNS, keys, type GoodId, type ItemId, type VehicleKind } from './data';
-import { addXp, changeRep, count, keep } from './state';
+import { addXp, changeRep, count, has, keep, trait } from './state';
 import { ROLE_NAME, type Role } from './gang';
 import { CAMP } from './terrain';
 import { dist2 } from './math';
@@ -23,7 +23,7 @@ export class Director {
       if (!this.busy()) {
         this.toEvent -= dt;
         // Груз, ночь и дикие земли привлекают внимание: бандиты появляются чаще.
-        this.toBandit -= dt * (1 + g.danger(p.pos.x, p.pos.z) * 0.22 + (count(g.state, 'whiskey') ? 0.25 : 0) + (g.isNight() ? 0.3 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 170) ? 0.5 : 0));
+        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (1 + g.danger(p.pos.x, p.pos.z) * 0.22 + (count(g.state, 'whiskey') ? 0.25 : 0) + (g.isNight() ? 0.3 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 170) ? 0.5 : 0));
       }
       if (this.toEvent <= 0) { this.toEvent = g.rng.range(CFG.eventMin, CFG.eventMax); this.fire(); }
       else if (this.toBandit <= 0 && (this.look -= dt) <= 0) { this.look = 0.5; this.lurk += 0.5; if (this.raid()) { this.lurk = 0; this.toBandit = g.rng.range(CFG.banditMin, CFG.banditMax); } }
@@ -81,12 +81,12 @@ export class Director {
       text: '«Котёл цел, терпение тоже. Кончился металл на заплату. Вы ведь поедете мимо? Все едут мимо».',
       options: [
         { label: 'Помочь', hint: '−1 металлолом', disabled: g.state.scrap < 1, run: () => {
-          g.state.scrap--; g.removeThing(t); g.gainXp(20);
+          g.state.scrap--; g.removeThing(t); g.gainXp(20); g.deed('help');
           if (g.rng.chance(0.25)) { g.note('Пока вы чинили котёл, шляпа свистнула в два пальца. Это засада.', 'bad'); this.ambush(1); }
           else { changeRep(g.state, 'company', 4); g.state.money += 18; g.note('Он платит 18 $ и обещает рассказать о вас хорошее. Репутация +4.', 'good'); }
         } },
         { label: 'Ограбить', hint: 'Репутация Компании −12', run: () => {
-          const m = g.rng.int(20, 36); g.state.money += m; g.state.scrap += 2; changeRep(g.state, 'company', -12); changeRep(g.state, 'bandits', 6); g.removeThing(t);
+          const m = g.rng.int(20, 36); g.state.money += m; g.state.scrap += 2; g.deed('rob'); changeRep(g.state, 'company', -12); changeRep(g.state, 'bandits', 6); g.removeThing(t);
           g.note(`${m} $ и 2 металлолома. Шляпу вы ему оставили. Благородно.`, 'bad');
         } },
         { label: 'Проехать мимо', hint: '', run: () => { g.removeThing(t); } },
@@ -102,8 +102,8 @@ export class Director {
     const tier = Math.min(g.danger(s.x, s.z), g.danger(g.player.pos.x, g.player.pos.z)), ids: ItemId[] = []; let scrap = g.rng.int(2, 4) + tier;
     for (let i = g.rng.int(0, 1) + tier; i > 0; i--) ids.push('part');
     for (let i = g.rng.int(1, 2) + (tier > 1 ? 1 : 0); i > 0; i--) ids.push(g.rng.pick(keys(GOODS)) as GoodId);
-    if (g.rng.chance(0.05 + tier * 0.12)) ids.push(g.rng.pick(['mg', 'shotgun', 'hmg', 'cannon'] as const));
-    t.items = g.bundle(ids);
+    const extra = g.rng.chance(0.05 + tier * 0.12) ? [g.odd(g.rng.pick(['mg', 'shotgun', 'hmg', 'cannon', 'harpoon'] as const))] : g.rng.chance(0.1 + tier * 0.06) ? [g.odd('gizmo')] : [];
+    t.items = g.bundle([...ids, ...extra]);
     t.use = () => {
       if (scrap) { g.state.scrap += scrap; g.gainXp(15); g.note(`Обломки: металлолом +${scrap}`, 'good'); scrap = 0; if (trap) { g.note('Мародёры тоже видели дым.', 'bad'); this.ambush(1); } }
       g.openLoot(t, 'Дымящиеся обломки', 'Мотор ещё тёплый. Водитель, судя по следам, ушёл пешком и быстро.');
@@ -128,7 +128,7 @@ export class Director {
     const t = g.addThing({ kind: 'checkpoint', x: s.x, z: s.z, yaw: s.yaw, r: 17, label: 'Дорожный пост Компании', event: true, life: 120, auto: true });
     g.emit({ type: 'toast', text: 'Впереди на мосту пост Компании' });
     t.use = () => {
-      const st = g.state, crates = st.contracts.filter((c) => c.type === 'smuggle' && !c.lost), whiskey = count(st, 'whiskey') + crates.length, hidden = st.skills.trade >= 3, fee = 12;
+      const st = g.state, crates = st.contracts.filter((c) => c.type === 'smuggle' && !c.lost), whiskey = count(st, 'whiskey') + crates.length, hidden = has(st, 'bottom'), fee = 12 * (1 + trait(st, 'toll'));
       const go = () => { g.removeThing(t); };
       g.ask({
         title: 'Дорожный пост', face: 'guard', speaker: 'Сержант Компании',
@@ -185,6 +185,7 @@ export class Director {
     if (!foes.length) {
       this.convoy = null; truck.brain.tag = undefined;
       if (c.joined) {
+        g.deed('help');
         g.state.money += 35; keep(g.state, 'part'); changeRep(g.state, 'company', 8); const ups = addXp(g.state, 40); g.levelUp(ups);
         g.note('Караван спасён. Водитель бросает вам 35 $ и запчасть и уезжает, не снижая скорости. Репутация +8.', 'good');
       }

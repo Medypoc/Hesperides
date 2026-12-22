@@ -1,11 +1,16 @@
 /** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GOODS, RAMS, STOCK, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type RamId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
-import { STASH, active, addXp, ammoMax, buildSpec, changeRep, give, keep, newVehicle, repTier, room, specOf, stock, take, tied, type Contract, type GameState, type Kit, type VehicleState } from './state';
+import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GOODS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
+import { STASH, active, addXp, ammoMax, buildSpec, changeRep, deed, give, has, keep, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, canStow, fits, repack, stow, type Item, type ItemId, type Size } from './trunk';
+import { trimWorth, type Trim } from './gear';
 import { clamp } from './math';
 import type { Rng } from './rng';
 
-const discount = (s: GameState) => repTier(s.rep.company).price;
+const discount = (s: GameState) => repTier(s.rep.company).price * (1 + trait(s, 'price'));
+/** Множитель оплаты любой работы. */
+const payRate = (s: GameState) => (has(s, 'contracts') ? 1.25 : 1) * (has(s, 'bigman') ? 1.15 : 1) * (1 + trait(s, 'pay'));
+/** Насколько двигает цену одна проданная единица. */
+const sway = (s: GameState) => CFG.saturationPerUnit * (has(s, 'bulk') ? 0.35 : 1);
 /** Дружба с фракцией (25 и выше) даёт скидку на то, в чём она сильна. */
 export const perk = (s: GameState, f: FactionId) => (s.rep[f] >= 25 ? 0.85 : 1);
 
@@ -15,22 +20,22 @@ export function midPrice(s: GameState, t: TownId, g: GoodId): number {
   return good.base * (t === 'port' ? good.port : good.wells) * (1 + (s.market[t][g] ?? 0));
 }
 export function buyPrice(s: GameState, t: TownId, g: GoodId): number {
-  return Math.max(1, Math.round(midPrice(s, t, g) * (1 + CFG.spread) * (s.skills.trade >= 1 ? 0.96 : 1) * Math.max(1, discount(s))));
+  return Math.max(1, Math.round(midPrice(s, t, g) * (1 + CFG.spread) * (has(s, 'haggle') ? 0.96 : 1) * Math.max(1, discount(s))));
 }
 export function sellPrice(s: GameState, t: TownId, g: GoodId): number {
-  return Math.max(1, Math.round(midPrice(s, t, g) * (1 - CFG.spread) * (s.skills.trade >= 1 ? 1.04 : 1)));
+  return Math.max(1, Math.round(midPrice(s, t, g) * (1 - CFG.spread) * (has(s, 'haggle') ? 1.04 : 1)));
 }
 /** Цена любого предмета в магазине: товары зависят от города, детали и орудия нет. */
-export function askPrice(s: GameState, t: TownId, id: ItemId): number {
+export function askPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
   const d = ITEMS[id]; if (d.kind === 'good') return buyPrice(s, t, id as GoodId);
-  return d.kind === 'gun' ? gunPrice(s, id as GunId) : Math.round((d.price ?? 0) * discount(s));
+  return Math.round((d.kind === 'gun' ? gunPrice(s, id as GunId) : (d.price ?? 0) * discount(s)) * trimWorth(trim));
 }
-export function bidPrice(s: GameState, t: TownId, id: ItemId): number {
+export function bidPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
   const d = ITEMS[id]; if (d.kind === 'good') return sellPrice(s, t, id as GoodId);
-  return Math.max(1, Math.round((d.kind === 'gun' ? WEAPONS[id as GunId].price : d.price ?? 0) * (s.skills.trade >= 1 ? 0.44 : 0.4)));
+  return Math.max(1, Math.round((d.kind === 'gun' ? WEAPONS[id as GunId].price : d.price ?? 0) * (has(s, 'haggle') ? 0.44 : 0.4) * trimWorth(trim)));
 }
 /** Что лежит на прилавке. */
-export const SHELF = keys(ITEMS).filter((id) => ITEMS[id].kind !== 'job');
+export const SHELF = keys(ITEMS).filter((id) => ITEMS[id].kind !== 'job' && ITEMS[id].kind !== 'gear');
 export interface Place { x: number; y: number; rot: number }
 /** Покупает предмет. С местом кладёт ровно туда, без места ищет свободное. */
 export function buyItem(s: GameState, t: TownId, id: ItemId, at?: Place): boolean {
@@ -38,13 +43,13 @@ export function buyItem(s: GameState, t: TownId, id: ItemId, at?: Place): boolea
   if (s.money < p || (at ? !fits(s.trunk, size, id, at.x, at.y, at.rot) : !canStow(s.trunk, size, id))) return false;
   if (at) s.trunk.push({ uid: s.nextId++, id, ...at }); else give(s, id);
   s.money -= p;
-  if (ITEMS[id].kind === 'good') { const g = id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) + CFG.saturationPerUnit, -0.6, 0.6); }
+  if (ITEMS[id].kind === 'good') { const g = id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) + sway(s), -0.6, 0.6); }
   return true;
 }
 export function sellItem(s: GameState, t: TownId, uid: number): boolean {
   const i = s.trunk.findIndex((x) => x.uid === uid), it = s.trunk[i]; if (!it || tied(it)) return false;
-  const p = bidPrice(s, t, it.id); s.trunk.splice(i, 1); s.money += p; s.stats.earned += p;
-  if (ITEMS[it.id].kind === 'good') { const g = it.id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) - CFG.saturationPerUnit, -0.6, 0.6); }
+  const p = bidPrice(s, t, it.id, it.trim); s.trunk.splice(i, 1); s.money += p; s.stats.earned += p;
+  if (ITEMS[it.id].kind === 'good') { const g = it.id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) - sway(s), -0.6, 0.6); }
   return true;
 }
 /** Перекладывает предмет внутри сетки или между багажником и полкой. */
@@ -60,7 +65,7 @@ export function tidy(s: GameState): boolean { const l = repack(s.trunk, specOf(s
 export function repairCost(s: GameState): number {
   const v = active(s), spec = specOf(s), p = v.parts;
   const parts = [p.engine, p.wheelL, p.wheelR, p.gun].reduce((n, x) => n + (1 - x) * CFG.partRepair, 0);
-  const raw = (Math.max(0, spec.hp - v.hp) * CFG.repairPerHp + parts) * (s.skills.mech >= 1 ? 0.6 : 1);
+  const raw = (Math.max(0, spec.hp - v.hp) * CFG.repairPerHp + parts) * (has(s, 'field') ? 0.6 : 1) * (1 + trait(s, 'repair'));
   return raw < 0.05 ? 0 : Math.max(1, Math.round(raw * discount(s)));
 }
 export type PayResult = 'paid' | 'credit' | 'part' | 'no';
@@ -80,7 +85,7 @@ export function repair(s: GameState): PayResult {
   v.hp = specOf(s).hp; v.parts = { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }; s.leak = false;
   return how;
 }
-export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * (t === 'wells' ? 0.8 : 1) * discount(s);
+export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * (t === 'wells' ? 0.8 : 1) * discount(s) * (1 + trait(s, 'fuel'));
 export function refuel(s: GameState, t: TownId): number {
   const v = active(s), p = fuelPrice(s, t);
   const litres = Math.min(specOf(s).tank - v.fuel, s.money / p);
@@ -109,13 +114,16 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
 }
 export const kitCost = (s: GameState, kit: Kit) => (kit === 'none' ? 0 : Math.round(40 * perk(s, 'prospectors') * discount(s)));
 /** Снятое орудие: в багажник, на полку, а если и там тесно, за полцены мастеру. */
-const shelve = (s: GameState, g: GunId) => { if (!keep(s, g)) s.money += Math.round(WEAPONS[g].price / 2); };
+const shelve = (s: GameState, g: GunId, trim?: Trim | null) => { if (!keep(s, g, trim ?? undefined)) s.money += Math.round((WEAPONS[g].price / 2) * trimWorth(trim)); };
+/** Снимает орудие со слота вместе с его свойствами. */
+const strip = (v: VehicleState, i: number) => { const g = v.guns[i], t = v.trims?.[i]; v.guns[i] = null; if (v.trims) v.trims[i] = null; return [g, t] as const; };
+const arm = (v: VehicleState, i: number, g: GunId, t?: Trim) => { v.guns[i] = g; (v.trims ??= [])[i] = t ?? null; };
 /** Меняет машину, если груз помещается в новую сетку. Лишние орудия уходят в багажник или на полку. */
 function rebuild(s: GameState, change: Partial<VehicleState>): boolean {
-  const v = active(s), next = { ...v, ...change }, was = specOf(s), spec = buildSpec(next, s.skills), trunk = repackIf(s.trunk, spec.grid);
+  const v = active(s), next = { ...v, ...change }, was = specOf(s), spec = buildSpec(next, perks(s)), trunk = repackIf(s.trunk, spec.grid);
   if (!trunk) return false;
   const k = v.hp / was.hp; s.trunk = trunk; Object.assign(v, change); v.hp = Math.round(spec.hp * k); v.fuel = Math.min(v.fuel, spec.tank);
-  while (v.guns.length > spec.guns) { const g = v.guns.pop(); if (g) shelve(s, g); }
+  while (v.guns.length > spec.guns) { const [g, t] = strip(v, v.guns.length - 1); v.guns.pop(); if (g) shelve(s, g, t); }
   while (v.guns.length < spec.guns) v.guns.push(null);
   return true;
 }
@@ -149,8 +157,8 @@ export const gunPrice = (s: GameState, g: GunId) => Math.round(WEAPONS[g].price 
 /** Покупает орудие сразу в слот. Снятое ложится в багажник или на полку. */
 export function mountGun(s: GameState, slot: number, g: GunId): boolean {
   const v = active(s), cost = gunPrice(s, g);
-  if (slot >= specOf(s).guns || v.guns[slot] === g || s.money < cost) return false;
-  s.money -= cost; const old = v.guns[slot]; v.guns[slot] = g; if (old) shelve(s, old);
+  if (slot >= specOf(s).guns || (v.guns[slot] === g && !v.trims?.[slot]) || s.money < cost) return false;
+  s.money -= cost; const [old, t] = strip(v, slot); arm(v, slot, g); if (old) shelve(s, old, t);
   return true;
 }
 /** Ставит орудие из багажника или с полки. */
@@ -158,13 +166,38 @@ export function mountItem(s: GameState, slot: number, uid: number): boolean {
   const v = active(s); if (slot >= specOf(s).guns) return false;
   for (const list of [s.trunk, s.stash]) {
     const i = list.findIndex((x) => x.uid === uid), it = list[i]; if (!it || ITEMS[it.id].kind !== 'gun') continue;
-    list.splice(i, 1); const old = v.guns[slot]; v.guns[slot] = it.id as GunId; if (old) shelve(s, old); return true;
+    list.splice(i, 1); const [old, t] = strip(v, slot); arm(v, slot, it.id as GunId, it.trim); if (old) shelve(s, old, t); return true;
   }
   return false;
 }
-export function unmount(s: GameState, slot: number): boolean { const v = active(s), g = v.guns[slot]; if (!g || !keep(s, g)) return false; v.guns[slot] = null; return true; }
+export function unmount(s: GameState, slot: number): boolean { const v = active(s), g = v.guns[slot]; if (!g || !keep(s, g, v.trims?.[slot] ?? undefined)) return false; strip(v, slot); return true; }
 /** Нужны ли машине эти заряды. */
 export const usesAmmo = (v: VehicleState, k: AmmoId) => GADGETS[v.gadget].ammo === k || v.guns.some((g) => g && WEAPONS[g].ammo === k);
+/** Что можно доработать: орудия по слотам и четыре детали. */
+export type TuneSpot = `gun:${number}` | 'cab' | 'bed' | 'wheels' | 'engine';
+const tunesOf = (v: VehicleState, spot: TuneSpot): TuneId[] => (spot.startsWith('gun') ? v.trims?.[+spot.slice(4)]?.tunes : v.tunes?.[`${spot}:${v[spot as 'cab']}`]) ?? [];
+export const tuneRoom = (s: GameState) => (has(s, 'tuner') ? 3 : 2);
+export function tuneList(s: GameState, spot: TuneSpot): { id: TuneId; on: boolean; money: number; parts: number }[] {
+  const v = active(s), gun = spot.startsWith('gun') ? v.guns[+spot.slice(4)] : null, on = tunesOf(v, spot); if (spot.startsWith('gun') && !gun) return [];
+  return keys(TUNES).filter((k) => TUNES[k].for === (gun ? 'gun' : spot) && !(gun && TUNES[k].skip?.includes(gun)) && !(k === 'cooling' && gun && !WEAPONS[gun].heat)).map((id) => ({ id, on: on.includes(id), money: Math.round(TUNES[id].money * discount(s)), parts: Math.ceil(TUNES[id].parts * (has(s, 'tuner') ? 0.5 : 1)) }));
+}
+/** Доработка за запчасти и деньги. Остаётся на детали навсегда. */
+export function tune(s: GameState, spot: TuneSpot, id: TuneId): boolean {
+  const v = active(s), t = tuneList(s, spot).find((x) => x.id === id), on = tunesOf(v, spot); if (!t || t.on || on.length >= tuneRoom(s) || s.money < t.money || stock(s, 'part') < t.parts) return false;
+  s.money -= t.money; take(s, 'part', t.parts); const k = v.hp / specOf(s).hp;
+  if (spot.startsWith('gun')) { const i = +spot.slice(4); (v.trims ??= [])[i] = { ...v.trims[i], tunes: [...on, id] }; } else (v.tunes ??= {})[`${spot}:${v[spot as 'cab']}`] = [...on, id];
+  v.hp = Math.round(specOf(s).hp * k); return true;
+}
+/** Мест на приборной доске. */
+export const DASH = 2;
+export function setDash(s: GameState, uid: number): boolean {
+  const v = active(s); if ((v.dash ??= []).length >= DASH) return false;
+  for (const list of [s.trunk, s.stash]) { const i = list.findIndex((x) => x.uid === uid), it = list[i]; if (!it?.trim || ITEMS[it.id].kind !== 'gear') continue; list.splice(i, 1); const k = v.hp / specOf(s).hp; v.dash.push({ id: it.id, trim: it.trim }); v.hp = Math.round(specOf(s).hp * k); return true; }
+  return false;
+}
+export function dropDash(s: GameState, i: number): boolean { const v = active(s), d = v.dash?.[i]; if (!d || !keep(s, d.id, d.trim)) return false; const k = v.hp / specOf(s).hp; v.dash!.splice(i, 1); v.hp = Math.round(specOf(s).hp * k); v.fuel = Math.min(v.fuel, specOf(s).tank); return true; }
+export const paintPrice = (s: GameState, p: PaintId) => (s.paints.includes(p) ? 0 : PAINTS[p].price);
+export function setPaint(s: GameState, p: PaintId): boolean { const c = paintPrice(s, p); if (s.money < c || (active(s).paint ?? 'ochre') === p) return false; s.money -= c; if (!s.paints.includes(p)) s.paints.push(p); active(s).paint = p; return true; }
 /** Полное обслуживание на свои деньги: ремонт, бак и патроны для стоящих орудий. */
 export function serviceCost(s: GameState, t: TownId): number { const c = JSON.parse(JSON.stringify({ ...s, money: 1e6 })) as GameState; service(c, t); return 1e6 - c.money; }
 export function service(s: GameState, t: TownId): boolean {
@@ -189,7 +222,7 @@ export function buyVehicle(s: GameState, k: VehicleKind): boolean {
 export function switchVehicle(s: GameState, i: number): boolean {
   const v = s.garage[i];
   if (!v || i === s.active) return false;
-  const trunk = repackIf(s.trunk, buildSpec(v, s.skills).grid); if (!trunk) return false;
+  const trunk = repackIf(s.trunk, buildSpec(v, perks(s)).grid); if (!trunk) return false;
   s.trunk = trunk; s.active = i;
   return true;
 }
@@ -202,7 +235,7 @@ export function payDebt(s: GameState, sum: number): boolean {
   return true;
 }
 /** Сколько спишут при въезде в город: по платежу за каждый прошедший день. */
-export const dueSum = (s: GameState) => Math.min(CFG.debtPayment * s.dueDays, s.debt);
+export const dueSum = (s: GameState) => Math.min(Math.round(CFG.debtPayment * (has(s, 'bigman') ? 0.67 : 1)) * s.dueDays, s.debt);
 /** Смена дня: платёж копится, рынок остывает. Деньги в дороге не трогаем. */
 export function newDay(s: GameState) {
   s.day++;
@@ -215,7 +248,7 @@ export function collectDebt(s: GameState): { result: 'none' | 'paid' | 'late'; s
   if (sum <= 0) { s.dueDays = 0; return { result: 'none', sum: 0 }; }
   if (s.money >= sum) { s.money -= sum; s.debt -= sum; s.dueDays = 0; s.overdue = false; return { result: 'paid', sum }; }
   if (s.overdue) return { result: 'none', sum };
-  s.overdue = true; s.missed++; s.debt += CFG.lateFee; changeRep(s, 'company', -8);
+  s.overdue = true; s.missed++; s.debt += Math.round(CFG.lateFee * (1 + trait(s, 'late'))); deed(s, 'late'); changeRep(s, 'company', -8);
   return { result: 'late', sum };
 }
 
@@ -228,7 +261,7 @@ const LOADS: [string, string][] = [
   ['Пианино губернатора', 'Расстроено. Дорога его не исправит.'],
 ];
 export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
-  const big = specOf(s).grid[0] >= 7, to = otherTown(t), pay = (n: number) => Math.round(n * (s.skills.trade >= 2 ? 1.25 : 1) * (1 + Math.min(s.level - 1, 10) * 0.03));
+  const big = specOf(s).grid[0] >= 7, to = otherTown(t), pay = (n: number) => Math.round(n * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
   const base = (c: Omit<Contract, 'id' | 'from'>): Contract => ({ id: s.nextId++, from: t, ...c });
   const list: Contract[] = [];
   const dest = TOWNS[to].name;
@@ -265,11 +298,11 @@ export function openOffers(s: GameState, t: TownId): Contract[] {
 /** Сколько человек в баре одновременно предлагают работу. */
 export const jobSlots = (s: GameState) => Math.min(3, s.level - 1);
 export function makeJob(s: GameState, who: CharId, rng: Rng): Contract {
-  const c = CHARS[who], to = otherTown(c.town), pay = (n: number) => Math.round(n * (s.skills.trade >= 2 ? 1.25 : 1) * (1 + Math.min(s.level - 1, 10) * 0.03));
+  const c = CHARS[who], to = otherTown(c.town), pay = (n: number) => Math.round(n * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
   const base = { id: s.nextId++, from: c.town, to, giver: who, faction: c.faction };
   switch (c.job) {
     case 'delivery': { const l = rng.pick(LOADS); return { ...base, type: 'delivery', title: l[0], text: l[1], item: 'long', pay: pay(rng.int(78, 90)), xp: 60 }; }
-    case 'smuggle': return { ...base, type: 'smuggle', title: 'Груз без накладной', text: 'Виски под видом микстуры. Дорожный пост может его изъять.', item: 'crate', pay: Math.round(pay(rng.int(96, 112)) * (s.skills.trade >= 3 ? 1.4 : 1)), xp: 70 };
+    case 'smuggle': return { ...base, type: 'smuggle', title: 'Груз без накладной', text: 'Виски под видом микстуры. Дорожный пост может его изъять.', item: 'crate', pay: Math.round(pay(rng.int(96, 112)) * (has(s, 'bottom') ? 1.6 : 1) * (1 + trait(s, 'smuggle'))), xp: 70 };
     case 'hunt': { const need = s.level >= 3 ? 2 : 1; return { ...base, type: 'hunt', title: need > 1 ? 'Зачистка дороги' : 'Одним бандитом меньше', text: `Подбить или заставить сдаться: ${need}. Награда ждёт в любом городе.`, pay: pay(40 * need), xp: 50 * need, need, progress: 0 }; }
     case 'raid': return { ...base, type: 'raid', title: 'Привет Компании', text: 'Остановить один грузовик или патруль Компании. Компания этого не забудет.', pay: pay(rng.int(92, 106)), xp: 70, need: 1, progress: 0 };
     case 'courier': return { ...base, type: 'express', title: 'Письмо, которое не читали', text: 'Довезти быстро и не заглядывать. Опоздание съедает половину оплаты.', item: 'packet', pay: pay(rng.int(80, 94)), xp: 65, timeLeft: 290 };
@@ -308,7 +341,7 @@ export function settle(s: GameState, t: TownId): { done: Settled[]; ups: number 
     if (c.type === 'salvage') s.scrap -= c.need!;
     s.trunk = s.trunk.filter((i) => i.contract !== c.id);
     const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = late ? Math.round(c.pay / 2) : c.pay;
-    s.money += pay; s.stats.earned += pay; s.stats.trips++;
+    s.money += pay; s.stats.earned += pay; s.stats.trips++; deed(s, 'trip'); if (c.type === 'smuggle') deed(s, 'smuggle');
     ups += addXp(s, late ? c.xp / 2 : c.xp);
     changeRep(s, c.faction ?? 'company', late ? 0 : c.type === 'duty' ? 1 : c.giver ? 5 : 3);
     done.push({ contract: c, pay, late });

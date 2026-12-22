@@ -1,7 +1,7 @@
 /** Машины игрока: рама, кабина и кузов собираются отдельно, как в гараже. */
 import { Builder } from './build';
 import { C } from './palette';
-import { VEHICLES, type OwnKind } from '../sim/data';
+import { EMBLEMS, VEHICLES, type OwnKind } from '../sim/data';
 import type { Look } from './vehicles';
 
 const X = Math.PI / 2, CREAM = 0xd9cfb4, STEEL = 0x6d7678, PLATE = 0x565f61, OAK = 0x8a6644, PINE = 0xa5835a, PITCH = 0x2a2725, SOOT = 0x33302e, LEATHER = 0x6a3a2c, GLASS = 0x8fb4b4, LIT = 0xffe9a8;
@@ -223,5 +223,15 @@ export function rig(look: Look, F: OwnKind, main: number, dark: number): Builder
   if (look.gadget === 'patch') b.box(0.62, 0.34, 0.3, 0, Y(0.4), -hd - 0.24, 0xd8cba4).box(0.3, 0.09, 0.03, 0, Y(0.4), -hd - 0.4, 0xb3402a).box(0.09, 0.26, 0.03, 0, Y(0.4), -hd - 0.4, 0xb3402a).cyl(0.03, 0.03, 0.7, 0.36, Y(0.5), -hd - 0.2, C.wood, 5, 0, 0, 1.1);
   if (look.gadget === 'mines') for (let i = -1; i <= 1; i++) b.cyl(big ? 0.27 : 0.21, big ? 0.27 : 0.21, 0.16, i * (big ? 0.62 : 0.46), Y(0.3), -hd - 0.24, PITCH, 10, X + 0.3).cyl(0.07, 0.07, 0.2, i * (big ? 0.62 : 0.46), Y(0.3), -hd - 0.27, 0xff5a3c, 6, X + 0.3).box(big ? 0.62 : 0.46, 0.05, 0.3, i * (big ? 0.62 : 0.46), Y(0.12), -hd - 0.2, C.iron);
   if (look.bed !== 'van') { const q = big ? 0.5 : tiny ? 0.28 : 0.34, y0 = big ? 0.8 : tiny ? 1.14 : 0.52, z0 = big ? -0.62 : tiny ? -hd * 0.78 : -hd * 0.42, half = look.bed === 'war'; look.cargo.slice(0, tiny ? 6 : half ? 6 : big ? 18 : 9).forEach((c, i) => { const row = Math.floor(i / 3) % (half ? 1 : big ? 3 : 2), lay = Math.floor(i / (half ? 3 : big ? 9 : 6)); b.box(q, q * 0.8, q, ((i % 3) - 1) * q * 1.12, Y(y0 + lay * q * 0.84), z0 - row * q * 1.12, parseInt(c.slice(1), 16), 0, Math.sin(i * 7.3) * 0.12); }); }
-  return b.weather(-hh, h, 0.36);
+  b.weather(-hh, h, 0.36);
+  // Флаг и трофей чистые: ими гордятся и протирают.
+  const E = EMBLEMS[look.emblem ?? 'none']; if (E.map.length) { const cl = parseInt(E.cloth.slice(1), 16), ink = parseInt(E.color.slice(1), 16), q = big ? 0.13 : 0.1, px = -hw * 0.86, top = Y(h) + (big ? 1.5 : 1.0), pz = -hd * 0.72; b.cyl(0.03, 0.03, top - Y(0.4), px, (top + Y(0.4)) / 2, pz, C.wood, 5).box(0.03, q * 7, q * 7, px, top - q * 3.5, pz - q * 3.6, cl); E.map.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'X') b.box(0.05, q, q, px, top - q * (y + 1.5), pz - q * (x + 1.6), ink); })); }
+  const nz = hd + (big ? 0.3 : 0.2), ny = Y(big ? 0.95 : tiny ? 0.5 : 0.62);
+  if (look.trophy === 'jaw') { b.box(0.46, 0.08, 0.2, 0, ny - 0.1, nz, C.bone, 0.2); for (let i = -2; i <= 2; i++) b.cone(0.045, 0.2, i * 0.1, ny + 0.02, nz + 0.06, 0xfff6dd, 4); }
+  if (look.trophy === 'horns') for (const s of [-1, 1]) b.cone(0.1, 0.7, s * 0.46, ny + 0.18, nz, C.bone, 6, 0, 0, -s * 1.05).cone(0.07, 0.4, s * 0.82, ny + 0.5, nz, C.bone, 6, 0, 0, s * 0.2);
+  if (look.trophy === 'chain') for (let i = 0; i < 6; i++) b.box(0.24, 0.13, 0.03, (i - 2.5) * w * 0.15, ny - 0.16 - (2.6 - Math.abs(i - 2.5)) * 0.05, nz + 0.1, [0xe8dcc0, 0x2f5b72, 0xb3402a][i % 3]!, 0, 0, (i - 2.5) * 0.09);
+  if (look.trophy === 'gate') b.box(0.36, 0.32, 0.14, 0, ny - 0.08, nz + 0.06, 0x8f7a3c).cyl(0.17, 0.17, 0.06, 0, ny + 0.14, nz + 0.06, C.iron, 10, X).box(0.07, 0.13, 0.03, 0, ny - 0.08, nz + 0.14, C.dark);
+  if (look.trophy === 'crown') { b.cyl(0.26, 0.24, 0.12, 0, ny + 0.02, nz, 0xf3cf4a, 8); for (let i = 0; i < 6; i++) b.cone(0.07, 0.2, Math.cos(i * 1.047) * 0.22, ny + 0.17, nz + Math.sin(i * 1.047) * 0.22, 0xf3cf4a, 4); }
+  if (look.trophy === 'figurehead') b.cone(0.2, 0.8, 0, ny + 0.1, nz + 0.2, 0xd8cba4, 7, 0.9).ball(0.17, 0, ny + 0.42, nz + 0.46, 0xe0a878, 1).box(0.4, 0.08, 0.12, 0, ny + 0.2, nz + 0.24, 0x3f7f7a, 0.9).ball(0.19, 0, ny + 0.48, nz + 0.4, 0x8f3c26, 1);
+  return b;
 }

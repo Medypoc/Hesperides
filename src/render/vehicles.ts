@@ -7,10 +7,10 @@ import { PAINTS, VEHICLES, type GunId, type OwnKind, type VehicleKind, type Whee
 import type { VehicleState } from '../sim/state';
 import { mountAt, type Faction, type Vehicle } from '../sim/vehicle';
 
-export interface Look { kind: VehicleKind; wheels: VehicleState['wheels']; engine: VehicleState['engine']; ram: VehicleState['ram']; gadget: VehicleState['gadget']; paint?: VehicleState['paint']; frame?: OwnKind; cab: VehicleState['cab']; bed: VehicleState['bed']; upgrades: VehicleState['upgrades']; kit: VehicleState['kit']; guns: (GunId | null)[]; cargo: string[]; faction: Faction }
+export interface Look { kind: VehicleKind; wheels: VehicleState['wheels']; engine: VehicleState['engine']; ram: VehicleState['ram']; gadget: VehicleState['gadget']; paint?: VehicleState['paint']; emblem?: VehicleState['emblem']; trophy?: VehicleState['trophy']; frame?: OwnKind; cab: VehicleState['cab']; bed: VehicleState['bed']; upgrades: VehicleState['upgrades']; kit: VehicleState['kit']; guns: (GunId | null)[]; cargo: string[]; faction: Faction }
 /** Рама: своя у машин игрока и у сборных бандитов, иначе машина цельная. */
 export const frameOf = (l: { kind: VehicleKind; frame?: OwnKind }): VehicleKind => l.frame ?? l.kind;
-export const lookOf = (v: VehicleState, faction: Faction, cargo: string[] = []): Look => ({ kind: v.kind, frame: v.frame, wheels: v.wheels, engine: v.engine, ram: v.ram, gadget: v.gadget, paint: v.paint, cab: v.cab, bed: v.bed, upgrades: { ...v.upgrades }, kit: v.kit, guns: [...v.guns], cargo, faction });
+export const lookOf = (v: VehicleState, faction: Faction, cargo: string[] = []): Look => ({ kind: v.kind, frame: v.frame, wheels: v.wheels, engine: v.engine, ram: v.ram, gadget: v.gadget, paint: v.paint, emblem: v.emblem, trophy: v.trophy, cab: v.cab, bed: v.bed, upgrades: { ...v.upgrades }, kit: v.kit, guns: [...v.guns], cargo, faction });
 const paintOf = (l: Look): [number, number] => { const p = l.paint && PAINTS[l.paint]; return p ? [parseInt(p.main.slice(1), 16), parseInt(p.dark.slice(1), 16)] : PAINT[l.faction]; };
 const LIGHT = new Set<VehicleKind>(['light', 'buggy', 'jackal', 'miner', 'farmer', 'digger']);
 const PAINT: Record<Faction, [number, number]> = { player: [0xcf9a35, 0x3d4a48], bandits: [0x8f3c26, 0x5c291c], company: [0x376b80, 0x274a58], british: [0x8f8a5a, 0x5f5c3c], prospectors: [0x8c6a48, 0x5f8a7c], civil: [0xc9c2ae, 0x6f8a6a] };

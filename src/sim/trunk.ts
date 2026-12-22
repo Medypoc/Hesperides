@@ -1,11 +1,12 @@
 /** Багажник из клеток: формы предметов, поиск места и перекладывание. Чистые функции без игры и графики. */
 import items from '../data/items.json';
+import type { Trim } from './gear';
 
 export type ItemId = keyof typeof items;
-export interface ItemDef { name: string; shape: string[]; color: string; kind: 'good' | 'part' | 'gun' | 'job'; price?: number }
+export interface ItemDef { name: string; shape: string[]; color: string; kind: 'good' | 'part' | 'gun' | 'gear' | 'job'; price?: number }
 export const ITEMS = items as unknown as Record<ItemId, ItemDef>;
 /** contract и quest привязывают ящик к заданию: его нельзя продать или выбросить. */
-export interface Item { uid: number; id: ItemId; x: number; y: number; rot: number; contract?: number; quest?: string }
+export interface Item { uid: number; id: ItemId; x: number; y: number; rot: number; contract?: number; quest?: string; /** Свойства: случайные, именные и доработки. */ trim?: Trim }
 export type Size = readonly [number, number];
 /** Квадрат не вращается, у прямоугольника два положения: лёжа и стоя. */
 export const turns = (id: ItemId) => (ITEMS[id].shape.length === ITEMS[id].shape[0]!.length ? 1 : 2);

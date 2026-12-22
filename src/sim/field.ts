@@ -2,12 +2,12 @@
 import type { Game, Tone } from './game';
 import { GADGETS, type GadgetId } from './data';
 import { DT } from './game';
-import { give } from './state';
+import { give, has } from './state';
 import type { Vehicle } from './vehicle';
 import { clamp, dist2, type V3 } from './math';
 
 export interface Spill { id: number; kind: 'smoke' | 'oil' | 'fire'; pos: V3; r: number; life: number; max: number }
-export interface Rope { id: number; a: Vehicle; b: Vehicle; len: number; life: number; /** Сколько уже тянут изо всех сил. */ pull: number }
+export interface Rope { id: number; a: Vehicle; b: Vehicle; len: number; life: number; /** Сколько уже тянут изо всех сил. */ pull: number; tear: number }
 const PARTS = ['engine', 'wheelL', 'wheelR', 'gun'] as const, NAME = { engine: 'мотор', wheelL: 'колесо', wheelR: 'колесо', gun: 'орудие' };
 
 export class Field {
@@ -20,7 +20,7 @@ export class Field {
     const g = this.g, id = v.state.gadget as GadgetId, G = GADGETS[id], own = v === g.player, a = G.ammo; if (!a || v.mineCool > 0) return false;
     if (v.state.ammo[a] <= 0) { if (own) { v.mineCool = 0.6; g.note(`${G.name}: запас кончился`, 'bad'); g.emit({ type: 'sound', name: 'empty' }); } return false; }
     if (id === 'patch' && own && v.fire <= 0 && v.state.hp >= v.spec.hp * 0.98 && Math.min(...PARTS.map((p) => v.state.parts[p])) > 0.95) { v.mineCool = 0.6; g.note('Чинить нечего'); return false; }
-    v.state.ammo[a]--; v.mineCool = cool || G.cool; const q = v.toWorld({ x: 0, y: 0, z: -v.half[2] - 1 }), pos = { x: q.x, y: g.terrain.height(q.x, q.z), z: q.z };
+    const spare = own && has(g.state, 'stocky'); if (!spare || g.rng.chance(0.5)) v.state.ammo[a]--; v.mineCool = (cool || G.cool) * (spare ? 0.67 : 1); const q = v.toWorld({ x: 0, y: 0, z: -v.half[2] - 1 }), pos = { x: q.x, y: g.terrain.height(q.x, q.z), z: q.z };
     if (id === 'mines') g.layMine(v, pos);
     if (id === 'smoke') { for (const [x, z] of [[0, 0], [5, 3], [-5, 3], [0, 7]] as const) { const s = v.toWorld({ x, y: 0, z }); this.spill('smoke', { x: s.x, y: g.terrain.height(s.x, s.z), z: s.z }, 7.5, 8); } g.emit({ type: 'sound', name: 'smoke' }); }
     if (id === 'oil') { this.spill('oil', pos, 4.6, 26); g.emit({ type: 'sound', name: 'oil' }); }
@@ -38,8 +38,8 @@ export class Field {
 
   // ---------- гарпун ----------
   roped(v: Vehicle) { return this.ropes.find((r) => r.a === v || r.b === v); }
-  hook(a: Vehicle, b: Vehicle) {
-    this.ropes = this.ropes.filter((r) => r.a !== a); this.ropes.push({ id: this.ids++, a, b, len: Math.max(7, dist2(a.pos, b.pos) * 0.9), life: 9, pull: 0 });
+  hook(a: Vehicle, b: Vehicle, tear = 1) {
+    this.ropes = this.ropes.filter((r) => r.a !== a); this.ropes.push({ id: this.ids++, a, b, len: Math.max(7, dist2(a.pos, b.pos) * 0.9), life: 9, pull: 0, tear });
     if (a === this.g.player) this.tell('Трос натянут. Тяните, пока что-нибудь не оторвётся'); else if (b === this.g.player) this.tell('Вас зацепили гарпуном. Рывок рвёт трос, меткий выстрел тоже помогает', 'bad');
     this.g.emit({ type: 'sound', name: 'hook' });
   }
@@ -52,7 +52,7 @@ export class Field {
     const n = { x: dx / d, y: dy / d, z: dz / d }, apart = (b.vel.x - a.vel.x) * n.x + (b.vel.y - a.vel.y) * n.y + (b.vel.z - a.vel.z) * n.z, m = Math.min(a.mass, b.mass);
     const J = m * clamp(over * 3.2 + Math.max(0, apart) * 2.4, 0, 26) * DT;
     a.body.applyImpulse({ x: n.x * J, y: n.y * J * 0.3, z: n.z * J }, true); b.body.applyImpulse({ x: -n.x * J, y: -n.y * J * 0.3, z: -n.z * J }, true);
-    r.pull += DT * clamp(over / 2.2, 0.3, 1.8); if (r.pull < 2) return true;
+    r.pull += DT * r.tear * clamp(over / 2.2, 0.3, 1.8); if (r.pull < 2) return true;
     this.tear(a, b); return false;
   }
   /** Трос вырывает деталь: она падает на дорогу, и её можно подобрать. */

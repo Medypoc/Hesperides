@@ -1,4 +1,5 @@
 /** Клетки багажника на экране: рисунки предметов и перетаскивание мышью. Правила лежат в src/sim/trunk.ts. */
+import { itemName } from '../sim/gear';
 import { ITEMS, box, cells, fits, spin, turns, type Item, type ItemId, type Size } from '../sim/trunk';
 
 const U = 40, ink = '#1d1a14';
@@ -17,6 +18,8 @@ const ART: Record<ItemId, string> = {
   rocket: [17, 40, 63].map((y) => `<path d="M12 ${y}h80" stroke="${ink}" stroke-width="15"/><path d="M92 ${y - 7}l16 7-16 7z" fill="#e9c46a"/><path d="M20 ${y}h50" stroke="#c98a6a" stroke-width="3"/>`).join(''),
   harpoon: `<path d="M10 20H112" stroke="${ink}" stroke-width="9"/><path d="M112 20h26" stroke="#c9cfca" stroke-width="4"/><path d="M134 10l18 10-18 10 5-10z" fill="#e0dccb"/><circle cx="38" cy="20" r="13" fill="#b79a63"/><circle cx="38" cy="20" r="5" fill="#5a4022"/><path d="M8 14h14v14H8z" fill="#4a2c1c"/>`,
   flamer: `<rect x="8" y="12" width="48" height="22" rx="9" fill="#c2492c"/><rect x="8" y="42" width="48" height="22" rx="9" fill="#c2492c"/><path d="M22 10v56M42 10v56" stroke="#d9a441" stroke-width="4"/><path d="M56 38H92" stroke="${ink}" stroke-width="10"/><path d="M90 28l16-4v28l-16-4z" fill="#b98d3e"/><path d="M106 30l10-6-3 10 5 4-6 4 3 9-9-5z" fill="#ffb03a"/>`,
+  gizmo: `<circle cx="20" cy="20" r="14" fill="#b98d3e"/><circle cx="20" cy="20" r="10" fill="#efe5cf"/><path d="M20 20l6-7" stroke="#b3402a" stroke-width="3"/><path d="M12 24a9 9 0 0 1 2-10" stroke="${ink}" stroke-width="2" fill="none"/><circle cx="20" cy="20" r="2.5" fill="${ink}"/>`,
+  charm: `<path d="M20 4v7" stroke="#d9a441" stroke-width="3"/><path d="M20 10l11 9-4 14H13L9 19z" fill="#efe5cf"/><path d="M20 15l6 5-2 8h-8l-2-8z" fill="#b3402a"/><circle cx="20" cy="22" r="3" fill="#f3cf4a"/>`,
   packet: `<path d="M8 11h24v18H8z" fill="#f4ead0"/><path d="M8 11l12 10 12-10" fill="none" stroke="#8c3a22" stroke-width="2"/><circle cx="20" cy="23" r="4" fill="#a8281c"/>`,
   sack: `<path d="M14 30c-6-8 0-18 12-18h30c10 0 16 10 10 18z" fill="#a58a56"/><path d="M52 10l10 4-8 6z" fill="#7a5626"/><path d="M26 22h20" stroke="#5c4420" stroke-width="3"/>`,
   crate: `<path d="M9 9h62v62H9z" fill="#dcb673"/><path d="M9 29h62M9 50h62M9 9l62 62" stroke="#8a6534" stroke-width="4"/>`,
@@ -36,7 +39,7 @@ export interface Mark { price?: string; off?: boolean }
 const at = (i: { x: number; y: number }, [w, h]: Size) => `left:calc(var(--c)*${i.x});top:calc(var(--c)*${i.y});width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
 /** Сетка с предметами. name говорит, чья она: trunk, shop, stash или loot. */
 export function grid(name: string, list: Item[], size: Size, chosen: number | null, note: (i: Item) => Mark = () => ({})): string {
-  return `<div class="cells" data-grid="${name}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${own ? ' tied' : ''}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${ITEMS[i.id].name}">${art(i.id, i.rot)}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
+  return `<div class="cells" data-grid="${name}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${own ? ' tied' : ''}${i.trim?.named ? ' rare' : i.trim ? ' fine' : ''}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${itemName(i)}">${art(i.id, i.rot)}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 
 export interface Held { from: string; item: Item }

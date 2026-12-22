@@ -4,6 +4,7 @@ import { idle, type Controls, type Vehicle } from './vehicle';
 import { clamp, dist2, wrap } from './math';
 import { TOWNS, WEAPONS, type QuestId } from './data';
 import { HALF } from './terrain';
+import { trait } from './state';
 import { ROLE, type Role } from './gang';
 import type { Road } from './terrain';
 
@@ -92,11 +93,11 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   if (!b.decided && v.state.hp < v.spec.hp * 0.32 && v.faction === 'bandits' && !v.ally) {
     b.decided = true;
     const r = g.rng.next();
-    if (r < 0.35) { b.mood = 'surrender'; v.surrendered = true; g.surrendered(v); return idle(); }
-    if (r < 0.65) { b.mood = 'flee'; g.emit({ type: 'toast', text: `${v.spec.name} уходит. Можно догнать.` }); }
+    const yields = Math.max(0, 0.35 * (1 + trait(g.state, 'surrender') * 1.5)), runs = yields + 0.3 + trait(g.state, 'flee'); if (r < yields) { b.mood = 'surrender'; v.surrendered = true; g.surrendered(v); return idle(); }
+    if (r < runs) { b.mood = 'flee'; g.emit({ type: 'toast', text: `${v.spec.name} уходит. Можно догнать.` }); }
   }
   // Затянувшаяся возня никому не нужна: через полторы минуты бандит уезжает.
-  if (v.faction === 'bandits' && !b.quest && !b.tag && b.age > 90) b.mood = 'flee';
+  if (v.faction === 'bandits' && !b.quest && !b.tag && b.age > 90 * (1 - trait(g.state, 'hidden'))) b.mood = 'flee';
   for (const id of ['port', 'wells'] as const) if (v.faction === 'bandits' && !v.ally && dist2(TOWNS[id], v.pos) < 125) b.mood = 'flee';
   if (b.mood === 'flee') {
     const home = Math.atan2(-v.pos.x, -v.pos.z);

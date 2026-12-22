@@ -1,5 +1,6 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, RAMS, SKILLS, STOCK, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, PERKS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type EmblemId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { trimFx, type Fx, type Trim } from './gear';
 import { clamp } from './math';
 import { canStow, mend, stow, type Item, type ItemId, type Size } from './trunk';
 
@@ -7,7 +8,7 @@ export const SAVE_VERSION = 2;
 export interface Parts { engine: number; wheelL: number; wheelR: number; gun: number }
 export type Kit = 'none' | 'tank' | 'rack';
 export interface VehicleState {
-  kind: VehicleKind; hp: number; parts: Parts; fuel: number; /** Пустой слот хранит null. */ guns: (GunId | null)[]; cab: CabId; bed: BedId; wheels: WheelId; engine: EngineId; ram: RamId; gadget: GadgetId; paint?: PaintId; /** На какой раме собрана чужая машина. */ frame?: OwnKind;
+  kind: VehicleKind; hp: number; parts: Parts; fuel: number; /** Пустой слот хранит null. */ guns: (GunId | null)[]; cab: CabId; bed: BedId; wheels: WheelId; engine: EngineId; ram: RamId; gadget: GadgetId; paint?: PaintId; emblem?: EmblemId; trophy?: TrophyId; /** Свойства стоящих орудий, по одному на слот. */ trims?: (Trim | null)[]; /** Доработки деталей: «cab:swift». */ tunes?: Record<string, TuneId[]>; /** Приборная доска: приборы и обереги. */ dash?: { id: ItemId; trim: Trim }[]; /** На какой раме собрана чужая машина. */ frame?: OwnKind;
   ammo: Record<AmmoId, number>; upgrades: Record<UpgradeId, number>; kit: Kit;
 }
 export type ContractType = 'delivery' | 'express' | 'hunt' | 'salvage' | 'duty' | 'smuggle' | 'raid';
@@ -19,7 +20,7 @@ export interface Contract {
 export interface CargoPile { x: number; z: number; items: Item[]; hours: number }
 export interface GameState {
   version: number; seed: number; money: number; debt: number; overdue: boolean; missed: number;
-  day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>;
+  day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; paints: PaintId[];
   rep: Record<FactionId, number>;
   garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на оба города. */ stash: Item[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; scrap: number; apples: number;
   contracts: Contract[]; offers: Record<TownId, Contract[]>; offersDay: number; nextId: number;
@@ -39,7 +40,7 @@ export function newGame(seed: number): GameState {
   car.ammo.mg = 200; car.fuel = 16; car.hp = 176;
   return {
     version: SAVE_VERSION, seed, money: CFG.startMoney, debt: CFG.startDebt, overdue: false, missed: 0,
-    day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 },
+    day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [], stash: [], owned: [], scrap: 1, apples: 0,
     contracts: [], offers: { port: [], wells: [] }, offersDay: 0, nextId: 1, market: { port: {}, wells: {} },
     pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, drinks: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0,
@@ -54,8 +55,11 @@ export function loadGame(raw: unknown): GameState | null {
   const base = newGame(s.seed);
   // Новые детали появляются в старых сохранениях со значениями по умолчанию.
   s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ammo: { ...noAmmo(), ...v.ammo }, ...((v.kit as string) === 'mines' ? { kit: 'none' as Kit, gadget: 'mines' as GadgetId } : {}) })); s.stash ??= [];
-  for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!, s.skills).grid)) if (!stow(s.stash, STASH, i) && tied(i)) s.trunk.push(i);
+  for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!, (p) => p === 'haggle' && s.skills.trade > 0).grid)) if (!stow(s.stash, STASH, i) && tied(i)) s.trunk.push(i);
   mend(s.stash, STASH);
+  // Раньше ветка состояла из трёх ступеней без развилок: берём первый вариант.
+  s.picks ??= []; for (const k of keys(SKILLS)) SKILLS[k].steps.forEach((o, i) => { if (o.length > 1 && i < (s.skills[k] ?? 0) && !o.some((p) => s.picks.includes(p.id))) s.picks.push(o[0]!.id); });
+  s.level = Math.min(s.level, CFG.maxLevel);
   return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats } };
 }
 
@@ -63,36 +67,53 @@ export const active = (s: GameState) => s.garage[s.active]!;
 
 export const STASH: Size = [10, 6];
 
-/** Итоговые характеристики: рама, кабина, кузов, улучшения и навыки. */
-export function buildSpec(v: VehicleState, skills?: Record<SkillId, number>): Spec {
-  const b = VEHICLES[v.kind], u = v.upgrades, cab = CABS[v.kind as OwnKind]?.[v.cab], bed = BEDS[v.kind as OwnKind]?.[v.bed], W = WHEELS[v.wheels], E = ENGINES[v.engine], M = RAMS[v.ram], grid = bed?.grid ?? b.grid;
+/** Изучен ли навык. На развилке действует только выбранный. */
+export function has(s: { skills: Record<SkillId, number>; picks: string[] }, id: string): boolean { const p = PERKS[id]!; return s.skills[p.skill] > p.step && (!p.fork || s.picks.includes(id)); }
+export type Perks = (id: string) => boolean;
+export const perks = (s: GameState): Perks => (id) => has(s, id);
+/** Сумма плюсов и минусов черт характера. */
+export const trait = (s: GameState, key: string) => s.traits.reduce((n, t) => n + (TRAITS[t].fx[key] ?? 0), 0);
+export const gearFx = (v: VehicleState): Fx => { const out: Fx = {}, add = (f: Fx) => { for (const [k, n] of Object.entries(f)) out[k] = (out[k] ?? 0) + n; }; for (const d of v.dash ?? []) add(trimFx(d.trim)); for (const k of ['cab', 'bed', 'wheels', 'engine'] as const) add(trimFx({ tunes: v.tunes?.[`${k}:${v[k]}`] })); return out; };
+/** Итоговые характеристики: рама, кабина, кузов, улучшения, доработки, приборы и навыки. */
+export function buildSpec(v: VehicleState, P: Perks = () => false): Spec {
+  const b = VEHICLES[v.kind], u = v.upgrades, cab = CABS[v.kind as OwnKind]?.[v.cab], bed = BEDS[v.kind as OwnKind]?.[v.bed], W = WHEELS[v.wheels], E = ENGINES[v.engine], M = RAMS[v.ram], grid = bed?.grid ?? b.grid, f = gearFx(v), x = (k: string) => 1 + (f[k] ?? 0);
   return {
     ...b,
-    accel: (b.accel + (cab?.accel ?? 0)) * E.pull * (1 + 0.13 * u.engine) * (skills && skills.mech >= 3 ? 1.18 : 1),
-    vmax: (b.vmax + (cab?.vmax ?? 0)) * (1 + W.vmax + E.vmax + M.vmax) * (1 + 0.05 * u.engine) * (skills && skills.drive >= 1 ? 1.08 : 1),
-    hp: Math.round((b.hp + (cab?.hp ?? 0) + (bed?.hp ?? 0)) * (1 + 0.08 * u.armor) * (skills && skills.mech >= 3 ? 1.15 : 1)),
-    armor: b.armor + (cab?.armor ?? 0) + (bed?.armor ?? 0) + u.armor,
+    accel: (b.accel + (cab?.accel ?? 0)) * E.pull * (1 + 0.13 * u.engine) * (P('boiler') ? 1.18 : 1) * x('accel'),
+    vmax: (b.vmax + (cab?.vmax ?? 0)) * (1 + W.vmax + E.vmax + M.vmax) * (1 + 0.05 * u.engine) * (P('roads') ? 1.08 : 1) * x('vmax'),
+    hp: Math.round((b.hp + (cab?.hp ?? 0) + (bed?.hp ?? 0)) * (1 + 0.08 * u.armor) * (P('boiler') ? 1.15 : 1) * x('hp')),
+    armor: b.armor + (cab?.armor ?? 0) + (bed?.armor ?? 0) + u.armor + (P('plated') ? 2 : 0) + (f.armor ?? 0),
     mass: (b.mass + (cab?.mass ?? 0) + (bed?.mass ?? 0)) * (1 + 0.05 * u.armor + W.mass + M.mass),
-    steer: b.steer * W.steer,
-    burn: b.burn * E.burn * (1 + 0.04 * u.armor) * (skills && skills.drive >= 1 ? 0.75 : 1),
-    tank: Math.round(b.tank * (v.kit === 'tank' ? 1.5 : 1)),
+    steer: b.steer * W.steer * x('steer'),
+    burn: b.burn * E.burn * (1 + 0.04 * u.armor) * (P('roads') ? 0.75 : 1) * x('burn'),
+    tank: Math.round(b.tank * (v.kit === 'tank' ? 1.5 : 1) * x('tank')),
     guns: b.guns + (bed?.guns ?? 0),
-    grid: [grid[0] + (skills && skills.trade >= 1 ? 1 : 0), grid[1] + (v.kit === 'rack' ? 1 : 0)],
-    turretSpeed: b.turretSpeed * (skills && skills.shoot >= 1 ? 1.3 : 1),
+    grid: [grid[0] + (P('haggle') ? 1 : 0), grid[1] + (v.kit === 'rack' ? 1 : 0)],
+    turretSpeed: b.turretSpeed * (P('turret') ? 1.3 : 1) * x('turretSpeed'),
   };
 }
-export const specOf = (s: GameState) => buildSpec(active(s), s.skills);
+export const specOf = (s: GameState) => buildSpec(active(s), perks(s));
+
+// ---------- поступки и черты ----------
+/** Засчитывает поступок. Возвращает черту, если счёт дошёл до неё. */
+export function deed(s: GameState, id: string, n = 1): TraitId | null {
+  s.deeds[id] = (s.deeds[id] ?? 0) + n;
+  for (const t of keys(TRAITS)) if (TRAITS[t].deed === id && s.deeds[id]! >= TRAITS[t].need && !s.traits.includes(t)) { s.traits.push(t); return t; }
+  return null;
+}
+/** Какие трофеи уже заслужены. */
+export const trophies = (s: GameState): TrophyId[] => keys(TROPHIES).filter((t) => { const T = TROPHIES[t]; return T.stat === 'kills' ? s.stats.kills >= T.need : (s.deeds[T.stat] ?? 0) >= T.need; });
 
 // ---------- багажник ----------
 /** Свободные предметы: ящики по контрактам и заданиям не в счёт. */
 export const count = (s: GameState, id: ItemId) => s.trunk.filter((i) => i.id === id && !tied(i)).length;
 export const tied = (i: Item) => i.contract !== undefined || i.quest !== undefined;
 export const room = (s: GameState, id: ItemId) => canStow(s.trunk, specOf(s).grid, id);
-export function give(s: GameState, id: ItemId, extra: Pick<Item, 'contract' | 'quest'> = {}): boolean {
+export function give(s: GameState, id: ItemId, extra: Pick<Item, 'contract' | 'quest' | 'trim'> = {}): boolean {
   return stow(s.trunk, specOf(s).grid, { uid: s.nextId++, id, x: 0, y: 0, rot: 0, ...extra });
 }
 /** Кладёт в багажник, а если там тесно, отправляет на полку в гараж. */
-export const keep = (s: GameState, id: ItemId) => (give(s, id) ? 'trunk' : stow(s.stash, STASH, { uid: s.nextId++, id, x: 0, y: 0, rot: 0 }) ? 'stash' : null);
+export const keep = (s: GameState, id: ItemId, trim?: Trim) => (give(s, id, trim ? { trim } : {}) ? 'trunk' : stow(s.stash, STASH, { uid: s.nextId++, id, x: 0, y: 0, rot: 0, ...(trim ? { trim } : {}) }) ? 'stash' : null);
 export function take(s: GameState, id: ItemId, n = 1): boolean {
   if (stock(s, id) < n) return false;
   for (const list of [s.trunk, s.stash]) for (let i = list.length - 1; i >= 0 && n > 0; i--) if (list[i]!.id === id && !tied(list[i]!)) { list.splice(i, 1); n--; }
@@ -108,16 +129,19 @@ export function holds(s: GameState, rule?: string): boolean {
 }
 export const mark = (s: GameState, m?: string) => { if (m && !s.marks.includes(m)) s.marks.push(m); };
 
-export const xpFor = (level: number) => Math.round(100 * Math.pow(level, 1.5));
+/** Первые пять уровней быстрые, дальше каждый следующий заметно длиннее. */
+export const xpFor = (level: number) => Math.round(100 * Math.pow(level, 1.5) * (1 + Math.max(0, level - 5) * CFG.xpSlow));
 export function addXp(s: GameState, n: number): number {
   s.xp += Math.round(n);
   let ups = 0;
   while (s.level < CFG.maxLevel && s.xp >= xpFor(s.level)) { s.xp -= xpFor(s.level); s.level++; s.points++; ups++; }
   return ups;
 }
-export function learn(s: GameState, id: SkillId): boolean {
-  if (s.points < 1 || s.skills[id] >= SKILLS[id].levels.length) return false;
-  s.points--; s.skills[id]++;
+/** Изучает следующую ступень. На развилке pick говорит, какой из двух навыков взять. */
+export function learn(s: GameState, id: SkillId, pick?: string): boolean {
+  const step = SKILLS[id].steps[s.skills[id]]; if (s.points < 1 || !step) return false;
+  const p = step.find((x) => x.id === pick) ?? step[0]!;
+  s.points--; s.skills[id]++; if (step.length > 1) s.picks.push(p.id);
   return true;
 }
 export const changeRep = (s: GameState, who: FactionId, n: number) => { s.rep[who] = clamp(Math.round(s.rep[who] + n), -100, 100); };

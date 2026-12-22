@@ -1,0 +1,20 @@
+{
+  "emblems": {
+    "none": {"name": "Без флага", "map": [], "color": "#000000", "cloth": "#000000"},
+    "anchor": {"name": "Якорь", "map": ["..X..", "XXXXX", "..X..", "X.X.X", ".XXX."], "color": "#efe5cf", "cloth": "#22393c"},
+    "skull": {"name": "Череп", "map": [".XXX.", "XXXXX", "X.X.X", "XXXXX", ".X.X."], "color": "#efe5cf", "cloth": "#2a2523"},
+    "star": {"name": "Звезда", "map": ["..X..", ".XXX.", "XXXXX", ".XXX.", "X...X"], "color": "#f3cf4a", "cloth": "#6e2420"},
+    "apple": {"name": "Яблоко", "map": ["...X.", ".X.X.", "XXXXX", "XXXXX", ".XXX."], "color": "#f3b01c", "cloth": "#33482c"},
+    "wheel": {"name": "Колесо", "map": [".XXX.", "X.X.X", "XXXXX", "X.X.X", ".XXX."], "color": "#2a2523", "cloth": "#cf9a35"},
+    "wave": {"name": "Волна", "map": [".....", ".X..X", "X.XX.", ".X..X", "X.XX."], "color": "#dfeef0", "cloth": "#2f5b72"}
+  },
+  "trophies": {
+    "none": {"name": "Пусто", "about": "Скромность украшает, но не машину.", "stat": "", "need": 0},
+    "jaw": {"name": "Челюсть «Шакала»", "about": "За десять побеждённых бандитов.", "stat": "kills", "need": 10},
+    "horns": {"name": "Рога «Быка»", "about": "За пять побеждённых «Быков».", "stat": "bulls", "need": 5},
+    "chain": {"name": "Ожерелье из номеров", "about": "За тридцать побеждённых бандитов. Звенит на кочках.", "stat": "kills", "need": 30},
+    "gate": {"name": "Замок от ворот", "about": "За взятую базу бандитов.", "stat": "forts", "need": 1},
+    "crown": {"name": "Корона соперника", "about": "За победу над именным соперником. Картонная, но настоящая.", "stat": "rivals", "need": 1},
+    "figurehead": {"name": "Носовая фигура", "about": "За первую разобранную громадину.", "stat": "bosses", "need": 1}
+  }
+}

@@ -37,7 +37,7 @@
  "lurk": 35,
  "banditMin": 60,
  "banditMax": 100,
- "maxLevel": 30,
+ "maxLevel": 16, "xpSlow": 0.1,
  "danger": {
   "step": 640, "wells": 450,
   "road": 1,

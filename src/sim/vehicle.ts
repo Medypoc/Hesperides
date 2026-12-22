@@ -30,7 +30,7 @@ export class Vehicle {
   prevPos: V3; prevRot: Q4; pos: V3; rot: Q4;
   vel: V3 = { x: 0, y: 0, z: 0 }; lastVel: V3 = { x: 0, y: 0, z: 0 };
   speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat: number[] = [0, 0]; jammed: number[] = [0, 0]; mineCool = 0; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Воюет на стороне игрока. */ ally = false;
-  /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null; /** Сколько секунд скользить по маслу. */ slick = 0;
+  /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null; /** Насколько больнее жжёт огонь того, кто поджёг. */ burnMul = 1; /** Множители из навыков и доработок: сцепление и предел скорости на дороге и вне её, живучесть колёс и деталей. */ gripMul = 1; tops: [number, number] = [1, 1]; wheelTough = 1; partTough = 1; boostTime = 1.6; feel = false; /** Сколько секунд скользить по маслу. */ slick = 0;
   boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 8; dead = false; surrendered = false;
   half: [number, number, number];
   private world: RAPIER.World;
@@ -86,12 +86,12 @@ export class Vehicle {
     const v = this.vel.x * f.x + this.vel.y * f.y + this.vel.z * f.z;
     this.speed = v;
     this.surface = terrain.surface(this.pos.x, this.pos.z);
-    const land = LAND[this.surface], off = (this.surface === 'road' ? 1 : this.gripBonus) * W.grip[land]! * (this.slick > 0 ? 0.16 : 1); this.slick = Math.max(0, this.slick - dt);
+    const land = LAND[this.surface], off = (this.surface === 'road' ? 1 : this.gripBonus) * this.gripMul * W.grip[land]! * (this.slick > 0 ? (this.feel ? 0.7 : 0.16) : 1); this.slick = Math.max(0, this.slick - dt);
     const engine = 0.35 + 0.65 * p.engine;
     this.boostCool = Math.max(0, this.boostCool - dt); this.boost = Math.max(0, this.boost - dt);
-    if (c.boost && this.boostCool <= 0 && powered && c.throttle > 0) { this.boost = 1.6; this.boostCool = this.boostWait; }
+    if (c.boost && this.boostCool <= 0 && powered && c.throttle > 0) { this.boost = this.boostTime; this.boostCool = this.boostWait; }
     const boosted = this.boost > 0 ? 1.35 : 1;
-    const top = (s.vmax / 3.6) * Math.min(1, TOP[this.surface] * W.top[land]!) * (0.55 + 0.45 * p.engine) * boosted;
+    const top = (s.vmax / 3.6) * this.tops[land ? 1 : 0]! * Math.min(1, TOP[this.surface] * W.top[land]!) * (0.55 + 0.45 * p.engine) * boosted;
     // Момент с места держит машину живой, у предела скорости тяга сходит на нет.
     let force = 0, brake = 0;
     const t = powered ? clamp(c.throttle, -1, 1) : 0;
