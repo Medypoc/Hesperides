@@ -1,6 +1,6 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
 import { AMMO, BEDS, CABS, CFG, ENGINES, GUNNERS, PERKS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
-import { trimFx, type Fx, type Trim } from './gear';
+import { renew, trimFx, type Fx, type Trim } from './gear';
 import { clamp } from './math';
 import type { Loan, NewsState, Order, Rarity } from './ledger';
 import { ITEMS, canStow, gather, mend, qty, stow, type Item, type ItemId, type Size } from './trunk';
@@ -31,7 +31,7 @@ export interface GameState {
   /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; dueDays: number; pile: CargoPile | null; leak: boolean; lastTown: TownId;
   rivals: Partial<Record<RivalId, RivalState>>; /** Стрелок, который едет с вами. */ gunner: GunnerId | null; /** Когда друг приезжал на помощь. */ friendDay: number;
   sky: 'clear' | 'rain' | 'fog'; /** Секунды до перемены погоды. */ skyLeft: number; lights: boolean; /** В какой день рассказана история. */ tales: Partial<Record<TaleId, number>>; rider: RiderId | null; /** Известные тайники, день последнего слуха в баре и выбранные жилы. */ rumors: number[]; heardDay: Partial<Record<TownId, number>>; dug: Record<number, number>;
-  news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number; loan: Loan | null;
+  news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Орудия на прилавках, меняются каждый день. */ arms: Partial<Record<TownId, Item[]>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number; loan: Loan | null;
   pos: { x: number; z: number; yaw: number }; hint: number;
   stats: { trips: number; kills: number; defeats: number; earned: number; seconds: number; secondsToMule: number };
 }
@@ -49,7 +49,7 @@ export function newGame(seed: number): GameState {
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {} },
-    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, rumors: [], heardDay: {}, dug: {}, news: [], orders: {}, rare: {}, loan: null,
+    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, dueDays: 0, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, rumors: [], heardDay: {}, dug: {}, news: [], orders: {}, rare: {}, arms: {}, loan: null,
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }
@@ -63,6 +63,7 @@ export function loadGame(raw: unknown): GameState | null {
   s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ammo: { ...noAmmo(), ...v.ammo }, ...((v.kit as string) === 'mines' ? { kit: 'none' as Kit, gadget: 'mines' as GadgetId } : {}) })); s.stash ??= [];
   for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!, (p) => p === 'haggle' && s.skills.trade > 0).grid)) if (!stow(s.stash, STASH, i) && tied(i)) s.trunk.push(i);
   mend(s.stash, STASH);
+  for (const v of s.garage) v.trims?.forEach(renew); for (const i of [...s.trunk, ...s.stash, ...(s.pile?.items ?? []), ...Object.values(s.rare ?? {})]) renew(i?.trim);
   // До 1.5.6 каждая вещь лежала отдельно: собираем одинаковые в стопки.
   s.trunk = gather(s.trunk); s.stash = gather(s.stash);
   // Раньше ветка состояла из трёх ступеней без развилок: берём первый вариант.
@@ -153,7 +154,7 @@ export function holds(s: GameState, rule?: string): boolean {
 export const mark = (s: GameState, m?: string) => { if (m && !s.marks.includes(m)) s.marks.push(m); };
 
 /** Первые пять уровней быстрые, дальше каждый следующий заметно длиннее. */
-export const xpFor = (level: number) => Math.round(85 * Math.pow(level, 1.3) * (1 + Math.max(0, level - 5) * CFG.xpSlow));
+export const xpFor = (level: number) => Math.round(CFG.xpBase * Math.pow(level, 1.3) * (1 + Math.max(0, level - 5) * CFG.xpSlow));
 export function addXp(s: GameState, n: number): number {
   s.xp += Math.round(n);
   let ups = 0;

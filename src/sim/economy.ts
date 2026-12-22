@@ -1,12 +1,12 @@
 /** Чистые правила торговли, ремонта, долга и контрактов. Проверяются тестами без графики. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, famOf, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId } from './data';
 import { STASH, active, addXp, ammoMax, buildSpec, changeRep, deed, give, has, keep, newVehicle, nightAt, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
-import { trimWorth, type Trim } from './gear';
+import { rollArm, trimWorth, type Trim } from './gear';
 import { clamp } from './math';
 import { creditDay, running } from './ledger';
 import { clean, echo, favor, fuelShift, goodShift, office, owner } from './echo';
-import type { Rng } from './rng';
+import { Rng } from './rng';
 
 /** Скидку даёт хозяин города, в котором вы стоите. */
 const discount = (s: GameState) => repTier(s.rep[owner(s, s.lastTown)]).price * (1 + trait(s, 'price'));
@@ -35,10 +35,10 @@ export function askPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): numb
 }
 export function bidPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
   const d = ITEMS[id]; if (d.kind === 'good') return sellPrice(s, t, id as GoodId);
-  return Math.max(1, Math.round((d.kind === 'gun' ? WEAPONS[id as GunId].price : d.price ?? 0) * (has(s, 'haggle') ? 0.44 : 0.4) * trimWorth(trim)));
+  return Math.max(1, Math.round((d.kind === 'gun' ? WEAPONS[id as GunId].price * CFG.arms.resale : (d.price ?? 0) * 0.4) * (has(s, 'haggle') ? 1.1 : 1) * trimWorth(trim)));
 }
 /** Что лежит на прилавке. */
-export const SHELF = keys(ITEMS).filter((id) => ITEMS[id].kind !== 'job' && ITEMS[id].kind !== 'gear');
+export const SHELF = keys(ITEMS).filter((id) => ITEMS[id].kind === 'good' || ITEMS[id].kind === 'part');
 export interface Place { x: number; y: number; rot: number }
 /** Покупает предмет. С местом кладёт ровно туда, без места ищет свободное. */
 export function buyItem(s: GameState, t: TownId, id: ItemId, at?: Place): boolean {
@@ -133,7 +133,7 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
 }
 export const kitCost = (s: GameState, kit: Kit) => (kit === 'none' ? 0 : Math.round(40 * perk(s, 'prospectors') * discount(s)));
 /** Снятое орудие: в багажник, на полку, а если и там тесно, за полцены мастеру. */
-const shelve = (s: GameState, g: GunId, trim?: Trim | null) => { if (!keep(s, g, trim ?? undefined)) s.money += Math.round((WEAPONS[g].price / 2) * trimWorth(trim)); };
+const shelve = (s: GameState, g: GunId, trim?: Trim | null) => { if (!keep(s, g, trim ?? undefined)) s.money += Math.round(WEAPONS[g].price * CFG.arms.resale * trimWorth(trim)); };
 /** Снимает орудие со слота вместе с его свойствами. */
 const strip = (v: VehicleState, i: number) => { const g = v.guns[i], t = v.trims?.[i]; v.guns[i] = null; if (v.trims) v.trims[i] = null; return [g, t] as const; };
 const arm = (v: VehicleState, i: number, g: GunId, t?: Trim) => { v.guns[i] = g; (v.trims ??= [])[i] = t ?? null; };
@@ -174,11 +174,24 @@ export function setBody(s: GameState, what: Slot, id: PartId): boolean {
 }
 export const gunPrice = (s: GameState, g: GunId) => Math.round(WEAPONS[g].price * discount(s) * (g === 'mg' ? 1 : perk(s, 'british')));
 /** Покупает орудие сразу в слот. Снятое ложится в багажник или на полку. */
-export function mountGun(s: GameState, slot: number, g: GunId): boolean {
-  const v = active(s), cost = gunPrice(s, g);
-  if (slot >= specOf(s).guns || (v.guns[slot] === g && !v.trims?.[slot]) || s.money < cost) return false;
-  s.money -= cost; const [old, t] = strip(v, slot); arm(v, slot, g); if (old) shelve(s, old, t);
+export function mountGun(s: GameState, slot: number, g: GunId, trim?: Trim): boolean {
+  const v = active(s), cost = Math.round(gunPrice(s, g) * trimWorth(trim)); if (slot >= specOf(s).guns || s.money < cost) return false;
+  s.money -= cost; const [old, t] = strip(v, slot); arm(v, slot, g, trim); if (old) shelve(s, old, t);
   return true;
+}
+/** Прилавок орудий. Раскладывается, когда на него впервые смотрят, и до утра не меняется. */
+export const RACK: Size = [10, 6];
+export function rack(s: GameState, t: TownId): Item[] {
+  const old = s.arms[t]; if (old) return old; const rng = new Rng(s.seed * 7 + s.day * 131 + keys(TOWNS).indexOf(t) * 17), A = CFG.arms, pool = GUNS.filter((g) => WEAPONS[g].lvl <= s.level + 2 && g !== 'mg'), list: Item[] = [{ uid: s.nextId++, id: 'mg', x: 0, y: 0, rot: 0 }];
+  // Модели не повторяются, пока есть из чего выбирать: на прилавок ходят смотреть, а не считать.
+  for (let left = [...pool], i = 1; i < A.shelf; i++) { if (!left.length) left = [...pool]; const g = rng.pick(left); left = left.filter((k) => k !== g); list.push({ uid: s.nextId++, ...rollArm(g, rng, A.shop, s.found), x: 0, y: 0, rot: 0 }); }
+  while (list.length > 1) { const l = repack(list, RACK); if (l) return (s.arms[t] = l); list.pop(); } return (s.arms[t] = list);
+}
+/** Покупает орудие с прилавка: в слот машины или в багажник. */
+export function buyArm(s: GameState, t: TownId, uid: number, slot: number | 'trunk', at?: Place): boolean {
+  const list = rack(s, t), i = list.findIndex((k) => k.uid === uid), it = list[i]; if (!it) return false; const p = askPrice(s, t, it.id, it.trim);
+  if (slot === 'trunk') { if (s.money < p || !lay(s, it, 'trunk', at)) return false; s.money -= p; } else if (!mountGun(s, slot, it.id as GunId, it.trim)) return false;
+  list.splice(i, 1); return true;
 }
 /** Куда ложится снятое. В дороге склад далеко, поэтому только в багажник. Место можно указать точно. */
 export type Where = 'trunk' | 'stash' | 'any';
@@ -206,7 +219,7 @@ const tunesOf = (v: VehicleState, spot: TuneSpot): TuneId[] => (spot.startsWith(
 export const tuneRoom = (s: GameState) => (has(s, 'tuner') ? 3 : 2);
 export function tuneList(s: GameState, spot: TuneSpot): { id: TuneId; on: boolean; money: number; parts: number }[] {
   const v = active(s), gun = spot.startsWith('gun') ? v.guns[+spot.slice(4)] : null, on = tunesOf(v, spot); if (spot.startsWith('gun') && !gun) return [];
-  return keys(TUNES).filter((k) => TUNES[k].for === (gun ? 'gun' : spot) && !(gun && TUNES[k].skip?.includes(gun)) && !(k === 'cooling' && gun && !WEAPONS[gun].heat)).map((id) => ({ id, on: on.includes(id), money: Math.round(TUNES[id].money * discount(s)), parts: Math.ceil(TUNES[id].parts * (has(s, 'tuner') ? 0.5 : 1)) }));
+  return keys(TUNES).filter((k) => TUNES[k].for === (gun ? 'gun' : spot) && !(gun && TUNES[k].skip?.includes(famOf(gun))) && !(k === 'cooling' && gun && !WEAPONS[gun].heat)).map((id) => ({ id, on: on.includes(id), money: Math.round(TUNES[id].money * discount(s)), parts: Math.ceil(TUNES[id].parts * (has(s, 'tuner') ? 0.5 : 1)) }));
 }
 /** Доработка за запчасти и деньги. Остаётся на детали навсегда. */
 export function tune(s: GameState, spot: TuneSpot, id: TuneId): boolean {

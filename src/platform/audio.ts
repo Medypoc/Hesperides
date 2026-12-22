@@ -1,4 +1,5 @@
 /** Звук синтезируется на месте: двигатель, выстрелы, удары, ветер. Файлов нет. */
+import { famOf } from '../sim/data';
 import type { Game, Out } from '../sim/game';
 import { clamp, dist2, type V3 } from '../sim/math';
 export class Sound {
@@ -28,12 +29,12 @@ export class Sound {
     if (!this.ctx) return; const near = (p: V3) => clamp(1 - dist2(p, ear) / 130, 0.05, 1);
     switch (e.type) {
       case 'shot': {
-        const k = near(e.pos), t = this.ctx.currentTime;
-        if (e.gun === 'mg' || e.gun === 'hmg') { if (t - this.lastShot < 0.04) return; this.lastShot = t; if (e.gun === 'mg') { this.hiss(0.32 * k, 0.09, 2600); this.tone(0.2 * k, 0.07, 190, 70, 'square'); } else { this.hiss(0.5 * k, 0.15, 1500); this.tone(0.42 * k, 0.13, 120, 44, 'square'); } }
-        else if (e.gun === 'shotgun') { this.hiss(0.9 * k, 0.26, 2200); this.tone(0.55 * k, 0.2, 150, 40, 'square'); this.tone(0.1 * k, 0.07, 700, 420, 'square', 0.42); }
-        else if (e.gun === 'rocket') { this.hiss(0.55 * k, 1.1, 900, 'bandpass', 2600); this.tone(0.3 * k, 0.5, 240, 620, 'sawtooth'); }
-        else if (e.gun === 'harpoon') { this.hiss(0.5 * k, 0.2, 1800); this.tone(0.4 * k, 0.25, 300, 90, 'square'); this.tone(0.08 * k, 0.6, 900, 500, 'sawtooth', 0.05); }
-        else if (e.gun === 'flamer') { if (t - this.lastShot < 0.12) return; this.lastShot = t; this.hiss(0.32 * k, 0.32, 700, 'bandpass', 400); }
+        const k = near(e.pos), t = this.ctx.currentTime, fam = famOf(e.gun);
+        if (fam === 'mg' || fam === 'hmg') { if (t - this.lastShot < 0.04) return; this.lastShot = t; if (fam === 'mg') { this.hiss(0.32 * k, 0.09, 2600); this.tone(0.2 * k, 0.07, 190, 70, 'square'); } else { this.hiss(0.5 * k, 0.15, 1500); this.tone(0.42 * k, 0.13, 120, 44, 'square'); } }
+        else if (fam === 'shotgun') { this.hiss(0.9 * k, 0.26, 2200); this.tone(0.55 * k, 0.2, 150, 40, 'square'); this.tone(0.1 * k, 0.07, 700, 420, 'square', 0.42); }
+        else if (fam === 'rocket') { this.hiss(0.55 * k, 1.1, 900, 'bandpass', 2600); this.tone(0.3 * k, 0.5, 240, 620, 'sawtooth'); }
+        else if (fam === 'harpoon') { this.hiss(0.5 * k, 0.2, 1800); this.tone(0.4 * k, 0.25, 300, 90, 'square'); this.tone(0.08 * k, 0.6, 900, 500, 'sawtooth', 0.05); }
+        else if (fam === 'flamer') { if (t - this.lastShot < 0.12) return; this.lastShot = t; this.hiss(0.32 * k, 0.32, 700, 'bandpass', 400); }
         else { this.hiss(0.8 * k, 0.5, 1100); this.tone(0.7 * k, 0.4, 120, 34); } break;
       }
       case 'hit': { const k = near(e.pos); if (e.weak) this.tone(0.12 * k, 0.16, 1900, 900); else { this.tone(0.22 * k, 0.1, 420, 130, 'square'); this.hiss(0.16 * k, 0.08, 1800); } break; }

@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import { idle, type Controls, type Vehicle } from './vehicle';
 import { clamp, dist2, wrap } from './math';
-import { TOWNS, WEAPONS, keys, type BossId, type QuestId, type RivalId } from './data';
+import { TOWNS, WEAPONS, famOf, keys, type BossId, type QuestId, type RivalId } from './data';
 import { HALF } from './terrain';
 import { trait } from './state';
 import { ROLE, type Role } from './gang';
@@ -139,7 +139,7 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     if (d < 6) c.throttle = 1;
   } else {
     // Налётчики и патруль кружат и ищут борт.
-    const w = v.state.guns[0], r = w === 'shotgun' ? 11 : w === 'flamer' ? 7 : w === 'rocket' ? 38 : kind === 'patrol' ? 26 : 20;
+    const w = v.state.guns[0] && famOf(v.state.guns[0]), r = w === 'shotgun' ? 11 : w === 'flamer' ? 7 : w === 'rocket' ? 38 : kind === 'patrol' ? 26 : 20;
     if (g.rng.chance(dt * 0.12)) b.orbit *= -1;
     const p = d > 60 ? { x: foe.pos.x, z: foe.pos.z } : flank(r, 0.85);
     c = steerTo(g, v, b, p.x, p.z, d > 60 ? 40 : 17, dt);
@@ -148,13 +148,13 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   if (leave) c = leave;
   const gun = v.state.guns[0];
   if (gun && v.state.parts.gun > 0.12) {
-    const w = WEAPONS[gun], slow = w.wait > 0 && w.pellets === 1, aim = lead(v, foe, w.speed);
-    c.aim = { x: aim.x, y: gun === 'rocket' ? foe.pos.y - 0.5 : foe.pos.y, z: aim.z };
-    const range = gun === 'flamer' ? 14 : Math.min(78, w.range * 0.64), off = Math.abs(wrap(Math.atan2(v.toLocal(c.aim).x, v.toLocal(c.aim).z) - v.turret));
+    const w = WEAPONS[gun], fam = w.fam, slow = w.wait > 0 && fam !== 'shotgun', aim = lead(v, foe, w.speed);
+    c.aim = { x: aim.x, y: fam === 'rocket' ? foe.pos.y - 0.5 : foe.pos.y, z: aim.z };
+    const range = fam === 'flamer' ? 14 : Math.min(78, w.range * 0.64), off = Math.abs(wrap(Math.atan2(v.toLocal(c.aim).x, v.toLocal(c.aim).z) - v.turret));
     if (slow) {
       // Перед выстрелом тяжёлое орудие замирает: это окно, чтобы уйти с линии.
       if (b.windup > 0) { b.windup -= dt; c.aim = b.aimLock ?? c.aim; if (b.windup <= 0) c.fire = true; }
-      else if (d < range && d > (w.blast ? 14 : 0) && off < 0.05 && v.cool[0]! <= 0 && !(gun === 'harpoon' && g.field.roped(v))) { b.windup = 0.75; b.aimLock = c.aim; }
+      else if (d < range && d > (w.blast ? 14 : 0) && off < 0.05 && v.cool[0]! <= 0 && !(fam === 'harpoon' && g.field.roped(v))) { b.windup = 0.75; b.aimLock = c.aim; }
     } else {
       b.burst -= dt;
       if (b.burst < -1.7) b.burst = 1.1;

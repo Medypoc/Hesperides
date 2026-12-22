@@ -2,7 +2,7 @@
 import { DT, type Game } from '../src/sim/game';
 import { followRoad, newBrain, steerTo, type Brain } from '../src/sim/ai';
 import { active, learn } from '../src/sim/state';
-import { buyAmmo, buyItem, buyUpgrade, buyVehicle, mountGun, openOffers, refuel, repair, sellItem, takeContract } from '../src/sim/economy';
+import { buyAmmo, buyItem, buyPrice, buyUpgrade, buyVehicle, mountGun, openOffers, refuel, repair, sellItem, sellPrice, takeContract } from '../src/sim/economy';
 import { dist2 } from '../src/sim/math';
 import { GOODS, TOWNS, keys, otherTown, type GoodId, type TownId } from '../src/sim/data';
 
@@ -48,8 +48,9 @@ export class Bot {
     while (active(s).ammo.mg < 240 && buyAmmo(s, 'mg'));
     refuel(s, t);
     for (const c of [...openOffers(s, t)].sort((a, b) => b.pay - a.pay)) if (c.type !== 'salvage' && c.to !== 'crown' && s.contracts.length < 3 && (c.type !== 'duty' || !s.contracts.length)) takeContract(s, t, c.id);
-    const good = (keys(GOODS).filter((k) => k !== 'whiskey') as GoodId[]).sort((a, b) => (t === 'port' ? GOODS[b].wells - GOODS[b].port - GOODS[a].wells + GOODS[a].port : GOODS[b].port - GOODS[b].wells - GOODS[a].port + GOODS[a].wells))[0]!;
-    while (s.money > 15 && buyItem(s, t, good));
+    // Товар берут по выгоде с учётом просевших цен, иначе бот торгует себе в убыток.
+    const to = otherTown(t), gain = (k: GoodId) => sellPrice(s, to, k) - buyPrice(s, t, k);
+    for (;;) { const k = (keys(GOODS).filter((k) => k !== 'whiskey') as GoodId[]).filter((k) => gain(k) > 1).sort((a, b) => gain(b) - gain(a)).find((k) => buyItem(s, t, k)); if (!k) break; }
     g.leaveTown(); this.head(otherTown(t));
   }
 }

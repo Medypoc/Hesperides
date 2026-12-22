@@ -41,6 +41,8 @@ export type { ItemId };
 export type VehicleKind = keyof typeof vehicles;
 export type WeaponId = keyof typeof weapons;
 export type GunId = Exclude<WeaponId, 'mine'>;
+/** Семь семейств орудий, внутри каждого по две-три модели. */
+export type Fam = 'mg' | 'hmg' | 'shotgun' | 'cannon' | 'rocket' | 'harpoon' | 'flamer' | 'mine';
 export type CabId = keyof typeof cabs.light;
 export type BedId = keyof typeof beds.light;
 export type WheelId = keyof typeof wheels;
@@ -73,8 +75,8 @@ export interface Spec {
   hp: number; /** Одна броня на всю машину. */ armor: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number;
 }
 export interface Weapon {
-  name: string; about: string; price: number; power: number; interval: number; speed: number; range: number;
-  spread: number; heat: number; partMul: number; ammo: AmmoId; blast: number; /** Сила того же орудия в чужих руках, если она другая. */ foe?: number;
+  name: string; /** Семейство: повадки, звук и заряды у моделей общие. */ fam: Fam; type: string; fem: boolean; /** С какого уровня попадается. */ lvl: number; about: string; price: number; power: number; interval: number; speed: number; range: number;
+  spread: number; heat: number; partMul: number; ammo: AmmoId; blast: number; /** Сила того же орудия в чужих руках, если она другая. */ foe?: number; /** Доля бесплатных выстрелов, сила троса и огня. */ save?: number; tear?: number; fire?: number;
   /** Снарядов за выстрел, отдача, и насколько башня должна довернуться до выстрела (0: не ждёт). */
   pellets: number; kick: number; wait: number;
 }
@@ -105,7 +107,11 @@ export const GADGETS = gadgets as Record<GadgetId, Gadget>;
 export const STOCK: Record<OwnKind, { wheels: WheelId; engine: EngineId }> = { light: { wheels: 'road', engine: 'petrol' }, medium: { wheels: 'road', engine: 'steam' }, buggy: { wheels: 'field', engine: 'petrol' } };
 export const CABS = cabs as Record<OwnKind, Record<CabId, Cab>>;
 export const BEDS = beds as unknown as Record<OwnKind, Record<BedId, Bed>>;
-export const WEAPONS = weapons as Record<WeaponId, Weapon>;
+export const WEAPONS = weapons as unknown as Record<WeaponId, Weapon>;
+export const GUNS = Object.keys(weapons).filter((k) => k !== 'mine') as GunId[];
+export const famOf = (g: WeaponId): Fam => WEAPONS[g].fam;
+/** Модели одного семейства от простой к лучшей. */
+export const models = (f: Fam) => GUNS.filter((k) => WEAPONS[k].fam === f).sort((a, b) => WEAPONS[a].lvl - WEAPONS[b].lvl);
 export const AMMO = ammo;
 export const GOODS = goods as Record<GoodId, Good>;
 export const UPGRADES = upgrades;
@@ -115,10 +121,10 @@ export const SKILLS = skills as Record<SkillId, { name: string; steps: Perk[][] 
 export const PERKS: Record<string, { skill: SkillId; step: number; fork: boolean; name: string }> = {};
 for (const [k, v] of Object.entries(SKILLS)) v.steps.forEach((s, step) => s.forEach((p) => { PERKS[p.id] = { skill: k as SkillId, step, fork: s.length > 1, name: p.name }; }));
 export const TRAITS = traits as unknown as Record<TraitId, { name: string; deed: string; need: number; plus: string; minus: string; fx: Record<string, number> }>;
-export const AFFIXES = affixes as unknown as Record<AffixId, { for: 'gun' | 'gizmo'; tail: string; text: string; fx: Record<string, number>; only?: GunId[] }>;
-export const TUNES = tunes as unknown as Record<TuneId, { for: 'gun' | 'cab' | 'bed' | 'wheels' | 'engine'; name: string; text: string; parts: number; money: number; fx: Record<string, number>; skip?: GunId[] }>;
+export const AFFIXES = affixes as unknown as Record<AffixId, { for: 'gun' | 'gizmo'; slot?: 'pre' | 'suf'; /** Приставка в мужском и женском роде. */ m?: string; f?: string; tail?: string; text?: string; fx: Record<string, number | number[]>; only?: Fam[]; bad?: boolean }>;
+export const TUNES = tunes as unknown as Record<TuneId, { for: 'gun' | 'cab' | 'bed' | 'wheels' | 'engine'; name: string; text: string; parts: number; money: number; fx: Record<string, number>; skip?: Fam[] }>;
 /** Именные вещи: каждая одна на весь континент. from говорит, у кого её искать. */
-export const NAMED = named as unknown as Record<NamedId, { item: ItemId; name: string; text: string; story: string; fx: Record<string, number>; from: string; price?: number }>;
+export const NAMED = named as unknown as Record<NamedId, { item: ItemId; name: string; text?: string; story: string; fx: Record<string, number>; from: string; price?: number }>;
 /** Громадина: одна или несколько машин, у каждой свои башни и части, которые отрывают по одной. */
 export interface Boss { name: string; level: number; money: number; xp: number; speed: number; range: number; home: number[] | null; track: boolean; rumor: string; wake: string; end: string; cars: { kind: VehicleKind; guns: string[]; mounts: number[][]; segs: { id: string; name: string; hp: number; at: number[]; r: number[]; role: string; gun?: number }[] }[] }
 export const BOSSES = bosses as unknown as Record<BossId, Boss>;

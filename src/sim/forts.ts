@@ -1,6 +1,6 @@
 /** Пять крепостей бандитов: ворота, турели, охрана, вожак и склад. После победы дороги рядом спокойнее. */
 import type { Game, Npc, Thing } from './game';
-import { CFG, FORTS, VEHICLES, type GunId, type VehicleKind } from './data';
+import { CFG, FORTS, VEHICLES, type Fam, type GunId, type VehicleKind } from './data';
 import { newVehicle } from './state';
 import { FORT_R, type Base } from './terrain';
 import { dist2 } from './math';
@@ -27,8 +27,8 @@ export class Forts {
       if (mem.includes(id)) return; const p = this.at(b, a, f), k = g.spawnNpc(kind, 'bandits', p.x, p.z, b.yaw, 'parked', a > 0 ? 1 : -1, { gun, tough, tier: Math.min(3, n) }); Object.assign(k.brain, { fort: n, tag: 'fort', post: id, provoked: true, camp: b, beat: id === 'boss' || id === 'guard2' ? 'yard' : 'lane', laneDir: i % 2 ? -1 : 1 }); if (name) { k.brain.name = name; k.brain.decided = true; k.v.spec = { ...k.v.spec, name }; }
     };
     post('gate', 'gate', 0, FORT_R, 0, null, 1 + n * 0.2); F.turrets.forEach((t, i) => post(`turret${i}`, 'turret', i ? -11 : 11, FORT_R + 2.6, 0, t as GunId, 1 + n * 0.15));
-    for (let i = 0; i < F.guards; i++) car(`guard${i}`, i, i === 1 ? 'miner' : 'jackal', i === 2 ? -10 : (i ? 1 : -1) * 3.4, i === 2 ? -8 : FORT_R + 13 + i * 9, F.guns[i % F.guns.length] as GunId, 1);
-    car('boss', 1, F.kind as VehicleKind, 12, 3, F.bossGun as GunId, F.hp, F.boss);
+    for (let i = 0; i < F.guards; i++) car(`guard${i}`, i, i === 1 ? 'miner' : 'jackal', i === 2 ? -10 : (i ? 1 : -1) * 3.4, i === 2 ? -8 : FORT_R + 13 + i * 9, g.model(F.guns[i % F.guns.length] as Fam, Math.min(3, n)), 1);
+    car('boss', 1, F.kind as VehicleKind, 12, 3, g.model(F.bossGun as Fam, 3), F.hp, F.boss);
     const q = this.at(b, 0, -20), t: Thing = g.addThing({ kind: 'store', x: q.x, z: q.z, yaw: b.yaw + 0.3, r: 12, label: `Склад: ${F.name}` }); t.use = () => this.open(n, t);
   }
   step() {
@@ -57,7 +57,7 @@ export class Forts {
   private open(n: number, t: Thing) {
     const g = this.g, F = FORTS[n]!, rest = this.rest(n); if (rest) return g.note(`Сначала разберитесь с хозяевами: осталось ${rest}`, 'bad');
     if (!this.taken(n)) {
-      const s = g.state, ids: (ItemId | { id: ItemId; trim?: Trim })[] = [...g.spoils(`fort:${n}`), g.odd(g.rng.pick(F.guns.concat(F.bossGun)) as GunId), 'part', 'part']; if (n > 1) ids.push(g.odd('gizmo'), 'part'); for (let i = 0; i < 1 + n; i++) ids.push(g.swag());
+      const s = g.state, ids: (ItemId | { id: ItemId; trim?: Trim })[] = [...g.spoils(`fort:${n}`), g.prize(g.model(g.rng.pick(F.guns.concat(F.bossGun)) as Fam, 3)), 'part', 'part']; if (n > 1) ids.push(g.odd('gizmo'), 'part'); for (let i = 0; i < 1 + n; i++) ids.push(g.swag());
       t.items = g.bundle(ids); s.marks.push(`fort:${n}`); s.money += F.money; s.stats.earned += F.money; for (const k of this.crew(n)) if (k.brain.post === 'gate') g.drop(k); this.alarm = null;
       g.note(`${F.name} взята. Касса: ${F.money} $. Дороги рядом станут спокойнее`, 'good'); g.gainXp(F.xp); g.deed('forts'); g.emit({ type: 'sound', name: 'quest' });
     }

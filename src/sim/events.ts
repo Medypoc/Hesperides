@@ -106,7 +106,7 @@ export class Director {
     const tier = g.grade(s), ids: ItemId[] = []; let fresh = true;
     ids.push('part'); if (tier > 1) ids.push('part');
     for (let i = tier > 1 ? 2 : 1; i > 0; i--) ids.push(g.swag());
-    const extra = g.rng.chance(0.05 + tier * 0.12) ? [g.odd(g.rng.pick(['mg', 'shotgun', 'hmg', 'cannon', 'harpoon'] as const))] : g.rng.chance(0.1 + tier * 0.06) ? [g.odd('gizmo')] : [];
+    const extra = g.rng.chance(0.05 + tier * 0.12) ? [g.odd(g.model(g.rng.pick(['mg', 'shotgun', 'hmg', 'cannon', 'harpoon'] as const), tier))] : g.rng.chance(0.1 + tier * 0.06) ? [g.odd('gizmo')] : [];
     t.items = g.bundle([...ids, ...extra]);
     t.use = () => {
       if (fresh) { fresh = false; g.gainXp(15); if (trap) { g.note('Мародёры тоже видели дым.', 'bad'); this.ambush(1); } }

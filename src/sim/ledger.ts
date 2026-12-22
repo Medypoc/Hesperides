@@ -1,6 +1,6 @@
 /** Деньги сверх обычного: новости и цены, особые сделки и заём у Братства. */
-import { CFG, GOODS, NAMED, NEWS, TOWNS, keys, type GoodId, type TownId } from './data';
-import { rollTrim, trimWorth, type Trim } from './gear';
+import { CFG, GOODS, GUNS, NAMED, NEWS, TOWNS, WEAPONS, keys, type GoodId, type TownId } from './data';
+import { rollArm, rollGizmo, trimWorth, type Trim } from './gear';
 import type { Rng } from './rng';
 import { changeRep, count, deed, has, keep, take, type GameState } from './state';
 import { ITEMS, type ItemId } from './trunk';
@@ -30,10 +30,11 @@ export function turnPage(s: GameState, rng: Rng) {
     if (!s.orders[t] && has(s, 'orders') && rng.chance(0.75)) { const good = rng.pick(keys(GOODS)), n = rng.int(3, 5); s.orders[t] = { good, n, pay: Math.round(midPrice(s, t, good) * n * CFG.order.pay), until: s.day + CFG.order.days }; }
     s.rare[t] = has(s, 'rare') ? oddity(s, rng) : undefined;
   }
+  s.arms = {};
 }
 function oddity(s: GameState, rng: Rng): Rarity {
   const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && !s.found.includes(k)), name = left.length && rng.chance(0.2) ? rng.pick(left) : null;
-  const id = name ? NAMED[name].item : rng.pick(['gizmo', 'gizmo', 'mg', 'hmg', 'shotgun', 'cannon', 'harpoon', 'rocket'] as ItemId[]), trim: Trim = name ? { named: name } : rollTrim(id, rng);
+  const gun = GUNS.filter((g) => WEAPONS[g].lvl <= s.level + 2), it = name ? { id: NAMED[name].item, trim: { named: name } } : rng.chance(0.25) ? { id: 'gizmo' as ItemId, trim: rollGizmo(rng) } : rollArm(rng.pick(gun), rng, [0, 0, 1, 0], s.found), id = it.id, trim: Trim = it.trim!;
   return { id, trim, price: Math.round((ITEMS[id].kind === 'gear' ? 75 : askPrice(s, 'port', id) * trimWorth(trim)) * (name ? 1.25 : 1)) };
 }
 export function fillOrder(s: GameState, t: TownId): boolean {

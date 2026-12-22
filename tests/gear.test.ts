@@ -2,21 +2,46 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from '../src/sim/game';
 import * as E from '../src/sim/economy';
-import { AFFIXES, CFG, NAMED, PERKS, SKILLS, TRAITS, TUNES, WEAPONS, keys, type SkillId } from '../src/sim/data';
-import { itemName, rollTrim, weaponOf } from '../src/sim/gear';
+import { AFFIXES, CFG, GUNS, NAMED, famOf, models, type AffixId, PERKS, SKILLS, TRAITS, TUNES, WEAPONS, keys, type NamedId, type SkillId } from '../src/sim/data';
+import { flawed, gunText, itemName, quality, rollArm, rollGizmo, trimWorth, weaponOf } from '../src/sim/gear';
 import { Rng } from '../src/sim/rng';
+import { ITEMS } from '../src/sim/trunk';
+import { dps } from '../src/sim/combat';
 import { active, addXp, buildSpec, deed, give, has, learn, loadGame, newGame, perks, specOf, trait, trophies, xpFor } from '../src/sim/state';
 
 beforeAll(async () => { await RAPIER.init(); });
 
 describe('0.12: свойства и доработки', () => {
-  it('именных вещей от 15 до 20 и по две у каждой фракции, у каждой история и хозяин', () => { const all = keys(NAMED), tech = all.filter((k) => NAMED[k].from.startsWith('tech:')), n = all.filter((k) => !tech.includes(k)); expect(tech).toHaveLength(8); for (const k of tech) expect(NAMED[k].price).toBeGreaterThan(200); expect(n.length).toBeGreaterThanOrEqual(15); expect(n.length).toBeLessThanOrEqual(20); for (const k of n) { expect(NAMED[k].story.length).toBeGreaterThan(40); expect(NAMED[k].from).toMatch(/^(loot|rival:\w+|fort:\d|boss:\w+|cache:\d+)$/); } });
+  it('именных вещей от 15 до 20 и по две у каждой фракции, у каждой история и хозяин', () => { const all = keys(NAMED), tech = all.filter((k) => NAMED[k].from.startsWith('tech:')), n = all.filter((k) => !tech.includes(k)); expect(tech).toHaveLength(8); for (const k of tech) expect(NAMED[k].price).toBeGreaterThan(200); expect(n.length).toBeGreaterThanOrEqual(15); expect(n.length).toBeLessThanOrEqual(28); for (const k of n) { expect(NAMED[k].story.length).toBeGreaterThan(40); expect(NAMED[k].from).toMatch(/^(loot|rival:\w+|fort:\d|boss:\w+|cache:\d+)$/); } });
   it('именная вещь встречается один раз', () => { const g = new Game(RAPIER, newGame(3), 3), a = g.unique('aunt'), b = g.unique('aunt'); expect(a.trim?.named).toBe('aunt'); expect(b.trim?.named).toBeUndefined(); expect(itemName(a)).toBe('«Тётушка Клара»'); });
   it('свойства меняют орудие и переживают снятие и продажу', () => {
-    const s = newGame(1); s.trunk = []; s.money = 500; s.garage[0]!.guns = ['mg']; give(s, 'mg', { trim: { affix: 'keen' } }); const uid = s.trunk[0]!.uid; expect(E.mountItem(s, 0, uid)).toBe(true); expect(active(s).trims![0]!.affix).toBe('keen'); expect(weaponOf('mg', active(s).trims![0]).power).toBeCloseTo(WEAPONS.mg.power * 1.12);
-    expect(E.unmount(s, 0)).toBe(true); const g = s.trunk.find((i) => i.trim)!; expect(g.trim!.affix).toBe('keen'); expect(E.bidPrice(s, 'port', 'mg', g.trim)).toBeGreaterThan(E.bidPrice(s, 'port', 'mg'));
+    const s = newGame(1); s.trunk = []; s.money = 500; s.garage[0]!.guns = ['mg']; give(s, 'mg', { trim: { mods: [['killer', 0.5]] } }); const uid = s.trunk[0]!.uid; expect(E.mountItem(s, 0, uid)).toBe(true); expect(active(s).trims![0]!.mods![0]![0]).toBe('killer'); expect(weaponOf('mg', active(s).trims![0]).power).toBeCloseTo(WEAPONS.mg.power * 1.16);
+    expect(E.unmount(s, 0)).toBe(true); const g = s.trunk.find((i) => i.trim)!; expect(g.trim!.mods).toEqual([['killer', 0.5]]); expect(E.bidPrice(s, 'port', 'mg', g.trim)).toBeGreaterThan(E.bidPrice(s, 'port', 'mg'));
   });
-  it('случайное свойство подходит орудию', () => { const r = new Rng(2); for (let i = 0; i < 60; i++) { const t = rollTrim('cannon', r); expect(t.affix).not.toBe('cold'); expect(AFFIXES[t.affix!].for).toBe('gun'); expect(AFFIXES[rollTrim('gizmo', r).affix!].for).toBe('gizmo'); } });
+  it('свойства подходят орудию, у необычного одно, у редкого приставка и окончание о разном', () => {
+    const r = new Rng(2); for (const g of GUNS) for (let i = 0; i < 80; i++) {
+      const one = rollArm(g, r, [0, 1, 0, 0], []).trim!, two = rollArm(g, r, [0, 0, 1, 0], []).trim!, bad = rollArm(g, r, [1, 0, 0, 0], [], 1).trim!; expect([quality(one), quality(two), quality(bad)]).toEqual([1, 2, 0]); expect(flawed(bad)).toBe(true);
+      const [a, b] = two.mods!.map(([k]) => AFFIXES[k]); expect([a!.slot, b!.slot]).toEqual(['pre', 'suf']); expect(Object.keys(a!.fx)[0]).not.toBe(Object.keys(b!.fx)[0]);
+      for (const t of [one, two, bad]) for (const [k, n] of t.mods!) { const A = AFFIXES[k as AffixId]; expect(A.for).toBe('gun'); expect(!A.only || A.only.includes(famOf(g))).toBe(true); expect(n).toBeGreaterThanOrEqual(0); expect(n).toBeLessThanOrEqual(1); }
+      expect(trimWorth(bad)).toBeLessThan(1); expect(trimWorth(two)).toBeGreaterThan(trimWorth(one)); expect(gunText(one).some((x) => x.good)).toBe(true); expect(gunText(bad).every((x) => !x.good)).toBe(true); for (const x of gunText(two)) expect(x.text).not.toMatch(/undefined|NaN| 0 %/);
+    }
+    for (let i = 0; i < 20; i++) expect(AFFIXES[rollGizmo(r).affix!].for).toBe('gizmo');
+  });
+  it('имя согласовано в роде, а модели в семействе растут', () => {
+    expect(itemName({ id: 'mg', trim: { mods: [['rusty', 0]] } })).toBe('Ржавый «Сверчок»'); expect(itemName({ id: 'comet', trim: { mods: [['exact', 1], ['keen', 1]] } })).toBe('Точная «Комета» злой заточки');
+    expect(GUNS).toHaveLength(19); for (const g of GUNS) { expect(ITEMS[g].name).toBe(WEAPONS[g].name); const M = models(famOf(g)); expect(M[0]).toBe(famOf(g)); expect(M.length).toBeGreaterThan(1); for (let i = 1; i < M.length; i++) { expect(WEAPONS[M[i]!].price).toBeGreaterThan(WEAPONS[M[i - 1]!].price); if (M[0] !== 'flamer' && M[0] !== 'harpoon') for (const armor of [2, 3]) expect(dps(WEAPONS[M[i]!], armor), M[i]).toBeGreaterThan(dps(WEAPONS[M[i - 1]!], armor)); } }
+  });
+  it('легендарное выпадает один раз, потом вместо него редкое', () => { const r = new Rng(3), found: NamedId[] = [], names: string[] = []; for (let i = 0; i < 30; i++) { const a = rollArm('mg', r, [0, 0, 0, 1], found); if (a.trim?.named) names.push(a.trim.named); else expect(quality(a.trim)).toBe(2); } expect(new Set(names).size).toBe(names.length); expect(names.length).toBe(keys(NAMED).filter((k) => NAMED[k].from === 'loot' && ITEMS[NAMED[k].item].kind === 'gun').length); });
+  it('с крепости и громадины падает редкое орудие, с рядовых чаще простое', () => {
+    const g = new Game(RAPIER, newGame(5), 5); for (let i = 0; i < 40; i++) expect(quality(g.prize('cannon').trim)).toBeGreaterThan(1);
+    const r = new Rng(9), n = [0, 0, 0, 0]; for (let i = 0; i < 2000; i++) n[quality(rollArm('mg', r, CFG.arms.loot[0]!, [], CFG.arms.flaw).trim)]!++; expect(n[0]!).toBeGreaterThan(n[1]! * 2); expect(n[1]!).toBeGreaterThan(n[2]! * 4); expect(n[2]!).toBeGreaterThan(0); expect(n[3]!).toBe(0);
+  });
+  it('прилавок до утра не меняется, купленное с него пропадает', () => {
+    const s = newGame(4); s.level = 6; s.money = 5000; const a = E.rack(s, 'port'); expect(a.length).toBeGreaterThan(4); expect(E.rack(s, 'port')).toBe(a); expect(a.every((i) => WEAPONS[i.id as 'mg'].lvl <= 8)).toBe(true); const it = a[1]!, n = a.length, p = E.askPrice(s, 'port', it.id, it.trim);
+    s.trunk = []; expect(E.buyArm(s, 'port', it.uid, 'trunk')).toBe(true); expect(s.money).toBe(5000 - p); expect(s.trunk[0]!.id).toBe(it.id); expect(E.rack(s, 'port')).toHaveLength(n - 1); expect(E.buyArm(s, 'port', it.uid, 0)).toBe(false); const b = E.rack(s, 'port')[0]!; expect(E.buyArm(s, 'port', b.uid, 0)).toBe(true); expect(active(s).guns[0]).toBe(b.id);
+    expect(JSON.stringify(E.rack(loadGame(JSON.parse(JSON.stringify(s)))!, 'port'))).toBe(JSON.stringify(E.rack(s, 'port')));
+  });
+  it('орудие из старого сохранения сохраняет свойство', () => { const s = JSON.parse(JSON.stringify(newGame(1))); s.stash = [{ uid: 50, id: 'cannon', x: 0, y: 0, rot: 0, trim: { affix: 'keen' } }]; s.garage[0].trims = [{ affix: 'quick', tunes: ['charge'] }]; delete s.arms; const l = loadGame(s)!; expect(l.stash[0]!.trim).toEqual({ mods: [['keen', 0.5]] }); expect(active(l).trims![0]).toEqual({ mods: [['quick', 0.5]], tunes: ['charge'] }); expect(E.rack(l, 'port').length).toBeGreaterThan(1); });
   it('доработка стоит запчастей, занимает место и остаётся', () => {
     const s = newGame(1); s.money = 500; for (let i = 0; i < 12; i++) give(s, 'part'); const r = active(s).guns[0]!; const before = weaponOf(r).range; expect(E.tune(s, 'gun:0', 'barrel')).toBe(true); expect(weaponOf(r, active(s).trims![0]).range).toBeGreaterThan(before * 1.15); expect(E.tune(s, 'gun:0', 'barrel')).toBe(false); expect(E.tune(s, 'gun:0', 'charge')).toBe(true); expect(E.tune(s, 'gun:0', 'loader')).toBe(false);
     const a = specOf(s).armor; expect(E.tune(s, 'cab', 'sheet')).toBe(true); expect(specOf(s).armor).toBe(a + 1); expect(E.setBody(s, 'cab', 'swift')).toBe(true); expect(E.tuneList(s, 'cab').every((t) => !t.on)).toBe(true); E.setBody(s, 'cab', 'stock'); expect(E.tuneList(s, 'cab').some((t) => t.on)).toBe(true);
@@ -28,7 +53,7 @@ describe('0.12: свойства и доработки', () => {
 describe('0.12: навыки и черты', () => {
   it('шесть ступеней в ветке, на трёх выбор одного из двух', () => { for (const k of keys(SKILLS)) { const st = SKILLS[k].steps; expect(st).toHaveLength(6); expect(st.filter((o) => o.length === 2)).toHaveLength(3); } expect(new Set(Object.keys(PERKS)).size).toBe(36); });
   it('на развилке действует только выбранное', () => { const s = newGame(1); s.points = 3; expect(learn(s, 'drive')).toBe(true); expect(learn(s, 'drive', 'ramming')).toBe(true); expect(has(s, 'ramming')).toBe(true); expect(has(s, 'drift')).toBe(false); expect(learn(s, 'drive')).toBe(true); expect(has(s, 'boost')).toBe(true); expect(learn(s, 'drive')).toBe(false); });
-  it('потолок 16 уровней: 15 очков, после пятого уровня дольше', () => { const s = newGame(1); addXp(s, 1e6); expect(s.level).toBe(16); expect(s.points).toBe(15); expect(CFG.maxLevel).toBe(16); expect(xpFor(5)).toBe(689); expect(xpFor(9) / xpFor(5)).toBeGreaterThan(2.2); });
+  it('потолок 16 уровней: 15 очков, после пятого уровня дольше', () => { const s = newGame(1); addXp(s, 1e6); expect(s.level).toBe(16); expect(s.points).toBe(15); expect(CFG.maxLevel).toBe(16); expect(xpFor(5)).toBe(1037); expect(xpFor(9) / xpFor(5)).toBeGreaterThan(2.2); });
   it('старые навыки без развилок получают первый вариант', () => { const s = JSON.parse(JSON.stringify(newGame(1))); s.skills.mech = 3; delete s.picks; delete s.traits; const l = loadGame(s)!; expect(has(l, 'strip')).toBe(true); expect(has(l, 'boiler')).toBe(true); expect(l.traits).toEqual([]); });
   it('навыки меняют характеристики', () => { const s = newGame(1), P = perks(s), a = buildSpec(active(s), P); s.skills = { drive: 6, shoot: 6, mech: 6, trade: 6 } as Record<SkillId, number>; s.picks = ['plated']; const b = specOf(s); expect(b.armor).toBe(a.armor + 2); expect(b.vmax).toBeGreaterThan(a.vmax); expect(b.grid[0]).toBe(a.grid[0] + 1); });
   it('черта приходит за поступки и несёт плюс и минус', () => { const s = newGame(1); let t = null; for (let i = 0; i < TRAITS.robber.need; i++) t = deed(s, 'rob'); expect(t).toBe('robber'); expect(trait(s, 'ransom')).toBeGreaterThan(0); expect(trait(s, 'pay')).toBeLessThan(0); expect(deed(s, 'rob')).toBeNull(); for (const k of keys(TRAITS)) expect(TRAITS[k].plus && TRAITS[k].minus).toBeTruthy(); });

@@ -12,7 +12,7 @@ import * as storage from './platform/storage';
 import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
 import { idle } from './sim/vehicle';
-import type { GunId } from './sim/data';
+import { famOf } from './sim/data';
 
 const say = (t: string) => { const e = document.getElementById('loadline'); if (e) e.textContent = t; };
 const breathe = () => new Promise((r) => setTimeout(r, 20));
@@ -68,8 +68,8 @@ async function boot() {
         case 'toast': toasts.add(e.text, e.tone); break;
         case 'hit': hud.pop(e); view.fx.burst(e.pos, e.weak ? 4 : 7, e.weak ? 0xcfe0e0 : 0xffc65c, 6, 0.22, 0.35); if (e.own) view.shake = Math.min(1.3, view.shake + e.dmg * 0.035); break;
         case 'shot': {
-          const big = { mg: 0.6, hmg: 0.95, shotgun: 1.4, cannon: 1.7, rocket: 1.5, harpoon: 0.8, flamer: 0.5 }[e.gun as GunId]; view.fx.add(e.pos.x, e.pos.y, e.pos.z, { color: e.gun === 'flamer' ? 0xff9a3a : 0xffe08a, size: big, life: 0.09 });
-          if (big > 1) { for (let i = 0; i < 6; i++) view.fx.smoke(e.pos.x + e.dir.x * i * 0.4 * (e.gun === 'rocket' ? -1 : 1), e.pos.y, e.pos.z + e.dir.z * i * 0.4 * (e.gun === 'rocket' ? -1 : 1), false, 0.6); if (e.own) view.shake = Math.max(view.shake, e.gun === 'cannon' ? 0.45 : 0.3); }
+          const big = { mg: 0.6, hmg: 0.95, shotgun: 1.4, cannon: 1.7, rocket: 1.5, harpoon: 0.8, flamer: 0.5, mine: 1 }[famOf(e.gun)]; view.fx.add(e.pos.x, e.pos.y, e.pos.z, { color: famOf(e.gun) === 'flamer' ? 0xff9a3a : 0xffe08a, size: big, life: 0.09 });
+          if (big > 1) { for (let i = 0; i < 6; i++) view.fx.smoke(e.pos.x + e.dir.x * i * 0.4 * (famOf(e.gun) === 'rocket' ? -1 : 1), e.pos.y, e.pos.z + e.dir.z * i * 0.4 * (famOf(e.gun) === 'rocket' ? -1 : 1), false, 0.6); if (e.own) view.shake = Math.max(view.shake, famOf(e.gun) === 'cannon' ? 0.45 : 0.3); }
           break;
         }
         case 'dirt': view.fx.burst(e.pos, e.big ? 14 : 3, 0x8f7a58, e.big ? 7 : 3.5, e.big ? 0.6 : 0.25, 0.5, 12, 1.5); break;
