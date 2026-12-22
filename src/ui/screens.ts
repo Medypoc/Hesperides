@@ -1,12 +1,13 @@
 /** Экраны города, диалоги, навыки, карта и пауза. */
 import type { Game } from '../sim/game';
-import { AMMO, BEDS, BOSSES, FORTS, GUNNERS, NEWS, RIVALS, WILDS, type GunnerId, type RivalId, CABS, CFG, CHARS, EPILOGUE, FACTIONS, POIS, QUESTS, GOODS, SKILLS, TOWNS, UPGRADES, VEHICLES, WEAPONS, EMBLEMS, ENGINES, NAMED, PAINTS, TRAITS, TROPHIES, TUNES, GADGETS, RAMS, OWN, WHEELS, isPlace, keys, type AmmoId, type BedId, type CabId, type CharId, type EmblemId, type EngineId, type GadgetId, type PaintId, type TrophyId, type TuneId, type RamId, type WheelId, type GoodId, type GunId, type OwnKind, type QuestId, type SkillId, type TownId, type UpgradeId, type VehicleKind, type Who } from '../sim/data';
+import { AMMO, BEDS, BOSSES, FORTS, GUNNERS, NEWS, RIVALS, WILDS, type GunnerId, type RivalId, CABS, CFG, CHARS, EPILOGUE, FACTIONS, PROLOGUE, POIS, QUESTS, GOODS, SKILLS, TOWNS, UPGRADES, VEHICLES, WEAPONS, EMBLEMS, ENGINES, NAMED, PAINTS, TRAITS, TROPHIES, TUNES, GADGETS, RAMS, OWN, WHEELS, isPlace, keys, type AmmoId, type FactionId, type NamedId, type BedId, type CabId, type CharId, type EmblemId, type EngineId, type GadgetId, type PaintId, type TrophyId, type TuneId, type RamId, type WheelId, type GoodId, type GunId, type OwnKind, type QuestId, type SkillId, type TownId, type UpgradeId, type VehicleKind, type Who } from '../sim/data';
 import * as E from '../sim/economy';
 import { itemName, trimText, type Trim } from '../sim/gear';
 import { STASH, active, ammoMax, buildSpec, count, has, learn, newVehicle, nightAt, perks, repTier, trophies, specOf, stock, tied, xpFor, type Contract, type Kit, type VehicleState } from '../sim/state';
 import { ITEMS, area, repack, spin, turns, used, type Item, type ItemId, type Size } from '../sim/trunk';
 import { HALF, SIZE } from '../sim/terrain';
 import { buyRare, fillOrder, leaseRefuse, leaseSum, loanLate, payLease, payLoan, running, takeLease } from '../sim/ledger';
+import { about as townAbout, buyTech, clerk, echo, echoes, office, owner, techOf } from '../sim/echo';
 import { cacheOf } from '../sim/wilds';
 import { bandAt } from '../sim/danger';
 import { Drag, art, grid, type Held, type Mark } from './cells';
@@ -23,6 +24,8 @@ const CATS: [Cat, string][] = [['cars', 'Машины'], ['cabs', 'Кабины'
 const TABS: [Tab, string][] = [['office', 'Контракты'], ['bar', 'Бар'], ['market', 'Лавка и багажник'], ['garage', 'Гараж']];
 const KITS: Record<Exclude<Kit, 'none'>, [string, string]> = { tank: ['Дополнительный бак', 'Бак больше в полтора раза'], rack: ['Багажник на крыше', 'Ещё один ряд клеток'] };
 const TAGS: Record<Contract['type'], string> = { delivery: 'Доставка', express: 'Срочно', hunt: 'Охота', salvage: 'Добыча', duty: 'Запасная работа', smuggle: 'Контрабанда', raid: 'Налёт' };
+/** Как хозяева города зовут вас за глаза. */
+const WARM: Record<string, string> = { Враг: 'враг', Подозрение: 'подозрительный тип', Нейтралитет: 'никто', Союзник: 'друг', Свой: 'свой' };
 const KIND = { story: 'Главная история', branch: 'История героя', place: 'Дело места', side: 'Поручение' };
 /** Прилавок: по одному образцу каждого предмета, разложенному по тем же клеткам. */
 const COUNTER: Size = [10, 6], SHOP: Item[] = repack(E.SHELF.map((id, i) => ({ uid: -100 - i, id, x: 0, y: 0, rot: 0 })), COUNTER)!;
@@ -47,7 +50,7 @@ const SLOW = `<div class="slow"><b>Видеокарта не работает</b
 export class Screens {
   open: 'title' | 'town' | 'dialog' | 'skills' | 'map' | 'menu' | 'journal' | 'defeat' | 'trunk' | 'loot' | 'ending' | null = null; private sel: Held | null = null; private side: 'shop' | 'stash' = 'shop'; private drag: Drag; private tab: Tab = 'office'; private cat: Cat | null = null; private pick: VehicleKind | null = null; private defeatText = ''; private confirmNew = false; private hot = '';
   /** Стрелок, с которым говорим в баре. */ private pal: GunnerId | null = null;
-  constructor(private g: Game, private hud: Hud, private cb: { play: () => void; fresh: () => void; sound: (n: 'click' | 'coin' | 'no') => void; mute: () => boolean; muted: () => boolean; savedOk: () => boolean; podium: Podium; /** Игру рисует процессор, а не видеокарта. */ soft: boolean; gfx: (m?: Mode) => { mode: Mode; fps: number } }) {
+  constructor(private g: Game, private hud: Hud, private cb: { play: () => void; fresh: () => void; sound: (n: 'click' | 'coin' | 'no') => void; mute: () => boolean; music: (v?: number) => number; muted: () => boolean; savedOk: () => boolean; podium: Podium; /** Игру рисует процессор, а не видеокарта. */ soft: boolean; gfx: (m?: Mode) => { mode: Mode; fps: number } }) {
     box().addEventListener('click', (e) => { if (e.target instanceof HTMLCanvasElement) this.pin(e, e.target); });
     this.drag = new Drag(box(), { find: (n, uid) => this.bay(n)?.list.find((i) => i.uid === uid), look: (n) => (n === 'shop' ? null : this.bay(n)), pick: (h) => { this.sel = h; this.cb.sound('click'); this.render(); }, quick: (h) => this.move(h), drop: (h, to, at) => this.move(h, to, at) });
     // Наведённая карточка сразу примеряется на машину.
@@ -101,8 +104,10 @@ export class Screens {
       case 'play': this.cb.play(); return;
       case 'new': if (!this.confirmNew) { this.confirmNew = true; this.render(); return; } this.cb.fresh(); return;
       case 'mute': this.cb.mute(); break;
+      case 'music': this.cb.music(+x); this.cb.sound('click'); break;
       case 'gfx': this.cb.gfx(x as Mode); this.cb.sound('click'); break;
       case 'close': this.escape(); return;
+      case 'skipIntro': this.close(); g.prologue.skip(); this.cb.sound('click'); return;
       case 'opt': { const o = g.dialog?.options[+x]; if (!o || o.disabled) return this.cb.sound('no'); this.cb.sound('click'); this.close(); g.answer(+x); return; }
       case 'tab': this.tab = x as Tab; this.sel = null; this.cat = this.pick = null; break;
       case 'cat': this.cat = (x || null) as Cat | null; this.pick = null; break;
@@ -124,7 +129,8 @@ export class Screens {
       case 'journalOpen': this.show('journal'); return;
       case 'skillsOpen': this.show('skills'); return;
       case 'take': { const e = E.takeContract(s, t, +x); if (e) g.note(e, 'bad'); ok = !e; g.refit(); break; }
-      case 'pay': ok = E.payDebt(s, +x); break;
+      case 'pay': ok = E.payDebt(s, +x); if (ok && !s.debt) g.free(); break;
+      case 'tech': ok = buyTech(s, t, x as NamedId); if (!ok) g.note('Не хватает денег или места на полке', 'bad'); g.refit(); break;
       case 'side': this.side = x as 'shop' | 'stash'; this.sel = null; break;
       case 'move': if (this.sel) this.move(this.sel); return;
       case 'fill': { const id = this.sel?.item.id; if (!id) break; ok = false; while (E.buyItem(s, t, id)) ok = true; if (!ok) g.note('Не хватает денег или места', 'bad'); g.refit(); break; }
@@ -173,10 +179,11 @@ export class Screens {
   }
   private menu() {
     const s = this.g.state, st = s.stats, m = (n: number) => `${Math.floor(n / 60)} мин`;
-    return `<div class="sheet"><header><h2>Пауза</h2>${btn('close', 'Вернуться', false, 'main')}</header><div class="panel two"><section><h3>Управление</h3><table>
-      ${[['W A S D', 'газ, тормоз, руль'], ['Мышь', 'поворот камеры, башня идёт за прицелом'], ['ЛКМ', 'огонь'], ['ПКМ или Q', 'оснастка: мины, дым, масло или ремкомплект'], ['1 и 2', 'включить или выключить орудие'], ['Пробел', 'ручной тормоз, занос'], ['Shift', 'рывок, если изучен'], ['E', 'въехать, осмотреть, поговорить'], ['R', 'починка металлоломом на стоянке'], ['B', 'откупиться в бою, если изучен подкуп'], ['L', 'фары ночью: с ними видно дорогу, без них не видно вас'], ['V', 'вид от третьего лица или сверху'], ['Колесо', 'ближе или дальше'], ['I', 'багажник: переложить и повернуть вещи'], ['J', 'журнал заданий и репутация'], ['Tab', 'показать деньги, груз и задания'], ['M, K, N', 'карта, навыки, звук']].map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('')}</table></section>
+    return `<div class="sheet"><header><h2>Пауза</h2>${this.g.prologue.on ? btn('skipIntro', 'Пропустить обучение') : ''}${btn('close', 'Вернуться', false, 'main')}</header><div class="panel two"><section><h3>Управление</h3><table>
+      ${[['W A S D', 'газ, тормоз, руль'], ['Мышь', 'поворот камеры, башня идёт за прицелом'], ['ЛКМ', 'огонь'], ['ПКМ или Q', 'оснастка: мины, дым, масло или ремкомплект'], ['1 и 2', 'включить или выключить орудие'], ['Пробел', 'ручной тормоз, занос'], ['Shift', 'рывок, если изучен'], ['E', 'въехать, осмотреть, поговорить'], ['R', 'починка металлоломом на стоянке'], ['B', 'откупиться в бою, если изучен подкуп'], ['T', 'радио: три станции и тишина'], ['L', 'фары ночью: с ними видно дорогу, без них не видно вас'], ['V', 'вид от третьего лица или сверху'], ['Колесо', 'ближе или дальше'], ['I', 'багажник: переложить и повернуть вещи'], ['J', 'журнал заданий и репутация'], ['Tab', 'показать деньги, груз и задания'], ['M, K, N', 'карта, навыки, звук']].map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('')}</table></section>
       <section><h3>Как идут дела</h3><table>${[['Время за рулём', m(st.seconds)], ['Выполнено контрактов', st.trips], ['Побеждено бандитов', st.kills], ['Поражения', st.defeats], ['Заработано', `${st.earned} $`], ['Грузовик куплен', st.secondsToMule ? `на ${Math.round(st.secondsToMule / 60)}-й минуте` : 'пока нет']].map(([a, b]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join('')}</table>
       <h3>Графика</h3><div class="acts">${keys(MODES).map((k) => btn(`gfx:${k}`, MODES[k], false, this.cb.gfx().mode === k ? 'main' : '')).join('')}</div><p class="small">${this.cb.gfx().fps ? `Сейчас ${this.cb.gfx().fps} кадров в секунду. ` : ''}«Авто» само подбирает качество под ваш компьютер.</p>${this.cb.soft ? SLOW : ''}
+      <h3>Звук</h3><div class="acts">${([[1, 'Музыка громко'], [0.5, 'Тише'], [0, 'Без музыки']] as const).map(([v, n]) => btn(`music:${v}`, n, false, this.cb.music() === v ? 'main' : '')).join('')}</div>
       <div class="acts">${btn('mute', this.cb.muted() ? 'Включить звук' : 'Выключить звук')}${btn('new', this.confirmNew ? 'Точно стереть всё?' : 'Начать заново')}</div><p class="small">${this.cb.savedOk() ? 'Игра сохраняется сама: в городах и каждые 15 секунд пути.' : 'Браузер не даёт сохранять игру. Прогресс исчезнет, когда вы закроете вкладку.'}</p></section></div></div>`;
   }
   private map() {
@@ -188,9 +195,9 @@ export class Screens {
     const where = (w: Who) => (isPlace(w) ? `${POIS[w].who}, ${POIS[w].name}` : `${CHARS[w].name}, бар в ${TOWNS[CHARS[w].town].name}`), lead = (id: string) => btn(`track:${id}`, s.track === id ? 'Ведём' : 'Вести', false, s.track === id ? 'main' : ''), card = (tag: string, title: string, text: string, b = '') => `<div class="card"><div><small>${tag}</small><b>${esc(title)}</b><p>${esc(text)}</p></div>${b}</div>`;
     return `<div class="sheet"><header><h2>Журнал</h2>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel two"><section><h3>Задания</h3>${act.sort((a, b) => by(a[0], b[0])).map(([id]) => card(KIND[QUESTS[id].kind], QUESTS[id].title, g.quests.goalText(id), lead(`q:${id}`))).join('')}${open.sort(by).slice(0, 6).map((id) => `<p class="tip"><b>${esc(QUESTS[id].title)}</b> ${KIND[QUESTS[id].kind].toLowerCase()}, ждёт ${esc(where(QUESTS[id].giver))}</p>`).join('')}${!act.length && !open.length ? '<p>Новых заданий нет. Загляните в бар: у людей с восклицательным знаком есть дело.</p>' : ''}
       ${s.contracts.map((c) => card('Контракт', c.title, this.progress(c), c.item && !c.lost ? lead('cargo') : '')).join('')}
-      ${done.length ? `<h3>Завершено</h3><p>${done.map((id) => esc(QUESTS[id].title)).join(', ')}</p>` : ''}${this.wanted()}${this.rumors()}</section>
+      ${done.length ? `<h3>Завершено</h3><p>${done.map((id) => esc(QUESTS[id].title)).join(', ')}</p>` : ''}${this.wanted()}${this.rumors()}${this.changes()}</section>
       <section><h3>Места</h3><div class="places">${keys(POIS).map((id) => { const seen = s.pois.includes(id); return `<button data-act="track:p:${id}" aria-pressed="${s.track === `p:${id}`}"><b>${POIS[id].name}</b><small>${seen ? `${POIS[id].who}, ${POIS[id].role}` : 'вы там ещё не были'}</small></button>`; }).join('')}</div>
-      <h3>Репутация</h3>${keys(FACTIONS).map((f) => { const F = FACTIONS[f], r = s.rep[f]; return `<div class="rep"><b><i class="sw" style="background:${F.color}"></i>${F.name}</b><span>${repTier(r).name.toLowerCase()}, ${r}</span><i class="bar scale"><i style="left:${Math.min(50, 50 + r / 2)}%;width:${Math.abs(r) / 2}%;background:${F.color}"></i></i><p class="small">С 25 очков: ${F.perk}${r >= 25 ? '. Действует' : ''}</p></div>`; }).join('')}${s.apples ? `<h3>Находки</h3><p><b>Золотое яблоко${s.apples > 1 ? `, ${s.apples}` : ''}.</b> Не вянет и не пахнет едой. Лучше не показывать его Компании.</p>` : ''}${s.ending ? btn('endingOpen', 'Перечитать развязку') : ''}</section></div></div>`;
+      <h3>Репутация</h3>${keys(FACTIONS).map((f) => { const F = FACTIONS[f], r = s.rep[f]; return `<div class="rep"><b><i class="sw" style="background:${F.color}"></i>${F.name}</b><span>${repTier(r).name.toLowerCase()}, ${r}</span><i class="bar scale"><i style="left:${Math.min(50, 50 + r / 2)}%;width:${Math.abs(r) / 2}%;background:${F.color}"></i></i><p class="small ${r >= 25 ? 'good' : ''}">С 25: ${F.perk}. ${F.aid}.</p><p class="small ${r >= 60 ? 'good' : ''}">С 60: ${F.tech}.</p><p class="small">Их враги: ${F.foes.map((x) => FACTIONS[x].short).join(', ')}. Помощь одним портит отношения с другими.</p></div>`; }).join('')}${s.apples ? `<h3>Находки</h3><p><b>Золотое яблоко${s.apples > 1 ? `, ${s.apples}` : ''}.</b> Не вянет и не пахнет едой. Лучше не показывать его Компании.</p>` : ''}${s.ending ? btn('endingOpen', 'Перечитать развязку') : ''}</section></div></div>`;
   }
   /** Розыск: соперники, крепости и громадины с тем, что о них известно. */
   private wanted() {
@@ -199,6 +206,10 @@ export class Screens {
     const mood = (id: RivalId) => { const r = s.rivals[id]; return s.marks.includes(`friend:${id}`) ? 'Ваш должник, приедет на помощь' : s.marks.includes(`rival:${id}`) ? 'Больше не помеха' : !r?.met ? 'Ещё не встречались' : `Встреч: ${r.met}, побед ваших ${r.beat}, его ${r.lost}`; };
     return `<h3>Розыск</h3>${known.map((id) => `<div class="card foe-card"><span class="mug">${portrait('none', RIVALS[id].look)}</span><div><small>${mood(id)}</small><b>${RIVALS[id].name}</b><p>${esc(RIVALS[id].rumor)}</p></div></div>`).join('')}${boss.map((id) => `<div class="card"><div><small>${g.giants.done(id) ? 'Громадина повержена' : 'Громадина'}</small><b>${BOSSES[id].name}</b><p>${esc(g.giants.done(id) ? BOSSES[id].end : BOSSES[id].rumor)}</p></div>${g.giants.done(id) ? '' : lead(`boss:${id}`)}</div>`).join('')}
       <div class="places">${g.forts.list().map((b) => { const F = FORTS[b.fort!]!, on = g.forts.taken(b.fort!), k = `w:fort:${b.fort}`; return `<button data-act="track:${k}" aria-pressed="${s.track === k}"${on ? ' disabled' : ''} title="${esc(F.about)}"><b>${F.name}</b><small>${on ? 'взята, дорога рядом спокойнее' : `вожак ${F.boss}, ${CFG.danger.names[bandAt(b.x, b.z)]!.toLowerCase()}`}</small></button>`; }).join('')}</div>${boss.length < keys(BOSSES).length ? '<p class="small">О других громадинах заговорят, когда вы наберётесь опыта.</p>' : ''}`;
+  }
+  /** Что ваши поступки сделали с континентом. */
+  private changes() {
+    const l = echoes(this.g.state).slice().reverse(); return `<h3>Что изменилось</h3>${l.map((e) => `<div class="card"><div><small>${e.town ? TOWNS[e.town].name : 'Дороги'}</small><b>${esc(e.title)}</b><p>${esc(e.text)}</p></div></div>`).join('') || '<p>Пока ничего. Мир ждёт, что вы решите.</p>'}`;
   }
   /** Слухи и карты: ни точек, ни стрелок, только слова и рисунок. */
   private rumors() {
@@ -250,10 +261,11 @@ export class Screens {
       <h3>Черты характера</h3><div class="traits">${list.map((t) => `<div class="card"><div><b>${TRAITS[t].name}</b><p class="good">${TRAITS[t].plus}</p><p class="bad">${TRAITS[t].minus}</p></div></div>`).join('') || '<p>Пока вы никакой. Черты появляются сами: дорога запоминает, что вы делаете чаще всего.</p>'}</div></div></div>`;
   }
   private town() {
-    const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), rep = repTier(s.rep.company), fix = E.serviceCost(s, t), done = g.report, ch = g.charged, news = g.quests.present(t).some((c) => g.quests.mark(c));
+    const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), fix = E.serviceCost(s, t), done = g.report, ch = g.charged, news = g.quests.present(t).some((c) => g.quests.mark(c));
     const lz = g.leased, lease = !lz || lz.result === 'none' ? '' : lz.result === 'taken' ? '<p class="bad">Третий пропуск. Компания забрала грузовик вместе с орудиями</p>' : lz.result === 'late' ? `<p class="bad">На платёж за грузовик, ${lz.sum} $, не хватило. На третий раз его заберут</p>` : `<p>Платёж за грузовик <b>−${lz.sum} $</b>${lz.result === 'closed' ? ', кредит закрыт' : ''}</p>`;
-    return `${panorama(t)}<div class="city"><header><div><h1>${T.name}</h1><p>${T.about}</p></div><div class="wallet"><b>${s.money} $</b><span class="${s.overdue ? 'bad' : ''}">долг ${s.debt} $${s.overdue ? ', просрочен' : ''}</span><span>Компания: ${rep.name.toLowerCase()} (${s.rep.company})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
+    return `${panorama(t)}<div class="city"><header><div><h1>${T.name}</h1><p>${townAbout(s, t) ?? T.about}</p></div><div class="wallet"><b>${s.money} $</b><span class="${s.overdue ? 'bad' : ''}">долг ${s.debt} $${s.overdue ? ', просрочен' : ''}</span><span class="boss"><i class="sw" style="background:${FACTIONS[boss].color}"></i>Город держат: ${FACTIONS[boss].short}. Вы для них ${WARM[rep.name]} (${s.rep[boss]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
       ${done.length || lease || (ch && ch.result !== 'none') ? `<div class="report">${done.map((d) => `<p>${d.late ? 'С опозданием' : d.night ? 'Готово, с ночной надбавкой' : 'Готово'}: ${esc(d.contract.title)} <b>+${d.pay} $</b></p>`).join('')}${ch?.result === 'paid' ? `<p>Платёж по долгу за прошедшие дни <b>−${ch.sum} $</b></p>` : ch?.result === 'late' ? `<p class="bad">На платёж ${ch.sum} $ не хватило. Штраф ${CFG.lateFee} $ к долгу</p>` : ''}${lease}</div>` : ''}
+      ${s.stats.trips || !s.marks.includes('amos') || s.contracts.length ? '' : `<div class="report amos">${g.prologue.farewell ? `<p>${esc(g.prologue.farewell)}</p>` : ''}${PROLOGUE.tips.map((x) => `<p class="tip">${x}</p>`).join('')}</div>`}
       <nav>${TABS.map(([id, n]) => `<button data-act="tab:${id}" aria-pressed="${this.tab === id}">${n}${id === 'bar' && news ? ' <em>!</em>' : ''}</button>`).join('')}${btn('rest', nightAt(s.time) ? 'Ждать утра' : 'Ждать ночи')}${btn('journalOpen', 'Журнал')}${btn('skillsOpen', `Навыки${s.points ? ` (${s.points})` : ''}`)}</nav>
       <div class="panel">${this[this.tab](t)}</div>
       <footer><span>Прочность <b>${Math.round(v.hp)}/${sp.hp}</b></span><span>Топливо <b class="${v.fuel < 9 ? 'bad' : ''}">${v.fuel.toFixed(0)}/${sp.tank} л</b></span><span>Багажник <b>${used(s.trunk)}/${cellsOf(sp.grid)}</b></span><span>Металлолом <b>${s.scrap}</b></span><span>Запчасти <b>${stock(s, 'part')}</b></span>${fix ? btn('service', s.money >= fix ? `Обслужить всё за ${fix} $` : 'Обслужить на все деньги', s.money < 1, 'svc') : '<span class="ok">Машина готова</span>'}${btn('leave', 'Выехать на дорогу', false, 'main')}</footer></div>`;
@@ -264,9 +276,9 @@ export class Screens {
     return `${l ? `<h3>Грузовик в кредит</h3><p>Осталось ${l.left} $, по ${CFG.credit.daily} $ за день.${l.missed ? ` <b class="bad">Пропущено платежей: ${l.missed}, на третьем заберут.</b>` : ''}</p>${pay('payLease', l.left)}` : ''}${b ? `<h3>Заём Братства</h3><p>Осталось ${b.left} $. ${loanLate(s) ? '<b class="bad">Срок вышел, сборщики уже в пути.</b>' : `Вернуть до конца дня ${b.until}.`}</p>${pay('payLoan', b.left)}` : ''}`;
   }
   private office(t: TownId) {
-    const s = this.g.state, T = TOWNS[t];
-    return `<div class="split"><aside><div class="face">${portrait(t === 'port' ? 'clerkPort' : t === 'wells' ? 'clerkWells' : 'clerkCrown')}</div><p class="who">${T.clerk}</p><p>${T.clerkLine}</p>
-      <h3>Долг</h3><p>${s.debt > 0 ? `${s.overdue ? 'Платёж просрочен: ремонт в кредит закрыт. ' : ''}За каждый прошедший день Компания берёт ${CFG.debtPayment} $, но только когда вы въезжаете в город.${E.dueSum(s) ? ` Накопилось ${E.dueSum(s)} $.` : ''}` : 'Вы никому ничего не должны. Непривычно.'}</p><div class="acts">${[15, 50].filter((n) => s.debt >= n).map((n) => btn(`pay:${n}`, `Внести ${n} $`, s.money < n)).join('')}</div>${this.lenders()}</aside>
+    const s = this.g.state, T = TOWNS[t], own = clerk(s, t), C = own ?? (t === 'port' && s.marks.includes('debt:paid') ? [T.clerk, '«Ноль долга, а я всё равно вас записываю. Привычка. Зайдёте в бар?»'] : [T.clerk, T.clerkLine]), F = office(s, t);
+    return `<div class="split"><aside><div class="face">${portrait(t === 'port' ? 'clerkPort' : t === 'crown' ? 'clerkCrown' : s.marks.some((m) => m === 'doe:gone' || m === 'doe:sold') || F !== 'company' ? (F === 'british' ? 'clerkBrit' : F === 'prospectors' ? 'clerkFree' : 'clerkNew') : 'clerkWells')}</div><p class="who">${esc(C[0])}</p><p>${esc(C[1])}</p>
+      <h3>Долг</h3><p>${s.debt > 0 ? `${s.overdue ? 'Платёж просрочен: ремонт в кредит закрыт. ' : ''}За каждый прошедший день Компания берёт ${CFG.debtPayment + echo(s, 'due')} $, но только когда вы въезжаете в город.${E.dueSum(s) ? ` Накопилось ${E.dueSum(s)} $.` : ''}` : 'Вы никому ничего не должны. Непривычно.'}</p><div class="acts">${[15, 50].filter((n) => s.debt > n).map((n) => btn(`pay:${n}`, `Внести ${n} $`, s.money < n)).join('')}${s.debt > 0 ? btn(`pay:${s.debt}`, `Погасить всё, ${s.debt} $`, s.money < s.debt) : ''}</div>${this.lenders()}</aside>
       <div class="list">${s.contracts.length ? `<h3>В работе</h3>${s.contracts.map((c) => `<div class="card taken"><div><b>${esc(c.title)}</b><p>${this.progress(c)}</p></div><b class="pay">${c.pay} $</b></div>`).join('')}` : ''}
       <h3>Предложения</h3><p class="small">Сдадите ночью, заплатят на ${Math.round(CFG.nightPay * 100)} % больше.</p>${E.openOffers(s, t).map((c) => `<div class="card"><div><small>${c.cls ? `<em class="cls">${c.cls === 'heavy' ? 'тяжёлая машина' : 'лёгкая машина'}</em> ` : ''}${TAGS[c.type]}${c.item ? `, ${ITEMS[c.item].name.toLowerCase()}: клеток ${area(c.item)}` : ''}${c.timeLeft ? `, ${Math.floor(c.timeLeft / 60)}:${String(c.timeLeft % 60).padStart(2, '0')} мин` : ''}</small><b>${esc(c.title)}</b><p>${esc(c.text)}${c.item && c.type !== 'express' ? ` Везти в ${TOWNS[c.to].name}.` : ''}</p></div>${c.item ? `<div class="pic">${art(c.item)}</div>` : ''}<b class="pay">${c.pay} $</b>${btn(`take:${c.id}`, 'Взять')}</div>`).join('') || '<p>Сегодня всё разобрали. Новые контракты появятся завтра.</p>'}${s.level < 2 ? '<p class="note">На 2-м уровне контора доверит охоту и сбор металла, а в баре предложат работу.</p>' : s.level < 3 ? '<p class="note">На 3-м уровне в баре предложат рискованную работу.</p>' : ''}</div></div>`;
   }
@@ -275,6 +287,7 @@ export class Screens {
     const s = this.g.state, o = s.orders[t], r = s.rare[t], cards: string[] = [], news: string[] = [];
     for (const n of running(s)) { const N = NEWS[n.id]!; news.push(`<p>${esc(N.text)} <span>${TOWNS[N.town].name}, до дня ${n.until}: ${keys(N.shift).map((g) => `${GOODS[g].name.toLowerCase()} <b class="${N.shift[g]! > 0 ? 'good' : 'bad'}">${N.shift[g]! > 0 ? '+' : '−'}${Math.abs(Math.round(N.shift[g]! * 100))} %</b>`).join(', ')}</span></p>`); }
     if (o) { const n = Math.min(o.n, count(s, o.good)); cards.push(`<div class="card"><div class="pic">${art(o.good)}</div><div><small>Особый заказ, до дня ${o.until}</small><b>${GOODS[o.good].name}, ${o.n} шт.</b><p>В багажнике ${n} из ${o.n}</p></div>${btn('order', `Сдать за ${o.pay} $`, n < o.n, 'main')}</div>`); }
+    for (const id of techOf(s, t)) { const N = NAMED[id], f = N.from.slice(5) as FactionId; cards.push(`<div class="card named"><div class="pic">${art(N.item)}</div><div><small><i class="sw" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].short}: только для своих</small><b>${N.name}</b><p class="facts"><span class="good">${N.text}</span></p><p>${esc(N.story)}</p></div>${btn(`tech:${id}`, `Купить за ${N.price} $`, s.money < N.price!, 'main')}</div>`); }
     if (r) cards.push(`<div class="card named"><div class="pic">${art(r.id)}</div><div><small>Редкость дня</small><b>${itemName(r)}</b><p class="facts">${trimText(r.trim).map((x) => `<span class="good">${x}</span>`).join('')}</p></div>${btn('rare', `Купить за ${r.price} $`, s.money < r.price, 'main')}</div>`);
     return `${news.length ? `<div class="news">${news.join('')}</div>` : ''}${cards.length ? `<div class="deals">${cards.join('')}</div>` : ''}`;
   }

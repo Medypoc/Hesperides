@@ -4,6 +4,7 @@ import { CFG, CHATTER, TOWNS, keys, type VehicleKind } from './data';
 import type { Faction } from './vehicle';
 import { dist2 } from './math';
 import { count, holds } from './state';
+import { crowd } from './echo';
 
 type Peaceful = 'company' | 'british' | 'prospectors' | 'civil';
 const MIX: [Peaceful, VehicleKind, number][] = [['civil', 'farmer', 0.34], ['company', 'hauler', 0.26], ['prospectors', 'digger', 0.22], ['british', 'patrol', 0.18]];
@@ -28,7 +29,7 @@ export class Traffic {
   /** Встречная машина выезжает навстречу издалека, из-за поворота или холма. */
   spawn(): boolean {
     const g = this.g, rng = g.rng, at = g.roadAhead(230, 620); if (!at || keys(TOWNS).some((t) => dist2(TOWNS[t], at) < 60) || g.npcs.some((n) => dist2(n.v.pos, at) < 26)) return false;
-    let r = rng.next(); const pick = MIX.find((m) => (r -= m[2]) < 0) ?? MIX[0]!, dir = -at.dir, yaw = at.yaw + Math.PI, lane = at.road.width * 0.22;
+    const mix = MIX.map((m) => m[2] * crowd(g.state, m[0])); let r = rng.next() * mix.reduce((a, b) => a + b, 0); const pick = MIX.find((_, i) => (r -= mix[i]!) < 0) ?? MIX[0]!, dir = -at.dir, yaw = at.yaw + Math.PI, lane = at.road.width * 0.22;
     const n = g.spawnNpc(pick[1], pick[0] as Faction, at.x - Math.cos(yaw) * lane, at.z + Math.sin(yaw) * lane, yaw, 'travel', 1);
     if (n.v.faction === 'british') n.v.spec = { ...n.v.spec, name: 'Британский дозор' };
     Object.assign(n.brain, { tag: 'traffic', road: at.road, roadI: at.i + dir * 2, roadDir: dir, cruise: rng.range(8, 11.5), name: rng.pick(CHATTER.names[pick[0]]) }); return true;

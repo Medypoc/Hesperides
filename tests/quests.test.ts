@@ -27,7 +27,7 @@ function press(g: Game, id: QuestId, what: string | number) {
   expect(o, `${id}: нет реплики «${what}» среди: ${l.map((x) => x.label).join(', ')}`).toBeTruthy(); expect(o!.disabled, `${id}: «${o!.label}» недоступна`).toBeFalsy(); o!.run();
 }
 /** Проходит задание целиком через те же разговоры, дороги и бои, что и человек. */
-function run(g: Game, id: QuestId, choice: number) {
+function run(g: Game, id: QuestId, choice: string | number) {
   const Q = QUESTS[id], s = g.state; s.trunk = s.trunk.filter((i) => i.quest || i.contract); approach(g, Q.giver); press(g, id, Q.title); press(g, id, 'Взяться'); expect(g.quests.status(id), id).toBe('active');
   for (let guard = 0; g.quests.status(id) === 'active' && guard < 14; guard++) {
     const at = s.quests[id]!.stage, st = Q.stages[at]!, last = at === Q.stages.length - 1, mine = () => g.npcs.filter((n) => n.brain.quest === id && !n.v.ally);
@@ -52,13 +52,22 @@ describe('задания', () => {
   it('вся история проходится до развязки при любом выборе', () => {
     const ends = new Set<string>(), all = new Set<string>();
     for (let ch = 0; ch < 5; ch++) {
-      const g = new Game(RAPIER, newGame(1921), 5); g.bandits = false; g.state.time = 0.4; g.state.money = 400; let ended = false; const free = () => keys(QUESTS).filter((id) => g.quests.status(id) === 'available').sort((a, b) => Number(!!QUESTS[a].ending) - Number(!!QUESTS[b].ending));
+      const g = new Game(RAPIER, newGame(1921), 5); g.bandits = false; g.state.time = 0.4; g.state.money = 400; if (ch) g.state.marks.push('debt:paid'); let ended = false; const free = () => keys(QUESTS).filter((id) => g.quests.status(id) === 'available').sort((a, b) => Number(!!QUESTS[a].ending) - Number(!!QUESTS[b].ending));
       for (let id = free()[0]; id; id = free()[0]) { run(g, id, ch); all.add(id); ended ||= g.drain().some((e) => e.type === 'ending'); }
-      expect(g.quests.active()).toHaveLength(0); expect(g.quests.doneCount('story'), `выбор ${ch}`).toBe(6); expect(g.state.ending).toBeTruthy(); expect(EPILOGUE.endings[g.state.ending!], g.state.ending!).toBeTruthy(); ends.add(g.state.ending!);
+      expect(g.quests.active()).toHaveLength(0); expect(g.quests.doneCount('story'), `выбор ${ch}`).toBe(ch ? 7 : 6); expect(g.state.ending).toBeTruthy(); expect(EPILOGUE.endings[g.state.ending!], g.state.ending!).toBeTruthy(); ends.add(g.state.ending!);
       expect(ended).toBe(true); expect(EPILOGUE.heroes.map((l) => g.quests.told(l)).filter(Boolean).length).toBeGreaterThan(4); console.log(ch, g.state.ending, g.quests.doneCount(), g.state.marks.join(' '));
     }
     expect(ends.size).toBeGreaterThan(2); expect([...all].sort()).toEqual([...keys(QUESTS)].sort());
   }, 120000);
+  it('каждая проверка навыка доводит дело до конца и при удаче, и при провале', () => {
+    let n = 0; for (const id of keys(QUESTS)) for (const c of [...(QUESTS[id].choices ?? []), ...QUESTS[id].stages.flatMap((s) => s.choices ?? [])].filter((k) => k.check)) for (const luck of [true, false]) {
+      const g = new Game(RAPIER, newGame(1921), 5), s = g.state; g.bandits = false; s.money = 400; s.level = 6; const Q = QUESTS[id];
+      for (let k: QuestId | null = Q.after; k; k = QUESTS[k].after) s.quests[k] = { stage: 0, n: 0, done: true }; for (const r of (Q.if ?? '').split('&')) if (r.startsWith('q:')) s.quests[r.slice(2) as QuestId] = { stage: 0, n: 0, done: true }; else if (r && r[0] !== '!') s.marks.push(r);
+      for (const k of keys(QUESTS)) if ((Q.need || Q.branches) && k !== id) s.quests[k] = { stage: 0, n: 0, done: true };
+      g.rng.chance = () => luck; run(g, id, c.label); expect(s.marks, `${id} ${luck}`).toContain(luck ? c.mark : c.fail!.mark); n++;
+    }
+    expect(n).toBeGreaterThan(23);
+  }, 60000);
   it('в баре от трёх до шести человек, состав меняется', () => {
     const g = new Game(RAPIER, newGame(1921), 5), seen = new Set<string>();
     for (let d = 1; d < 25; d++) { g.state.day = d; for (const t of keys(TOWNS)) { const p = g.quests.present(t); expect(p.length).toBeGreaterThanOrEqual(3); expect(p.length).toBeLessThanOrEqual(6); expect(p.filter((c) => g.quests.mark(c)).length).toBe(keys(CHARS).filter((c) => CHARS[c].town === t && g.quests.mark(c)).length); if (t === 'port') seen.add(p.join()); } }

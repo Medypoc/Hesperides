@@ -5,6 +5,9 @@ import ammo from '../data/ammo.json';
 import goods from '../data/goods.json';
 import upgrades from '../data/upgrades.json';
 import skills from '../data/skills.json';
+import echoesRaw from '../data/echoes.json';
+import prologue from '../data/prologue.json';
+import radio from '../data/radio.json';
 import towns from '../data/towns.json';
 import pois from '../data/pois.json';
 import factions from '../data/factions.json';
@@ -116,7 +119,7 @@ export const TRAITS = traits as unknown as Record<TraitId, { name: string; deed:
 export const AFFIXES = affixes as unknown as Record<AffixId, { for: 'gun' | 'gizmo'; tail: string; text: string; fx: Record<string, number>; only?: GunId[] }>;
 export const TUNES = tunes as unknown as Record<TuneId, { for: 'gun' | 'cab' | 'bed' | 'wheels' | 'engine'; name: string; text: string; parts: number; money: number; fx: Record<string, number>; skip?: GunId[] }>;
 /** Именные вещи: каждая одна на весь континент. from говорит, у кого её искать. */
-export const NAMED = named as unknown as Record<NamedId, { item: ItemId; name: string; text: string; story: string; fx: Record<string, number>; from: string }>;
+export const NAMED = named as unknown as Record<NamedId, { item: ItemId; name: string; text: string; story: string; fx: Record<string, number>; from: string; price?: number }>;
 /** Громадина: одна или несколько машин, у каждой свои башни и части, которые отрывают по одной. */
 export interface Boss { name: string; level: number; money: number; xp: number; speed: number; range: number; home: number[] | null; track: boolean; rumor: string; wake: string; end: string; cars: { kind: VehicleKind; guns: string[]; mounts: number[][]; segs: { id: string; name: string; hp: number; at: number[]; r: number[]; role: string; gun?: number }[] }[] }
 export const BOSSES = bosses as unknown as Record<BossId, Boss>;
@@ -155,7 +158,10 @@ export interface Quest {
   title: string; kind: QuestKind; giver: Who; after: QuestId | null; /** Сколько дел нужно закончить, чтобы это появилось. */ need?: number; /** Сколько глав в ветвях героев. */ branches?: number;
   if?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; xp: number; ending?: boolean;
 }
-export const FACTIONS = factions as Record<FactionId, { name: string; short: string; color: string; perk: string }>;
+export const FACTIONS = factions as unknown as Record<FactionId, { name: string; short: string; color: string; perk: string; aid: string; tech: string; shop: TownId; foes: FactionId[] }>;
+/** След поступка: что изменилось и почему. */
+export interface Echo { id: string; if: string; title: string; text: string; town?: TownId; owner?: FactionId; clerk?: [string, string]; about?: string; fx?: { goods?: Partial<Record<TownId, Partial<Record<GoodId, number>>>>; fuel?: Partial<Record<TownId, number>>; mix?: Record<string, number>; pay?: number; late?: number; lure?: number; smuggle?: number; repair?: number; due?: number; toll?: number } }
+export const ECHOES = echoesRaw as unknown as Echo[];
 export const CHARS = characters as unknown as Record<CharId, Character>;
 export const QUESTS = quests as unknown as Record<QuestId, Quest>;
 export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; after?: TaleId; wait?: number; if?: string; look: 'people' | 'cart' | 'barrier' | 'crate' | 'bear' | 'camp'; label: string; notice: string; title: string; speaker: string; face?: string[]; text: Told; choices: Choice[] }
@@ -165,6 +171,9 @@ export const WILDS = wilds;
 /** Новость двигает цены в одном городе на несколько дней. Слух о ней ходит раньше. */
 export const NEWS = news as unknown as { town: TownId; days: number; shift: Partial<Record<GoodId, number>>; rumor: string; text: string }[];
 export const CHATTER = chatter;
+export const PROLOGUE = prologue;
+export interface Station { id: string; name: string; about: string; voice: string; bpm: number; beats: number; root: number; scale: number[]; chords: number[]; lead: string; bass: string; swing: number; lines: { if?: string; text: string }[] }
+export const RADIO = radio as unknown as { gap: number[]; stations: Station[]; sky: { rain: string; fog: string }; night: string; war: { bpm: number; root: number; scale: number[] }; boss: { bpm: number; root: number; scale: number[] } };
 export const EPILOGUE = epilogue as unknown as { endings: Record<string, { title: string; text: string }>; heroes: Line[][] };
 export const isPlace = (w: Who): w is PoiId => w in POIS;
 export const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];

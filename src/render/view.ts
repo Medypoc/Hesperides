@@ -1,7 +1,8 @@
 /** Отображение: читает состояние симуляции и рисует его. Правил игры здесь нет. */
 import * as THREE from 'three';
 import type { Game, Thing } from '../sim/game';
-import { TOWNS, keys } from '../sim/data';
+import { FACTIONS, TOWNS, keys, type TownId } from '../sim/data';
+import { owner } from '../sim/echo';
 import { active, newVehicle } from '../sim/state';
 import { ITEMS, area } from '../sim/trunk';
 import { clamp, dist2, lerp, smooth, type V3 } from '../sim/math';
@@ -40,6 +41,8 @@ export class View {
     for (const id of keys(TOWNS)) {
       const t = TOWNS[id], r = new THREE.Mesh(new THREE.RingGeometry(25.4, 26.4, 48), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));
       r.rotation.x = -Math.PI / 2; r.position.set(t.x, g.terrain.height(t.x, t.z) + 0.3, t.z); this.scene.add(r); this.rings.push(r);
+      // Флаг над площадью показывает, кто держит город.
+      const pole = new Builder().cyl(0.12, 0.16, 15, 0, 7.5, 0, C.wood, 6).mesh(), cloth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), new THREE.MeshLambertMaterial()), at = [t.x + 16, t.z + 16] as const; pole.position.set(at[0], g.terrain.height(...at), at[1]); cloth.position.set(0, 13.4, 2.3); pole.add(cloth); this.scene.add(pole); this.flags.push([id, cloth]);
     }
     this.aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), new THREE.LineBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.85 })); this.aimLine.frustumCulled = false; this.scene.add(this.aimLine);
     for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 60, 20, 1, true), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.visible = false; this.scene.add(m); this.beams.push(m); }
@@ -86,9 +89,10 @@ export class View {
       }
       w.sync(a, dt, this.ground); w.root.visible = dist2(v.pos, this.g.player.pos) < this.eyes.sight; w.blob.visible = !this.eyes.shadows; if (w instanceof GiantView && dt) for (const q of w.smoke) if (Math.random() < dt * 7) this.fx.smoke(q.x, q.y, q.z, true, 1.1);
     }
+    if (this.dirty) for (const [id, m] of this.flags) m.material.color.set(FACTIONS[owner(this.g.state, id)].color);
     this.dirty = false;
   }
-  dirty = false;
+  dirty = true; private flags: [TownId, THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>][] = [];
   /** Видимая поверхность: полотно дороги и площади лежит выше сетки земли. */
   private ground = (x: number, z: number) => { const t = this.g.terrain, r = t.nearestRoad(x, z), on = (r && r.d < r.road.width / 2 + 0.3) || keys(TOWNS).some((id) => dist2(TOWNS[id], { x, z }) < 16); return t.height(x, z) + (on ? 0.13 : 0.02); };
 

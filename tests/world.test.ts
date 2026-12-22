@@ -32,7 +32,7 @@ describe('опасность', () => {
 describe('люди и задания', () => {
   it('в каждом городе шесть посетителей и четыре фракции', () => { for (const town of keys(TOWNS)) { const l = keys(CHARS).filter((c) => CHARS[c].town === town); expect(l).toHaveLength(6); expect(new Set(l.map((c) => CHARS[c].faction)).size).toBe(4); } expect(keys(FACTIONS)).toHaveLength(4); });
   it('задания ссылаются на существующих людей и достижимые места', () => {
-    expect(keys(QUESTS).filter((q) => QUESTS[q].kind === 'story')).toHaveLength(6); for (const h of ['doe', 'marta', 'osip', 'ruth']) expect(keys(QUESTS).filter((q) => QUESTS[q].kind === 'branch' && QUESTS[q].giver === h), h).toHaveLength(3);
+    expect(keys(QUESTS).filter((q) => QUESTS[q].kind === 'story')).toHaveLength(7); for (const h of ['doe', 'marta', 'osip', 'ruth']) expect(keys(QUESTS).filter((q) => QUESTS[q].kind === 'branch' && QUESTS[q].giver === h), h).toHaveLength(3);
     for (const id of keys(QUESTS)) { const Q = QUESTS[id]; const known = (w: Who) => (isPlace(w) ? !!POIS[w] : !!CHARS[w]); expect(known(Q.giver)).toBe(true); expect(!!Q.choices || !!Q.reward || !!Q.stages.at(-1)!.choices, id).toBe(true); for (const s of Q.stages) { if (s.who) expect(known(s.who)).toBe(true); if (s.x !== undefined && s.type !== 'kill') { expect(t.height(s.x, s.z!)).toBeGreaterThan(0.3); expect(t.props.some((p) => p.r > 0 && dist2(p, { x: s.x!, z: s.z! }) < p.r + 1), `${id} ${s.goal}`).toBe(false); } for (const p of s.points ?? []) { if (Q.kind === 'side') expect(t.nearestRoad(p[0]!, p[1]!)?.d ?? 99, String(p)).toBeLessThan(6); expect(t.height(p[0]!, p[1]!), String(p)).toBeGreaterThan(0.3); expect(t.props.some((k) => k.r > 1.5 && dist2(k, { x: p[0]!, z: p[1]! }) < k.r * k.s), `${id} ${p}`).toBe(false); } } }
   });
 });

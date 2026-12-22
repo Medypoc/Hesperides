@@ -20,18 +20,19 @@ const breathe = () => new Promise((r) => setTimeout(r, 20));
 async function boot() {
   const canvas = document.getElementById('view') as HTMLCanvasElement, hudEl = document.getElementById('hud')!;
   await RAPIER.init(); say('Прокладываем дороги…'); await breathe();
-  const state = loadGame(await storage.load()) ?? newGame(1921), g = new Game(RAPIER, state);
+  const state = loadGame(await storage.load()) ?? { ...newGame(1921), intro: 0 }, g = new Game(RAPIER, state);
   say('Высаживаем лес…'); await breathe();
   const card = probe(), mark = card.soft ? 's' : 'g', kept = storage.pref('gfxAuto') ?? '', asked = storage.pref('gfx') as Mode | null;
   const quality = new Quality(asked && asked in MODES ? asked : 'auto', card.soft, kept[0] === mark && kept.length === 2 ? +kept[1]! : null, (i) => storage.pref('gfxAuto', mark + i));
   let view: View;
   try { view = new View(canvas, g, quality); } catch (e) { say('Не удалось включить WebGL. Проверьте, что в браузере работает аппаратное ускорение.'); throw e; }
   const podium = new Podium(); podium.soft = card.soft; const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
+  const loud = Number(storage.pref('music') ?? 1); sound.tunes = Number.isFinite(loud) ? loud : 1;
   const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
-    fresh: () => { stopped = true; void storage.save(newGame(1921)).then(() => location.reload()); },
-    sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
+    fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => location.reload()); },
+    sound: (n) => sound.ui(n), mute: () => sound.toggle(), music: (v?: number) => { if (v !== undefined) { sound.tunes = v; storage.pref('music', String(v)); } return sound.tunes; }, muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
   const grab = () => { if (view.chase && !screens.open && g.mode === 'drive') input.lock(); };
@@ -44,9 +45,9 @@ async function boot() {
     if (a === 'map') { if (screens.open === 'map') screens.escape(); else if (!screens.open) screens.show('map'); return; }
     if (a === 'skills') { if (screens.open === 'skills') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('skills'); return; }
     if (a === 'journal') { if (screens.open === 'journal') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('journal'); return; }
-    if (a === 'trunk') { if (screens.open === 'trunk') screens.escape(); else if (!screens.open) screens.show('trunk'); return; }
+    if (a === 'trunk') { if (screens.open === 'trunk') screens.escape(); else if (!screens.open) { g.prologue.seen('trunk'); screens.show('trunk'); } return; }
     if (screens.open) return;
-    if (a === 'lights') g.weather.toggle(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
+    if (a === 'lights') g.weather.toggle(); else if (a === 'radio') g.radio.tune(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
     else if (a === 'opt1' || a === 'opt2') { const i = +a[3]! - 1; if (g.state.garage[g.state.active]!.guns[i]) g.guns[i] = !g.guns[i]; }
   };
   const input = new Input(canvas, act, () => { if (!screens.open && g.mode === 'drive') screens.show('menu'); });

@@ -5,11 +5,13 @@ import { ITEMS, canStow, fits, repack, stow, type Item, type ItemId, type Size }
 import { trimWorth, type Trim } from './gear';
 import { clamp } from './math';
 import { creditDay, running } from './ledger';
+import { clean, echo, favor, fuelShift, goodShift, office, owner } from './echo';
 import type { Rng } from './rng';
 
-const discount = (s: GameState) => repTier(s.rep.company).price * (1 + trait(s, 'price'));
+/** Скидку даёт хозяин города, в котором вы стоите. */
+const discount = (s: GameState) => repTier(s.rep[owner(s, s.lastTown)]).price * (1 + trait(s, 'price'));
 /** Множитель оплаты любой работы. */
-const payRate = (s: GameState) => (has(s, 'contracts') ? 1.25 : 1) * (has(s, 'bigman') ? 1.15 : 1) * (1 + trait(s, 'pay'));
+const payRate = (s: GameState) => (has(s, 'contracts') ? 1.25 : 1) * (has(s, 'bigman') ? 1.15 : 1) * (1 + trait(s, 'pay')) * (1 + echo(s, 'pay'));
 /** Насколько двигает цену одна проданная единица. */
 const sway = (s: GameState) => CFG.saturationPerUnit * (has(s, 'bulk') ? 0.35 : 1);
 /** Дружба с фракцией (25 и выше) даёт скидку на то, в чём она сильна. */
@@ -18,7 +20,7 @@ export const perk = (s: GameState, f: FactionId) => (s.rep[f] >= 25 ? 0.85 : 1);
 /** Средняя цена: зависит от города и от того, сколько товара игрок недавно купил или продал. */
 export function midPrice(s: GameState, t: TownId, g: GoodId): number {
   const good = GOODS[g];
-  return good.base * good[t] * (1 + (s.market[t][g] ?? 0)) * running(s).reduce((n, k) => n * (NEWS[k.id]!.town === t ? 1 + (NEWS[k.id]!.shift[g] ?? 0) : 1), 1);
+  return good.base * good[t] * (1 + (s.market[t][g] ?? 0)) * (1 + goodShift(s, t, g)) * running(s).reduce((n, k) => n * (NEWS[k.id]!.town === t ? 1 + (NEWS[k.id]!.shift[g] ?? 0) : 1), 1);
 }
 export function buyPrice(s: GameState, t: TownId, g: GoodId): number {
   return Math.max(1, Math.round(midPrice(s, t, g) * (1 + CFG.spread) * (has(s, 'haggle') ? 0.96 : 1) * Math.max(1, discount(s))));
@@ -66,7 +68,7 @@ export function tidy(s: GameState): boolean { const l = repack(s.trunk, specOf(s
 export function repairCost(s: GameState): number {
   const v = active(s), spec = specOf(s), p = v.parts;
   const parts = [p.engine, p.wheelL, p.wheelR, p.gun].reduce((n, x) => n + (1 - x) * CFG.partRepair, 0);
-  const raw = (Math.max(0, spec.hp - v.hp) * CFG.repairPerHp + parts) * (has(s, 'field') ? 0.6 : 1) * (1 + trait(s, 'repair'));
+  const raw = (Math.max(0, spec.hp - v.hp) * CFG.repairPerHp + parts) * (has(s, 'field') ? 0.6 : 1) * (1 + trait(s, 'repair') + echo(s, 'repair'));
   return raw < 0.05 ? 0 : Math.max(1, Math.round(raw * discount(s)));
 }
 export type PayResult = 'paid' | 'credit' | 'part' | 'no';
@@ -86,7 +88,7 @@ export function repair(s: GameState): PayResult {
   v.hp = specOf(s).hp; v.parts = { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }; s.leak = false;
   return how;
 }
-export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * (t === 'wells' ? 0.8 : t === 'crown' ? 1.15 : 1) * discount(s) * (1 + trait(s, 'fuel'));
+export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * (t === 'wells' ? 0.8 : t === 'crown' ? 1.15 : 1) * discount(s) * (1 + trait(s, 'fuel')) * (1 + fuelShift(s, t));
 export function refuel(s: GameState, t: TownId): number {
   const v = active(s), p = fuelPrice(s, t);
   const litres = Math.min(specOf(s).tank - v.fuel, s.money / p);
@@ -235,10 +237,10 @@ export function payDebt(s: GameState, sum: number): boolean {
   if (sum <= 0 || s.money < sum) return false;
   s.money -= sum; s.debt -= sum;
   if (s.dueDays > 0 && sum >= Math.min(dueSum(s), s.debt + sum)) { s.dueDays = 0; if (s.overdue) { s.overdue = false; changeRep(s, 'company', 4); } }
-  return true;
+  clean(s); return true;
 }
 /** Сколько спишут при въезде в город: по платежу за каждый прошедший день. */
-export const dueSum = (s: GameState) => Math.min(Math.round(CFG.debtPayment * (has(s, 'bigman') ? 0.67 : 1)) * s.dueDays, s.debt);
+export const dueSum = (s: GameState) => Math.min(Math.round((CFG.debtPayment + echo(s, 'due')) * (has(s, 'bigman') ? 0.67 : 1)) * s.dueDays, s.debt);
 /** Смена дня: платёж копится, рынок остывает. Деньги в дороге не трогаем. */
 export function newDay(s: GameState) {
   s.day++;
@@ -249,9 +251,9 @@ export function newDay(s: GameState) {
 export function collectDebt(s: GameState): { result: 'none' | 'paid' | 'late'; sum: number } {
   const sum = dueSum(s);
   if (sum <= 0) { s.dueDays = 0; return { result: 'none', sum: 0 }; }
-  if (s.money >= sum) { s.money -= sum; s.debt -= sum; s.dueDays = 0; s.overdue = false; return { result: 'paid', sum }; }
+  if (s.money >= sum) { s.money -= sum; s.debt -= sum; s.dueDays = 0; s.overdue = false; clean(s); return { result: 'paid', sum }; }
   if (s.overdue) return { result: 'none', sum };
-  s.overdue = true; s.missed++; s.debt += Math.round(CFG.lateFee * (1 + trait(s, 'late'))); deed(s, 'late'); changeRep(s, 'company', -8);
+  s.overdue = true; s.missed++; s.debt += Math.max(0, Math.round(CFG.lateFee * (1 + trait(s, 'late') + echo(s, 'late')))); deed(s, 'late'); changeRep(s, 'company', -8);
   return { result: 'late', sum };
 }
 
@@ -265,11 +267,11 @@ const LOADS: [string, string][] = [
 ];
 export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
   // Из форта возят в любую сторону, а в форт зовут тех, кто уже показал себя.
-  const big = specOf(s).grid[0] >= 7, to: TownId = t === 'crown' && rng.chance(0.5) ? 'wells' : otherTown(t), pay = (n: number) => Math.round(n * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
-  const base = (c: Omit<Contract, 'id' | 'from'>): Contract => ({ id: s.nextId++, from: t, ...c });
-  const list: Contract[] = [];
+  const boss = office(s, t), big = specOf(s).grid[0] >= 7, to: TownId = t === 'crown' && rng.chance(0.5) ? 'wells' : otherTown(t), pay = (n: number) => Math.round(n * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
+  const base = (c: Omit<Contract, 'id' | 'from'>): Contract => ({ id: s.nextId++, from: t, ...(boss === 'company' ? {} : { faction: boss }), ...c });
+  const list: Contract[] = [], warm = repTier(s.rep[boss]).contracts;
   const dest = TOWNS[to].name;
-  if (repTier(s.rep.company).contracts) {
+  if (warm) {
     const load = rng.pick(LOADS);
     list.push(base({ type: 'delivery', to, title: load[0], text: load[1], item: 'crate', pay: pay(rng.int(66, 76)), xp: 55 }));
     if (big) {
@@ -282,10 +284,10 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
       : base({ type: 'salvage', to, title: 'Металл для верфи', text: 'Привезти 5 металлолома в любой город. Он лежит там, где кому-то не повезло.', pay: pay(30), xp: 40, need: 5 }));
   }
   // Работа под машину: где-то пролезет только лёгкая, где-то вытянет только тяжёлая.
-  if (s.level >= CFG.classLevel && repTier(s.rep.company).contracts) list.push(rng.chance(0.5)
+  if (s.level >= CFG.classLevel && warm) list.push(rng.chance(0.5)
     ? base({ type: 'express', cls: 'light', to, title: rng.pick(['Сыворотка для лазарета', 'Чертежи под сиденьем', 'Живые почтовые голуби']), text: 'Нужна лёгкая машина: ехать быстро и никого не дожидаться.', item: 'packet', pay: pay(rng.int(112, 128)), xp: 80, timeLeft: 235 })
     : base({ type: 'delivery', cls: 'heavy', to, title: rng.pick(['Турбина для насосной', 'Колокол для часовни', 'Сейф без ключа']), text: 'Нужна тяжёлая машина: лёгкую этот груз раздавит вместе с водителем.', item: 'bulky', pay: pay(rng.int(176, 200)), xp: 110 }));
-  if (t !== 'crown' && s.level >= CFG.crownLevel && repTier(s.rep.company).contracts) list.push(rng.chance(0.5)
+  if (t !== 'crown' && s.level >= CFG.crownLevel && warm) list.push(rng.chance(0.5)
     ? base({ type: 'delivery', to: 'crown', title: rng.pick(['Мундиры для гарнизона', 'Чайный сервиз, хрупко', 'Флаги, двадцать штук']), text: 'Британцы платят хорошо, потому что дорога к ним плохая.', item: big ? 'bulky' : 'crate', pay: pay(big ? rng.int(158, 178) : rng.int(92, 106)), xp: big ? 105 : 80 })
     : base({ type: 'express', to: 'crown', title: 'Депеша в форт', text: 'Пакет с сургучом. Если опоздать, его прочтут без уважения.', item: 'packet', pay: pay(rng.int(98, 112)), xp: 85, timeLeft: 330 }));
   list.push(base({ type: 'duty', to, title: 'Дежурный рейс', text: 'Мешок казённых бумаг. Платят мало, зато Компания заправит 12 литров и залатает машину в долг.', item: 'sack', pay: 26, xp: 30 }));
@@ -314,7 +316,7 @@ export function makeJob(s: GameState, who: CharId, rng: Rng): Contract {
   const base = { id: s.nextId++, from: c.town, to, giver: who, faction: c.faction };
   switch (c.job) {
     case 'delivery': { const l = rng.pick(LOADS); return { ...base, type: 'delivery', title: l[0], text: l[1], item: 'long', pay: pay(rng.int(78, 90)), xp: 60 }; }
-    case 'smuggle': return { ...base, type: 'smuggle', title: 'Груз без накладной', text: 'Виски под видом микстуры. Дорожный пост может его изъять.', item: 'crate', pay: Math.round(pay(rng.int(96, 112)) * (has(s, 'bottom') ? 1.6 : 1) * (1 + trait(s, 'smuggle'))), xp: 70 };
+    case 'smuggle': return { ...base, type: 'smuggle', title: 'Груз без накладной', text: 'Виски под видом микстуры. Дорожный пост может его изъять.', item: 'crate', pay: Math.round(pay(rng.int(96, 112)) * (1 + echo(s, 'smuggle')) * (has(s, 'bottom') ? 1.6 : 1) * (1 + trait(s, 'smuggle'))), xp: 70 };
     case 'hunt': { const need = s.level >= 3 ? 2 : 1; return { ...base, type: 'hunt', title: need > 1 ? 'Зачистка дороги' : 'Одним бандитом меньше', text: `Подбить или заставить сдаться: ${need}. Награда ждёт в любом городе.`, pay: pay(40 * need), xp: 50 * need, need, progress: 0 }; }
     case 'raid': return { ...base, type: 'raid', title: 'Привет Компании', text: 'Остановить один грузовик или патруль Компании. Компания этого не забудет.', pay: pay(rng.int(92, 106)), xp: 70, need: 1, progress: 0 };
     case 'courier': return { ...base, type: 'express', title: 'Письмо, которое не читали', text: 'Довезти быстро и не заглядывать. Опоздание съедает половину оплаты.', item: 'packet', pay: pay(rng.int(80, 94)), xp: 65, timeLeft: 290 };
@@ -355,7 +357,7 @@ export function settle(s: GameState, t: TownId): { done: Settled[]; ups: number 
     const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = Math.round((late ? c.pay / 2 : c.pay) * (1 + (night && !late ? CFG.nightPay : 0)) * (1 - (s.gunner ? GUNNERS[s.gunner].share : 0)));
     s.money += pay; s.stats.earned += pay; s.stats.trips++; deed(s, 'trip'); if (c.type === 'smuggle') deed(s, 'smuggle');
     ups += addXp(s, late ? c.xp / 2 : c.xp);
-    changeRep(s, c.faction ?? 'company', late ? 0 : c.type === 'duty' ? 1 : c.giver ? 5 : 3);
+    favor(s, c.faction ?? 'company', late ? 0 : c.type === 'duty' ? 1 : c.giver ? 5 : 3);
     done.push({ contract: c, pay, late, night: night && !late });
     return false;
   });

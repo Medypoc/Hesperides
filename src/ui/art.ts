@@ -1,9 +1,10 @@
 /** Портреты и панорамы складываются из треугольных граней, как и сам мир игры. */
 import { face, hex, lit, mesher, random, type P } from './face';
 
-export type Face = 'clerkPort' | 'clerkWells' | 'clerkCrown' | 'smith' | 'trader' | 'traveler' | 'guard' | 'bandit' | 'none';
+export type Face = 'clerkPort' | 'clerkNew' | 'clerkFree' | 'clerkBrit' | 'clerkWells' | 'clerkCrown' | 'smith' | 'trader' | 'traveler' | 'guard' | 'bandit' | 'none';
 /** Безымянные лица: [фон, кожа, тень, одежда, волосы, приметы]. */
 const F: Record<Exclude<Face, 'none'>, string[]> = {
+  clerkNew: ['#8a6a2c', '#cfa184', '#7d4a3c', '#3a4a52', '#5a4632', 'bald tie glasses thin mean'], clerkFree: ['#7a6a34', '#b9805a', '#5e3428', '#7d5a34', '#b9b2a2', 'headscarf lips old wide'], clerkBrit: ['#5a6a58', '#dcae90', '#8e5444', '#8a4334', '#7a5a34', 'cap uniform mustache'],
   clerkCrown: ['#3c4a50', '#d9ab8a', '#8b5040', '#6d6a4c', '#8a8478', 'fedora tie glasses thin mustache'], clerkPort: ['#24505a', '#d3a07c', '#8b4a3a', '#e6dfcc', '#1c2422', 'mustache tie glasses'], clerkWells: ['#8a6a2c', '#c98f6a', '#6e2f28', '#2f7391', '#7a3322', 'bun soft lips glasses'],
   smith: ['#4a3a30', '#b8754f', '#5b2b22', '#4b5452', '#22201f', 'goggles stubble wide bald'], trader: ['#3e5a4c', '#c99b72', '#7a4030', '#a33f2e', '#e0d6bd', 'fedora mustache old scarf'],
   traveler: ['#4c6a69', '#bd8a68', '#59382f', '#6a5238', '#3b3a36', 'fedora sad stubble'], guard: ['#1f4f66', '#cf9872', '#70392e', '#2f7391', '#16323f', 'cap uniform mustache mean'], bandit: ['#6b2a20', '#b27a58', '#4a211c', '#2a302f', '#3a2a22', 'bandana goggles mean scar'],

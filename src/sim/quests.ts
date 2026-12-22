@@ -4,6 +4,7 @@ import { CFG, CHARS, POIS, QUESTS, SKILLS, TOWNS, WILDS, isPlace, keys, type Cha
 import { hearNews, loanLate, loanTerms, payLoan, takeLoan } from './ledger';
 import { itemName } from './gear';
 import { active, changeRep, count, give, holds, keep, mark as remember, odds, room, stock, take, type QuestState } from './state';
+import { clean, favor } from './echo';
 import { jobHint, jobSlots, takeJob } from './economy';
 import type { Vehicle } from './vehicle';
 import { dist2 } from './math';
@@ -180,9 +181,9 @@ export class Quests {
     const s = this.s; s.money = Math.max(0, s.money + (r.money ?? 0)); s.stats.earned += Math.max(0, r.money ?? 0); s.debt = Math.max(0, s.debt + (r.debt ?? 0)); s.apples = Math.max(0, s.apples + (r.apples ?? 0));
     for (let i = r.parts ?? 0; i > 0; i--) keep(s, 'part');
     if (r.gun && keep(s, r.gun) === 'stash') this.g.note('Орудие отправлено на полку в гараж.');
-    for (const f of keys(r.rep ?? {})) changeRep(s, f, r.rep![f]!);
+    for (const f of keys(r.rep ?? {})) favor(s, f, r.rep![f]!, keys(r.rep!));
     if (r.engine) { const v = active(s); if (v.upgrades.engine < 3) v.upgrades.engine++; else s.money += 120; }
-    remember(s, r.mark); s.scrap = Math.max(0, s.scrap + (r.scrap ?? 0)); if (r.xp) this.g.gainXp(r.xp); if (r.deed) this.g.deed(r.deed); if (r.rider) this.g.tales.seat(r.rider); if (r.cost) take(s, r.cost);
+    remember(s, r.mark); if (clean(s)) this.g.free(); s.scrap = Math.max(0, s.scrap + (r.scrap ?? 0)); if (r.xp) this.g.gainXp(r.xp); if (r.deed) this.g.deed(r.deed); if (r.rider) this.g.tales.seat(r.rider); if (r.cost) take(s, r.cost);
     if (r.odd) { const o = this.g.odd(r.odd); this.g.note(`${itemName(o)}${keep(s, o.id, o.trim) === 'stash' ? ': отправлено на полку' : ''}`, 'good'); }
     for (let i = r.rumor ?? 0; i > 0; i--) this.g.wilds.rumor(); if (r.ambush) this.g.director.ambush(r.ambush); if (r.hurt) active(s).hp = Math.max(8, active(s).hp - r.hurt);
   }
