@@ -140,7 +140,7 @@ export function holds(s: GameState, rule?: string): boolean {
 export const mark = (s: GameState, m?: string) => { if (m && !s.marks.includes(m)) s.marks.push(m); };
 
 /** Первые пять уровней быстрые, дальше каждый следующий заметно длиннее. */
-export const xpFor = (level: number) => Math.round(100 * Math.pow(level, 1.5) * (1 + Math.max(0, level - 5) * CFG.xpSlow));
+export const xpFor = (level: number) => Math.round(85 * Math.pow(level, 1.3) * (1 + Math.max(0, level - 5) * CFG.xpSlow));
 export function addXp(s: GameState, n: number): number {
   s.xp += Math.round(n);
   let ups = 0;

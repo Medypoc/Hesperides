@@ -48,7 +48,7 @@
  "rival": { "gap": [2300, 4300] },
  "banditMin": 60,
  "banditMax": 100,
- "maxLevel": 16, "xpSlow": 0.1,
+ "maxLevel": 16, "xpSlow": 0.02,
  "danger": {
   "step": 640, "wells": 450,
   "road": 1,

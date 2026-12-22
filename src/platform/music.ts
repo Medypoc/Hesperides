@@ -22,7 +22,7 @@ export class Music {
   /** Зовётся каждый кадр: раскладывает ноты на четверть секунды вперёд. */
   step(station: number, heat: Heat, near = 1) {
     const t = this.c.currentTime, S = RADIO.stations[station - 1] ?? null, V = this.volume; this.quiet = heat === 'calm' ? this.quiet : t + 4;
-    const battle = this.quiet > t; this.radio.gain.setTargetAtTime(S && !battle ? 0.5 * V : 0, t, battle ? 0.25 : 1.1); this.hum.gain.setTargetAtTime(S && !battle ? 0.006 * V : 0, t, 0.3); this.war.gain.setTargetAtTime(battle ? (heat === 'calm' ? 0 : 0.42 + 0.14 * near) * V : 0, t, heat === 'calm' ? 1.4 : 0.35);
+    const battle = this.quiet > t; this.radio.gain.setTargetAtTime(S && !battle ? 2 * V : 0, t, battle ? 0.25 : 1.1); this.hum.gain.setTargetAtTime(S && !battle ? 0.004 * V : 0, t, 0.3); this.war.gain.setTargetAtTime(battle ? (heat === 'calm' ? 0 : 0.85 + 0.25 * near) * V : 0, t, heat === 'calm' ? 1.4 : 0.35);
     if (!S || this.song?.S !== S) { this.song = null; if (S) this.start(S, t + 0.3); } if (this.song) this.play(t); if (battle) this.drum(t, heat === 'calm' ? this.fight.heat : heat); else this.fight.next = 0;
   }
   private start(S: Station, at: number) {

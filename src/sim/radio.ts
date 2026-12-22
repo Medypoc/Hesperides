@@ -21,7 +21,7 @@ export class Radio {
     const pool = mine.length && g.rng.chance(0.6) ? mine : now.length && g.rng.chance(0.5) ? now : fresh(idle).length ? fresh(idle) : idle, t = g.rng.pick(pool); this.said = [...this.said.slice(-9), t]; return t;
   }
   step(dt: number) {
-    const g = this.g, S = this.on; if (!S || g.hostiles().length || (this.left -= dt) > 0) return; this.left = g.rng.range(RADIO.gap[0]!, RADIO.gap[1]!);
+    const g = this.g, S = this.on; if (!S || g.prologue.on || g.hostiles().length || (this.left -= dt) > 0) return; this.left = g.rng.range(RADIO.gap[0]!, RADIO.gap[1]!);
     const text = this.line(); if (text) g.emit({ type: 'say', id: g.player.id, name: `${S.voice}, «${S.name}»`, faction: 'player', text });
   }
 }

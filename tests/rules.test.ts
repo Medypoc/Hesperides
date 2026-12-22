@@ -16,8 +16,8 @@ describe('бой', () => {
   it('борт бьёт по колёсам', () => { const r = new Rng(3); const c = Array.from({ length: 60 }, () => hitPart('side', 1, -0.4, 1.5, [1, 1, 2], r)); expect(c.filter((x) => x === 'wheelL').length).toBeGreaterThan(25); });
 });
 describe('прокачка', () => {
-  it('XP(N) = 100·N^1,5', () => { expect(xpFor(1)).toBe(100); expect(xpFor(4)).toBe(800); });
-  it('уровень даёт очко навыка', () => { const s = newGame(1); expect(addXp(s, 100 + 283 + 5)).toBe(2); expect(s.level).toBe(3); expect(s.points).toBe(2); expect(s.xp).toBe(5); });
+  it('XP(N) = 85·N^1,3', () => { expect(xpFor(1)).toBe(85); expect(xpFor(4)).toBe(515); });
+  it('уровень даёт очко навыка', () => { const s = newGame(1); expect(addXp(s, xpFor(1) + xpFor(2) + 5)).toBe(2); expect(s.level).toBe(3); expect(s.points).toBe(2); expect(s.xp).toBe(5); });
   it('пороги репутации', () => { expect([-60, -20, 0, 30, 70].map((r) => repTier(r).name)).toEqual(['Враг', 'Подозрение', 'Нейтралитет', 'Союзник', 'Свой']); });
 });
 describe('экономика', () => {
