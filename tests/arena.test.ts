@@ -7,7 +7,7 @@ import { ARENAS, covers, postOf } from '../src/sim/arenas';
 import { newBrain, steerTo } from '../src/sim/ai';
 import { loadGame, newGame, newVehicle, opened, type GameState } from '../src/sim/state';
 import { dist2 } from '../src/sim/math';
-import { idle } from '../src/sim/vehicle';
+import { idle, type Vehicle } from '../src/sim/vehicle';
 beforeAll(async () => { await RAPIER.init(); });
 const A = ARENAS[0]!, P = postOf(A), id = 'hive' as const;
 const start = (guns: GunId[] = ['lewis'], kind: 'light' | 'medium' = 'light'): GameState => { const s = newGame(1921); s.level = 4; s.garage[0] = { ...newVehicle(kind, guns), hp: 9999 }; for (const k of Object.keys(s.garage[0].ammo)) (s.garage[0].ammo as Record<string, number>)[k] = 900; s.garage[0].fuel = 25; s.pos = { x: 1200, z: -864, yaw: 1.6 }; return s; };
@@ -16,8 +16,8 @@ const run = (g: Game, sec: number) => { for (let i = 0; i < sec * 60; i++) g.ste
 const call = (s: GameState) => { s.quests.passage = { stage: 0, n: 0 }; return s; };
 
 /** Кружит по двору и стреляет в части по очереди с ошибкой прицела, как бот. */
-function duel(guns: GunId[], kind: 'light' | 'medium', sec = 400, A = ARENAS[0]!, level = 4) {
-  const id = A.boss, s0 = start(guns, kind); s0.level = level; s0.quests[BOSSES[id].quest!] = { stage: 0, n: 0 }; const g = make(s0); const T = g.terrain; g.player.place(A.x - 50, A.z + 4, 1.5, T); run(g, 0.5); const full = g.player.spec.hp; let got = 0, t = 0; const b = newBrain('travel');
+function duel(guns: GunId[], kind: 'light' | 'medium', sec = 400, A = ARENAS[0]!, level = 4, tune: (v: GameState['garage'][0]) => void = () => {}) {
+  const id = A.boss, s0 = start(guns, kind); s0.level = level; tune(s0.garage[0]!); s0.quests[BOSSES[id].quest!] = { stage: 0, n: 0 }; const g = make(s0); const T = g.terrain; g.player.place(A.x - 50, A.z + 4, 1.5, T); run(g, 0.5); const full = g.player.spec.hp; let got = 0, t = 0; const b = newBrain('travel');
   for (; t < sec * 60 && !g.giants.done(id); t++) {
     if (g.mode === 'dialog') { g.answer(0); continue; } if (g.mode === 'loot') { g.closeLoot(); continue; }
     g.player.state.hp = full; Object.assign(g.player.state.parts, { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }); const v = g.giants.cars(id)[0]?.v, wasp = g.npcs.find((n) => n.brain.tag === 'wasp' && dist2(n.v.pos, g.player.pos) < 45)?.v; if (!v) { g.step(idle()); continue; }
@@ -50,9 +50,18 @@ describe('арена у тоннеля', () => {
     const g = make(call(start())), v = () => g.giants.cars(id)[0]!.v, c = covers(g.terrain, A).find((p) => p.kind === 'blocks' && p.x < A.x - 30)!; g.state.marks.push('met:hive'); g.player.place(A.x - 50, A.z, 1.5, g.terrain); run(g, 0.5);
     const a = Math.atan2(c.x - v().pos.x, c.z - v().pos.z); g.player.place(c.x + Math.sin(a) * 5.5, c.z + Math.cos(a) * 5.5, a + 1.57, g.terrain); g.drain(); let shots = 0, got = 0; for (let i = 0; i < 8 * 60; i++) { g.step({ ...idle(), handbrake: true }); for (const e of g.drain()) { if (e.type === 'shot') shots++; if (e.type === 'hit' && e.own) got++; } } expect(shots).toBeGreaterThan(8); expect(got).toBeLessThan(shots * 0.25);
   });
-  it('«Хорнета» побеждает обычная машина четвёртого уровня', () => {
-    for (const [l, k, sec, hulls] of [[['lewis'], 'light', 200, 4.5], [['hmg', 'cannon'], 'medium', 140, 1]] as [GunId[], 'light' | 'medium', number, number][]) { const r = duel(l, k, 300); console.log(k, l.join('+'), r.done, r.sec.toFixed(0), 'с, получено корпусов', r.taken.toFixed(2)); expect(r.done).toBe(true); expect(r.sec).toBeGreaterThan(40); expect(r.sec).toBeLessThan(sec); expect(r.taken).toBeLessThan(hulls); const s = r.g.state; run(r.g, 0.5); expect(s.quests.passage!.stage).toBe(1); expect(opened(s)).toBe(false); expect(s.marks).toContain('boss:hive'); expect(r.g.giants.cars(id)).toHaveLength(0); }
+  it('«Хорнет» опасен полностью прокачанной стартовой машине, но она и грузовик его побеждают', () => {
+    for (const [l, k, sec, low, hulls] of [[['hmg', 'cannon'], 'light', 150, 0.8, 3.4], [['hmg', 'cannon'], 'medium', 160, 0.5, 2.4]] as [GunId[], 'light' | 'medium', number, number, number][]) { const r = duel(l, k, 300, ARENAS[0]!, 4, k === 'light' ? (v) => Object.assign(v, { cab: 'heavy', bed: 'war', upgrades: { engine: 3, armor: 3 } }) : undefined); console.log(k, l.join('+'), r.done, r.sec.toFixed(0), 'с, получено корпусов', r.taken.toFixed(2)); expect(r.done).toBe(true); expect(r.sec).toBeGreaterThan(40); expect(r.sec).toBeLessThan(sec); expect(r.taken).toBeGreaterThan(low); expect(r.taken).toBeLessThan(hulls); const s = r.g.state; run(r.g, 0.5); expect(s.quests.passage!.stage).toBe(1); expect(opened(s)).toBe(false); expect(s.marks).toContain('boss:hive'); expect(r.g.giants.cars(id)).toHaveLength(0); }
   }, 60000);
+  it('снаряды «Хорнета» пробивают броню, и полная прокачка стартовой машины не спасает', () => {
+    const s = call(start()); Object.assign(s.garage[0]!, { cab: 'heavy', bed: 'war', upgrades: { engine: 3, armor: 3 } }); s.marks.push('met:hive'); const g = make(s), hit = (by: Vehicle | null) => { g.player.state.hp = 500; g.wound(g.player, 10, 'side', { x: 1, y: 0, z: 0 }, 1, by, g.player.pos); return 500 - g.player.state.hp; }; g.player.place(A.x - 50, A.z, 1.5, g.terrain); run(g, 0.5); expect(g.player.spec.armor).toBe(3); expect(hit(g.giants.cars(id)[0]!.v)).toBeGreaterThan(hit(null) * 1.25);
+  });
+  it('осы бегут к игроку и взрываются рядом, подбитая вдали безвредна, добычи и опыта нет', () => {
+    const s = call(start()); s.marks.push('met:hive'); const g = make(s), W = g.giants.wasps; g.player.place(A.x - 50, A.z, 1.5, g.terrain); run(g, 0.5); g.giants.wake(id); const boss = g.giants.cars(id)[0]!.v; boss.state.guns = [null, null]; let i = 0; while (!W.list().length && i++ < 600) g.step({ ...idle(), handbrake: true }); expect(W.list()).toHaveLength(2);
+    const was = { xp: s.xp, money: s.money, kills: s.stats.kills, wrecks: g.things.filter((t) => t.kind === 'wreck').length }, far = W.list()[0]!; expect(dist2(far.v.pos, g.player.pos)).toBeGreaterThan(15); const hp = (g.player.state.hp = g.player.spec.hp); g.wound(far.v, 60, 'side', { x: 0, y: 0, z: 0 }, 1, g.player, far.v.pos); expect(g.npcs).not.toContain(far); expect(g.player.state.hp).toBe(hp);
+    g.drain(); let boom = 0; for (i = 0; i < 15 * 60 && !boom; i++) { g.step({ ...idle(), handbrake: true }); for (const e of g.drain()) if (e.type === 'hit' && e.own && e.cause === 'mine') boom = e.dmg; } expect(boom).toBeGreaterThan(20);
+    expect({ xp: s.xp, money: s.money, kills: s.stats.kills, wrecks: g.things.filter((t) => t.kind === 'wreck').length }).toEqual(was); g.giants.clear(); run(g, 0.2);
+  });
   it('старые сохранения: побеждённый раньше «Хорнет» пропускает, а в пройденной главе он первым не нападает', () => {
     const a = call(start()); a.marks.push('boss:hive'); const g = make(loadGame(JSON.parse(JSON.stringify(a)))!); run(g, 0.3); expect(g.state.quests.passage!.stage).toBe(1);
     const b = start(); b.level = 11; b.quests.passage = { stage: 3, n: 0, done: true }; const h = make(loadGame(JSON.parse(JSON.stringify(b)))!); h.player.place(A.x - 40, A.z + 2, 1.5, h.terrain); run(h, 3); expect(h.giants.cars(id)).toHaveLength(1); expect(h.giants.awake).toBeNull(); const v = h.giants.cars(id)[0]!.v; h.wound(v, 20, 'front', { x: 0, y: 0, z: 0 }, 1, h.player, v.pos); expect(h.giants.awake).toBe(id);

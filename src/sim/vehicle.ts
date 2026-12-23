@@ -30,7 +30,7 @@ export class Vehicle {
   ctrl: RAPIER.DynamicRayCastVehicleController;
   prevPos: V3; prevRot: Q4; pos: V3; rot: Q4;
   vel: V3 = { x: 0, y: 0, z: 0 }; lastVel: V3 = { x: 0, y: 0, z: 0 };
-  speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat: number[] = [0, 0]; jammed: number[] = [0, 0]; mineCool = 0; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Воюет на стороне игрока. */ ally = false;
+  speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat: number[] = [0, 0]; jammed: number[] = [0, 0]; mineCool = 0; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Какую долю брони цели пробивают его снаряды без потерь. */ pierce = 0; /** Воюет на стороне игрока. */ ally = false;
   /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null; /** Насколько больнее жжёт огонь того, кто поджёг. */ burnMul = 1; /** Множители из навыков и доработок: сцепление и предел скорости на дороге и вне её, живучесть колёс и деталей. */ gripMul = 1; tops: [number, number] = [1, 1]; wheelTough = 1; partTough = 1; boostTime = 1.6; feel = false; /** Сколько секунд скользить по маслу. */ slick = 0;
   boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 30; dead = false; surrendered = false;
   half: [number, number, number];
@@ -74,6 +74,7 @@ export class Vehicle {
   toLocal(p: V3): V3 { return rotate(conj(this.rot), { x: p.x - this.pos.x, y: p.y - this.pos.y, z: p.z - this.pos.z }); }
   toWorld(p: V3): V3 { const r = rotate(this.rot, p); return { x: r.x + this.pos.x, y: r.y + this.pos.y, z: r.z + this.pos.z }; }
   /** Снимает машину с колёс: дальше её двигает сценарий. */
+  /** Сквозь неё проезжают: толкать машину игрока ей нечем. */ ghost() { for (let i = 0; i < this.body.numColliders(); i++) this.body.collider(i).setEnabled(false); }
   anchor(api: R) { this.rail = true; this.body.setBodyType(api.RigidBodyType.KinematicPositionBased, true); }
   gunMount(i: number): V3 { if (this.mounts) return this.mounts[i] ?? this.mounts[0]!; return mountAt(this.spec.size, i); }
   muzzle(i: number): V3 {

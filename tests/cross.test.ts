@@ -7,7 +7,7 @@ import { landAt } from '../src/sim/lands';
 import { makeOffers } from '../src/sim/economy';
 import { turnPage } from '../src/sim/ledger';
 import { Rng } from '../src/sim/rng';
-import { loadGame, newGame, opened, within, type Contract, type GameState } from '../src/sim/state';
+import { count, give, loadGame, newGame, opened, within, type Contract, type GameState } from '../src/sim/state';
 import { followRoad, newBrain } from '../src/sim/ai';
 import { idle } from '../src/sim/vehicle';
 import { dist2 } from '../src/sim/math';
@@ -33,6 +33,15 @@ describe('въезд на нагорье по сюжету', () => {
   });
   it('разговор с Амосом открывает оба тоннеля', () => {
     const g = shut(), s = g.state; s.quests.passage = { stage: 1, n: 0 }; expect(opened(s)).toBe(false); s.quests.passage.stage = 2; expect(opened(s)).toBe(true); for (let i = 0; i < 40; i++) g.step(idle()); expect(g.things.some((t) => t.kind === 'bar')).toBe(false); drive(g, 'south'); expect(g.terrain.land).toBe('high');
+  });
+  it('после разговора с Амосом игрока сразу увозит на нагорье, машина, груз и контракты с ним', () => {
+    const g = shut(), s = g.state, end = () => { for (let i = 0; g.mode === 'dialog' && i < 60; i++) { const o = g.dialog!.options, k = o.findIndex((x) => x.kind === 'skip'); g.answer(k >= 0 ? k : o.length - 1); } }; s.level = 4; s.quests.passage = { stage: 1, n: 0 }; s.trunk = []; give(s, 'copper'); s.garage[0]!.upgrades.armor = 2; s.money = 321;
+    s.contracts = [{ id: 900, type: 'delivery', from: 'wells', to: 'port', title: 'Проба', text: '', item: 'crate', pay: 100, xp: 10 }]; g.player.place(1430, -917, 1.5, g.terrain); for (let i = 0; i < 30 && g.mode === 'drive'; i++) g.step(idle()); expect(g.dialog?.title).toBe('Признание Амоса'); const mid = JSON.stringify(s); end(); const after = JSON.stringify(s); expect(s.quests.passage!.stage).toBe(2);
+    const ride = (h: Game) => { h.step(idle()); expect(h.leaving?.id).toBe('north'); expect(h.drain().some((e) => e.type === 'gate')).toBe(true); h.cross(h.leaving!); expect(h.terrain.land).toBe('high'); h.step(idle()); expect(h.dialog?.title).toBe('На другой стороне'); }; ride(g); end(); expect(s.quests.passage!.stage).toBe(3); expect(count(s, 'copper')).toBe(1); expect(s.garage[0]!.upgrades.armor).toBe(2); expect(s.contracts).toHaveLength(1);
+    drive(g, 'north'); expect(g.terrain.land).toBe('home'); g.world.free();
+    // Сохранения: до разговора, сразу после него и давнее, когда игрок уже уехал от тоннеля.
+    const a = make(loadGame(JSON.parse(mid))!); for (let i = 0; i < 30 && a.mode === 'drive'; i++) a.step(idle()); expect(a.dialog?.title).toBe('Признание Амоса'); a.world.free(); const b = make(loadGame(JSON.parse(after))!); ride(b); b.world.free();
+    const far = JSON.parse(after) as GameState; far.pos = { x: -700, z: 600, yaw: 0 }; const c = make(loadGame(far)!); for (let i = 0; i < 90; i++) c.step(idle()); expect(c.leaving).toBeNull(); expect(c.terrain.land).toBe('home'); drive(c, 'south'); c.step(idle()); expect(c.dialog?.title).toBe('На другой стороне'); c.world.free();
   });
   it('старое сохранение: кто уже ездил на нагорье, тому тоннели открыты', () => {
     const old = (f: (s: GameState) => void) => { const s = JSON.parse(JSON.stringify(newGame(1921))); delete s.high; f(s); return loadGame(s)!.high; };

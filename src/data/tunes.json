@@ -1,15 +1,15 @@
 {
-  "barrel": {"for": "gun", "name": "Длинный ствол", "text": "дальность +18 %, разброс −20 %", "parts": 2, "money": 25, "fx": {"range": 0.18, "spread": -0.2}, "skip": ["flamer", "harpoon"]},
-  "cooling": {"for": "gun", "name": "Охлаждение", "text": "греется на 30 % медленнее, стреляет на 5 % чаще", "parts": 2, "money": 25, "fx": {"heat": -0.3, "interval": -0.05}},
-  "charge": {"for": "gun", "name": "Усиленный заряд", "text": "урон +10 %", "parts": 3, "money": 40, "fx": {"power": 0.1}},
-  "loader": {"for": "gun", "name": "Второй заряжающий", "text": "стреляет на 12 % чаще", "parts": 3, "money": 40, "fx": {"interval": -0.12}},
-  "sheet": {"for": "cab", "name": "Лишний лист", "text": "броня +1, скорость −2 %", "parts": 2, "money": 30, "fx": {"armor": 1, "vmax": -0.02}},
-  "rivets": {"for": "cab", "name": "Двойные заклёпки", "text": "прочность +7 %", "parts": 2, "money": 25, "fx": {"hp": 0.07}},
-  "braces": {"for": "bed", "name": "Распорки", "text": "прочность +6 %", "parts": 2, "money": 25, "fx": {"hp": 0.06}},
-  "jerry": {"for": "bed", "name": "Канистры по бортам", "text": "бак +15 %", "parts": 1, "money": 20, "fx": {"tank": 0.15}},
-  "studs": {"for": "wheels", "name": "Шипованный обод", "text": "колёса прочнее на 40 %", "parts": 2, "money": 25, "fx": {"tough": 0.4}},
-  "tread": {"for": "wheels", "name": "Нарезка протектора", "text": "сцепление +10 %", "parts": 2, "money": 25, "fx": {"grip": 0.1}},
-  "carb": {"for": "engine", "name": "Большой карбюратор", "text": "тяга +9 %, расход +6 %", "parts": 3, "money": 35, "fx": {"accel": 0.09, "burn": 0.06}},
-  "pump": {"for": "engine", "name": "Экономный насос", "text": "расход −12 %", "parts": 2, "money": 25, "fx": {"burn": -0.12}},
-  "gear": {"for": "engine", "name": "Длинная передача", "text": "скорость +4 %", "parts": 3, "money": 35, "fx": {"vmax": 0.04}}
+  "barrel": {"for": "gun", "name": "Длинный ствол", "text": "дальность +18 %, разброс −20 %", "parts": 2, "money": 55, "fx": {"range": 0.18, "spread": -0.2}, "skip": ["flamer", "harpoon"]},
+  "cooling": {"for": "gun", "name": "Охлаждение", "text": "греется на 30 % медленнее, стреляет на 5 % чаще", "parts": 2, "money": 55, "fx": {"heat": -0.3, "interval": -0.05}},
+  "charge": {"for": "gun", "name": "Усиленный заряд", "text": "урон +10 %", "parts": 3, "money": 90, "fx": {"power": 0.1}},
+  "loader": {"for": "gun", "name": "Второй заряжающий", "text": "стреляет на 12 % чаще", "parts": 3, "money": 90, "fx": {"interval": -0.12}},
+  "sheet": {"for": "cab", "name": "Лишний лист", "text": "броня +1, скорость −2 %", "parts": 2, "money": 70, "fx": {"armor": 1, "vmax": -0.02}},
+  "rivets": {"for": "cab", "name": "Двойные заклёпки", "text": "прочность +7 %", "parts": 2, "money": 55, "fx": {"hp": 0.07}},
+  "braces": {"for": "bed", "name": "Распорки", "text": "прочность +6 %", "parts": 2, "money": 55, "fx": {"hp": 0.06}},
+  "jerry": {"for": "bed", "name": "Канистры по бортам", "text": "бак +15 %", "parts": 1, "money": 40, "fx": {"tank": 0.15}},
+  "studs": {"for": "wheels", "name": "Шипованный обод", "text": "колёса прочнее на 40 %", "parts": 2, "money": 55, "fx": {"tough": 0.4}},
+  "tread": {"for": "wheels", "name": "Нарезка протектора", "text": "сцепление +10 %", "parts": 2, "money": 55, "fx": {"grip": 0.1}},
+  "carb": {"for": "engine", "name": "Большой карбюратор", "text": "тяга +9 %, расход +6 %", "parts": 3, "money": 75, "fx": {"accel": 0.09, "burn": 0.06}},
+  "pump": {"for": "engine", "name": "Экономный насос", "text": "расход −12 %", "parts": 2, "money": 55, "fx": {"burn": -0.12}},
+  "gear": {"for": "engine", "name": "Длинная передача", "text": "скорость +4 %", "parts": 3, "money": 75, "fx": {"vmax": 0.04}}
 }

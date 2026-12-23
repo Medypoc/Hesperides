@@ -3,8 +3,8 @@ import type { Rng } from './rng';
 import type { Parts } from './state';
 import { CFG } from './data';
 export type Side = 'front' | 'side' | 'rear';
-/** Урон = max(0,15·A, A − B): слабое оружие слабеет, но не становится бесполезным. */
-export const damage = (power: number, armor: number) => Math.max(0.15 * power, power - armor);
+/** Урон = max(доля·A, A − B): слабое оружие слабеет, но не становится бесполезным. По игроку доля выше (`CFG.bite`): неуязвимой его машина быть не может. */
+export const damage = (power: number, armor: number, floor = 0.15) => Math.max(floor * power, power - armor);
 
 /** Какая часть пострадала: зависит от точки попадания в осях машины. */
 export function hitPart(side: Side, lx: number, ly: number, lz: number, half: number[], rng: Rng): keyof Parts | null {

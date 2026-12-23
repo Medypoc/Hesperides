@@ -8,6 +8,7 @@ import { clamp, dist2, wrap, type V3 } from './math';
 import { DT } from './game';
 import { arenaOf, around, covers, postOf } from './arenas';
 import type { Prop } from './terrain';
+import { Wasps } from './wasps';
 
 export interface Seg { id: string; name: string; hp: number; max: number; at: V3; r: V3; role: 'gun' | 'plate' | 'engine' | 'nest'; gun?: number }
 const V = (a: number[]): V3 => ({ x: a[0]!, y: a[1]!, z: a[2]! });
@@ -17,7 +18,8 @@ const STOP = 75;
 export class Giants {
   /** Кто сейчас разбужен. */ awake: BossId | null = null;
   private way: Record<string, { s: number; dir: number; yaw: number; x: number; z: number; goal: number }> = {}; private hatch = 6; private clock = 0;
-  constructor(private g: Game) {}
+  wasps: Wasps;
+  constructor(private g: Game) { this.wasps = new Wasps(g); }
   done(id: BossId) { return this.g.state.marks.includes(`boss:${id}`); }
   /** Живёт ли громадина в мире: появляется, когда о ней уже ходят слухи, а босс арены вместе со своим заданием. */
   known(id: BossId) { const B = BOSSES[id], s = this.g.state; return this.g.terrain.land === 'home' && (B.quest ? !!s.quests[B.quest] || this.done(id) : s.level >= B.level); }
@@ -45,7 +47,7 @@ export class Giants {
     B.cars.forEach((c, i) => {
       const st = newVehicle(c.kind, c.guns as GunId[]); st.guns = [...(c.guns as GunId[])]; const spec = { ...VEHICLES[c.kind], name: i || B.track ? `${B.name}: ${VEHICLES[c.kind].name.toLowerCase()}` : B.name }; if (c.kind === 'loco') spec.name = B.name; spec.hp = Math.round(spec.hp * power); st.hp = spec.hp;
       const p = B.track ? this.at(w.s - w.dir * this.gap(id, i)) : { x: w.x, z: w.z }, n = g.addNpc(c.kind, 'bandits', p.x, p.z, w.yaw, 'parked', { st, spec });
-      n.v.anchor(g.rapier); n.v.mounts = c.mounts.map(V); n.v.power = (B.might ?? 0.9) * power; n.v.segs = c.segs.map((s) => ({ ...s, hp: Math.round(s.hp * power), max: Math.round(s.hp * power), at: V(s.at), r: V(s.r) })) as Seg[];
+      n.v.anchor(g.rapier); n.v.mounts = c.mounts.map(V); n.v.power = (B.might ?? 0.9) * power; n.v.pierce = B.pierce ?? 0; n.v.segs = c.segs.map((s) => ({ ...s, hp: Math.round(s.hp * power), max: Math.round(s.hp * power), at: V(s.at), r: V(s.r) })) as Seg[];
       Object.assign(n.brain, { giant: id, tag: 'giant', decided: true, name: spec.name, tier: 2 }); this.lay(n.v, p.x, p.z, w.yaw, true);
     });
   }
@@ -60,10 +62,14 @@ export class Giants {
   step() {
     const g = this.g, p = g.player.pos; if (g.tick % 20 === 0) for (const id of keys(BOSSES)) if (this.known(id) && !this.done(id) && !this.cars(id).length && dist2(this.where(id), p) < CFG.far) this.build(id);
     for (const id of keys(BOSSES)) if (this.known(id) && !this.done(id)) this.move(id);
-    const id = this.awake; if (!id) return; const list = this.cars(id); if (!list.length) { this.awake = null; return; }
-    this.clock += DT; if (dist2(list[0]!.v.pos, p) > 260) { this.awake = null; g.note(`${BOSSES[id].name} потерял вас из виду`); return; }
+    const id = this.awake; if (!id) return; const list = this.cars(id); if (!list.length) { this.awake = null; this.wasps.halt(); return; }
+    this.clock += DT; if (dist2(list[0]!.v.pos, p) > 260) { this.awake = null; this.wasps.halt(); g.note(`${BOSSES[id].name} потерял вас из виду`); return; }
     const nests = list.flatMap((n) => (n.v.segs ?? []).filter((s) => s.role === 'nest' && s.hp > 0).map((s) => [n, s] as const));
-    if (nests.length && (this.hatch -= DT) <= 0) { this.hatch = 13; const [n, s] = g.rng.pick(nests), q = n.v.toWorld({ x: Math.sign(s.at.x) * (n.v.half[0] + 3), y: 0, z: s.at.z }); if (g.npcs.filter((k) => k.brain.tag === 'wasp').length < (this.furious(id) ? 3 : 2)) { const w = g.spawnNpc('jackal', 'bandits', q.x, q.z, n.v.yaw + Math.sign(s.at.x) * 1.57, 'fight', s.at.z > 0 ? 1 : -1, { tier: 1, tough: 0.6, gun: 'mg' }); w.brain.tag = 'wasp'; w.brain.provoked = true; w.brain.name = 'Оса'; w.v.spec = { ...w.v.spec, name: 'Оса' }; g.emit({ type: 'sound', name: 'smoke' }); } }
+    const W = BOSSES[id].wasps; if (!W) return; this.wasps.step(id, this.cover(id));
+    if (nests.length && (this.hatch -= DT) <= 0) {
+      const mad = this.furious(id), room = W.most + (mad ? 1 : 0) - this.wasps.list().length; this.hatch = W.every;
+      for (const [n, s] of nests.map((k) => ({ k, r: g.rng.next() })).sort((a, b) => a.r - b.r).map((a) => a.k).slice(0, Math.min(room, W.pack + (mad ? 1 : 0)))) { const q = n.v.toWorld({ x: Math.sign(s.at.x) * (n.v.half[0] + 1.5), y: 0, z: s.at.z }); this.wasps.launch(id, q.x, q.z, n.v.yaw + Math.sign(s.at.x) * 1.57); }
+    }
   }
   /** Осталась половина частей: машина злится, едет быстрее и стреляет дольше. */
   furious(id: BossId) { const all = BOSSES[id].cars.reduce((n, c) => n + c.segs.length, 0); return !!BOSSES[id].quest && this.awake === id && this.left(id) <= all / 2; }
@@ -109,7 +115,7 @@ export class Giants {
   /** Вагон или вся машина уничтожены. Возвращает добычу, если это конец. */
   fell(n: Npc): boolean {
     const id = n.brain.giant!, g = this.g, B = BOSSES[id], rest = this.cars(id); if (n.v.state.kind !== B.cars[0]!.kind && rest.length) return false;
-    for (const k of rest) { g.emit({ type: 'boom', pos: k.v.pos, size: 2.2 }); g.drop(k); } for (const w of g.npcs.filter((k) => k.brain.tag === 'wasp')) w.brain.mood = 'flee';
+    for (const k of rest) { g.emit({ type: 'boom', pos: k.v.pos, size: 2.2 }); g.drop(k); } this.wasps.halt();
     this.awake = null; g.state.marks.push(`boss:${id}`); g.state.money += B.money; g.state.stats.earned += B.money; g.note(`${B.end} Награда: ${B.money} $`, 'good'); g.emit({ type: 'sound', name: 'quest' }); g.gainXp(B.xp); g.deed('bosses'); g.emit({ type: 'save' }); return true;
   }
   clear() { this.awake = null; }

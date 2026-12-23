@@ -120,6 +120,10 @@ export class Quests {
     const g = this.g, p = g.player; if (g.tick % 60 === 0) this.chain();
     for (const [id, q, st] of this.active()) {
       const d = st.x === undefined ? 1e9 : dist2({ x: st.x, z: st.z! }, p.pos), mine = g.npcs.some((n) => n.brain.quest === id);
+      if (st.gate) {
+        // Кто отъехал далеко от тоннеля (или загрузил такое сохранение), доезжает до него сам.
+        if (g.terrain.land !== 'high') { const t = g.terrain.gates.find((k) => k.id === st.gate); if (t && dist2(t, p.pos) < 130) { g.travel(t); return; } } else { this.converse(id); return; }
+      }
       if (st.type === 'goto' && d < 15) { if (st.talk) this.converse(id); else this.scene(id, st); return; }
       if (st.spots) { const k = this.unshot(id)[0]!; if (dist2(st.spots[k]!, p.pos) < 15) { this.shoot(id, q, st, k); return; } continue; }
       if (st.type === 'boss') { if (this.duel(id, st)) return; continue; }

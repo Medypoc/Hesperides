@@ -57,9 +57,11 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
 
   /** Тоннель: пока соседняя локация строится, экран закрыт. */
+  const FADE = 450; let veil = false;
   const tunnel = () => {
-    const t = g.leaving; if (!t) return; input.clear(); hudEl.hidden = true; const dark = document.getElementById('dark')!; dark.innerHTML = `<b>${t.name}</b><span>${LANDS[t.to].name}</span>`; dark.hidden = false;
-    setTimeout(() => { g.cross(t); view.move(); hud.unfold(); view.render(1, 0); last = performance.now(); acc = 0; dark.hidden = true; hudEl.hidden = false; }, 60);
+    const t = g.leaving; if (!t) return; input.clear(); hudEl.hidden = true; const dark = document.getElementById('dark')!; dark.innerHTML = `<b>${t.name}</b><span>${LANDS[t.to].name}</span>`; dark.hidden = false; dark.style.opacity = '0'; veil = true; void dark.offsetWidth; dark.style.opacity = '1';
+    // Сначала экран темнеет, потом строится земля: сборка занимает кадр надолго, и затемнение не должно застыть на середине.
+    setTimeout(() => { try { g.cross(t); view.move(); hud.unfold(); view.render(1, 0); } catch (e) { dark.style.opacity = ''; crash(e); return; } dark.style.opacity = '0'; setTimeout(() => { dark.hidden = true; dark.style.opacity = ''; veil = false; last = performance.now(); acc = 0; hudEl.hidden = false; }, FADE); }, FADE + 60);
   };
   let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false, still = 0;
   /** Ошибка в кадре: вместо застывшей картинки говорим, что случилось, и предлагаем вернуться к последнему сохранению. */
@@ -73,7 +75,7 @@ async function boot() {
     if (!halted) requestAnimationFrame(frame);
   };
   function advance(dt: number) {
-    if (g.leaving) return;
+    if (g.leaving || veil) return;
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
     const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (running && view.chase) view.turn(look.yaw, look.pitch);
     controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };

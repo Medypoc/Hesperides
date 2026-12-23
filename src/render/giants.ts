@@ -39,6 +39,12 @@ const base: Partial<Record<VehicleKind, () => Builder>> = {
     b.box(2.6, 1.3, 2.6, 0, 2.3, 0, 0x8a6424).box(3, 0.16, 3, 0, 3, 0, SOOT).box(2.2, 0.5, 0.06, 0, 2.5, 1.33, LIT); pipe(b, 1.3, 1.6, -0.9, 2.6, 0.26, -0.1); pipe(b, -1.3, 1.6, -0.9, 2.2, 0.26, 0.1); b.cyl(0.05, 0.05, 2.6, 0, 4.2, 0.8, OAK, 4).box(0.05, 0.8, 1.4, 0, 5, 0.1, 0xf3cf4a); return b;
   },
   gate: () => { const b = new Builder(); for (let i = 0; i < 10; i++) b.box(0.86, 3.1 + rnd(i) * 0.7, 0.2, (i - 4.5) * 0.83, 0.1 + rnd(i) * 0.3, (rnd(i + 7) - 0.5) * 0.16, [OAK, 0x5a5550, PRIMER, 0x6f7a5c, HULL][Math.floor(rnd(i + 3) * 5)]!); b.box(8.3, 0.3, 0.2, 0, 0.9, 0.2, C.iron).box(8.3, 0.3, 0.2, 0, -0.8, 0.2, C.iron).box(0.26, 4, 0.2, 2, 0, 0.24, C.iron, 0, 0, 1.1).box(0.26, 4, 0.2, -2, 0, 0.24, C.iron, 0, 0, -1.1); for (const s of [-1, 1]) b.cyl(0.32, 0.4, 5.4, s * 4.3, 0.6, 0, OAK, 7).ball(0.4, s * 4.3, 3.6, 0, C.bone, 1, 0.9, 1.2); return b.cyl(0.55, 0.55, 0.12, 0, 0.1, 0.36, C.brass, 10, X); },
+  wasp: () => {
+    const b = new Builder().ball(0.36, 0, 0.05, -0.55, 0xe0a52c, 1, 0.95, 1.5).ball(0.27, 0, 0.08, 0.12, SOOT, 1, 1, 1.1).ball(0.25, 0, 0.12, 0.6, 0xe0a52c, 1, 0.95, 1); for (let i = 0; i < 3; i++) b.cyl(0.35 - i * 0.05, 0.35 - i * 0.05, 0.1, 0, 0.05, -0.4 - i * 0.24, SOOT, 9, X);
+    b.cone(0.09, 0.4, 0, 0.03, -1.18, 0xb9b4a4, 6, -X); for (const s of [-1, 1]) { b.ball(0.11, s * 0.15, 0.2, 0.76, 0xd8432a, 1, 1.2, 1).cyl(0.02, 0.02, 0.45, s * 0.1, 0.42, 0.82, SOOT, 4, 0.7, 0, s * -0.3); b.box(0.5, 0.03, 0.8, s * 0.42, 0.36, -0.15, 0xd9dfdc, 0.12, s * 0.35, s * 0.35); }
+    // Связка динамита на спине и ключ завода.
+    for (let i = 0; i < 3; i++) b.cyl(0.09, 0.09, 0.55, (i - 1) * 0.17, 0.46, 0.05, 0xb3402a, 7, X); b.box(0.56, 0.06, 0.1, 0, 0.5, 0.05, C.brass); return b;
+  },
   turret: () => { const b = new Builder(); for (let r = 0; r < 4; r++) for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283 + r * 0.35; b.box(0.85, 0.34, 0.5, Math.cos(a) * (1.35 - r * 0.05), -1.75 + r * 0.42, Math.sin(a) * (1.35 - r * 0.05), r % 2 ? 0xb29a6c : 0xa08a5e, 0, -a + X); } b.cyl(0.9, 1.1, 2, 0, -0.6, 0, PLATE, 10); for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) b.cyl(0.06, 0.06, 2.6, x * 1.1, 1.7, z * 1.1, OAK, 4); return b.box(3, 0.12, 3, 0, 3, 0, HULL, 0.1).box(0.05, 0.7, 1.1, 1.1, 3.6, 0.5, 0xb3402a); },
 };
 /** Отрываемые части. Координаты от центра части. */
@@ -57,15 +63,20 @@ const stump = (s: Seg) => { const b = new Builder(); for (let i = 0; i < 6; i++)
 
 export class GiantView {
   root = new THREE.Group(); key = ''; spin = 0; blob = new THREE.Object3D(); /** Места, откуда валит дым. */ smoke: { x: number; y: number; z: number }[] = [];
-  private segs = new Map<Seg, { on: THREE.Mesh; off: THREE.Mesh }>(); private guns: { m: THREE.Mesh; i: number }[] = []; private age = 0; private body: THREE.Mesh;
+  private segs = new Map<Seg, { on: THREE.Mesh; off: THREE.Mesh }>(); private guns: { m: THREE.Mesh; i: number }[] = []; private age = 0; private body: THREE.Mesh; /** У заводной осы: две тройки ног, ключ и мигающий огонь. */ private toy: THREE.Mesh[] = [];
   constructor(public v: Vehicle) {
     const kind = v.state.kind; this.body = base[kind]!().weather(-v.half[1] - 0.7, v.half[1] * 2.4, 0.9).mesh(); this.root.add(this.body);
+    if (kind === 'wasp') {
+      for (const t of [0, 1]) { const b = new Builder(); for (let i = 0; i < 3; i++) { const s = (i + t) % 2 ? 1 : -1, z = 0.42 - i * 0.42; b.cyl(0.035, 0.035, 0.5, s * 0.42, 0.02, z, C.iron, 5, 0, 0, s * -1.1).cyl(0.03, 0.02, 0.62, s * 0.68, -0.4, z, C.brass, 5, 0, 0, s * 0.15); } this.toy.push(b.mesh()); }
+      const key = new Builder().cyl(0.03, 0.03, 0.3, 0, 0.15, 0, C.brass, 5).ball(0.12, -0.12, 0.34, 0, C.brass, 1, 1, 0.35).ball(0.12, 0.12, 0.34, 0, C.brass, 1, 1, 0.35).mesh(); key.position.set(0, 0.35, -0.55); const lamp = new Builder().ball(0.1, 0, 0, 0, 0xff5a2c, 1, 1, 1, 1).mesh(); lamp.position.set(0, 0.66, 0.05); this.toy.push(key, lamp); this.root.add(...this.toy);
+    }
     for (const s of v.segs ?? []) { const on = part(s, kind).weather(-1.4, 2.8, 0.7).mesh(), off = stump(s).mesh(); on.position.set(s.at.x, s.at.y, s.at.z); off.visible = false; this.root.add(on, off); this.segs.set(s, { on, off }); }
     v.state.guns.forEach((g, i) => { if (!g) return; const m = gunMesh(g as GunId), at = v.gunMount(i); m.position.set(at.x, at.y, at.z); m.scale.setScalar(v.segs ? 1.25 : 1.1); this.root.add(m); this.guns.push({ m, i }); });
   }
   sync(a: number, dt: number) {
     const v = this.v; this.age += dt; const L = (k: 'x' | 'y' | 'z') => v.prevPos[k] + (v.pos[k] - v.prevPos[k]) * a; this.root.position.set(L('x'), L('y'), L('z'));
     qa.set(v.prevRot.x, v.prevRot.y, v.prevRot.z, v.prevRot.w); qb.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w); this.root.quaternion.slerpQuaternions(qa, qb, a);
+    if (this.toy.length) { const w = this.age * 26, [a1, b1, key, lamp] = this.toy as [THREE.Mesh, THREE.Mesh, THREE.Mesh, THREE.Mesh]; a1.rotation.y = Math.sin(w) * 0.32; b1.rotation.y = -Math.sin(w) * 0.32; a1.position.y = Math.max(0, Math.cos(w)) * 0.12; b1.position.y = Math.max(0, -Math.cos(w)) * 0.12; this.body.position.y = Math.abs(Math.sin(w)) * 0.05; key.rotation.y = this.age * 9; lamp.scale.setScalar(Math.sin(this.age * 22) > 0 ? 1.7 : 0.6); }
     if (v.segs) this.body.position.y = Math.sin(this.age * 5) * 0.05;
     this.smoke = []; for (const [s, m] of this.segs) { const on = s.hp > 0; m.on.visible = on; m.off.visible = !on; if (!on) this.smoke.push(v.toWorld(s.at)); }
     for (const g of this.guns) { g.m.visible = !!v.state.guns[g.i]; g.m.rotation.y = v.turret; g.m.rotation.x = v.state.parts.gun <= 0.12 ? 0.4 : 0; }

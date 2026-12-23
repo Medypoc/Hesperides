@@ -75,7 +75,7 @@ export interface Spec {
   /** Машина фракции: рама обычной машины, хозяин, краска и детали с завода. */ base?: OwnKind; maker?: FactionId; paint?: PaintId; wheels?: WheelId; engine?: EngineId;
   size: number[]; wheelRadius: number; track: number; wheelbase: number;
   mass: number; accel: number; vmax: number; steer: number;
-  hp: number; /** Одна броня на всю машину. */ armor: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number;
+  hp: number; /** Одна броня на всю машину. */ armor: number; /** Предел брони этой машины и сколько набралось бы без него. */ cap?: number; plates?: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number;
 }
 export interface Weapon { /** В какой по счёту локации орудие продают: 1 побережье, 2 нагорье, 3 следующая. */ step?: number;
   name: string; /** Семейство: повадки, звук и заряды у моделей общие. */ fam: Fam; type: string; fem: boolean; /** С какого уровня попадается. */ lvl: number; about: string; price: number; power: number; interval: number; speed: number; range: number;
@@ -137,7 +137,7 @@ export const TUNES = tunes as unknown as Record<TuneId, { for: 'gun' | 'cab' | '
 /** Именные вещи: каждая одна на весь континент. from говорит, у кого её искать. */
 export const NAMED = named as unknown as Record<NamedId, { item: ItemId; name: string; text?: string; story: string; fx: Record<string, number>; from: string; price?: number }>;
 /** Громадина: одна или несколько машин, у каждой свои башни и части, которые отрывают по одной. */
-export interface Boss { name: string; level: number; money: number; xp: number; speed: number; range: number; home: number[] | null; track: boolean; /** Босс арены: в каком задании он появляется. */ quest?: QuestId; /** Сила его орудий. */ might?: number; /** Сообщение, когда сорвана половина частей. */ rage?: string; rumor: string; wake: string; end: string; cars: { kind: VehicleKind; guns: string[]; mounts: number[][]; segs: { id: string; name: string; hp: number; at: number[]; r: number[]; role: string; gun?: number }[] }[] }
+export interface Boss { name: string; level: number; money: number; xp: number; speed: number; range: number; home: number[] | null; track: boolean; /** Босс арены: в каком задании он появляется. */ quest?: QuestId; /** Сила его орудий. */ might?: number; /** Какую долю брони не замечают его снаряды. */ pierce?: number; /** Заводные осы: скорость, поворот, на сколько секунд завод, с какого расстояния взрываются, сила и радиус взрыва, перерыв, сколько за раз и всего. */ wasps?: { speed: number; turn: number; life: number; reach: number; power: number; blast: number; every: number; pack: number; most: number }; /** Сообщение, когда сорвана половина частей. */ rage?: string; rumor: string; wake: string; end: string; cars: { kind: VehicleKind; guns: string[]; mounts: number[][]; segs: { id: string; name: string; hp: number; at: number[]; r: number[]; role: string; gun?: number }[] }[] }
 export const BOSSES = bosses as unknown as Record<BossId, Boss>;
 export const FORTS = forts;
 /** Именной соперник: своя сборка машины, своё ремесло и слова на каждую встречу. */
@@ -176,6 +176,7 @@ export interface Stage {
   /** Этап пропускают, если условие не выполнено. */
   if?: string; choices?: Choice[]; /** Разговор по ролям вместо одного абзаца. */ talk?: Script; /** Погода, которая встречает у этого места. */ sky?: 'rain' | 'fog'; /** Куда уходить от стража. */ exit?: [number, number]; /** Кого нужно победить на арене. */ boss?: BossId;
   enemies?: VehicleKind[]; names?: string[]; guns?: GunId[]; side?: FactionId; tough?: number; allies?: { if: string; kind: VehicleKind; name: string; gun: GunId }[];
+  /** Сразу после прошлого разговора игрока увозит через этот тоннель, а сцена начинается на той стороне. */ gate?: 'north' | 'south';
   n?: number; time?: number; points?: number[][]; to?: TownId; /** Точки, которые объезжают в любом порядке. */ spots?: { name: string; x: number; z: number; text: string }[];
 }
 export type QuestKind = 'lesson' | 'story' | 'branch' | 'place' | 'side';

@@ -132,7 +132,7 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   s.money -= c.money; take(s, 'part', c.parts); const v = active(s), k = v.hp / specOf(s).hp; v.upgrades[id]++; v.hp = Math.round(specOf(s).hp * k);
   return true;
 }
-export const kitCost = (s: GameState, kit: Kit) => (kit === 'none' ? 0 : Math.round(40 * perk(s, 'prospectors') * discount(s)));
+export const kitCost = (s: GameState, kit: Kit) => (kit === 'none' ? 0 : Math.round(80 * perk(s, 'prospectors') * discount(s)));
 /** Снятое орудие: в багажник, на полку, а если и там тесно, за полцены мастеру. */
 const shelve = (s: GameState, g: GunId, trim?: Trim | null) => { if (!keep(s, g, trim ?? undefined)) s.money += Math.round(WEAPONS[g].price * CFG.arms.resale * trimWorth(trim)); };
 /** Снимает орудие со слота вместе с его свойствами. */

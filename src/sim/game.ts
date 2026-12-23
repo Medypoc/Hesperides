@@ -4,7 +4,7 @@ import { BOSSES, CFG, famOf, models, stepOf, type Fam, FORTS, GOODS, ENGINES, PO
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
-import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
+import { GRAVITY, Vehicle, idle, type Controls, type Eye, type Faction, type R } from './vehicle';
 import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, opened, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState } from './state';
 import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, ready, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
@@ -122,6 +122,8 @@ export class Game {
   away(p: { x: number; z: number }) { return this.terrain.outside(p.x, p.z, -60); }
   /** Тоннель, через который ближе всего до точки в другой локации. */
   wayOut(p: { x: number; z: number }): Gate { const len = (g: Gate) => dist2(g, this.player.pos) + dist2(gateOf(g.to, g.id), p); return [...this.terrain.gates].sort((a, b) => len(a) - len(b))[0]!; }
+  /** Начинает переезд: точка входа закрывает экран и зовёт `cross()`. */
+  travel(t: Gate) { this.leaving = t; this.emit({ type: 'gate' }); }
   /** Въезжает в соседнюю локацию: старый мир разбирают, новый собирают, машина выезжает из того же тоннеля с другой стороны. */
   cross(g: Gate) {
     const s = this.state; if (g.to === 'high' && !s.marks.includes('high:in')) s.marks.push('high:in'); const to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);
@@ -373,7 +375,7 @@ export class Game {
     if (c.device && !(v.gadget === 'boost' && (c.throttle < 0 || c.handbrake || !powered))) this.field.use(p);
     for (const n of this.npcs) {
       if (n.v.dead) continue;
-      const k = n.brain.giant ? this.giants.think(n) : think(this, n.v, n.brain, DT);
+      const k = n.brain.tag === 'wasp' ? idle() : n.brain.giant ? this.giants.think(n) : think(this, n.v, n.brain, DT);
       n.v.drive(k, DT, this.terrain, true);
       const o = n.v.aimAt(k.fire || n.v.state.guns.length ? k.aim : n.v.toWorld({ x: 0, y: 0, z: 9 }), DT);
       this.guns_(n.v, k, o);
@@ -505,7 +507,7 @@ export class Game {
   /** Попадание. Детали бьются только у машин: у ворот, турелей и громадин их нет. */
   wound(v: Vehicle, power: number, side: Side, l: V3, partMul: number, by: Vehicle | null, pos: V3, cause: 'shot' | 'mine' | 'crash' = 'shot') {
     if (v.dead) return;
-    const raw = damage(power, v.spec.armor), dmg = v.segs ? this.giants.hit(v, raw, l, by, pos) : raw, part = v.segs || v.rail ? null : hitPart(side, l.x, l.y, l.z, v.half, this.rng);
+    const raw = damage(power, v.spec.armor * (1 - (cause === 'crash' ? 0 : by?.pierce ?? 0)), v === this.player ? CFG.bite : undefined), dmg = v.segs ? this.giants.hit(v, raw, l, by, pos) : raw, part = v.segs || v.rail ? null : hitPart(side, l.x, l.y, l.z, v.half, this.rng);
     if (!v.segs) v.state.hp -= dmg;
     let broke: string | undefined;
     if (part) {
@@ -573,7 +575,7 @@ export class Game {
     this.wound(v, other ? (dv - 2.2) * 7.5 * soft : Math.min((dv - 2.2) * 4.4 * soft, v.spec.hp * 0.4), side, { x: push.x, y: 0.2, z: push.z }, part, other, v.pos, 'crash');
   }
   private kill(v: Vehicle, by: Vehicle | null) {
-    v.dead = true; const s = this.state, n = this.npcs.find((x) => x.v === v)!;
+    const s = this.state, n = this.npcs.find((x) => x.v === v)!; if (n.brain.tag === 'wasp') { this.giants.wasps.burst(n); return; } v.dead = true;
     this.npcs = this.npcs.filter((x) => x !== n);
     this.emit({ type: 'boom', pos: v.pos, size: 1.7 });
     if (n.brain.tag === 'convoy' && v.faction === 'company') this.director.convoyLost();
@@ -661,7 +663,7 @@ export class Game {
   private look() {
     const p = this.player; if (this.tick % 60 === 0 && (this.giants.awake || this.forts.alarm !== null)) this.rivals.help();
     if (this.lastDamage && (this.lastDamage.t -= DT) <= 0) this.lastDamage = null;
-    if (!this.prologue.on && this.mode === 'drive') { if (this.tick % 20 === 0) this.bars(); const g = opened(this.state) && this.terrain.gates.find((k) => dist2(k, p.pos) < 15); if (g) { this.leaving = g; this.emit({ type: 'gate' }); return; } }
+    if (!this.prologue.on && this.mode === 'drive') { if (this.tick % 20 === 0) this.bars(); const g = opened(this.state) && this.terrain.gates.find((k) => dist2(k, p.pos) < 15); if (g) { this.travel(g); return; } }
     this.atTown = null; for (const t of this.terrain.towns) if (dist2(TOWNS[t], p.pos) < 27) this.atTown = t;
     // Своя метка на карте снимается сама, когда вы доехали.
     const tr = this.state.track; if (tr && (tr === `t:${this.atTown}` || (tr.startsWith('m:') && dist2(this.aimed() ?? p.pos, p.pos) < 24))) this.state.track = null;
