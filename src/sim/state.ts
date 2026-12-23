@@ -1,5 +1,5 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
-import { AMMO, BEDS, CABS, CFG, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { AMMO, BEDS, CABS, CFG, MAKES, OWN, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { renew, trimFx, type Fx, type Trim } from './gear';
 import { LANDS, landAt } from './lands';
 import { CELL } from './terrain';
@@ -36,7 +36,7 @@ export interface GameState {
   market: Record<TownId, Partial<Record<GoodId, number>>>;
   /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; /** Последние города, через которые вы проехали: по ним контора решает, где вас давно не было. */ trail: TownId[]; pile: CargoPile | null; leak: boolean; lastTown: TownId;
   rivals: Partial<Record<RivalId, RivalState>>; /** Стрелок, который едет с вами. */ gunner: GunnerId | null; /** Когда друг приезжал на помощь. */ friendDay: number;
-  sky: 'clear' | 'rain' | 'fog'; /** Секунды до перемены погоды. */ skyLeft: number; lights: boolean; /** В какой день рассказана история. */ tales: Partial<Record<TaleId, number>>; rider: RiderId | null; /** День последней новости в баре и выбранные жилы. */ heardDay: Partial<Record<TownId, number>>; dug: Record<number, number>; /** В какой день открыт ящик у дороги. */ boxes: Record<string, number>; /** Размер локаций: 3 с версии 1.14.1, 1 значит, что машину надо поставить на дорогу. */ lands: number; /** Старое сохранение, где на нагорье уже ездили: тоннели остаются открытыми. */ high: boolean;
+  sky: 'clear' | 'rain' | 'fog'; /** Секунды до перемены погоды. */ skyLeft: number; lights: boolean; /** В какой день рассказана история. */ tales: Partial<Record<TaleId, number>>; rider: RiderId | null; /** День последней новости в баре и выбранные жилы. */ heardDay: Partial<Record<TownId, number>>; dug: Record<number, number>; /** В какой день открыт ящик у дороги. */ boxes: Record<string, number>; /** Размер локаций: 3 с версии 1.14.1, 1 значит, что машину надо поставить на дорогу. */ lands: number; /** Старое сохранение, где на нагорье уже ездили: тоннели остаются открытыми. */ high: boolean; /** Ускорение уже перенесено из навыков в оснастку. */ rush: boolean;
   news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Орудия на прилавках, меняются каждый день. */ arms: Partial<Record<TownId, Item[]>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number;
   pos: { x: number; z: number; yaw: number }; hint: number;
   stats: { trips: number; kills: number; defeats: number; earned: number; seconds: number; secondsToMule: number };
@@ -45,7 +45,7 @@ export interface GameState {
 export const noAmmo = () => Object.fromEntries(keys(AMMO).map((k) => [k, 0])) as Record<AmmoId, number>;
 export function newVehicle(kind: VehicleKind, guns: (GunId | null)[] = ['mg']): VehicleState {
   const s = VEHICLES[kind];
-  return { kind, hp: s.hp, parts: { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }, fuel: s.tank, guns: guns.slice(0, s.guns), cab: 'stock', bed: 'stock', ...(STOCK[kind as OwnKind] ?? { wheels: 'road', engine: 'steam' }), ram: 'none', gadget: 'none', ammo: noAmmo(), upgrades: { engine: 0, armor: 0 }, kit: 'none' };
+  return { kind, hp: s.hp, parts: { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }, fuel: s.tank, guns: guns.slice(0, s.guns), cab: 'stock', bed: 'stock', ...(STOCK[kind as OwnKind] ?? { wheels: s.wheels ?? 'road', engine: s.engine ?? 'steam' }), ...(s.paint ? { paint: s.paint } : {}), ram: 'none', gadget: 'none', ammo: noAmmo(), upgrades: { engine: 0, armor: 0 }, kit: 'none' };
 }
 export function newGame(seed: number): GameState {
   const car = newVehicle('light');
@@ -55,7 +55,7 @@ export function newGame(seed: number): GameState {
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
-    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, high: false, news: [], orders: {}, rare: {}, arms: {},
+    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, high: false, rush: true, news: [], orders: {}, rare: {}, arms: {},
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }
@@ -76,6 +76,8 @@ export function loadGame(raw: unknown): GameState | null {
   s.picks ??= []; for (const k of keys(SKILLS)) SKILLS[k].steps.forEach((o, i) => { if (o.length > 1 && i < (s.skills[k] ?? 0) && !o.some((p) => s.picks.includes(p.id))) s.picks.push(o[0]!.id); });
   // Нагорье меняло размер: до 1.14 сторона была 5376 м, в 1.14 2688 м, с 1.14.1 3840 м. Точки из старого сохранения сдвигаем вокруг середины карты.
   if (s.lands !== 3) { const L = LANDS.high, k = (L.cells * CELL) / (s.lands === 2 ? 2688 : 5376), fit = <T extends { x: number; z: number }>(p: T): T => (p.x > L.x / 2 ? { ...p, x: L.x + (p.x - L.x) * k, z: L.z + (p.z - L.z) * k } : p), [m, x, z] = s.track?.split(':') ?? []; s.lands = 1; s.pos = fit(s.pos); if (s.pile) s.pile = fit(s.pile); if (m === 'm') { const p = fit({ x: Number(x), z: Number(z) }); s.track = `m:${Math.round(p.x)}:${Math.round(p.z)}`; } }
+  // Ускорение раньше давал навык. Кто его изучил, получает ускоритель на все свои машины.
+  if (!s.rush && (s.skills?.drive ?? 0) > 2) { s.owned = [...(s.owned ?? []), ...[...OWN, ...MAKES].map((k) => `${k}:gadget:boost`)]; for (const v of s.garage) if (v.gadget === 'none') v.gadget = 'boost'; } s.rush = true;
   s.high ??= been(s); s.level = Math.min(s.level, CFG.maxLevel);
   melt(s);
   // Грузовик в кредит убрали в 1.5.3: взятая машина остаётся у вас, остаток платежей списан.
@@ -93,6 +95,8 @@ function been(s: GameState): boolean {
   const far = (p?: { x: number; z: number }) => !!p && landAt(p.x, p.z) === 'high', town = (t?: TownId) => far(t && TOWNS[t]), giver = (id: string) => { const w = QUESTS[id as QuestId]?.giver; return !!w && (isPlace(w) ? far(POIS[w]) : town(CHARS[w].town)); };
   return far(s.pos) || far(s.pile ?? undefined) || town(s.lastTown) || (s.trail ?? []).some(town) || (s.contracts ?? []).some((c) => town(c.from) || town(c.to) || (!!c.via && far(POIS[c.via]))) || (s.pois ?? []).some((p) => far(POIS[p])) || Object.keys(s.quests ?? {}).some(giver);
 }
+/** Побывал ли игрок на нагорье. После этого в городах продают машины фракций. */
+export const visited = (s: GameState) => s.high || s.marks.includes('high:in') || landAt(s.pos.x, s.pos.z) === 'high' || landAt(TOWNS[s.lastTown].x, TOWNS[s.lastTown].z) === 'high';
 /** Открыты ли тоннели на нагорье. Их открывает разговор с Амосом в главе «Признание Амоса». */
 export const opened = (s: GameState) => { const q = s.quests.passage; return s.high || !!q && (!!q.done || q.stage > 1); };
 /** Можно ли сейчас доехать до точки: пока тоннели закрыты, нагорье недоступно. */
@@ -122,12 +126,12 @@ export function buildSpec(v: VehicleState, P: Perks = () => false): Spec {
   const b = VEHICLES[v.kind], u = v.upgrades, cab = CABS[v.kind as OwnKind]?.[v.cab], bed = BEDS[v.kind as OwnKind]?.[v.bed], W = WHEELS[v.wheels], E = ENGINES[v.engine], M = RAMS[v.ram], grid = bed?.grid ?? b.grid, f = gearFx(v), x = (k: string) => 1 + (f[k] ?? 0);
   return {
     ...b,
-    accel: (b.accel + (cab?.accel ?? 0)) * E.pull * (1 + 0.13 * u.engine) * (P('boiler') ? 1.18 : 1) * x('accel'),
+    accel: (b.accel + (cab?.accel ?? 0)) * E.pull * (1 + 0.13 * u.engine) * (P('boiler') ? 1.18 : 1) * (P('nimble') ? 1.15 : 1) * x('accel'),
     vmax: (b.vmax + (cab?.vmax ?? 0)) * (1 + W.vmax + E.vmax + M.vmax) * (1 + 0.05 * u.engine) * (P('roads') ? 1.08 : 1) * x('vmax'),
     hp: Math.round((b.hp + (cab?.hp ?? 0) + (bed?.hp ?? 0)) * (1 + 0.08 * u.armor) * (P('boiler') ? 1.15 : 1) * x('hp')),
     armor: b.armor + (cab?.armor ?? 0) + (bed?.armor ?? 0) + u.armor + (P('plated') ? 2 : 0) + (f.armor ?? 0),
     mass: (b.mass + (cab?.mass ?? 0) + (bed?.mass ?? 0)) * (1 + 0.05 * u.armor + W.mass + M.mass),
-    steer: b.steer * W.steer * x('steer'),
+    steer: b.steer * W.steer * (P('nimble') ? 1.1 : 1) * x('steer'),
     burn: b.burn * E.burn * (1 + 0.04 * u.armor) * (P('roads') ? 0.75 : 1) * x('burn'),
     tank: Math.round(b.tank * (v.kit === 'tank' ? 1.5 : 1) * x('tank')),
     guns: b.guns + (bed?.guns ?? 0),

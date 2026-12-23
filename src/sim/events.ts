@@ -1,6 +1,6 @@
 /** Режиссёр дороги: пять случайных событий, бандиты и находки. Следит, чтобы пауза без решения не затягивалась. */
 import type { Game } from './game';
-import { CFG, TOWNS, keys, type ItemId, type VehicleKind } from './data';
+import { CFG, TOWNS, heavy, keys, type ItemId, type VehicleKind } from './data';
 import { addXp, changeRep, count, has, keep, take, trait } from './state';
 import { echo, favor } from './echo';
 import { ROLE_NAME, type Role } from './gang';
@@ -60,7 +60,7 @@ export class Director {
   ambush(n?: number, at: { x: number; z: number; r0: number; r1: number; from?: string; camp?: Base } = { x: this.g.player.pos.x, z: this.g.player.pos.z, r0: 65, r1: 170 }): boolean {
     const g = this.g; if (g.state.rep.bandits >= 25) return true;
     const spot = () => g.hide(at.x, at.z, at.r0, at.r1), first = spot(); if (!first) return false;
-    const tier = g.grade(g.player.pos), power = g.state.level + (g.player.state.kind === 'medium' ? 1 : 0) - tier - this.mercy, hurt = g.player.state.hp < g.player.spec.hp * 0.6;
+    const tier = g.grade(g.player.pos), power = g.state.level + (heavy(g.player.state.kind) ? 1 : 0) - tier - this.mercy, hurt = g.player.state.hp < g.player.spec.hp * 0.6;
     const count = n ?? (hurt || power < 5 ? 1 : power < 10 ? g.rng.int(1, 2) : power < 14 ? 2 : g.rng.int(2, 3));
     const pool: VehicleKind[] = power <= 1 ? ['jackal'] : tier === 0 ? ['jackal', 'jackal', 'miner'] : tier === 1 ? ['jackal', 'miner', 'jackal', ...(power >= 4 ? ['bull' as const] : [])] : ['jackal', 'miner', 'bull', 'bull'];
     let came = 0; const band: string[] = [], roles = this.roles(count);
@@ -159,7 +159,7 @@ export class Director {
     // Все стоят за поворотом, пока игрок не подъедет: бой начинается у него на глазах.
     const truck = g.spawnNpc('hauler', 'company', s.x, s.z, s.yaw + Math.PI, 'parked', 1);
     truck.brain.tag = 'convoy'; truck.brain.roadDir = s.dir * -1;
-    const strong = g.state.level + (g.player.state.kind === 'medium' ? 1 : 0) - this.mercy >= 5;
+    const strong = g.state.level + (heavy(g.player.state.kind) ? 1 : 0) - this.mercy >= 5;
     const foes = (strong ? ['jackal', 'bull'] as const : ['jackal'] as const).map((k, i) => {
       const at = (k: number) => { const a = s.yaw + 1.2 + i * 2.2 + k * 0.7, r = 24 - k; return g.clearSpot(s.x + Math.sin(a) * r, s.z + Math.cos(a) * r, s.yaw, 1); }; let q = at(0); for (let k = 1; k < 14 && g.sees(q); k++) q = at(k); const n = g.spawnNpc(k, 'bandits', q.x, q.z, q.yaw, 'parked', i ? -1 : 1);
       n.brain.tag = 'convoy'; return n.v.id;

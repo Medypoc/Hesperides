@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from '../src/sim/game';
-import { active, newGame, newVehicle, type VehicleState } from '../src/sim/state';
+import { active, loadGame, newGame, newVehicle, type VehicleState } from '../src/sim/state';
 import { type OwnKind, type VehicleKind } from '../src/sim/data';
 import { idle, type Controls } from '../src/sim/vehicle';
 import type { Role } from '../src/sim/gang';
@@ -62,9 +62,14 @@ describe('0.11: роли в банде', () => {
   it('в банде из трёх машин роли не повторяются', () => { const { g } = arena({}, 'jackal', 80); g.npcs[0]!.v.free(); g.npcs = []; expect(g.director.ambush(3)).toBe(true); expect(new Set(g.npcs.map((n) => n.brain.role)).size).toBe(g.npcs.length); });
 });
 
-describe('навык «Рывок»', () => {
-  it('без навыка подсказывает, где он, с навыком резко добавляет скорость, и только раз в пять секунд', () => {
-    const go = (steps: number, kind: OwnKind) => { const { g, run } = arena({ kind }, 'jackal', 900); g.state.skills.drive = steps; g.refit(); run(1, { throttle: 1 }); const a = g.player.speed; g.drain(); run(1.2, { throttle: 1, boost: true }); const gain = (g.player.speed - a) * 3.6, out = g.drain(); return { g, run, gain, out }; };
-    for (const kind of ['light', 'medium', 'buggy'] as const) { const no = go(0, kind), yes = go(3, kind); expect(yes.gain, kind).toBeGreaterThan(no.gain + 25); expect(no.out.some((e) => e.type === 'toast' && e.text.includes('Рывка пока нет'))).toBe(true); expect(yes.out.filter((e) => e.type === 'sound' && e.name === 'boost')).toHaveLength(1); yes.run(2, { throttle: 1, boost: true }); expect(yes.g.player.boost).toBe(0); }
+describe('ускоритель', () => {
+  it('без него Q молчит, с ним машина резко прибавляет, и только раз в пять секунд', () => {
+    const go = (gadget: 'none' | 'boost', kind: OwnKind) => { const { g, run } = arena({ kind, gadget }, 'jackal', 900); run(1, { throttle: 1 }); const a = g.player.speed; g.drain(); run(1.2, { throttle: 1, device: true }); const gain = (g.player.speed - a) * 3.6, out = g.drain(); return { g, run, gain, out }; };
+    for (const kind of ['light', 'medium', 'buggy'] as const) { const no = go('none', kind), yes = go('boost', kind); expect(yes.gain, kind).toBeGreaterThan(no.gain + 25); expect(yes.out.filter((e) => e.type === 'sound' && e.name === 'boost')).toHaveLength(1); yes.run(2, { throttle: 1, device: true }); expect(yes.g.player.boost).toBe(0); }
+  });
+  it('на тормозе заряд не тратится', () => { const { g, run } = arena({ gadget: 'boost' }, 'jackal', 900); run(0.5, { handbrake: true, device: true }); expect(g.player.boostCool).toBe(0); });
+  it('кто изучил прежний «Рывок», получает ускоритель на все машины', () => {
+    const old = JSON.parse(JSON.stringify(newGame(1))); delete old.rush; old.skills.drive = 3; old.garage.push({ ...newVehicle('medium'), gadget: 'mines' }); const s = loadGame(old)!; expect(s.garage.map((v) => v.gadget)).toEqual(['boost', 'mines']); expect(s.owned).toContain('medium:gadget:boost');
+    s.garage[0]!.gadget = 'none'; expect(loadGame(JSON.parse(JSON.stringify(s)))!.garage[0]!.gadget).toBe('none'); const fresh = JSON.parse(JSON.stringify(newGame(1))); delete fresh.rush; expect(loadGame(fresh)!.garage[0]!.gadget).toBe('none');
   });
 });

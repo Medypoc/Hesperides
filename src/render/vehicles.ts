@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { Builder } from './build';
 import { C } from './palette';
 import { rig } from './rigs';
-import { PAINTS, VEHICLES, famOf, type GunId, type OwnKind, type VehicleKind, type WheelId } from '../sim/data';
+import { PAINTS, VEHICLES, baseOf, famOf, type GunId, type OwnKind, type VehicleKind, type WheelId } from '../sim/data';
 import type { VehicleState } from '../sim/state';
 import { mountAt, type Faction, type Vehicle } from '../sim/vehicle';
 
 export interface Look { kind: VehicleKind; wheels: VehicleState['wheels']; engine: VehicleState['engine']; ram: VehicleState['ram']; gadget: VehicleState['gadget']; paint?: VehicleState['paint']; emblem?: VehicleState['emblem']; trophy?: VehicleState['trophy']; frame?: OwnKind; cab: VehicleState['cab']; bed: VehicleState['bed']; upgrades: VehicleState['upgrades']; kit: VehicleState['kit']; guns: (GunId | null)[]; cargo: string[]; faction: Faction }
 /** Рама: своя у машин игрока и у сборных бандитов, иначе машина цельная. */
-export const frameOf = (l: { kind: VehicleKind; frame?: OwnKind }): VehicleKind => l.frame ?? l.kind;
+export const frameOf = (l: { kind: VehicleKind; frame?: OwnKind }): VehicleKind => l.frame ?? baseOf(l.kind);
 export const lookOf = (v: VehicleState, faction: Faction, cargo: string[] = []): Look => ({ kind: v.kind, frame: v.frame, wheels: v.wheels, engine: v.engine, ram: v.ram, gadget: v.gadget, paint: v.paint, emblem: v.emblem, trophy: v.trophy, cab: v.cab, bed: v.bed, upgrades: { ...v.upgrades }, kit: v.kit, guns: [...v.guns], cargo, faction });
 const paintOf = (l: Look): [number, number] => { const p = l.paint && PAINTS[l.paint]; return p ? [parseInt(p.main.slice(1), 16), parseInt(p.dark.slice(1), 16)] : PAINT[l.faction]; };
 const LIGHT = new Set<VehicleKind>(['light', 'buggy', 'jackal', 'miner', 'farmer', 'digger']);
@@ -87,7 +87,7 @@ export function gunMesh(g: GunId) {
 
 /** Кузов из рабочих деталей: котлы, заплаты, хлам. Ни одна сторона не повторяет другую. */
 function body(l: Look): THREE.Mesh {
-  const F = frameOf(l); if (F === 'light' || F === 'medium' || F === 'buggy') { const b = rig(l, F, ...paintOf(l)); if (l.kind !== F) spoils(b, l, F); return b.mesh(); }
+  const F = frameOf(l); if (F === 'light' || F === 'medium' || F === 'buggy') { const b = rig(l, F, ...paintOf(l)); if (l.kind !== F && !VEHICLES[l.kind].maker) spoils(b, l, F); return b.mesh(); }
   const [w, h, d] = VEHICLES[l.kind].size as [number, number, number], b = new Builder(), hw = w / 2, hh = h / 2, hd = d / 2, light = LIGHT.has(l.kind);
   const [main, dark] = paintOf(l), u = l.upgrades, Y = (y: number) => y - hh, X = Math.PI / 2, primer = 0x8a5a42, tin = 0x8f918a, canvas = 0x9b8a66;
   const salt = l.kind.length * 1.7 + l.faction.length, r = (i: number) => { const s = Math.sin(i * 91.7 + salt * 13.1) * 43758.5; return s - Math.floor(s); };

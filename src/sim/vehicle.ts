@@ -10,8 +10,8 @@ export type R = typeof RAPIER;
 export type Faction = 'player' | 'civil' | FactionId;
 /** Куда смотрит камера: направление, половина угла обзора и дальность. */
 export interface Eye { yaw: number; half: number; far: number }
-export interface Controls { throttle: number; steer: number; handbrake: boolean; boost: boolean; aim: V3; /** Первое орудие. */ fire: boolean; /** Второе орудие. */ fire2: boolean; device: boolean; eye?: Eye }
-export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, boost: false, aim: { x: 0, y: 0, z: 0 }, fire: false, fire2: false, device: false });
+export interface Controls { throttle: number; steer: number; handbrake: boolean; aim: V3; /** Первое орудие. */ fire: boolean; /** Второе орудие. */ fire2: boolean; device: boolean; eye?: Eye }
+export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, aim: { x: 0, y: 0, z: 0 }, fire: false, fire2: false, device: false });
 
 const GRIP: Record<Surface, number> = { road: 1, track: 0.86, grass: 0.74, sand: 0.6, mud: 0.42, water: 0.4 };
 const DRAG: Record<Surface, number> = { road: 0, track: 0.05, grass: 0.12, sand: 0.3, mud: 0.62, water: 1.0 };
@@ -85,6 +85,8 @@ export class Vehicle {
     return { x: sx * this.spec.track, y: this.wheelY - rest, z: sz * this.spec.wheelbase, contact: this.ctrl.wheelIsInContact(i) };
   }
 
+  /** Включает ускоритель. Не выйдет, пока он не перезарядился. */
+  kick(): boolean { if (this.boostCool > 0) return false; this.boost = this.boostTime; this.boostCool = this.boostWait; return true; }
   drive(c: Controls, dt: number, terrain: Terrain, powered: boolean) {
     if (this.rail) return;
     const s = this.spec, p = this.state.parts, f = this.forward, W = WHEELS[this.state.wheels], E = ENGINES[this.state.engine];
@@ -94,7 +96,6 @@ export class Vehicle {
     const land = LAND[this.surface], off = (this.surface === 'road' ? 1 : this.gripBonus) * this.gripMul * W.grip[land]! * (this.slick > 0 ? (this.feel ? 0.7 : 0.16) : 1); this.slick = Math.max(0, this.slick - dt);
     const engine = 0.35 + 0.65 * p.engine;
     this.boostCool = Math.max(0, this.boostCool - dt); this.boost = Math.max(0, this.boost - dt);
-    if (c.boost && this.boostCool <= 0 && powered && c.throttle >= 0 && !c.handbrake) { this.boost = this.boostTime; this.boostCool = this.boostWait; }
     const B = CFG.boost, rush = this.boost > 0; if (rush && c.throttle >= 0) c = { ...c, throttle: 1 };
     const top = (s.vmax / 3.6) * this.tops[land ? 1 : 0]! * Math.min(1, TOP[this.surface] * W.top[land]!) * (0.55 + 0.45 * p.engine) * (rush ? B.top : 1);
     // Момент с места держит машину живой, у предела скорости тяга сходит на нет.
@@ -126,7 +127,7 @@ export class Vehicle {
       this.ctrl.setWheelSideFrictionStiffness(i, hb ? 0.55 : 1);
       if (this.ctrl.wheelIsInContact(i)) contacts++;
     }
-    // Рывок толкает саму машину: на грязи колёса сорвались бы, и его никто не заметил бы.
+    // Ускоритель толкает саму машину: на грязи колёса сорвались бы, и его никто не заметил бы.
     if (rush && contacts > 1 && c.throttle > 0 && v < top) { const k = B.push * (0.5 + 0.5 * p.engine) * this.mass * dt; this.body.applyImpulse({ x: f.x * k, y: 0, z: f.z * k }, true); }
     if (contacts && DRAG[this.surface]) {
       const k = DRAG[this.surface] * (1 + terrain.damp * (land === 2 ? 0.45 : 0)) * W.drag * this.mass * dt;

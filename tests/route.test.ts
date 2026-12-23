@@ -30,7 +30,7 @@ describe('метки', () => {
   });
   it('своя метка ведёт к точке и снимается по приезде', () => {
     const s = newGame(1921), g = new Game(RAPIER, s, 7), p = g.player.pos; s.track = `m:${Math.round(p.x + 200)}:${Math.round(p.z)}`; expect(g.goal()!.name).toBe('Ваша метка');
-    const idle = { throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, fire2: false, device: false, aim: { x: 0, y: 0, z: 0 } }; g.step(idle); expect(s.track).toBeTruthy();
+    const idle = { throttle: 0, steer: 0, handbrake: true, fire: false, fire2: false, device: false, aim: { x: 0, y: 0, z: 0 } }; g.step(idle); expect(s.track).toBeTruthy();
     s.track = `m:${Math.round(p.x)}:${Math.round(p.z)}`; g.step(idle); expect(s.track).toBeNull();
   });
 });

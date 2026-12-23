@@ -17,7 +17,7 @@ export class Field {
 
   /** Оснастка на клавише Q. Возвращает правду, если сработала. */
   use(v: Vehicle, cool = 0): boolean {
-    const g = this.g, id = v.state.gadget as GadgetId, G = GADGETS[id], own = v === g.player, a = G.ammo; if (!a || v.mineCool > 0) return false;
+    const g = this.g, id = v.state.gadget as GadgetId, G = GADGETS[id], own = v === g.player, a = G.ammo; if (id === 'boost') { const ok = v.kick(); if (ok && own) g.emit({ type: 'sound', name: 'boost' }); return ok; } if (!a || v.mineCool > 0) return false;
     if (v.state.ammo[a] <= 0) { if (own) { v.mineCool = 0.6; g.note(`${G.name}: запас кончился`, 'bad'); g.emit({ type: 'sound', name: 'empty' }); } return false; }
     if (id === 'patch' && own && v.fire <= 0 && v.state.hp >= v.spec.hp * 0.98 && Math.min(...PARTS.map((p) => v.state.parts[p])) > 0.95) { v.mineCool = 0.6; g.note('Чинить нечего'); return false; }
     const spare = own && has(g.state, 'stocky'); if (!spare || g.rng.chance(0.5)) v.state.ammo[a]--; v.mineCool = (cool || G.cool) * (spare ? 0.67 : 1); const q = v.toWorld({ x: 0, y: 0, z: -v.half[2] - 1 }), pos = { x: q.x, y: g.terrain.height(q.x, q.z), z: q.z };
@@ -40,7 +40,7 @@ export class Field {
   roped(v: Vehicle) { return this.ropes.find((r) => r.a === v || r.b === v); }
   hook(a: Vehicle, b: Vehicle, tear = 1) {
     this.ropes = this.ropes.filter((r) => r.a !== a); this.ropes.push({ id: this.ids++, a, b, len: Math.max(7, dist2(a.pos, b.pos) * 0.9), life: 9, pull: 0, tear });
-    if (a === this.g.player) this.tell('Трос натянут. Тяните, пока что-нибудь не оторвётся'); else if (b === this.g.player) this.tell('Вас зацепили гарпуном. Рывок рвёт трос, меткий выстрел тоже помогает', 'bad');
+    if (a === this.g.player) this.tell('Трос натянут. Тяните, пока что-нибудь не оторвётся'); else if (b === this.g.player) this.tell('Вас зацепили гарпуном. Ускоритель рвёт трос, меткий выстрел тоже помогает', 'bad');
     this.g.emit({ type: 'sound', name: 'hook' });
   }
   release(a: Vehicle): boolean { const n = this.ropes.length; this.ropes = this.ropes.filter((r) => r.a !== a); return this.ropes.length < n; }

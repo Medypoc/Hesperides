@@ -72,6 +72,7 @@ export type PoiId = keyof typeof pois;
 
 export interface Spec {
   name: string; class: string; price: number; about: string; /** Изъян, который пропадает после ремонта по заданию. */ flaw?: string;
+  /** Машина фракции: рама обычной машины, хозяин, краска и детали с завода. */ base?: OwnKind; maker?: FactionId; paint?: PaintId; wheels?: WheelId; engine?: EngineId;
   size: number[]; wheelRadius: number; track: number; wheelbase: number;
   mass: number; accel: number; vmax: number; steer: number;
   hp: number; /** Одна броня на всю машину. */ armor: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number;
@@ -89,9 +90,16 @@ export interface Good { name: string; base: number; port: number; wells: number;
 export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string; /** После этой отметки люди отсюда уходят. */ empty?: string }
 export interface Line { if?: string; text: string }
 
-export const VEHICLES = Object.fromEntries(Object.entries(vehicles).map(([k, v]) => [k, { ...v, grid: [4, 3] }])) as unknown as Record<VehicleKind, Spec>;
+export const VEHICLES = Object.fromEntries(Object.entries(vehicles).map(([k, v]) => [k, { grid: [4, 3], ...v }])) as unknown as Record<VehicleKind, Spec>;
 export type OwnKind = 'light' | 'medium' | 'buggy';
 export const OWN: OwnKind[] = ['light', 'buggy', 'medium'];
+/** Машины фракций: кузов цельный, рама и цены деталей от обычной машины (`base`). */
+export type MakeId = 'viper' | 'uhlan' | 'adit' | 'inspector';
+export const MAKES = (Object.keys(VEHICLES) as VehicleKind[]).filter((k) => VEHICLES[k].maker) as MakeId[];
+/** На какой раме стоит машина. */
+export const baseOf = (k: VehicleKind) => (VEHICLES[k].base ?? k) as OwnKind;
+/** Тяжёлая ли машина: от этого зависят груз и цена улучшений. */
+export const heavy = (k: VehicleKind) => baseOf(k) === 'medium';
 /** Колёса. Тройки чисел: дорога, бездорожье, грязь с песком и водой. */
 export interface Wheels { name: string; about: string; price: Record<OwnKind, number>; grip: number[]; top: number[]; drag: number; vmax: number; /** Во сколько раз труднее пробить. */ tough: number; steer: number; mass: number }
 /** Двигатель: spool это секунды до полной тяги, load показывает, как сильно мешает груз. */
@@ -101,7 +109,7 @@ export const ENGINES = engines as Record<EngineId, Engine>;
 export const PAINTS = paints as Record<PaintId, { name: string; main: string; dark: string; price: number; gang?: boolean }>;
 /** Таран: во сколько раз больнее чужому и своему борту. */
 export interface Ram { name: string; about: string; price: Record<OwnKind, number>; deal: number; take: number; part: number; push: number; mass: number; vmax: number }
-/** Оснастка на клавише Q. */
+/** Оснастка на клавише Shift, на машине стоит только один прибор. */
 export interface Gadget { name: string; about: string; price: Record<OwnKind, number>; ammo: AmmoId | null; cool: number }
 export const RAMS = rams as Record<RamId, Ram>;
 export const GADGETS = gadgets as Record<GadgetId, Gadget>;

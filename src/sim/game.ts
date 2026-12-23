@@ -1,6 +1,6 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { BOSSES, CFG, famOf, models, stepOf, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, SKILLS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
+import { BOSSES, CFG, famOf, models, stepOf, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
@@ -77,7 +77,7 @@ export class Game {
   near: Thing | null = null; /** Сдавшийся рядом: разговор начинает игрок, кнопкой. */ captive: Npc | null = null; atTown: TownId | null = null; tick = 0;
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
-  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Подсказали, что рывок ещё не изучен. */ private told = false; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
+  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
 
   constructor(private api: R, public state: GameState, seed = Date.now()) {
     this.rng = new Rng(seed);
@@ -119,7 +119,7 @@ export class Game {
   wayOut(p: { x: number; z: number }): Gate { const len = (g: Gate) => dist2(g, this.player.pos) + dist2(gateOf(g.to, g.id), p); return [...this.terrain.gates].sort((a, b) => len(a) - len(b))[0]!; }
   /** Въезжает в соседнюю локацию: старый мир разбирают, новый собирают, машина выезжает из того же тоннеля с другой стороны. */
   cross(g: Gate) {
-    const s = this.state, to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);
+    const s = this.state; if (g.to === 'high' && !s.marks.includes('high:in')) s.marks.push('high:in'); const to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);
     this.world.free(); this.terrain = new Terrain(s.seed, g.to); this.world = this.newWorld(); this.brittle = new Brittle(this); this.camps = new Camps(this); this.giants = new Giants(this); this.buildStatics();
     s.pos = { x: to.x - Math.sin(to.yaw) * 46, z: to.z - Math.cos(to.yaw) * 46, yaw: to.yaw + Math.PI }; this.player = this.makePlayer(s.pos.x, s.pos.z, s.pos.yaw); this.bodyBed = `${active(s).bed}${active(s).wheels}`;
     this.stuck = 0; this.near = this.captive = null; this.atTown = null; this.eye = null; this.furnish(); this.refit(); this.traffic.leg(); this.director.toEvent = Math.max(this.director.toEvent, 25);
@@ -161,7 +161,7 @@ export class Game {
       this.bodyBed = `${v.bed}${v.wheels}`; const o = this.player, yaw = o.yaw; o.free(); this.player = this.makePlayer(o.pos.x, o.pos.z, yaw);
     }
     this.player.spec = sp; const P = this.player;
-    P.gripBonus = p('drift') ? 1.35 : 1; P.gripMul = 1 + (f.grip ?? 0); P.wheelTough = 1 + (f.tough ?? 0); P.partTough = p('tough') ? 1.67 : 1; P.boostWait = CFG.boost.gap[p('wind') ? 1 : 0]!; P.boostTime = CFG.boost.sec[p('wind') ? 1 : 0]!; P.feel = p('feel'); P.tops = [p('asphalt') ? 1.1 : 1, p('mudder') ? 1.2 : 1];
+    P.gripBonus = p('drift') ? 1.35 : 1; P.gripMul = 1 + (f.grip ?? 0); P.wheelTough = 1 + (f.tough ?? 0); P.partTough = p('tough') ? 1.67 : 1; P.boostWait = CFG.boost.gap[p('wind') ? 1 : 0]! * (p('stocky') ? 0.67 : 1); P.boostTime = CFG.boost.sec[p('wind') ? 1 : 0]!; P.feel = p('feel'); P.tops = [p('asphalt') ? 1.1 : 1, p('mudder') ? 1.2 : 1];
     this.player.setLoad(heft(s.trunk, CFG.stackWeight) * this.player.spec.cargoMass + v.fuel * 0.8); this.player.setMass();
     v.hp = Math.min(v.hp, this.player.spec.hp); v.fuel = Math.min(v.fuel, this.player.spec.tank);
     this.emit({ type: 'model' });
@@ -356,15 +356,14 @@ export class Game {
     this.clock();
     if (this.mode !== 'drive') return;
     const powered = v.fuel > 0; if (this.fixing !== null) c = this.mend(c);
-    const boostOk = has(s, 'boost'), rushed = p.boost;
-    if (c.boost && !boostOk && !this.told) { this.told = true; this.note(`Рывка пока нет: это третий навык ветки «${SKILLS.drive.name}», клавиша K`); }
     if (has(s, 'nurse') && p.fire <= 0 && v.hp < p.spec.hp * 0.6 && this.tick % 30 === 0 && !this.hostiles().length) v.hp = Math.min(p.spec.hp * 0.6, v.hp + p.spec.hp * 0.004);
-    p.drive({ ...c, boost: c.boost && boostOk }, DT, this.terrain, powered); if (p.boost > rushed) this.emit({ type: 'sound', name: 'boost' });
+    p.drive(c, DT, this.terrain, powered);
     this.burnFuel(c, powered);
     this.aim = c.aim; this.eye = c.eye ?? null;
     const off = p.aimAt(c.aim, DT);
     this.guns_(p, c, off);
-    if (c.device) this.field.use(p);
+    // Ускоритель не тратят впустую: на тормозе и на пустом баке он молчит.
+    if (c.device && !(v.gadget === 'boost' && (c.throttle < 0 || c.handbrake || !powered))) this.field.use(p);
     for (const n of this.npcs) {
       const k = n.brain.giant ? this.giants.think(n) : think(this, n.v, n.brain, DT);
       n.v.drive(k, DT, this.terrain, true);
@@ -640,7 +639,7 @@ export class Game {
   private mend(c: Controls): Controls {
     if (Math.abs(this.player.speed) > 2 || Math.abs(c.throttle) > 0.15 || c.fire || c.fire2 || c.device) { this.dropFix('Починка прервана'); return c; }
     const was = this.fixing!; this.fixing = was - DT; if (this.fixing > 0) { if (Math.ceil(this.fixing) < Math.ceil(was)) this.emit({ type: 'sound', name: 'repair' }); } else this.patch();
-    return { ...c, throttle: 0, handbrake: true, boost: false };
+    return { ...c, throttle: 0, handbrake: true };
   }
   private dropFix(why: string) { this.fixing = null; this.note(`${why}. Запчасть цела.`, 'bad'); }
   private patch() {
