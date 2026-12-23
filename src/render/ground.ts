@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { LANDS } from '../sim/lands';
 import { flat, Builder } from './build';
-import { CELL, type Terrain } from '../sim/terrain';
-import { smooth } from '../sim/math';
+import { CELL, type P2, type Terrain } from '../sim/terrain';
+import { dist2, smooth } from '../sim/math';
 import { TOWNS, POIS, type TownId } from '../sim/data';
 import { Rng } from '../sim/rng';
 import { Scatter } from './scatter';
@@ -15,6 +15,8 @@ const CLAY = hex(0xa5583a), CLAY2 = hex(0xb96b43), OCHRE = hex(0xc08a50), DRY = 
 
 /** Земля в городах: брусчатка порта, пыль и нефть промысла, серый щебень форта, красная глина, стриженый газон. */
 const STREET: Record<TownId, [THREE.Color, THREE.Color]> = { port: [hex(0x8d8b84), hex(0x7d7c78)], wells: [hex(0xa88a5c), hex(0x6f5a42)], crown: [hex(0xaaa796), hex(0x9a988a)], copper: [hex(0xa64f32), hex(0x7c4334)], evergreen: [hex(0x6f9c52), hex(0x7aa85a)] };
+/** Мощение улиц: два цвета плит и край. */
+const PAVE: Record<TownId, [number, number, number]> = { port: [0x9a948a, 0x86827b, 0xc9c0ac], wells: [0x9c7a50, 0x8c6b44, 0x8c6b44], crown: [0xc9c0a4, 0xbbb196, 0x8f8f88], copper: [0xd08a60, 0xc07a54, 0x8a4a34], evergreen: [0xf0e8d6, 0xe0d6c0, 0xb8ad96] };
 /** Выжженный круг у дерева на нагорье. */
 const OLD = { x: LANDS.high.x + LANDS.high.scenery.tree!.x, z: LANDS.high.z + LANDS.high.scenery.tree!.z };
 export function groundColor(t: Terrain, x: number, z: number, slope: number, out: THREE.Color): THREE.Color {
@@ -96,6 +98,22 @@ function buildRoads(t: Terrain): THREE.Mesh[] {
       prev = cur; if (i % 40 === 0) flush();
     }
     flush();
+  }
+  // Улицы и дорожки городов: брусчатка порта, доски промысла, щебень форта, битая глина, белая плитка. Лежат чуть ниже дорог.
+  for (const [n, way] of t.ways.entries()) {
+    const [c0, c1, edge] = PAVE[way.town], L: P2[] = []; for (let i = 1; i < way.pts.length; i++) { const a = way.pts[i - 1]!, b = way.pts[i]!, k = Math.max(1, Math.round(dist2(a, b) / (way.town === 'wells' ? 0.55 : 1.6))); for (let j = i > 1 ? 1 : 0; j <= k; j++) L.push({ x: a.x + ((b.x - a.x) * j) / k, z: a.z + ((b.z - a.z) * j) / k }); }
+    const m = way.walk ? 1 : Math.max(2, Math.round((way.w - 0.7) / 1.1)), lift = 0.05 + (n % 4) * 0.006, off = way.walk ? [-way.w / 2, way.w / 2] : [-way.w / 2, ...Array.from({ length: m + 1 }, (_, k) => (k / m - 0.5) * (way.w - 0.7)), way.w / 2];
+    const row = (i: number) => { const a = L[Math.max(0, i - 1)]!, b = L[Math.min(L.length - 1, i + 1)]!, p = L[i]!, l = dist2(a, b) || 1; return off.map((e) => { const x = p.x + ((b.z - a.z) / l) * e, z = p.z - ((b.x - a.x) / l) * e; return [x, t.height(x, z) + lift, z] as const; }); };
+    let prev = row(0);
+    for (let i = 1; i < L.length; i++) {
+      const cur = row(i);
+      for (let k = 0; k < off.length - 1; k++) {
+        const plank = way.town === 'wells', rim = !plank && !way.walk && (k === 0 || k === off.length - 2); c.setHex(rim ? edge : (plank ? i : i + k) % 2 ? c0 : c1).multiplyScalar(0.95 + t.noise(i * 2.3 + n, k * 3.7) * 0.07);
+        for (const tri of [[prev[k]!, cur[k + 1]!, prev[k + 1]!], [prev[k]!, cur[k]!, cur[k + 1]!]]) for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); }
+      }
+      prev = cur;
+    }
+    if (pos.length > 60000) flush();
   }
   // Площадь в центре города сводит дороги вместе.
   for (const id of t.towns) for (const [r0, r1, base] of [[0, 6, 0xa08d6f], [6, 11, 0x978669], [11, 15.5, 0x8a7960]] as const) for (let k = 0; k < 20; k++) {

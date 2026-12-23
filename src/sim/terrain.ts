@@ -17,11 +17,14 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'face' | 'wreckship' | 'station' | 'circus' | 'wagon' | 'cabin' | 'mast' | 'steamtank' | 'stone' | 'crop' | 'person' | 'scarecrow' | 'bridge' | 'milestone' | 'reeds' | 'flag' | 'pipe' | 'cross' | 'flowers' | 'spring' | 'bones' | 'shell' | 'lair' | 'palisade' | 'lookout' | 'portal'
   | 'fir' | 'oak' | 'deadtree' | 'stump' | 'log' | 'crag' | 'campfire' | 'cairn' | 'totem' | 'traction'
   | 'saguaro' | 'pear' | 'barrelcactus' | 'agave' | 'acacia' | 'baobab' | 'palm' | 'straw' | 'drybush' | 'termite' | 'hoodoo' | 'skull'
-  | 'terrace' | 'clocktower' | 'cargo' | 'boat' | 'falsefront' | 'pumpjack' | 'cottage' | 'barrack' | 'rampart' | 'bastion' | 'cannon' | 'adobe' | 'smelter' | 'slag' | 'trolley' | 'villa' | 'hedge' | 'topiary' | 'gazebo' | 'glasshouse';
+  | 'terrace' | 'clocktower' | 'cargo' | 'boat' | 'falsefront' | 'pumpjack' | 'cottage' | 'barrack' | 'rampart' | 'bastion' | 'cannon' | 'adobe' | 'smelter' | 'slag' | 'trolley' | 'villa' | 'hedge' | 'topiary' | 'gazebo' | 'glasshouse'
+  | 'bench' | 'laundry' | 'trough' | 'sentry' | 'picket' | 'planter';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
 export interface Find { x: number; z: number; yaw: number; by: PropKind }
-export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number }
+export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number; /** Который из домов этого вида, см. houses.json. */ v?: number }
+/** Улица или дорожка внутри города. Езде не мешает и дорогой не считается. */
+export interface Way { town: TownId; w: number; pts: P2[]; walk?: boolean }
 
 /** Лагерь бандитов: развалины, самодельная база или крепость далеко от дороги. */
 export interface Base { /** Лагерь у дороги к тоннелю. Крепостью не становится, чтобы крепости в старых сохранениях остались на местах. */ late?: boolean; x: number; z: number; yaw: number; kind: 'ruins' | 'den' | 'fort'; /** Номер укреплённой базы, от ближней к порту до самой дальней. */ fort?: number; /** Просёлок: первая точка во дворе, последняя на большой дороге. */ lane?: Road }
@@ -84,7 +87,7 @@ export class Terrain {
   /** Клеток и точек по стороне, метров по стороне и до края. */ readonly cells: number; readonly n: number; readonly size: number; readonly half: number; /** Середина и северо-западный угол в общих координатах. */ readonly cx: number; readonly cz: number; readonly x0: number; readonly z0: number;
   readonly lay: Layout; gates: Gate[]; /** Города и приметные места этой локации. */ towns: TownId[]; places: PoiId[]; private spots: Record<string, P2>; private farmland: [number, number, number][];
   heights: Float32Array; /** Насколько земля мокрая, от 0 до 1. */ damp = 0;
-  roads: Road[] = [];
+  roads: Road[] = []; ways: Way[] = [];
   props: Prop[] = []; fields: Field[] = []; river: RoadPoint[] = []; bridges: { x: number; z: number; y: number; yaw: number; width: number }[] = []; wires: number[][] = []; bases: Base[] = []; finds: Find[] = [];
   readonly seed: number;
   private buckets = new Map<number, { road: Road; i: number }[]>(); private wet = new Map<number, RoadPoint[]>();
@@ -277,8 +280,8 @@ export class Terrain {
     return { x: o.x + d.x * max, y: o.y + d.y * max, z: o.z + d.z * max };
   }
 
-  private add(kind: PropKind, x: number, z: number, rot = 0, s = 1, r = 0, tint = 0.5) {
-    this.props.push({ kind, x, z, y: this.height(x, z), rot, s, r, tint });
+  private add(kind: PropKind, x: number, z: number, rot = 0, s = 1, r = 0, tint = 0.5, v?: number) {
+    this.props.push({ kind, x, z, y: this.height(x, z), rot, s, r, tint, ...(v === undefined ? {} : { v }) });
   }
 
   /** Ближе m метров к краю карты или за ним. */
@@ -296,9 +299,10 @@ export class Terrain {
   }
 
   private placeProps(rng: Rng) {
-    this.farms(rng); this.dens(new Rng(this.seed + 19)); this.roadside(rng); this.landmarks(rng); for (const t of this.towns) layTown(this, t, rng, (k, x, z, rot, s, r, tint) => this.add(k, x, z, rot, s, r, tint)); this.forest(new Rng(this.seed + 31));
-    // Лагерный хлам у кривого просёлка мог лечь прямо на дорогу.
-    const free = this.props.filter((p) => { const r = p.r > 0 ? this.nearestRoad(p.x, p.z) : null; return !r || r.d > r.road.width / 2 + Math.min(p.r * p.s, 1.2); }); this.props.length = 0; for (const p of free) this.props.push(p);
+    this.farms(rng); this.dens(new Rng(this.seed + 19)); this.roadside(rng); this.landmarks(rng); for (const t of this.towns) layTown(this, t, new Rng(this.seed + TOWNS[t].x), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v)); this.forest(new Rng(this.seed + 31));
+    // Лагерный хлам у кривого просёлка мог лечь прямо на дорогу. Постройка стоит от большой дороги дальше: об её угол бьётся любой, кто срезал поворот.
+    const wide = new Set<PropKind>(['shed', 'house', 'barn', 'warehouse', 'tank', 'cabin', 'shell', 'lair', 'ruin', 'windpump', 'mill', 'chapel']);
+    const free = this.props.filter((p) => { const r = p.r > 0 ? this.nearestRoad(p.x, p.z) : null; const big = p.r > 0 && wide.has(p.kind) ? this.nearestRoad(p.x, p.z, true) : null; return (!r || r.d > r.road.width / 2 + Math.min(p.r * p.s, 1.2)) && (!big || big.d > big.road.width / 2 + Math.max(p.r * p.s, 3.4) + 1.5); }); this.props.length = 0; for (const p of free) this.props.push(p);
     for (const g of this.gates) this.add('portal', g.x, g.z, g.yaw, 1, 0);
     for (const b of this.bridges) this.props.push({ kind: 'bridge', x: b.x, z: b.z, y: b.y + 0.12, rot: b.yaw, s: b.width / 10, r: 0, tint: 0.6 });
     for (let i = 4; i < this.river.length - 4; i += 1) for (const s of [-1, 1]) if (rng.chance(0.5)) { const p = this.river[i]!, q = this.river[i + 1]!, l = dist2(p, q) || 1, o = s * rng.range(6, 9), x = p.x + ((q.z - p.z) / l) * o, z = p.z - ((q.x - p.x) / l) * o; const r = this.nearestRoad(x, z); if (!r || r.d > r.road.width / 2 + 3) this.add('reeds', x, z, rng.range(0, 6), rng.range(0.8, 1.5), 0, rng.next()); }

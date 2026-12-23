@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { Builder, flat, leafy } from './build';
 import { DESERT, DESERT_FAR } from './desert';
 import { HOUSES } from './houses';
+import { CHURCH, facade } from './facades';
+import { houseOf } from '../sim/data';
 import { C } from './palette';
 import { WOODS, WOODS_FAR } from './woods';
 import { type Prop, type PropKind, type Terrain } from '../sim/terrain';
@@ -75,7 +77,7 @@ const make: Partial<Record<PropKind, () => Builder>> = {
 const LEAFY = new Set<PropKind>(['fir', 'oak', 'pine', 'tree', 'acacia', 'baobab', 'palm']);
 const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring', 'campfire', 'stump', 'pear', 'barrelcactus', 'agave', 'straw', 'drybush', 'skull']);
 /** Мелочь вдали не разглядеть: дальше этих расстояний её нет. */
-const RANGE: Partial<Record<PropKind, number>> = { pear: 230, barrelcactus: 170, agave: 190, straw: 130, drybush: 170, skull: 220, termite: 420, bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, barrels: 260, crates: 280, cross: 220, bones: 160, sign: 260, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520, stump: 200, log: 300, campfire: 170, cairn: 330, boat: 300, cargo: 420, cannon: 260, trolley: 300, topiary: 260, hedge: 420, traction: 380 };
+const RANGE: Partial<Record<PropKind, number>> = { pear: 230, barrelcactus: 170, agave: 190, straw: 130, drybush: 170, skull: 220, termite: 420, bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, barrels: 260, crates: 280, cross: 220, bones: 160, sign: 260, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520, stump: 200, log: 300, campfire: 170, cairn: 330, boat: 300, cargo: 420, cannon: 260, trolley: 300, topiary: 260, bench: 200, laundry: 260, trough: 220, sentry: 300, picket: 300, planter: 200, hedge: 420, traction: 380 };
 /** Издалека дерево это ствол и два объёма. */
 const FAR: Partial<Record<PropKind, () => Builder>> = {
   ...WOODS_FAR, ...DESERT_FAR,
@@ -84,16 +86,17 @@ const FAR: Partial<Record<PropKind, () => Builder>> = {
   rock: () => new Builder().cone(1.5, 1.7, 0, 0.6, 0, 0x7a807b, 5),
 };
 export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; hide: (i: number) => void } {
-  const root = new THREE.Group(), kinds = new Map<PropKind, Prop[]>(), out: Scatter[] = [], q = new THREE.Quaternion(), e = new THREE.Euler();
-  const place: number[] = [], by = new Map<PropKind, Scatter>(); for (const p of t.props) { if (p.kind === 'person') { place.push(0); continue; } /* Людей рисует Folk. */ const l = kinds.get(p.kind); place.push(l?.length ?? 0); if (l) l.push(p); else kinds.set(p.kind, [p]); }
-  for (const [kind, list] of kinds) {
-    const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (FAR[kind]) style.far = FAR[kind]!().geo();
-    const one = new Scatter(root, make[kind]!().geo(), LEAFY.has(kind) ? leafy : flat, list, (i, m, c) => {
+  const root = new THREE.Group(), kinds = new Map<string, Prop[]>(), out: Scatter[] = [], q = new THREE.Quaternion(), e = new THREE.Euler();
+  const place: number[] = [], by = new Map<string, Scatter>(); for (const p of t.props) { if (p.kind === 'person') { place.push(0); continue; } /* Людей рисует Folk. */ const key = p.v === undefined ? p.kind : `${p.kind}:${p.v}`, l = kinds.get(key); place.push(l?.length ?? 0); if (l) l.push(p); else kinds.set(key, [p]); }
+  for (const [key, list] of kinds) {
+    const { kind, v } = list[0]!, house = houseOf(kind, v);
+    const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (house) { style.far = facade(house, true).geo(); style.swap = 30; } else if (FAR[kind]) style.far = FAR[kind]!().geo();
+    const one = new Scatter(root, (house ? facade(house) : kind === 'church' && v !== undefined ? CHURCH[v]!() : make[kind]!()).geo(), LEAFY.has(kind) ? leafy : flat, list, (i, m, c) => {
       const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Посевы двух видов, дома чуть отличаются краской.
-      if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else if (kind === 'terrace') c.setHSL([0.04, 0.08, 0.02, 0.1][Math.floor(p.tint * 3.99)]!, 0.3, 0.72 + (p.tint * 7 % 1) * 0.2); else if (kind === 'falsefront') c.setHSL([0.09, 0.03, 0.12, 0.45][Math.floor(p.tint * 3.99)]!, 0.28, 0.8); else if (kind === 'villa') c.setHSL([0.12, 0.55, 0.02, 0.14][Math.floor(p.tint * 3.99)]!, 0.35, 0.92); else if (kind === 'fir' || kind === 'oak') c.setHSL(0.12 + p.tint * 0.12, 0.16, 0.66 + (p.tint * 5 % 1) * 0.3); else if (kind === 'rock' && t.land === 'high') c.setRGB(1.5, 0.8, 0.5).multiplyScalar(0.7 + p.tint * 0.3); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
-    }, style); out.push(one); by.set(kind, one);
+      if (house || v !== undefined) c.setHSL(0.09, 0.1, 0.86 + (p.tint * 7 % 1) * 0.12); else if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else if (kind === 'fir' || kind === 'oak') c.setHSL(0.12 + p.tint * 0.12, 0.16, 0.66 + (p.tint * 5 % 1) * 0.3); else if (kind === 'rock' && t.land === 'high') c.setRGB(1.5, 0.8, 0.5).multiplyScalar(0.7 + p.tint * 0.3); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
+    }, style); out.push(one); by.set(key, one);
   }
   // Телеграфные провода между столбами.
   const line: number[] = [];
@@ -101,5 +104,5 @@ export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; hi
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(line, 3)); root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2a302f, transparent: true, opacity: 0.55 })));
   // Со сломанным столбом на землю падают и провода.
   const drop = (x: number, z: number) => { const p = g.getAttribute('position') as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - x, p.getZ(i) - z) < 2) p.setY(i, t.height(x, z) + 0.25); p.needsUpdate = true; };
-  return { root, list: out, hide: (i) => { const p = t.props[i]!; by.get(p.kind)!.hide(place[i]!); if (p.kind === 'pole') drop(p.x, p.z); } };
+  return { root, list: out, hide: (i) => { const p = t.props[i]!; by.get(p.v === undefined ? p.kind : `${p.kind}:${p.v}`)!.hide(place[i]!); if (p.kind === 'pole') drop(p.x, p.z); } };
 }

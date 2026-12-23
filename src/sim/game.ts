@@ -1,6 +1,6 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { BOSSES, CFG, famOf, models, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, SKILLS, TOWNS, WEAPONS, WHEELS, keys, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
+import { BOSSES, CFG, famOf, models, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, SKILLS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
@@ -65,6 +65,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
   saguaro: (s) => [0.55 * s, 4, 0.55 * s], acacia: (s) => [0.45 * s, 3, 0.45 * s], baobab: (s) => [2 * s, 5, 2 * s], palm: (s) => [0.35 * s, 4, 0.35 * s], termite: (s) => [1 * s, 1.8 * s, 1 * s], hoodoo: (s) => [2.4 * s, 5 * s, 2.4 * s],
   terrace: () => [3.95, 5, 3.6], clocktower: () => [2.6, 9, 2.6], cargo: () => [2.4, 1.9, 1.3], boat: () => [1.1, 0.9, 2.9], falsefront: () => [3.9, 3, 4.6], pumpjack: () => [1.1, 2.5, 3.5], cottage: () => [3.8, 3.4, 3.2], barrack: () => [7.6, 2.8, 3.6], rampart: () => [6.1, 2.9, 1.2], bastion: () => [3.8, 5, 3.8], cannon: () => [0.9, 0.8, 1.6],
   adobe: (s) => [3.9 * s, 3, 3.3 * s], smelter: () => [7.6, 4, 4], slag: (s) => [4 * s, 1.8, 3.2 * s], trolley: () => [0.8, 0.9, 3.6], villa: () => [4.2, 4, 3.4], gazebo: () => [3.2, 2.6, 3.2], glasshouse: () => [6.1, 2.5, 3.1],
+  bench: () => [0.9, 0.5, 0.35], trough: () => [1.1, 0.5, 0.45], sentry: () => [0.7, 1.3, 0.7], planter: () => [0.7, 0.5, 0.7],
   shell: () => [4.6, 2.2, 2.9], lair: () => [4.8, 2.1, 3.3], palisade: () => [3.4, 1.5, 0.3], lookout: () => [1.4, 4, 1.4],
   hulk: () => [0.95, 0.8, 1.9], minehead: () => [3, 5, 3], face: () => [0.9, 2, 0.8], wreckship: () => [15, 5, 4.4], station: () => [2.4, 2, 2.4], circus: () => [7, 4, 7], wagon: () => [1.7, 2, 7], cabin: () => [3, 2, 2.6], mast: () => [0.9, 9, 0.9], steamtank: () => [2, 1.7, 3.4], stone: () => [0.4, 0.4, 0.4],
 };
@@ -135,7 +136,7 @@ export class Game {
     for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) { const a = j * N + i; idx.set([a, a + N, a + N + 1, a, a + N + 1, a + 1], n); n += 6; }
     this.world.createCollider(A.ColliderDesc.trimesh(verts, idx).setFriction(0.6));
     for (let k = 0; k < t.props.length; k++) {
-      const p = t.props[k]!, f = SOLID[p.kind]; if (!f) { this.brittle.add(k, p); continue; }
+      const p = t.props[k]!, h = houseOf(p.kind, p.v), f = h ? (s: number): [number, number, number] => [(h.w / 2) * s, Math.min(6.5, (h.n * h.f) / 2 + 0.6), (h.d / 2) * s] : SOLID[p.kind]; if (!f) { this.brittle.add(k, p); continue; }
       const [a, b, c] = f(p.s);
       this.brittle.add(k, p, this.world.createCollider(A.ColliderDesc.cuboid(a, b, c).setTranslation(p.x, p.y + b - 0.3, p.z).setRotation(yawQuat(p.rot)).setFriction(0.2)));
     }

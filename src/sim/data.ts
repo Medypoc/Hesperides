@@ -35,6 +35,7 @@ import wilds from '../data/wilds.json';
 import chatter from '../data/chatter.json';
 import epilogue from '../data/epilogue.json';
 import config from '../data/config.json';
+import houses from '../data/houses.json';
 
 import type { ItemId, Size } from './trunk';
 export type { ItemId };
@@ -139,6 +140,11 @@ export const EMBLEMS = style.emblems, TROPHIES = style.trophies;
 export const TOWNS = towns;
 export const POIS = pois as unknown as Record<PoiId, Poi>;
 export const CFG = config;
+/** Дом города: ширина, глубина и этажи в метрах, остальное внешность, её рисует src/render/facades.ts. */
+export interface House { w: number; d: number; n: number; f: number; wall: string; /** Другой первый этаж. */ base?: string; trim: string; shut?: string; top: string; roof: 'gable' | 'front' | 'hip' | 'mansard' | 'gambrel' | 'shed' | 'round' | 'false' | 'step' | 'flat' | 'deck' | 'dome'; win: 'tall' | 'square' | 'arch' | 'wide' | 'small' | 'shutter'; door: [kind: 'plain' | 'canopy' | 'arch' | 'double' | 'shop' | 'gate' | 'portico', at: number, color: string]; x: string[] }
+export type HouseKind = keyof typeof houses;
+export const HOUSES = houses as unknown as Record<HouseKind, House[]>;
+export const houseOf = (kind: string, v?: number): House | undefined => (v === undefined ? undefined : HOUSES[kind as HouseKind]?.[v]);
 export type FactionId = keyof typeof factions;
 export type CharId = keyof typeof characters;
 export type QuestId = keyof typeof quests;

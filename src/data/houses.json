@@ -1,0 +1,60 @@
+{
+  "terrace": [
+    {"w": 5.8, "d": 8, "n": 4, "f": 3, "wall": "#b4563f", "trim": "#efe6d2", "roof": "step", "top": "#4d565e", "win": "tall", "door": ["arch", -1.5, "#2f5866"], "x": ["beam", "band", "boxes"]},
+    {"w": 8, "d": 7, "n": 2, "f": 3.3, "wall": "#c06a4c", "trim": "#efe6d2", "roof": "gable", "top": "#59646c", "win": "square", "door": ["canopy", -2.4, "#d8a02c"], "x": ["chimney:3", "chimney:-3", "boxes"]},
+    {"w": 10.6, "d": 8.4, "n": 3, "f": 3.3, "wall": "#ecdcb6", "base": "#7d8f8a", "trim": "#fbf5e6", "roof": "mansard", "top": "#55616b", "win": "tall", "door": ["shop", 0, "#2f7391"], "x": ["dormer:3", "chimney:4", "awning:#c2462f", "band"]},
+    {"w": 6.4, "d": 7.4, "n": 3, "f": 2.9, "wall": "#7fa9b6", "trim": "#f4eee0", "roof": "front", "top": "#a5523c", "win": "shutter", "shut": "#2f5866", "door": ["plain", 1.6, "#8a3b2e"], "x": ["siding", "lamp"]},
+    {"w": 9.6, "d": 9, "n": 2, "f": 3.6, "wall": "#dda85a", "base": "#a3684a", "trim": "#fbf0d8", "roof": "hip", "top": "#8a4a38", "win": "arch", "door": ["double", 1, "#3f5a4c"], "x": ["turret", "sign:#2f5866", "chimney:3"]},
+    {"w": 7.4, "d": 7.6, "n": 3, "f": 3.4, "wall": "#8d6256", "trim": "#d8cdb6", "roof": "flat", "top": "#6d675e", "win": "wide", "door": ["shop", 0, "#4a3a30"], "x": ["tank", "ladder", "pilaster"]},
+    {"w": 12, "d": 8.6, "n": 2, "f": 3.4, "wall": "#a85a44", "trim": "#cbbfa6", "roof": "round", "top": "#7d8f94", "win": "arch", "door": ["gate", 0, "#3f7a78"], "x": ["beam", "sign:#e6dfcc", "pilaster"]},
+    {"w": 5.4, "d": 6.6, "n": 2, "f": 3, "wall": "#e0a79a", "trim": "#fbf3ea", "roof": "gable", "top": "#6b5a5e", "win": "square", "door": ["plain", 1.3, "#5b874c"], "x": ["bay:-1.2", "chimney:2", "boxes"]},
+    {"w": 9, "d": 8, "n": 4, "f": 3.1, "wall": "#9db09a", "base": "#cbbfa6", "trim": "#f4eee0", "roof": "hip", "top": "#4f5a63", "win": "tall", "door": ["arch", 0, "#7c2c20"], "x": ["balcony:0", "chimney:-3", "chimney:3", "band"]}
+  ],
+  "falsefront": [
+    {"w": 7.6, "d": 8, "n": 1, "f": 3.8, "wall": "#b8945f", "trim": "#7a5a3a", "roof": "false", "top": "#7d6a52", "win": "wide", "door": ["double", 0, "#5b3b28"], "x": ["porch", "siding", "sign:#5a3f2a"]},
+    {"w": 10, "d": 9, "n": 2, "f": 3.2, "wall": "#e2d8bd", "trim": "#8a6a48", "roof": "false", "top": "#6d5a48", "win": "tall", "door": ["double", 0, "#8a3b2e"], "x": ["porch", "siding", "balcony:0", "sign:#2f5866"]},
+    {"w": 6, "d": 8.6, "n": 1, "f": 3.2, "wall": "#8f6f4c", "trim": "#c9ab7a", "roof": "front", "top": "#a0604a", "win": "square", "door": ["plain", 1.2, "#3f7a78"], "x": ["porch", "siding", "chimney:-2"]},
+    {"w": 11.4, "d": 9.4, "n": 2, "f": 3, "wall": "#b0533d", "trim": "#f0e6d0", "roof": "gambrel", "top": "#6d6a64", "win": "square", "door": ["gate", 0, "#7a3528"], "x": ["beam", "siding"]},
+    {"w": 6.6, "d": 7, "n": 2, "f": 3, "wall": "#7f9a86", "trim": "#e8dfc6", "roof": "shed", "top": "#8a5a42", "win": "shutter", "shut": "#4d5f4c", "door": ["canopy", -1.6, "#c08a3a"], "x": ["siding", "pipe", "stair"]},
+    {"w": 8.6, "d": 7.4, "n": 1, "f": 3.4, "wall": "#d9b04e", "trim": "#6d5133", "roof": "false", "top": "#7d6a52", "win": "wide", "door": ["shop", 0, "#6d3a28"], "x": ["porch", "awning:#e6dfcc", "sign:#7c2c20"]},
+    {"w": 5.6, "d": 6.2, "n": 1, "f": 3, "wall": "#a39a86", "trim": "#5d5040", "roof": "gable", "top": "#8b8f8a", "win": "square", "door": ["plain", -1.2, "#4a5a60"], "x": ["pipe", "barrels", "chimney:2"]},
+    {"w": 7.4, "d": 8.4, "n": 2, "f": 3.3, "wall": "#6f8b9a", "trim": "#eee3c8", "roof": "step", "top": "#5d5a56", "win": "arch", "door": ["double", 0, "#b98d3e"], "x": ["pilaster", "sign:#e6dfcc", "lamp"]},
+    {"w": 9.2, "d": 6.6, "n": 1, "f": 3.6, "wall": "#c58f6a", "trim": "#5c4433", "roof": "shed", "top": "#7c8a86", "win": "small", "door": ["gate", 1.6, "#56636a"], "x": ["tank", "siding", "barrels"]}
+  ],
+  "cottage": [
+    {"w": 7.2, "d": 6, "n": 1, "f": 3.2, "wall": "#aeada4", "trim": "#efe9da", "roof": "gable", "top": "#56616b", "win": "square", "door": ["canopy", 0, "#8a3a2e"], "x": ["quoin", "chimney:-3", "bush"]},
+    {"w": 8.4, "d": 7, "n": 2, "f": 3, "wall": "#ece5d2", "base": "#a8a69c", "trim": "#5a4030", "roof": "front", "top": "#7a4a3a", "win": "small", "door": ["plain", -1.8, "#4a3426"], "x": ["timber", "chimney:3"]},
+    {"w": 9.6, "d": 7.6, "n": 3, "f": 3.1, "wall": "#b0644e", "trim": "#f4eee0", "roof": "hip", "top": "#4b555e", "win": "tall", "door": ["portico", 0, "#24474a"], "x": ["quoin", "chimney:-3.6", "chimney:3.6", "band"]},
+    {"w": 5.6, "d": 6.4, "n": 2, "f": 2.9, "wall": "#8f9490", "trim": "#dcd5c4", "roof": "gable", "top": "#7d4a3a", "win": "shutter", "shut": "#2f4a7c", "door": ["plain", 1.4, "#2f4a7c"], "x": ["chimney:-2", "boxes"]},
+    {"w": 11.6, "d": 7.4, "n": 2, "f": 3.4, "wall": "#d9d0b8", "trim": "#fbf6ea", "roof": "flat", "top": "#8a8a82", "win": "tall", "door": ["portico", 0, "#7c2c20"], "x": ["pilaster", "band", "flag:#2f4a7c", "chimney:4.4"]},
+    {"w": 6.8, "d": 9, "n": 1, "f": 3.6, "wall": "#c9b48c", "trim": "#7a6248", "roof": "front", "top": "#50695f", "win": "arch", "door": ["arch", 0, "#50695f"], "x": ["quoin", "vane", "bush"]},
+    {"w": 8, "d": 6.6, "n": 2, "f": 3.1, "wall": "#7f8a94", "trim": "#e6e0d0", "roof": "mansard", "top": "#8a3f34", "win": "wide", "door": ["shop", 0, "#8a3a2e"], "x": ["dormer:2", "sign:#8a3a2e", "awning:#2f4a7c"]},
+    {"w": 6.2, "d": 6, "n": 3, "f": 2.9, "wall": "#ddd6c6", "base": "#8f8f88", "trim": "#5a4030", "roof": "hip", "top": "#5f5a66", "win": "small", "door": ["plain", 1.4, "#b98d3e"], "x": ["timber", "bay:-1.3", "chimney:2"]}
+  ],
+  "adobe": [
+    {"w": 7.6, "d": 6.4, "n": 1, "f": 3.6, "wall": "#c8764f", "trim": "#a35536", "roof": "deck", "top": "#d99a70", "win": "small", "door": ["plain", 1, "#3f8a88"], "x": ["beams", "loft:-1.4", "ladder"]},
+    {"w": 5.6, "d": 6, "n": 2, "f": 3.2, "wall": "#ecdcc0", "trim": "#8a5a42", "roof": "dome", "top": "#4f9a94", "win": "arch", "door": ["arch", 0, "#4a3426"], "x": ["beams"]},
+    {"w": 9.4, "d": 7, "n": 2, "f": 3.2, "wall": "#dc9a5c", "trim": "#8a4a30", "roof": "deck", "top": "#c98a58", "win": "arch", "door": ["arch", -2, "#2f6a72"], "x": ["stair", "beams", "awning:#e6dfcc", "pots"]},
+    {"w": 5, "d": 5, "n": 1, "f": 3.2, "wall": "#b0573a", "trim": "#7c3c28", "roof": "flat", "top": "#9a4a32", "win": "small", "door": ["plain", 0.9, "#d8a02c"], "x": ["beams", "pots"]},
+    {"w": 6.4, "d": 7.4, "n": 3, "f": 3, "wall": "#d88a74", "trim": "#f0dfc4", "roof": "deck", "top": "#b8674c", "win": "shutter", "shut": "#3f7a78", "door": ["arch", 1.4, "#3f7a78"], "x": ["beams", "balcony:-1.2", "laundry"]},
+    {"w": 8.4, "d": 6, "n": 1, "f": 3.4, "wall": "#e4c48c", "trim": "#a06a42", "roof": "shed", "top": "#8a9a94", "win": "wide", "door": ["shop", 0, "#7c2c20"], "x": ["awning:#3f8a88", "tank", "pots"]},
+    {"w": 6.8, "d": 6.6, "n": 2, "f": 3.1, "wall": "#a8482f", "base": "#d9b48c", "trim": "#e8cfa6", "roof": "step", "top": "#7c3c28", "win": "arch", "door": ["double", 0, "#4a3426"], "x": ["beams", "sign:#d9b48c", "lamp"]},
+    {"w": 7.2, "d": 7.2, "n": 1, "f": 3.8, "wall": "#cfa88a", "trim": "#8a5a42", "roof": "round", "top": "#b0603c", "win": "small", "door": ["gate", 0, "#56636a"], "x": ["pipe", "chimney:2.4", "barrels"]}
+  ],
+  "villa": [
+    {"w": 8, "d": 6.4, "n": 2, "f": 3.1, "wall": "#f6f0e2", "trim": "#a9cbb0", "roof": "gable", "top": "#46806e", "win": "shutter", "shut": "#46806e", "door": ["plain", 0, "#c2462f"], "x": ["porch", "siding", "chimney:3"]},
+    {"w": 10, "d": 7.4, "n": 2, "f": 3.3, "wall": "#f2dfa8", "trim": "#fffaf0", "roof": "hip", "top": "#6b7f8a", "win": "tall", "door": ["portico", 0, "#2f5866"], "x": ["chimney:3.6", "band", "bush", "cupola"]},
+    {"w": 7, "d": 7.6, "n": 2, "f": 3, "wall": "#b7d3dc", "trim": "#ffffff", "roof": "front", "top": "#5a6f86", "win": "square", "door": ["canopy", 1.6, "#d8a02c"], "x": ["siding", "bay:-1.6", "boxes"]},
+    {"w": 9, "d": 7, "n": 3, "f": 2.9, "wall": "#ead0c8", "trim": "#fffaf0", "roof": "mansard", "top": "#8a5a62", "win": "arch", "door": ["double", 0, "#7c2c40"], "x": ["porch", "turret", "dormer:2"]},
+    {"w": 11.4, "d": 7, "n": 1, "f": 3.4, "wall": "#fbf8ee", "trim": "#8fb39a", "roof": "hip", "top": "#b0603c", "win": "wide", "door": ["double", 1.2, "#46806e"], "x": ["porch", "chimney:-4", "bush"]},
+    {"w": 8.4, "d": 8, "n": 2, "f": 3, "wall": "#c3d8b8", "trim": "#fdfaf0", "roof": "gambrel", "top": "#5f6b72", "win": "square", "door": ["canopy", -2, "#f4eee0"], "x": ["siding", "boxes", "vane"]},
+    {"w": 6.4, "d": 6.4, "n": 3, "f": 3, "wall": "#fdfaf2", "trim": "#d8c08a", "roof": "flat", "top": "#cfc6b0", "win": "tall", "door": ["arch", 0, "#b98d3e"], "x": ["balcony:0", "pilaster", "cupola", "band"]}
+  ],
+  "saloon": [
+    {"w": 11.6, "d": 8.4, "n": 2, "f": 3.6, "wall": "#8f4636", "base": "#2f5866", "trim": "#f0e2c0", "roof": "mansard", "top": "#4d565e", "win": "arch", "door": ["double", 0, "#d8a02c"], "x": ["dormer:3", "chimney:4.6", "bar:#17393d", "awning:#d8a02c", "band"]},
+    {"w": 12, "d": 9, "n": 2, "f": 3.4, "wall": "#c9a468", "trim": "#7c3528", "roof": "false", "top": "#6d5a48", "win": "tall", "door": ["double", 0, "#7c3528"], "x": ["porch", "siding", "balcony:0", "bar:#7c3528"]},
+    {"w": 11.6, "d": 8.4, "n": 2, "f": 3.2, "wall": "#f0e8d6", "base": "#8f8f88", "trim": "#4a3426", "roof": "gable", "top": "#59463c", "win": "small", "door": ["canopy", 0, "#2f4a7c"], "x": ["timber", "chimney:-4.6", "chimney:4.6", "bar:#2f4a7c", "lamp"]},
+    {"w": 11.6, "d": 8.4, "n": 1, "f": 4.4, "wall": "#e0b486", "trim": "#8a4a30", "roof": "step", "top": "#a35536", "win": "arch", "door": ["arch", 0, "#2f6a72"], "x": ["beams", "awning:#c2462f", "bar:#2f6a72", "loft:2", "pots"]},
+    {"w": 12, "d": 8.4, "n": 2, "f": 3.4, "wall": "#fbf6ea", "trim": "#46806e", "roof": "hip", "top": "#46806e", "win": "tall", "door": ["portico", 0, "#46806e"], "x": ["cupola", "bar:#46806e", "chimney:4.4", "band", "bush"]}
+  ]
+}
