@@ -119,7 +119,7 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   b.seenAt = undefined;
   const flank = (r: number, turn: number) => ({ x: foe.pos.x + foe.vel.x * 0.7 + Math.sin(away + b.orbit * turn) * r, z: foe.pos.z + foe.vel.z * 0.7 + Math.cos(away + b.orbit * turn) * r });
   if (role === 'ram' && kind === 'bull') {
-    // «Бык» держит к врагу лоб и время от времени идёт на таран.
+    // «Буллок» держит к врагу лоб и время от времени идёт на таран.
     b.charge -= dt;
     if (b.charge < -5 && d < 48) b.charge = 3.2;
     if (b.charge > 0) c = steerTo(g, v, b, foe.pos.x + foe.vel.x * 0.5, foe.pos.z + foe.vel.z * 0.5, 40, dt);
@@ -133,7 +133,7 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     if (g.rng.chance(dt * 0.1)) b.orbit *= -1; const p = d > 72 ? foe.pos : flank(56, d < 40 ? 0.35 : 0.6); c = steerTo(g, v, b, p.x, p.z, d < 40 || d > 72 ? 32 : 10, dt);
     c.device = b.mines > 0 && v.state.gadget === 'smoke' && v.state.hp < v.spec.hp * 0.6 && d < 50;
   } else if (role === 'mine') {
-    // «Крот» обгоняет, подрезает и сыплет мины или масло перед носом.
+    // «Диггер» обгоняет, подрезает и сыплет мины или масло перед носом.
     const s = Math.max(Math.hypot(foe.vel.x, foe.vel.z), 6), fx = foe.vel.x / s, fz = foe.vel.z / s;
     const ahead = d < 14 ? 60 : 24;
     c = steerTo(g, v, b, foe.pos.x + fx * ahead + fz * 4 * b.orbit, foe.pos.z + fz * ahead - fx * 4 * b.orbit, 40, dt);

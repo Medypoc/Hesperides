@@ -1,8 +1,8 @@
-/** Арена «Улья»: двор можно осмотреть заранее, бой начинает только задание, босса можно победить на обычной машине четвёртого уровня. */
+/** Арена «Хорнета»: двор можно осмотреть заранее, бой начинает только задание, босса можно победить на обычной машине четвёртого уровня. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
-import { type GunId } from '../src/sim/data';
+import { BOSSES, type GunId } from '../src/sim/data';
 import { ARENAS, covers, postOf } from '../src/sim/arenas';
 import { newBrain, steerTo } from '../src/sim/ai';
 import { loadGame, newGame, newVehicle, opened, type GameState } from '../src/sim/state';
@@ -16,8 +16,8 @@ const run = (g: Game, sec: number) => { for (let i = 0; i < sec * 60; i++) g.ste
 const call = (s: GameState) => { s.quests.passage = { stage: 0, n: 0 }; return s; };
 
 /** Кружит по двору и стреляет в части по очереди с ошибкой прицела, как бот. */
-function duel(guns: GunId[], kind: 'light' | 'medium', sec = 400) {
-  const g = make(call(start(guns, kind))); const T = g.terrain; g.player.place(A.x - 50, A.z + 4, 1.5, T); run(g, 0.5); const full = g.player.spec.hp; let got = 0, t = 0; const b = newBrain('travel');
+function duel(guns: GunId[], kind: 'light' | 'medium', sec = 400, A = ARENAS[0]!, level = 4) {
+  const id = A.boss, s0 = start(guns, kind); s0.level = level; s0.quests[BOSSES[id].quest!] = { stage: 0, n: 0 }; const g = make(s0); const T = g.terrain; g.player.place(A.x - 50, A.z + 4, 1.5, T); run(g, 0.5); const full = g.player.spec.hp; let got = 0, t = 0; const b = newBrain('travel');
   for (; t < sec * 60 && !g.giants.done(id); t++) {
     if (g.mode === 'dialog') { g.answer(0); continue; } if (g.mode === 'loot') { g.closeLoot(); continue; }
     g.player.state.hp = full; Object.assign(g.player.state.parts, { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }); const v = g.giants.cars(id)[0]?.v, wasp = g.npcs.find((n) => n.brain.tag === 'wasp' && dist2(n.v.pos, g.player.pos) < 45)?.v; if (!v) { g.step(idle()); continue; }
@@ -36,12 +36,12 @@ describe('арена у тоннеля', () => {
   });
   it('до задания двор пуст, его можно осмотреть', () => {
     const g = make(start()); g.player.place(A.x, A.z, 1, g.terrain); run(g, 1); expect(g.giants.cars(id)).toHaveLength(0); expect(g.giants.known(id)).toBe(false); expect(g.mode).toBe('drive');
-    g.quests.visit('yard'); expect(g.dialog!.text).toContain('каменные блоки'); g.answer(0); g.state.quests.passage = { stage: 0, n: 0 }; g.quests.visit('yard'); expect(g.dialog!.text).toContain('стоит «Улей»');
+    g.quests.visit('yard'); expect(g.dialog!.text).toContain('каменные блоки'); g.answer(0); g.state.quests.passage = { stage: 0, n: 0 }; g.quests.visit('yard'); expect(g.dialog!.text).toContain('стоит «Хорнет»');
   });
   it('перед боем разговор, бой можно отложить', () => {
     const g = make(call(start())); g.player.place(A.x - 100, A.z + 25, 1.5, g.terrain); run(g, 1); expect(g.giants.cars(id)).toHaveLength(1); expect(g.mode).toBe('drive'); expect(g.giants.awake).toBeNull(); expect(dist2(g.giants.where(id), P)).toBeLessThan(2);
     const talk = (what: string) => { for (let k = 0; g.dialog && k < 40; k++) { const o = g.dialog.options, i = o.findIndex((x) => x.label.includes(what)), s = o.findIndex((x) => x.kind === 'skip'); g.answer(i >= 0 ? i : s >= 0 ? s : o.length - 1); } };
-    const enter = () => { g.player.place(A.x - 62, A.z + 4, 1.5, g.terrain); run(g, 0.4); }; enter(); expect(g.dialog?.title).toBe('«Улей»'); talk('Отъехать'); expect(g.mode).toBe('drive'); run(g, 3); expect(g.dialog).toBeNull(); expect(g.giants.awake).toBeNull();
+    const enter = () => { g.player.place(A.x - 62, A.z + 4, 1.5, g.terrain); run(g, 0.4); }; enter(); expect(g.dialog?.title).toBe('«Хорнет»'); talk('Отъехать'); expect(g.mode).toBe('drive'); run(g, 3); expect(g.dialog).toBeNull(); expect(g.giants.awake).toBeNull();
     g.player.place(1200, -864, 1.5, g.terrain); run(g, 0.4); enter(); expect(g.dialog).toBeTruthy(); talk('силой'); run(g, 0.2); expect(g.giants.awake).toBe(id);
     // После поражения второй раз не уговаривают.
     g.giants.awake = null; run(g, 0.4); expect(g.dialog).toBeNull(); expect(g.giants.awake).toBe(id);
@@ -50,11 +50,21 @@ describe('арена у тоннеля', () => {
     const g = make(call(start())), v = () => g.giants.cars(id)[0]!.v, c = covers(g.terrain, A).find((p) => p.kind === 'blocks' && p.x < A.x - 30)!; g.state.marks.push('met:hive'); g.player.place(A.x - 50, A.z, 1.5, g.terrain); run(g, 0.5);
     const a = Math.atan2(c.x - v().pos.x, c.z - v().pos.z); g.player.place(c.x + Math.sin(a) * 5.5, c.z + Math.cos(a) * 5.5, a + 1.57, g.terrain); g.drain(); let shots = 0, got = 0; for (let i = 0; i < 8 * 60; i++) { g.step({ ...idle(), handbrake: true }); for (const e of g.drain()) { if (e.type === 'shot') shots++; if (e.type === 'hit' && e.own) got++; } } expect(shots).toBeGreaterThan(8); expect(got).toBeLessThan(shots * 0.25);
   });
-  it('«Улья» побеждает обычная машина четвёртого уровня', () => {
+  it('«Хорнета» побеждает обычная машина четвёртого уровня', () => {
     for (const [l, k, sec, hulls] of [[['lewis'], 'light', 200, 4.5], [['hmg', 'cannon'], 'medium', 140, 1]] as [GunId[], 'light' | 'medium', number, number][]) { const r = duel(l, k, 300); console.log(k, l.join('+'), r.done, r.sec.toFixed(0), 'с, получено корпусов', r.taken.toFixed(2)); expect(r.done).toBe(true); expect(r.sec).toBeGreaterThan(40); expect(r.sec).toBeLessThan(sec); expect(r.taken).toBeLessThan(hulls); const s = r.g.state; run(r.g, 0.5); expect(s.quests.passage!.stage).toBe(1); expect(opened(s)).toBe(false); expect(s.marks).toContain('boss:hive'); expect(r.g.giants.cars(id)).toHaveLength(0); }
   }, 60000);
-  it('старые сохранения: побеждённый раньше «Улей» пропускает, а в пройденной главе он первым не нападает', () => {
+  it('старые сохранения: побеждённый раньше «Хорнет» пропускает, а в пройденной главе он первым не нападает', () => {
     const a = call(start()); a.marks.push('boss:hive'); const g = make(loadGame(JSON.parse(JSON.stringify(a)))!); run(g, 0.3); expect(g.state.quests.passage!.stage).toBe(1);
     const b = start(); b.level = 11; b.quests.passage = { stage: 3, n: 0, done: true }; const h = make(loadGame(JSON.parse(JSON.stringify(b)))!); h.player.place(A.x - 40, A.z + 2, 1.5, h.terrain); run(h, 3); expect(h.giants.cars(id)).toHaveLength(1); expect(h.giants.awake).toBeNull(); const v = h.giants.cars(id)[0]!.v; h.wound(v, 20, 'front', { x: 0, y: 0, z: 0 }, 1, h.player, v.pos); expect(h.giants.awake).toBe(id);
   });
+});
+describe('карьер «Олд Моби»', () => {
+  const B = ARENAS[1]!;
+  it('карьер ровный, укрытия на месте, без задания босса нет', () => {
+    const g = make({ ...start(), level: 9 }), T = g.terrain; expect(covers(T, B).filter((p) => p.kind === 'blocks' || p.kind === 'spoil')).toHaveLength(9); g.player.place(B.x, B.z, 1, T); run(g, 1); expect(g.giants.known('whale')).toBe(false); expect(g.giants.cars('whale')).toHaveLength(0);
+    for (let a = 0; a < 6.28; a += 0.3) for (const r of [20, 40, 58]) { const x = B.x + Math.cos(a) * r, z = B.z + Math.sin(a) * r; expect(Math.hypot(T.height(x + 3, z) - T.height(x - 3, z), T.height(x, z + 3) - T.height(x, z - 3)) / 6, `${a} ${r}`).toBeLessThan(0.3); }
+  });
+  it('«Олд Моби» сильнее «Хорнета», но грузовик с двумя орудиями его побеждает', () => {
+    for (const [l, k, lv] of [[['hmg', 'cannon'], 'medium', 6], [['lewis'], 'light', 6]] as [GunId[], 'light' | 'medium', number][]) { const r = duel(l, k, 400, B, lv); console.log('кит', k, l.join('+'), r.done, r.sec.toFixed(0), 'с, получено корпусов', r.taken.toFixed(2)); if (k === 'light') continue; expect(r.done).toBe(true); expect(r.taken).toBeGreaterThan(0.4); expect(r.taken).toBeLessThan(1.6); run(r.g, 0.5); expect(r.g.state.quests.whale!.stage).toBe(1); }
+  }, 60000);
 });

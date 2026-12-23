@@ -8,7 +8,7 @@ import type { Look } from './vehicles';
 
 
 
-// ---------- «Кузнечик»: рама, высокая посадка, длинные крылья ----------
+// ---------- «Хоппер»: рама, высокая посадка, длинные крылья ----------
 const lightFrame: Part = (b, { hw, hd, Y, d, look, dark }) => {
   const s = VEHICLES.light, wy = Y(-0.08), R = s.wheelRadius + 0.2, z = s.wheelbase, x = s.track;
   for (const k of [-1, 1]) {
@@ -82,7 +82,7 @@ const lightBeds: Record<string, Part> = {
   },
 };
 
-// ---------- «Мул»: паровой тягач ----------
+// ---------- «Хаулер»: паровой тягач ----------
 const mediumFrame: Part = (b, { hw, hd, Y, d, look, dark }) => {
   const s = VEHICLES.medium, wy = Y(-0.08), R = s.wheelRadius + 0.24, z = s.wheelbase, x = s.track;
   for (const k of [-1, 1]) {
@@ -148,7 +148,7 @@ const mediumBeds: Record<string, Part> = {
   },
 };
 
-// ---------- «Стрекоза»: трубы, сиденье и мотор ----------
+// ---------- «Дрэгонфлай»: трубы, сиденье и мотор ----------
 const buggyFrame: Part = (b, { hd, Y, look, main }) => {
   const s = VEHICLES.buggy, wy = Y(-0.08), z = s.wheelbase, x = s.track;
   for (const k of [-1, 1]) {

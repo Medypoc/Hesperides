@@ -19,7 +19,7 @@ export interface VehicleState {
   ammo: Record<AmmoId, number>; upgrades: Record<UpgradeId, number>; kit: Kit;
 }
 export type ContractType = 'delivery' | 'express' | 'hunt' | 'salvage' | 'duty' | 'smuggle' | 'raid';
-export interface QuestState { stage: number; n: number; ask?: boolean; done?: boolean; timer?: number }
+export interface QuestState { stage: number; n: number; ask?: boolean; done?: boolean; timer?: number; /** Какие точки этапа `shots` уже сняты. */ shot?: number[] }
 export interface Contract {
   id: number; type: ContractType; from: TownId; to: TownId; title: string; text: string;
   /** Ящик, который едет в багажнике. Без него работа груза не требует. */ item?: ItemId; pay: number; xp: number; timeLeft?: number; need?: number; progress?: number; lost?: boolean; giver?: CharId; faction?: FactionId; /** На какой машине берут. */ cls?: 'light' | 'heavy'; /** Куда заехать по дороге. Без отметки груз не примут. */ via?: PoiId; seen?: boolean;
@@ -29,7 +29,7 @@ export interface CargoPile { x: number; z: number; items: Item[]; hours: number 
 export interface RivalState { met: number; beat: number; lost: number; day: number }
 export interface GameState {
   version: number; seed: number; money: number;
-  day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; paints: PaintId[];
+  day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Черты, которые игрок выключил. */ muted: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; paints: PaintId[];
   rep: Record<FactionId, number>;
   garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на оба города. */ stash: Item[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; apples: number;
   contracts: Contract[]; offers: Record<TownId, Contract[]>; offersDay: number; nextId: number;
@@ -52,7 +52,7 @@ export function newGame(seed: number): GameState {
   car.ammo.mg = 200; car.fuel = 16; car.hp = 176;
   return {
     version: SAVE_VERSION, seed, money: CFG.startMoney,
-    day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
+    day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], muted: [], found: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
     pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, high: false, rush: true, seen: {}, drove: [], news: [], orders: {}, rare: {}, arms: {},
@@ -84,9 +84,11 @@ export function loadGame(raw: unknown): GameState | null {
   // Долг и заём убрали в 1.8, а главную историю переписали: прежние главы закрыты, новая начинается с первой.
   for (const k of HUSHED) delete (s.tales as Record<string, unknown> | undefined)?.[k];
   for (const k of GONE) delete (s as unknown as Record<string, unknown>)[k]; s.traits = (s.traits ?? []).filter((t) => t in TRAITS);
-  s.quests = Object.fromEntries(Object.entries(s.quests ?? {}).filter(([k, q]) => k in QUESTS && q && (q.done || q.stage < QUESTS[k as QuestId].stages.length))); s.trunk = s.trunk.filter((i) => !i.quest || s.quests[i.quest as QuestId]); if (s.ending && !(s.ending in EPILOGUE.endings)) s.ending = null;
+  s.quests = Object.fromEntries(Object.entries(s.quests ?? {}).filter(([k, q]) => k in QUESTS && q && (q.done || k === 'photos' || q.stage < QUESTS[k as QuestId].stages.length))); s.trunk = s.trunk.filter((i) => !i.quest || s.quests[i.quest as QuestId]); if (s.ending && !(s.ending in EPILOGUE.endings)) s.ending = null;
   // Сохранение старше нового сюжета: история начинается сначала, и её прежние отметки убирают, иначе нужных людей не будет в городе.
   if (!s.quests.grave) { const old = new Set(['doe:gone', 'grist:shut', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).map((c) => c.mark)]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
+  // До 0.20.2 снимки для журнала делали по порядку, каждый своим этапом.
+  const P = s.quests.photos; if (P && !P.done && !P.shot) { P.shot = [0, 1, 2].slice(0, P.stage); P.stage = P.stage > 2 ? 1 : 0; }
   if (!s.seen) { s.seen = {}; s.drove = visited({ ...base, ...s }) ? ['home', 'high'] : ['home']; }
   return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats }, offers: { ...base.offers, ...s.offers }, market: { ...base.market, ...s.market } };
 }
@@ -120,7 +122,7 @@ export function has(s: { skills: Record<SkillId, number>; picks: string[] }, id:
 export type Perks = (id: string) => boolean;
 export const perks = (s: GameState): Perks => (id) => has(s, id);
 /** Сумма плюсов и минусов черт характера и помощи стрелка. */
-export const trait = (s: GameState, key: string) => s.traits.reduce((n, t) => n + (TRAITS[t].fx[key] ?? 0), s.gunner ? GUNNERS[s.gunner].fx[key] ?? 0 : 0);
+export const trait = (s: GameState, key: string) => s.traits.reduce((n, t) => n + (s.muted.includes(t) ? 0 : TRAITS[t].fx[key] ?? 0), s.gunner ? GUNNERS[s.gunner].fx[key] ?? 0 : 0);
 export const gearFx = (v: VehicleState): Fx => { const out: Fx = {}, add = (f: Fx) => { for (const [k, n] of Object.entries(f)) out[k] = (out[k] ?? 0) + n; }; for (const d of v.dash ?? []) add(trimFx(d.trim)); for (const k of ['cab', 'bed', 'wheels', 'engine'] as const) add(trimFx({ tunes: v.tunes?.[`${k}:${v[k]}`] })); return out; };
 /** Итоговые характеристики: рама, кабина, кузов, улучшения, доработки, приборы и навыки. */
 export function buildSpec(v: VehicleState, P: Perks = () => false): Spec {

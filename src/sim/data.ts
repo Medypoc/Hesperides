@@ -172,11 +172,11 @@ export type Who = CharId | PoiId;
 /** Текст задания: строка или варианты по поступкам, первый подходящий побеждает. */
 export type Told = string | Line[];
 export interface Stage {
-  type: 'talk' | 'goto' | 'kill' | 'bring' | 'race' | 'chase' | 'escort' | 'escape' | 'boss'; goal: string; who?: Who; cargo?: ItemId; x?: number; z?: number; title?: string; text?: Told; speaker?: string;
+  type: 'talk' | 'goto' | 'kill' | 'bring' | 'race' | 'chase' | 'escort' | 'escape' | 'boss' | 'shots'; goal: string; who?: Who; cargo?: ItemId; x?: number; z?: number; title?: string; text?: Told; speaker?: string;
   /** Этап пропускают, если условие не выполнено. */
   if?: string; choices?: Choice[]; /** Разговор по ролям вместо одного абзаца. */ talk?: Script; /** Погода, которая встречает у этого места. */ sky?: 'rain' | 'fog'; /** Куда уходить от стража. */ exit?: [number, number]; /** Кого нужно победить на арене. */ boss?: BossId;
   enemies?: VehicleKind[]; names?: string[]; guns?: GunId[]; side?: FactionId; tough?: number; allies?: { if: string; kind: VehicleKind; name: string; gun: GunId }[];
-  n?: number; time?: number; points?: number[][]; to?: TownId;
+  n?: number; time?: number; points?: number[][]; to?: TownId; /** Точки, которые объезжают в любом порядке. */ spots?: { name: string; x: number; z: number; text: string }[];
 }
 export type QuestKind = 'lesson' | 'story' | 'branch' | 'place' | 'side';
 export interface Quest {

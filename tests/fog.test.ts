@@ -2,12 +2,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from '../src/sim/game';
-import { BOSSES, POIS, TOWNS, keys, type PoiId } from '../src/sim/data';
+import { POIS, TOWNS, keys, type PoiId } from '../src/sim/data';
 import { landAt } from '../src/sim/lands';
 import { makeOffers } from '../src/sim/economy';
 import { Rng } from '../src/sim/rng';
 import { loadGame, newGame, type GameState } from '../src/sim/state';
 import { idle } from '../src/sim/vehicle';
+import { ARENAS } from '../src/sim/arenas';
 import { dist2 } from '../src/sim/math';
 beforeAll(async () => { await RAPIER.init(); });
 const make = (s: GameState = newGame(1921)) => { const g = new Game(RAPIER, s, 5); g.bandits = false; return g; };
@@ -36,7 +37,7 @@ describe('картографы', () => {
     expect(list.map((id) => landAt(POIS[id].x, POIS[id].z)).sort()).toEqual(['high', 'home']);
     for (const id of list) { const s = newGame(1921); s.high = true; const g = make(s); if (landAt(POIS[id].x, POIS[id].z) === 'high') g.cross(g.terrain.gates[0]!); const T = g.terrain, P = POIS[id];
       for (const t of T.towns) expect(dist2(TOWNS[t], P)).toBeGreaterThan(500); for (const r of T.roads) if (r.id === 'main') for (const p of r.pts) expect(dist2(p, P)).toBeGreaterThan(300);
-      for (const b of keys(BOSSES)) if (BOSSES[b].home) expect(dist2({ x: BOSSES[b].home![0]!, z: BOSSES[b].home![1]! }, P), `${id} у лежбища ${b}`).toBeGreaterThan(400);
+      for (const a of ARENAS) expect(dist2(a, P), `${id} у арены ${a.place}`).toBeGreaterThan(400);
       expect(T.props.filter((p) => p.kind === 'survey').length, id).toBeGreaterThan(5); expect(T.nearestRoad(P.x, P.z)!.d).toBeLessThan(40);
       // На карте его нет, даже если проехать рядом или купить карту. Груз к нему тоже не возят.
       go(g, { x: P.x + 60, z: P.z }); g.fog.all(); expect(g.fog.charted(id)).toBe(false); g.quests.visit(id); expect(g.fog.charted(id)).toBe(true); }

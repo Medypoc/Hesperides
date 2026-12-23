@@ -377,7 +377,7 @@ const isCargo = (k: Contract) => k.type === 'delivery' || k.type === 'express' |
 export function refuse(s: GameState, c: Contract): string | null {
   if (isCargo(c) && s.contracts.some((k) => isCargo(k) && !k.lost)) return 'Вы уже везёте чужой груз. Один груз за рейс';
   if (!isCargo(c) && s.contracts.filter((k) => !isCargo(k)).length >= 3) return 'Не больше трёх поручений сразу';
-  if (c.cls && (c.cls === 'heavy') !== heavy(active(s).kind)) return c.cls === 'heavy' ? 'Нужна тяжёлая машина, например «Мул»' : 'Нужна лёгкая машина, например «Кузнечик» или «Стрекоза»';
+  if (c.cls && (c.cls === 'heavy') !== heavy(active(s).kind)) return c.cls === 'heavy' ? 'Нужна тяжёлая машина, например «Хаулер»' : 'Нужна лёгкая машина, например «Хоппер» или «Дрэгонфлай»';
   if (c.item && !room(s, c.item, true)) return 'Не хватает места в багажнике';
   return null;
 }

@@ -73,8 +73,9 @@ export class View {
   turn(yaw: number, pitch: number) { this.camYaw += yaw; this.camPitch = clamp(this.camPitch + pitch, -0.62, 0.3); }
   private gaze() { const c = Math.cos(this.camPitch); return { x: Math.sin(this.camYaw) * c, y: Math.sin(this.camPitch), z: Math.cos(this.camYaw) * c }; }
   /** Столбы света над целями заданий и вешками гонки. */
+  /** Столбы света над целями. Машину, которую вы сопровождаете, они не подсвечивают: её видно и так, а метка есть на карте. */
   private marks() {
-    const p = this.g.player.pos, list = this.g.quests.targets();
+    const p = this.g.player.pos, list = this.g.quests.targets().filter((t) => !t.rides);
     this.beams.forEach((m, i) => {
       const t = list[i]; m.visible = !!t && dist2(t, p) < 420 && !keys(TOWNS).some((id) => dist2(TOWNS[id], t) < 5); if (!m.visible || !t) return;
       const race = this.g.quests.racing(), R = race ? 9 : 3.2; m.position.set(t.x, this.g.terrain.height(t.x, t.z) + (race ? 5 : 28), t.z); m.scale.set(R, race ? 0.2 : 1, R);

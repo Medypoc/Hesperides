@@ -252,7 +252,7 @@ export class Bay {
   }
 
   // ---------- карточка выбранного ----------
-  /** Сила орудия: долгая стрельба по голой жести и по броне «Быка». Разница считается с тем орудием, которое новое заменит. */
+  /** Сила орудия: долгая стрельба по голой жести и по броне «Буллока». Разница считается с тем орудием, которое новое заменит. */
   private gunFacts(k: GunId, trim?: Trim, versus = true): string {
     const w = weaponOf(k, trim), v = active(this.h.g.state), i = this.freeGun(), at = v.guns[i] ? i : v.guns.findIndex((x) => x), cur = versus && at >= 0 ? weaponOf(v.guns[at]!, v.trims?.[at]) : null, thick = VEHICLES.bull.armor;
     const row = (name: string, f: (x: typeof w) => number, unit = '') => { const n = Math.round(f(w)), d = cur ? n - Math.round(f(cur)) : 0; return `${name} ${n}${unit}${d ? ` <i class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</i>` : ''}`; };

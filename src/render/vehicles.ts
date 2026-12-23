@@ -167,7 +167,7 @@ function body(l: Look): THREE.Mesh {
   return b.weather(-hh, h, l.faction === 'company' || l.faction === 'british' ? 0.55 : 1).mesh();
 }
 
-/** Приметы ремесла на сборных машинах: череп у «Шакала», нож у «Быка», мины у «Крота». */
+/** Приметы ремесла на сборных машинах: череп у «Джекала», нож у «Буллока», мины у «Диггера». */
 function spoils(b: Builder, l: Look, F: VehicleKind) {
   const [w, h, d] = VEHICLES[F].size as [number, number, number], hw = w / 2, hh = h / 2, hd = d / 2, X = Math.PI / 2, Y = (y: number) => y - hh;
   if (l.kind === 'jackal') { for (const s of [-1, 1]) b.cone(0.12, 0.8, s * hw * 0.7, Y(0.4), hd + 0.4, C.bone, 5, X, 0, s * 0.2).cone(0.1, 0.5, s * (hw + 0.25), Y(0.55), -0.1, C.bone, 5, 0, 0, -s * X); b.ball(0.22, 0, Y(F === 'buggy' ? 0.8 : 1.02), hd * 0.9, C.bone, 1, 0.9, 1.2).box(0.1, 0.08, 0.05, 0.1, Y(F === 'buggy' ? 0.82 : 1.04), hd * 0.9 + 0.25, C.dark).box(0.1, 0.08, 0.05, -0.1, Y(F === 'buggy' ? 0.82 : 1.04), hd * 0.9 + 0.25, C.dark); }

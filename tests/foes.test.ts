@@ -36,7 +36,7 @@ describe('1.0: крепости', () => {
 });
 describe('1.0: громадины', () => {
   for (const id of keys(BOSSES) as BossId[]) it(`${BOSSES[id].name}: ездит, стреляет и разбирается по частям`, () => {
-    const { g, s, run } = world(); if (id === 'hive') { s.quests.passage = { stage: 0, n: 0 }; s.marks.push('met:hive'); } const at = g.giants.where(id), k = id === 'hive' ? -1 : 1, c = g.clearSpot(at.x + 45 * k, at.z + 30, 0, 1); g.player.place(c.x, c.z, 0, g.terrain); run(0.5); const cars = g.giants.cars(id); expect(cars).toHaveLength(BOSSES[id].cars.length);
+    const { g, s, run } = world(); const own = BOSSES[id].quest; if (own) { s.quests[own] = { stage: 0, n: 0 }; s.marks.push(`met:${id}`); } const at = g.giants.where(id), k = own ? -1 : 1, c = g.clearSpot(at.x + 45 * k, at.z + 30, 0, 1); g.player.place(c.x, c.z, 0, g.terrain); run(0.5); const cars = g.giants.cars(id); expect(cars).toHaveLength(BOSSES[id].cars.length);
     const p0 = { ...cars[0]!.v.pos }; g.giants.awake = null; g.giants.wake(id); g.drain(); let shots = 0; run(9, () => { shots += g.drain().filter((e) => e.type === 'shot').length; return {}; }); expect(shots).toBeGreaterThan(5); expect(dist2(cars[0]!.v.pos, p0)).toBeGreaterThan(1);
     if (id === 'hive') expect(g.npcs.some((n) => n.brain.tag === 'wasp')).toBe(true); if (id === 'train') { const [a, b2] = cars; expect(dist2(a!.v.pos, b2!.v.pos)).toBeLessThan(11); }
     // Корпус под защитой, пока цела хоть половина частей.
@@ -60,7 +60,7 @@ describe('1.0: стрелок и работа под машину', () => {
     const { g, s, run } = world(); s.money = 500; expect(g.crew.inBar('port')).toContain('mila'); const d = trait(s, 'dmg'); expect(g.crew.hire('mila')).toBe(true); expect(s.money).toBe(500 - GUNNERS.mila.fee); expect(trait(s, 'dmg')).toBeCloseTo(d + 0.1); g.drain(); g.crew.say('start'); expect(g.drain().some((e) => e.type === 'say' && e.name === 'Мила Крамер')).toBe(true); run(0.1);
     s.contracts = [{ id: 1, type: 'hunt', from: 'port', to: 'wells', title: '', text: '', pay: 100, xp: 0, need: 1, progress: 1 }]; expect(settle(s, 'port').done[0]!.pay).toBe(94);
   });
-  it('лёгкая работа не для «Мула», тяжёлая не для «Кузнечика»', () => {
+  it('лёгкая работа не для «Хаулера», тяжёлая не для «Хоппера»', () => {
     const s = newGame(3); s.level = 6; s.garage.push(newVehicle('medium')); let light = 0, heavy = 0;
     for (let k = 0; k < 90; k++) { s.active = 0; s.contracts = []; s.trunk = []; s.offers.port = makeOffers(s, 'port', new Rng(k)); const c = s.offers.port.find((x) => x.cls); if (!c) continue; if (c.cls === 'light') { light++; expect(takeContract(s, 'port', c.id)).toBeNull(); expect(switchVehicle(s, 1)).toBe(false); } else { heavy++; expect(takeContract(s, 'port', c.id)).toContain('тяжёлая'); switchVehicle(s, 1); expect(takeContract(s, 'port', c.id)).toBeNull(); } }
     expect(light).toBeGreaterThan(3); expect(heavy).toBeGreaterThan(3); void active;

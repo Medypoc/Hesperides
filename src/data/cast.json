@@ -56,7 +56,7 @@
   ]
  },
  "horn": {
-  "name": "Командир «Улья»",
+  "name": "Командир «Хорнета»",
   "look": [
    "#5c2018",
    "#b98060",
@@ -64,6 +64,17 @@
    "#3a2a22",
    "#2a1f1a",
    "wide scar mean stubble goggles cap"
+  ]
+ },
+ "hank": {
+  "name": "Машинист Ханк",
+  "look": [
+   "#33443f",
+   "#c99672",
+   "#8d8a80",
+   "#3a4a4a",
+   "#2a2a26",
+   "wide old beard mean cap"
   ]
  }
 }

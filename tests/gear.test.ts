@@ -13,7 +13,7 @@ beforeAll(async () => { await RAPIER.init(); });
 
 describe('0.12: свойства и доработки', () => {
   it('именных вещей от 15 до 20 и по две у каждой фракции, у каждой история и хозяин', () => { const all = keys(NAMED), tech = all.filter((k) => NAMED[k].from.startsWith('tech:')), n = all.filter((k) => !tech.includes(k)); expect(tech).toHaveLength(8); for (const k of tech) expect(NAMED[k].price).toBeGreaterThan(200); expect(n.length).toBeGreaterThanOrEqual(15); expect(n.length).toBeLessThanOrEqual(28); for (const k of n) { expect(NAMED[k].story.length).toBeGreaterThan(40); expect(NAMED[k].from).toMatch(/^(loot|rival:\w+|fort:\d|boss:\w+)$/); } });
-  it('именная вещь встречается один раз', () => { const g = new Game(RAPIER, newGame(3), 3), a = g.unique('aunt'), b = g.unique('aunt'); expect(a.trim?.named).toBe('aunt'); expect(b.trim?.named).not.toBe('aunt'); expect(itemName(a)).toBe('«Тётушка Клара»'); });
+  it('именная вещь встречается один раз', () => { const g = new Game(RAPIER, newGame(3), 3), a = g.unique('aunt'), b = g.unique('aunt'); expect(a.trim?.named).toBe('aunt'); expect(b.trim?.named).not.toBe('aunt'); expect(itemName(a)).toBe('«Леди Клара»'); });
   it('свойства меняют орудие и переживают снятие и продажу', () => {
     const s = newGame(1); s.trunk = []; s.money = 500; s.garage[0]!.guns = ['mg']; give(s, 'mg', { trim: { mods: [['killer', 0.5]] } }); const uid = s.trunk[0]!.uid; expect(E.mountItem(s, 0, uid)).toBe(true); expect(active(s).trims![0]!.mods![0]![0]).toBe('killer'); expect(weaponOf('mg', active(s).trims![0]).power).toBeCloseTo(WEAPONS.mg.power * 1.16);
     expect(E.unmount(s, 0)).toBe(true); const g = s.trunk.find((i) => i.trim)!; expect(g.trim!.mods).toEqual([['killer', 0.5]]); expect(E.bidPrice(s, 'port', 'mg', g.trim)).toBeGreaterThan(E.bidPrice(s, 'port', 'mg'));
@@ -28,7 +28,7 @@ describe('0.12: свойства и доработки', () => {
     for (let i = 0; i < 20; i++) expect(AFFIXES[rollGizmo(r).affix!].for).toBe('gizmo');
   });
   it('имя согласовано в роде, а модели в семействе растут', () => {
-    expect(itemName({ id: 'mg', trim: { mods: [['rusty', 0]] } })).toBe('Ржавый «Сверчок»'); expect(itemName({ id: 'comet', trim: { mods: [['exact', 1], ['keen', 1]] } })).toBe('Точная «Комета» злой заточки');
+    expect(itemName({ id: 'mg', trim: { mods: [['rusty', 0]] } })).toBe('Ржавый «Крикет»'); expect(itemName({ id: 'comet', trim: { mods: [['exact', 1], ['keen', 1]] } })).toBe('Точный «Метеор» злой заточки');
     expect(GUNS).toHaveLength(19); for (const g of GUNS) { expect(ITEMS[g].name).toBe(WEAPONS[g].name); const M = models(famOf(g)); expect(M[0]).toBe(famOf(g)); expect(M.length).toBeGreaterThan(1); for (let i = 1; i < M.length; i++) { expect(WEAPONS[M[i]!].price).toBeGreaterThan(WEAPONS[M[i - 1]!].price); if (M[0] !== 'flamer' && M[0] !== 'harpoon') for (const armor of [2, 3]) expect(dps(WEAPONS[M[i]!], armor), M[i]).toBeGreaterThan(dps(WEAPONS[M[i - 1]!], armor)); } }
   });
   it('легендарное выпадает один раз, потом вместо него редкое', () => { const r = new Rng(3), found: NamedId[] = [], names: string[] = []; for (let i = 0; i < 30; i++) { const a = rollArm('mg', r, [0, 0, 0, 1], found); if (a.trim?.named) names.push(a.trim.named); else expect(quality(a.trim)).toBe(2); } expect(new Set(names).size).toBe(names.length); expect(names.length).toBe(keys(NAMED).filter((k) => NAMED[k].from === 'loot' && ITEMS[NAMED[k].item].kind === 'gun').length); });

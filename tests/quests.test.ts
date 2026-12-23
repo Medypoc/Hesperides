@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
-import { give, holds, keep, newGame, specOf, xpFor } from '../src/sim/state';
+import { give, holds, keep, loadGame, newGame, specOf, trait, xpFor } from '../src/sim/state';
 import { CFG, CHARS, EPILOGUE, POIS, QUESTS, TOWNS, isPlace, keys, type QuestId, type Who } from '../src/sim/data';
 import { idle } from '../src/sim/vehicle';
 import { makeJob, openOffers, takeContract, takeJob, settle } from '../src/sim/economy';
@@ -48,6 +48,7 @@ function run(g: Game, id: QuestId, choice: string | number) {
       approach(g, st.who!); press(g, id, Q.title); if (last ? Q.choices : st.choices) press(g, id, choice); leave(g);
     } else {
       leave(g); if (g.mode === 'town') g.leaveTown(); g.player.state.hp = g.player.spec.hp; g.player.state.fuel = g.player.spec.tank;
+      if (st.spots) { near(g, st.spots[0]!); for (const k of [2, 0, 1]) { const o = st.spots[k]!; expect(g.quests.targets().filter((t) => t.id === id).length, id).toBeGreaterThan(0); g.player.place(o.x, o.z, 0, g.terrain); g.step(still(g)); expect(g.dialog!.speaker, id).toBe(o.name); leave(g); } continue; }
       near(g, st.points ? { x: st.points[0]![0]!, z: st.points[0]![1]! } : { x: st.x!, z: st.z! });
       if (st.type === 'race') for (const q of st.points!) { g.player.place(q[0]!, q[1]!, 0, g.terrain); g.step(still(g)); }
       else { g.player.place(st.x! + (st.type === 'goto' ? 0 : st.type === 'boss' ? -40 : 40), st.z!, 0, g.terrain); g.step(still(g)); }
@@ -91,6 +92,12 @@ describe('задания', () => {
     const g = new Game(RAPIER, newGame(1921), 5), T = g.terrain, r = T.roads[0]!.pts, a = r[200]!, b = r[204]!; g.bandits = false; g.traffic.step = () => {}; g.director.step = () => {}; g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), T); g.guard.wake({ x: a.x + 300, z: a.z });
     const hp = g.player.state.hp, d0 = dist2(g.guard.pos, g.player.pos); expect(d0).toBeGreaterThan(80); for (let i = 0; i < 30 / DT && g.mode === 'drive' && g.player.state.hp === hp; i++) g.step(still(g)); expect(g.player.state.hp).toBeLessThan(hp); expect(g.player.state.hp).toBeGreaterThan(0);
     expect(g.guard.blocks({ ...g.guard.pos, y: g.guard.pos.y + 8 })).toBe(true); expect(g.guard.blocks({ x: g.guard.pos.x + 20, y: g.guard.pos.y, z: g.guard.pos.z })).toBe(false); expect(CFG.guard.fast * 3.6).toBeLessThan(specOf(s0()).vmax);
+  });
+  it('снимки делают в любом порядке, видны все точки, старое сохранение продолжается с тех же снимков', () => {
+    const g = new Game(RAPIER, newGame(1921), 5), s = g.state; g.bandits = false; s.quests.photos = { stage: 0, n: 0, shot: [] }; s.track = 'q:photos'; const st = QUESTS.photos.stages[0]!, all = () => g.errands().filter((e) => e.key.startsWith('q:photos'));
+    expect(all()).toHaveLength(3); expect(new Set(all().map((e) => e.key)).size).toBe(3); expect(g.quests.goalText('photos')).toContain('0 из 3'); const far = all()[2]!; s.track = far.key; expect(dist2(g.goal()!, far)).toBeLessThan(1);
+    g.player.place(far.x, far.z, 0, g.terrain); g.step(still(g)); leave(g); expect(all()).toHaveLength(2); expect(s.track).toBe('q:photos'); expect(g.quests.goalText('photos')).toContain('1 из 3');
+    for (let i = 0; i < 4; i++) { const o = newGame(1); o.quests.photos = { stage: i, n: 0 }; const q = loadGame(JSON.parse(JSON.stringify(o)))!.quests.photos!; expect(q.shot).toEqual([0, 1, 2].slice(0, i)); expect(QUESTS.photos.stages[q.stage]!.type).toBe(i > 2 ? 'talk' : 'shots'); expect(loadGame(JSON.parse(JSON.stringify({ ...o, quests: { photos: q } })))!.quests.photos).toEqual(q); } expect(st.spots).toHaveLength(3);
   });
   it('похититель льва ждёт далеко от цирка', () => { const st = QUESTS.lion.stages[0]!; expect(dist2({ x: st.x!, z: st.z! }, POIS.circus)).toBeGreaterThan(500); });
   it('каждая проверка открывается ровно на нужном числе очков и доводит дело до конца', () => {
@@ -161,5 +168,31 @@ describe('дыра в полу', () => {
   it('если Амос уже погиб в старом сохранении, задания нет, а сюжет говорит о дыре по-прежнему', () => {
     const g = new Game(RAPIER, newGame(1921), 5), s = g.state; for (const k of ['grave', 'well', 'price', 'offer', 'shards', 'ledgerbook', 'passage'] as const) s.quests[k] = { stage: 0, n: 0, done: true }; s.marks.push('amos:dead');
     expect(g.quests.present('port')).not.toContain('amos'); expect(g.quests.status('floor')).toBe('locked'); expect(QUESTS.deadwater.stages.flatMap((k) => k.talk?.lines ?? []).filter((l) => /дыру в полу/.test(l[1]) && holds(s, l[2]))).toHaveLength(1);
+  });
+});
+describe('«Три свидетеля»', () => {
+  const at = (stage: number, marks: string[] = []) => { const s = newGame(1921); s.level = 5; for (const k of ['grave', 'well', 'price', 'offer'] as const) s.quests[k] = { stage: 0, n: 0, done: true }; s.quests.shards = { stage, n: 0 }; s.marks.push(...marks); return s; };
+  const offers = (g: Game, c: 'doe' | 'sam') => g.quests.present('wells').includes(c) && (g.quests.sit(c), g.quests.options().some((o) => o.label.includes('Три свидетеля')));
+  it('задание сдают только одному: мисс Доу, а без неё Тихому Сэму', () => {
+    const g = new Game(RAPIER, at(2), 5); g.enterTown('wells', true); expect([offers(g, 'doe'), offers(g, 'sam')]).toEqual([true, false]);
+    approach(g, 'doe'); press(g, 'shards', 'Три свидетеля'); converse(g, 'shards', 'Берегите'); leave(g); expect(g.state.quests.shards!.done).toBe(true); expect(offers(g, 'sam')).toBe(false); g.world.free();
+    const h = new Game(RAPIER, at(2, ['doe:sold']), 5); h.enterTown('wells', true); h.quests.chain(); expect([offers(h, 'doe'), offers(h, 'sam')]).toEqual([false, true]); h.world.free();
+  });
+  it('старое сохранение, которое ждало Сэма после мисс Доу, закрывает главу само', () => { const g = new Game(RAPIER, at(3), 5); g.quests.chain(); expect(g.state.quests.shards!.done).toBe(true); g.world.free(); });
+  it('до нагорья никто не знает ни о Страже, ни о яблоке, а нанимателя не называют', () => {
+    for (const id of ['grave', 'well', 'price', 'offer', 'shards', 'ledgerbook', 'passage'] as const) expect(JSON.stringify(QUESTS[id]), id).not.toMatch(/Страж|яблок|продлева|древн[а-я]+ машин/);
+    expect(JSON.stringify(QUESTS.shards)).not.toMatch(/Председател/);
+  });
+  it('у каждого варианта в конце разговора с Харгрейвом есть и выгода, и цена', () => { for (const c of QUESTS.shards.stages[0]!.choices!) expect(c.hint).toMatch(/\+.*(−|не будет)/); });
+});
+describe('черты и сопровождение', () => {
+  it('черту выключают целиком и только в городе, выбор переживает сохранение', () => {
+    const s = newGame(1921); s.traits.push('carter'); const g = new Game(RAPIER, s, 5); expect(trait(s, 'pay')).toBeCloseTo(0.1); g.tame('carter'); expect(s.muted).toEqual([]);
+    g.enterTown('port', true); g.tame('carter'); expect(trait(s, 'pay')).toBe(0); const back = loadGame(JSON.parse(JSON.stringify(s)))!; expect(back.muted).toEqual(['carter']); g.tame('carter'); expect(trait(s, 'pay')).toBeCloseTo(0.1); g.world.free();
+    const old = JSON.parse(JSON.stringify(s)); delete old.muted; expect(loadGame(old)!.muted).toEqual([]);
+  });
+  it('столб света гаснет, когда фургон поехал, а метка на карте остаётся', () => {
+    for (const id of keys(QUESTS)) { const i = QUESTS[id].stages.findIndex((k) => k.type === 'escort'); if (i < 0) continue; const s = newGame(1921); s.high = true; s.level = 5; s.quests[id] = { stage: i, n: 0 }; const g = new Game(RAPIER, s, 5), st = QUESTS[id].stages[i]!; near(g, { x: st.x!, z: st.z! });
+      const mine = () => g.quests.targets().find((t) => t.id === id)!; expect(mine().rides, id).toBeFalsy(); g.player.place(st.x! + 8, st.z!, 0, g.terrain); for (let k = 0; k < 5; k++) g.step(still(g)); expect(mine().rides, id).toBe(true); expect(g.errands().some((e) => e.key.startsWith(`q:${id}`)), id).toBe(true); g.world.free(); }
   });
 });

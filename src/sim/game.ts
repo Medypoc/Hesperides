@@ -1,6 +1,6 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { BOSSES, CFG, famOf, models, stepOf, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
+import { BOSSES, CFG, famOf, models, stepOf, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type TraitId, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
@@ -219,6 +219,8 @@ export class Game {
   /** Все именные вещи одного хозяина: соперника, базы или громадины. */
   spoils(from: string) { return keys(NAMED).filter((k) => NAMED[k].from === from).map((k) => this.unique(k)); }
   /** Засчитывает поступок и объявляет новую черту характера. */
+  /** Включает и выключает черту целиком, вместе с плюсом и минусом. Только в городе: в бою их не переключают. */
+  tame(t: TraitId) { const s = this.state; if (this.mode !== 'town' || !s.traits.includes(t)) return; s.muted = s.muted.includes(t) ? s.muted.filter((k) => k !== t) : [...s.muted, t]; this.refit(); this.emit({ type: 'save' }); }
   deed(id: string, n = 1) { const t = deed(this.state, id, n); if (!t) return; const T = TRAITS[t]; this.note(`Новая черта: «${T.name}». ${T.plus}. ${T.minus}.`, 'good'); this.emit({ type: 'sound', name: 'quest' }); this.refit(); }
   lootTake(uid: number, at?: Place): boolean {
     const l = this.loot, s = this.state; if (!l) return false;
@@ -736,7 +738,7 @@ export class Game {
   }
   /** Метки на карте: жёлтые у основного сюжета, фиолетовые у дополнительных заданий и контрактов. */
   errands(): { key: string; x: number; z: number; label: string; story: boolean }[] {
-    const s = this.state, out = this.quests.targets().map((t) => ({ key: `q:${t.id}`, x: t.x, z: t.z, label: t.label, story: t.story }));
+    const s = this.state, out = this.quests.targets().map((t, i, l) => ({ key: `q:${t.id}${t.spot !== undefined && l[i - 1]?.id === t.id ? `:${t.spot}` : ''}`, x: t.x, z: t.z, label: t.label, story: t.story }));
     for (const c of s.contracts) {
       if (c.lost) { if (s.pile) out.push({ key: `c:${c.id}`, x: s.pile.x, z: s.pile.z, label: `${c.title}: потерянный груз`, story: false }); continue; } const home = c.giver ? CHARS[c.giver].town : c.from, p = c.item ? (c.via && !c.seen ? POIS[c.via] : TOWNS[c.to]) : ready(s, home, c) ? TOWNS[home] : null;
       if (p) out.push({ key: `c:${c.id}`, x: p.x, z: p.z, label: `${c.title}: ${p.name}`, story: false });
@@ -749,7 +751,7 @@ export class Game {
   }
   private aimed(): { x: number; z: number; name: string } | null {
     const s = this.state, cargo = s.contracts.find((k) => k.item && !k.lost), city = (c: Contract) => { const p = c.via && !c.seen ? POIS[c.via] : TOWNS[c.to]; return { x: p.x, z: p.z, name: p.name }; };
-    if (s.track?.startsWith('q:')) { const t = this.quests.target(s.track.slice(2) as QuestId); if (t) return { x: t.x, z: t.z, name: t.label }; }
+    if (s.track?.startsWith('q:')) { const [, id, spot] = s.track.split(':'), t = this.quests.target(id as QuestId, spot ? +spot : undefined); if (t) return { x: t.x, z: t.z, name: t.label }; }
     if (s.track?.startsWith('p:')) { const id = s.track.slice(2) as PoiId; if (POIS[id]) return { x: POIS[id].x, z: POIS[id].z, name: POIS[id].name }; }
     if (s.track?.startsWith('w:')) { const w = this.wanted(s.track.slice(2)); if (w) return w; }
     if (s.track?.startsWith('t:')) { const T = TOWNS[s.track.slice(2) as TownId]; if (T) return { x: T.x, z: T.z, name: T.name }; }

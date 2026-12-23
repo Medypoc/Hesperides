@@ -1,6 +1,6 @@
 /** Экраны города, диалоги, навыки, карта и пауза. */
 import type { Dialog, Game } from '../sim/game';
-import { BOSSES, FORTS, GUNNERS, RIVALS, type GunnerId, type RivalId, CFG, CHARS, EPILOGUE, FACTIONS, MAKES, POIS, QUESTS, SKILLS, TOWNS, TRAITS, VEHICLES, keys, type CharId, type QuestId, type SkillId, type TownId } from '../sim/data';
+import { BOSSES, FORTS, GUNNERS, RIVALS, type GunnerId, type RivalId, CFG, CHARS, EPILOGUE, FACTIONS, MAKES, POIS, QUESTS, SKILLS, TOWNS, TRAITS, VEHICLES, keys, type CharId, type QuestId, type SkillId, type TownId, type TraitId } from '../sim/data';
 import * as E from '../sim/economy';
 import { active, has, learn, nightAt, repTier, specOf, stock, xpFor, type Contract } from '../sim/state';
 import { used, type Size } from '../sim/trunk';
@@ -79,6 +79,7 @@ export class Screens {
       case 'track': s.track = a.slice(6); this.show('map'); return;
       case 'endingOpen': this.show('ending'); return;
       case 'journalOpen': this.show('journal'); return;
+      case 'trait': g.tame(a.slice(6) as TraitId); break;
       case 'skillsOpen': this.show('skills'); return;
       case 'lootAll': g.lootAll(); this.bay.reset(); if (!g.loot?.items.length) { this.close(); g.closeLoot(); this.cb.sound('coin'); return; } g.note('Остальное не помещается', 'bad'); break;
       case 'lootEnd': this.close(); g.closeLoot(); this.cb.sound('click'); return;
@@ -102,7 +103,7 @@ export class Screens {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Ваш отец, мистер Эдвард Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 0.20.1.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys"><kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта</p><p class="small">Нужны клавиатура и мышь, подойдёт и геймпад. Прототип 0.20.2.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   private menu() {
     return `<div class="sheet"><header><h2>Пауза</h2>${this.g.prologue.on ? btn('skipIntro', 'Пропустить обучение') : ''}${btn('close', 'Вернуться', false, 'main')}</header><div class="panel two"><section><h3>Управление</h3><table>
@@ -125,7 +126,7 @@ export class Screens {
   /** Взятые дела одним столбцом: сюжет, дополнительные, контракты. Щелчок по строке открывает карту с этой целью. */
   private jobs() {
     const g = this.g, s = g.state, marks = g.errands(), act = g.quests.active().map(([id]) => id), done = keys(s.quests).filter((id) => s.quests[id]!.done), main = (id: QuestId) => QUESTS[id].kind === 'story';
-    const row = (key: string, story: boolean, title: string, text: string, free = '') => { const on = s.track === key, open = marks.some((e) => e.key === key), body = `<i class="gem" style="background:${story ? STORY : SIDE}"></i><span><b>${esc(title)}</b><small>${esc(text)}</small></span>`; return open ? `<button class="task${on ? ' on' : ''}" data-act="track:${key}">${body}<em>${on ? 'Ведёт сюда' : 'На карте'}</em></button>` : `<div class="task">${body}<em>${free}</em></div>`; };
+    const row = (key: string, story: boolean, title: string, text: string, free = '') => { const on = s.track === key || !!s.track?.startsWith(`${key}:`), open = marks.some((e) => e.key === key), body = `<i class="gem" style="background:${story ? STORY : SIDE}"></i><span><b>${esc(title)}</b><small>${esc(text)}</small></span>`; return open ? `<button class="task${on ? ' on' : ''}" data-act="track:${key}">${body}<em>${on ? 'Ведёт сюда' : 'На карте'}</em></button>` : `<div class="task">${body}<em>${free}</em></div>`; };
     const quests = (story: boolean) => act.filter((id) => main(id) === story).map((id) => row(`q:${id}`, story, QUESTS[id].title, g.quests.goalText(id))).join(''), next = g.quests.coming();
     return `<section class="tasks"><h3>Основной сюжет</h3>${quests(true) || `<p>${next ? `Следующая глава начнётся сама, когда у вас будет ${QUESTS[next].lvl}-й уровень.` : 'Все главы пройдены.'}</p>`}
       <h3>Доп. задания</h3>${quests(false) || '<p>Вы пока ничего не взяли.</p>'}
@@ -143,12 +144,14 @@ export class Screens {
     const s = this.g.state;
     return `<section>${keys(FACTIONS).map((f) => { const F = FACTIONS[f], r = s.rep[f]; return `<div class="rep"><b><i class="sw" style="background:${F.color}"></i>${F.name}</b><span>${repTier(r).name.toLowerCase()}, ${r}</span><i class="bar scale"><i style="left:${Math.min(50, 50 + r / 2)}%;width:${Math.abs(r) / 2}%;background:${F.color}"></i></i><p class="small ${r >= 25 ? 'good' : ''}">С 25: ${F.perk}. ${F.aid}.</p><p class="small ${r >= 60 ? 'good' : ''}">С 60: ${F.tech}, а после поездки на нагорье и машину ${VEHICLES[MAKES.find((k) => VEHICLES[k].maker === f)!].name}.</p><p class="small">Их враги: ${F.foes.map((x) => FACTIONS[x].short).join(', ')}. Помощь одним портит отношения с другими.</p></div>`; }).join('')}</section><section>${this.changes()}</section>`;
   }
+  /** Черта с переключателем. Выключенная не действует ни плюсом, ни минусом. */
+  private trait(t: TraitId) { const g = this.g, off = g.state.muted.includes(t), town = g.mode === 'town'; return `<div class="card${off ? ' off' : ''}"><div><b>${TRAITS[t].name}${off ? ' (выключена)' : ''}</b><p class="good">${TRAITS[t].plus}</p><p class="bad">${TRAITS[t].minus}</p>${town ? '' : '<small>Переключить можно в городе</small>'}</div>${btn(`trait:${t}`, off ? 'Включить' : 'Выключить', !town)}</div>`; }
   /** Карточка персонажа: уровень, навыки, черты, машина и счёт дел. */
   private hero() {
     const g = this.g, s = g.state, v = active(s), sp = specOf(s), max = s.level >= CFG.maxLevel, traits = keys(TRAITS).filter((t) => s.traits.includes(t)), row = ([a, b]: (string | number)[]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`;
     return `<section><h3>Уровень ${s.level} <small>${max ? 'предел' : `опыт ${s.xp} из ${xpFor(s.level)}`}</small></h3><i class="bar xp"><i style="width:${max ? 100 : (s.xp / xpFor(s.level)) * 100}%"></i></i>${s.points ? `<p>Свободных очков навыков: <b>${s.points}</b> ${btn('skillsOpen', 'Открыть навыки', false, 'main')}</p>` : ''}
       <table>${keys(SKILLS).map((id) => row([SKILLS[id].name, pips(s.skills[id], 6)])).join('')}</table>
-      <h3>Черты характера</h3>${traits.map((t) => `<div class="card"><div><b>${TRAITS[t].name}</b><p class="good">${TRAITS[t].plus}</p><p class="bad">${TRAITS[t].minus}</p></div></div>`).join('') || '<p>Пока нет. Черта появляется сама от того, что вы делаете чаще всего.</p>'}</section>
+      <h3>Черты характера</h3>${traits.map((t) => this.trait(t)).join('') || '<p>Пока нет. Черта появляется сама от того, что вы делаете чаще всего.</p>'}</section>
       <section><h3>Машина</h3><table>${[['Название', sp.name], ['Прочность', `${Math.round(v.hp)} из ${sp.hp}`], ['Скорость', `${Math.round(sp.vmax)} км/ч`], ['Стрелок', s.gunner ? GUNNERS[s.gunner].name : 'нет']].map(row).join('')}</table>
       <h3>Статистика</h3><table>${this.score().map(row).join('')}${row(['Деньги', `${s.money} $`])}${s.apples ? row(['Золотое яблоко', s.apples]) : ''}</table>${s.ending ? btn('endingOpen', 'Перечитать развязку') : ''}</section>`;
   }
@@ -200,7 +203,7 @@ export class Screens {
     const cell = (id: SkillId, step: number, p: { id: string; name: string; text: string }, fork: boolean) => { const n = s.skills[id], got = has(s, p.id), lost = !got && step < n, next = step === n; return `<div class="skill ${got ? 'got' : lost ? 'lost' : next ? 'next' : ''}"><b>${p.name}</b><p>${p.text}</p>${next ? btn(`learn:${id}:${p.id}`, fork ? 'Выбрать' : 'Изучить', s.points < 1) : ''}</div>`; };
     const list = keys(TRAITS).filter((t) => s.traits.includes(t));
     return `<div class="sheet wide"><header><h2>Навыки</h2><p>Уровень ${s.level} из ${CFG.maxLevel}${max ? '' : `, опыт ${s.xp} из ${xpFor(s.level)}`}. ${s.points ? `Очков навыков: <b>${s.points}</b>` : 'Каждый уровень даёт одно очко. На развилке берут что-то одно, и это навсегда'}</p>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel"><div class="tree">${keys(SKILLS).map((id) => `<section class="t-${id}"><h3>${SKILLS[id].name} ${pips(s.skills[id], 6)}</h3>${SKILLS[id].steps.map((o, i) => `<div class="step${o.length > 1 ? ' fork' : ''}">${o.map((p) => cell(id, i, p, o.length > 1)).join('')}</div>`).join('')}</section>`).join('')}</div>
-      <h3>Черты характера</h3><div class="traits">${list.map((t) => `<div class="card"><div><b>${TRAITS[t].name}</b><p class="good">${TRAITS[t].plus}</p><p class="bad">${TRAITS[t].minus}</p></div></div>`).join('') || '<p>Пока вы никакой. Черты появляются сами: дорога запоминает, что вы делаете чаще всего.</p>'}</div></div></div>`;
+      <h3>Черты характера</h3><div class="traits">${list.map((t) => this.trait(t)).join('') || '<p>Пока вы никакой. Черты появляются сами: дорога запоминает, что вы делаете чаще всего.</p>'}</div></div></div>`;
   }
   private town() {
     const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), fix = E.serviceCost(s, t), here = g.quests.present(t), done = here.flatMap((c) => g.quests.due(t, c).map((k) => ({ who: CHARS[c].name, title: k.title }))), news = done.length > 0 || here.some((c) => g.quests.mark(c));
