@@ -1,6 +1,7 @@
 /** Приборы в дороге. Постоянно видны скорость, топливо, прочность, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
 import type { Game, Out } from '../sim/game';
-import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId } from '../sim/data';
+import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId, type TownId } from '../sim/data';
+import { owner } from '../sim/echo';
 import { ROLE_NAME } from '../sim/gang';
 import { count, has, stock, xpFor } from '../sim/state';
 import { LANDS, type LandId } from '../sim/lands';
@@ -80,9 +81,10 @@ export class Hud {
     const dot = (a: { x: number; z: number }, c: string, r: number) => { const [u, v] = edge(a); x.beginPath(); x.arc(u, v, r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
     const mark = (u: number, v: number, r: number, c: string) => { x.save(); x.translate(u, v); x.rotate(Math.PI / 4); x.fillStyle = c; x.strokeStyle = '#1c2422'; x.lineWidth = 2.5; x.fillRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.strokeRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.restore(); };
     const tri = (u: number, v: number, r: number, c: string) => { x.beginPath(); x.moveTo(u, v - r); x.lineTo(u + r, v + r * 0.8); x.lineTo(u - r, v + r * 0.8); x.closePath(); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
-    // Домики вместо значка: город узнаётся сразу.
-    const town = (u: number, v: number, k: number) => {
-      const hut = (dx: number, dy: number, w: number, h: number) => { x.beginPath(); x.moveTo(dx - w / 2, dy); x.lineTo(dx - w / 2, dy - h); x.lineTo(dx + w / 2, dy - h); x.lineTo(dx + w / 2, dy); x.closePath(); x.fillStyle = '#fff6dc'; x.fill(); x.stroke(); x.beginPath(); x.moveTo(dx - w * 0.68, dy - h); x.lineTo(dx, dy - h - w * 0.55); x.lineTo(dx + w * 0.68, dy - h); x.closePath(); x.fillStyle = '#6b4a35'; x.fill(); x.stroke(); };
+    const lord = (id: TownId) => FACTIONS[owner(g.state, id)].color;
+    // Домики вместо значка: город узнаётся сразу, а цвет у него один, цвет хозяина.
+    const town = (u: number, v: number, k: number, c: string) => {
+      const hut = (dx: number, dy: number, w: number, h: number) => { x.beginPath(); x.moveTo(dx - w / 2, dy); x.lineTo(dx - w / 2, dy - h); x.lineTo(dx + w / 2, dy - h); x.lineTo(dx + w / 2, dy); x.closePath(); x.fillStyle = c; x.fill(); x.stroke(); x.beginPath(); x.moveTo(dx - w * 0.68, dy - h); x.lineTo(dx, dy - h - w * 0.55); x.lineTo(dx + w * 0.68, dy - h); x.closePath(); x.fill(); x.stroke(); };
       x.save(); x.translate(u, v); x.scale(k, k); x.lineWidth = 2; x.lineJoin = 'round'; x.strokeStyle = '#1c2422'; hut(-9, 3, 11, 9); hut(10, 3, 10, 7); hut(1, 8, 13, 11); x.fillStyle = '#1c2422'; x.fillRect(-1, 2, 4, 6); x.restore();
     };
     const trail = (w: number) => { if (this.way.length < 2) return; x.lineCap = x.lineJoin = 'round'; for (const [c, k] of [['#f4ecd8', w + 4], [WAY, w]] as const) { x.strokeStyle = c; x.lineWidth = k; x.beginPath(); this.way.forEach((q, i) => (i ? x.lineTo(X(q.x), Z(q.z)) : x.moveTo(X(q.x), Z(q.z)))); x.stroke(); } };
@@ -97,7 +99,7 @@ export class Hud {
       };
       this.way = goal ? this.route.find(T, p, goal) : []; trail(6);
       for (const q of T.gates) { x.beginPath(); x.arc(X(q.x) - 4 * Math.sign(q.x - T.cx), Z(q.z), 13, 0, 7); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, LANDS[q.to].name, 24, '#4a2c1c'); }
-      for (const id of T.towns) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9); text(T, T.name, 36, '#2b2318', 20); }
+      for (const id of T.towns) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9, lord(id)); text(T, T.name, 36, '#2b2318', 20); }
       for (const b of g.forts.list()) tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c');
       for (const id of T.places) { if (!g.quests.known(id)) continue; const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
       for (const t of veins) { x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#2b2318'; x.lineWidth = 2; x.beginPath(); x.rect(X(t.x) - 6, Z(t.z) - 6, 12, 12); x.fill(); x.stroke(); }
@@ -109,7 +111,7 @@ export class Hud {
       // Радар: дорога, города и цели, а из машин только те, кого видно или с кем идёт бой.
       const near = (a: { x: number; z: number }) => { const [u, v, out] = edge(a); return out || Math.hypot(u - W / 2, v - W / 2) > W / 2 - 8 ? null : ([u, v] as const); };
       trail(5);
-      for (const id of T.towns) { const at = near(TOWNS[id]); if (at) town(...at, 0.85); } // Домик только рядом: дорогу к городу показывает цель.
+      for (const id of T.towns) { const at = near(TOWNS[id]); if (at) town(...at, 0.85, lord(id)); } // Домик только рядом: дорогу к городу показывает цель.
       for (const q of T.gates) if (near(q)) dot(q, '#2b2318', 7);
       for (const id of T.places) if (g.quests.known(id) && near(POIS[id])) dot(POIS[id], g.state.pois.includes(id) ? '#f4ecd8' : '#6d6250', 6);
       for (const t of veins) { const q = near(t); if (!q) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#f4ecd8'; x.lineWidth = 2; x.beginPath(); x.rect(q[0] - 5, q[1] - 5, 10, 10); x.fill(); x.stroke(); }

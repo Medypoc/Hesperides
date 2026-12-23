@@ -78,7 +78,12 @@ export class Bay {
   suits(id: ItemId, slot: string) { const k = ITEMS[id].kind; return slot === 'car' ? k === 'gun' || k === 'gear' : k === 'gun' ? slot.startsWith('gun') && +slot.slice(4) < specOf(this.h.g.state).guns : k === 'gear' && slot.startsWith('dash'); }
   /** Куда уходит предмет по двойному щелчку. */
   private across(from: string): string { if (from !== 'trunk') return 'trunk'; if (this.h.open === 'loot') return 'loot'; if (!this.h.town) return ''; return this.page === 'stash' ? 'stash' : 'goods'; }
-  private freeGun() { const v = active(this.h.g.state), i = Array.from({ length: specOf(this.h.g.state).guns }, (_, k) => v.guns[k]).findIndex((x) => !x); return Math.max(0, i); }
+  /** Куда встанет орудие само: на пустое место, а если его нет, вместо более слабого. */
+  private freeGun() {
+    const v = active(this.h.g.state), l = Array.from({ length: specOf(this.h.g.state).guns }, (_, k) => (v.guns[k] ? dps(weaponOf(v.guns[k]!, v.trims?.[k]), VEHICLES.bull.armor) : -1)); return Math.max(0, l.indexOf(Math.min(...l)));
+  }
+  /** Правая кнопка: орудие и прибор сразу встают на машину, снятое ложится в багажник, товар покупается или перекладывается. */
+  use(h: Held) { const k = ITEMS[h.item.id].kind; this.move(h, (k === 'gun' || k === 'gear') && !tied(h.item) && !h.from.startsWith('slot:') ? 'car' : undefined); }
 
   /** Любое перемещение: покупка, продажа, склад, добыча, установка на машину и снятие. */
   move(h: Held, to = this.across(h.from), at?: E.Place) {
@@ -90,7 +95,7 @@ export class Bay {
       const slot = to.slice(5), n = +slot.split(':')[1]!; if (h.from === to) return this.h.render(); if (!this.suits(id, slot)) { g.note(ITEMS[id].kind === 'gun' ? 'Орудие ставится на крышу или на площадку кузова' : ITEMS[id].kind === 'gear' ? 'Приборы ставятся в розетки' : 'Это не ставится на машину', 'bad'); return done(); }
       if (h.from.startsWith('slot:')) return this.h.render();
       if (h.from === 'guns') { ok = coin = E.buyArm(s, t, uid, n); if (!ok) g.note('Не хватает денег', 'bad'); }
-      else { const lists = road ? [s.trunk, ...(g.loot ? [g.loot.items] : [])] : [s.trunk, s.stash], where = road ? 'trunk' : 'any'; if (ITEMS[id].kind === 'gun') ok = E.mountItem(s, n, uid, lists, where); else { if (active(s).dash?.[n]) E.dropDash(s, n, where); ok = E.setDash(s, uid, lists); } if (!ok) g.note(road ? 'Снятое не помещается в багажник' : 'Снятое некуда положить', 'bad'); }
+      else { const lists = road ? [s.trunk, ...(g.loot ? [g.loot.items] : [])] : [s.trunk, s.stash], where = road ? 'trunk' : 'any', spare = h.from === 'loot' && g.loot ? { list: g.loot.items, size: g.loot.size } : undefined; if (ITEMS[id].kind === 'gun') ok = E.mountItem(s, n, uid, lists, where, spare); else { if (active(s).dash?.[n]) E.dropDash(s, n, where, undefined, spare); ok = E.setDash(s, uid, lists); } if (!ok) g.note(road ? 'Снятое не помещается в багажник' : 'Снятое некуда положить', 'bad'); }
       if (ok) { const now = this.inSlot(slot); this.sel = now ? { from: to, item: now } : null; g.refit(); } return done();
     }
     if (h.from.startsWith('slot:')) {
@@ -239,10 +244,11 @@ export class Bay {
   }
 
   // ---------- карточка выбранного ----------
-  /** Сила орудия: долгая стрельба по голой жести и по броне «Быка». Разница считается по второму числу. */
-  private gunFacts(k: GunId, trim?: Trim): string {
-    const w = weaponOf(k, trim), v = active(this.h.g.state), i = this.freeGun(), cur = v.guns[i], thick = VEHICLES.bull.armor, d = cur ? Math.round(dps(w, thick) - dps(weaponOf(cur, v.trims?.[i]), thick)) : 0;
-    return `<span><b class="q${quality(trim)}">${CFG.arms.names[quality(trim)]}</b>, ${w.type}</span><span>урон ${Math.round(w.power * w.pellets)}</span><span>в секунду ${Math.round(dps(w))}, по броне ${Math.round(dps(w, thick))}${d ? ` <i class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '+' : '−'}${Math.abs(d)} к стоящему</i>` : ''}</span><span>дальность ${Math.round(w.range)} м</span>${gunText(trim).map((x) => `<span class="${x.good ? 'good' : 'bad'}">${x.text}</span>`).join('')}`;
+  /** Сила орудия: долгая стрельба по голой жести и по броне «Быка». Разница считается с тем орудием, которое новое заменит. */
+  private gunFacts(k: GunId, trim?: Trim, versus = true): string {
+    const w = weaponOf(k, trim), v = active(this.h.g.state), i = this.freeGun(), at = v.guns[i] ? i : v.guns.findIndex((x) => x), cur = versus && at >= 0 ? weaponOf(v.guns[at]!, v.trims?.[at]) : null, thick = VEHICLES.bull.armor;
+    const row = (name: string, f: (x: typeof w) => number, unit = '') => { const n = Math.round(f(w)), d = cur ? n - Math.round(f(cur)) : 0; return `${name} ${n}${unit}${d ? ` <i class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</i>` : ''}`; };
+    return `<span><b class="q${quality(trim)}">${CFG.arms.names[quality(trim)]}</b>, ${w.type}</span><span>${row('урон', (x) => x.power * x.pellets)}</span><span>${row('в секунду', (x) => dps(x))}</span><span>${row('по броне', (x) => dps(x, thick))}</span><span>${row('дальность', (x) => x.range, ' м')}</span>${gunText(trim).map((x) => `<span class="${x.good ? 'good' : 'bad'}">${x.text}</span>`).join('')}`;
   }
   private trims(trim?: Trim) { return trimText(trim).map((x) => `<span class="good">${x}</span>`).join(''); }
   private partFacts(what: Shelf, id: string): string {
@@ -291,14 +297,19 @@ export class Bay {
       const w = k as Shelf, on = v[w] === id, p = w === 'kit' ? E.kitCost(s, id as Kit) : E.bodyPrice(s, w, id as E.PartId), D = w === 'kit' ? { name: KITS[id as Kit][0], about: KITS[id as Kit][1] } : E.partDef(v.kind as OwnKind, w, id as E.PartId);
       return wrap(this.picture(w, id, v), D.name, this.partFacts(w, id) + red, D.about, [on ? '<span class="good">Стоит на машине</span>' : this.h.town ? btn(this.pick, p ? `Купить за ${p} $` : 'Поставить', bad.length > 0, 'main') : '']);
     }
-    return `<div class="look idle"><p>Перетаскивайте вещи мышью: на машину, в багажник и обратно. Щёлкните по слоту, чтобы увидеть, что в него ставится. Двойной щелчок перекладывает вещь, правая кнопка поворачивает. Одинаковые вещи складываются в стопку.</p></div>`;
+    return `<div class="look idle"><p>Перетаскивайте вещи мышью: на машину, в багажник и обратно. Щёлкните по слоту, чтобы увидеть, что в него ставится. Правая кнопка сразу ставит орудие или прибор на машину, а в магазине покупает. Двойной щелчок перекладывает вещь. Пока вещь в руке, её поворачивают R и колесо. Одинаковые вещи складываются в стопку.</p></div>`;
   }
 
   // ---------- наведение ----------
   /** Подсказка у курсора: название, причины отказа, характеристики и цена. */
   hover(el: HTMLElement | null, x: number, y: number) {
-    const html = el && this.words(el); if (!html) { this.tip.hidden = true; return; } if (this.tip.innerHTML !== html) this.tip.innerHTML = html; this.tip.hidden = false;
+    const main = el && this.words(el), worn = main ? this.worn(el) : [], html = main && (worn.length ? `<div class="cards"><div><small>Под курсором</small>${main}</div>${worn.join('')}</div>` : main); this.tip.classList.toggle('wide', worn.length > 0); if (!html) { this.tip.hidden = true; return; } if (this.tip.innerHTML !== html) this.tip.innerHTML = html; this.tip.hidden = false;
     const w = this.tip.offsetWidth, h = this.tip.offsetHeight; this.tip.style.transform = `translate(${Math.max(6, x + 18 + w > innerWidth ? x - w - 14 : x + 18)}px,${Math.max(6, Math.min(innerHeight - h - 6, y + 16))}px)`;
+  }
+  /** Карточки орудий, которые стоят на машине: рядом с карточкой того, на что смотрят. */
+  private worn(el: HTMLElement): string[] {
+    const s = this.h.g.state, v = active(s), n = specOf(s).guns, it = el.closest<HTMLElement>('.it'), from = it?.closest<HTMLElement>('[data-grid]')?.dataset.grid, i = from && !from.startsWith('slot:') ? this.grid(from)?.list.find((k) => k.uid === +it!.dataset.uid!) : undefined; if (!i || ITEMS[i.id].kind !== 'gun') return [];
+    const seat = this.freeGun(); return Array.from({ length: n }, (_, k) => k).filter((k) => v.guns[k]).map((k) => { const g = this.inSlot(`gun:${k}`)!; return `<div class="worn"><small>${n > 1 ? (k ? 'На площадке' : 'На крыше') : 'На машине'}${k === seat ? ', его заменит' : ''}</small><b class="${tint(g)}">${itemName(g)}</b><p class="facts">${this.gunFacts(g.id as GunId, g.trim, false)}</p></div>`; });
   }
   private words(el: HTMLElement): string {
     const s = this.h.g.state, it = el.closest<HTMLElement>('.it'), from = it?.closest<HTMLElement>('[data-grid]')?.dataset.grid, item = from && this.grid(from)?.list.find((i) => i.uid === +it!.dataset.uid!), red = (l: string[]) => l.map((r) => `<p class="bad">${r}</p>`).join('');

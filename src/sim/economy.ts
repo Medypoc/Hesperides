@@ -1,5 +1,5 @@
 /** Чистые правила торговли, ремонта и контрактов. Проверяются тестами без графики. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, famOf, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, type PoiId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, famOf, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type OwnKind, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
 import { span } from './lands';
 import { STASH, active, addXp, ammoMax, buildSpec, deed, give, has, holds, keep, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
@@ -12,6 +12,8 @@ import { Rng } from './rng';
 /** Скидку даёт хозяин города, в котором вы стоите. */
 const discount = (s: GameState) => repTier(s.rep[owner(s, s.lastTown)]).price * (1 + trait(s, 'price'));
 /** Множитель оплаты любой работы. */
+/** Насколько с уровнем дорожает работа. */
+export const growth = (s: GameState) => 1 + Math.min(s.level - 1, CFG.pay.cap) * CFG.pay.grow;
 const payRate = (s: GameState) => (has(s, 'contracts') ? 1.25 : 1) * (has(s, 'bigman') ? 1.15 : 1) * (1 + trait(s, 'pay')) * (1 + echo(s, 'pay'));
 /** Насколько двигает цену одна проданная единица. */
 const sway = (s: GameState) => CFG.saturationPerUnit * (has(s, 'bulk') ? 0.35 : 1);
@@ -194,17 +196,19 @@ export function buyArm(s: GameState, t: TownId, uid: number, slot: number | 'tru
 }
 /** Куда ложится снятое. В дороге склад далеко, поэтому только в багажник. Место можно указать точно. */
 export type Where = 'trunk' | 'stash' | 'any';
-function lay(s: GameState, it: { id: ItemId; trim?: Trim }, where: Where, at?: Place): boolean {
+/** Куда ещё можно положить снятое, когда багажник полон: добыча, у которой стоит машина. */
+export interface Spare { list: Item[]; size: Size }
+function lay(s: GameState, it: { id: ItemId; trim?: Trim }, where: Where, at?: Place, spare?: Spare): boolean {
   const [list, size] = where === 'stash' ? [s.stash, STASH] as const : [s.trunk, specOf(s).grid] as const, item = { id: it.id, ...(it.trim ? { trim: it.trim } : {}) };
   if (at && fits(list, size, it.id, at.x, at.y, at.rot)) { list.push({ uid: s.nextId++, ...item, ...at }); return true; }
-  return where === 'any' ? !!keep(s, it.id, it.trim) : stow(list, size, { uid: s.nextId++, x: 0, y: 0, rot: 0, ...item });
+  const put = { uid: s.nextId++, x: 0, y: 0, rot: 0, ...item }; return where === 'any' ? !!keep(s, it.id, it.trim) : stow(list, size, put) || (!!spare && stow(spare.list, spare.size, put));
 }
 /** Ставит орудие из багажника, со склада или из добычи. Прежнее ложится на его место, а не нашлось места, всё остаётся как было. */
-export function mountItem(s: GameState, slot: number, uid: number, lists: Item[][] = [s.trunk, s.stash], where: Where = 'any'): boolean {
+export function mountItem(s: GameState, slot: number, uid: number, lists: Item[][] = [s.trunk, s.stash], where: Where = 'any', spare?: Spare): boolean {
   const v = active(s); if (slot >= specOf(s).guns) return false;
   for (const list of lists) {
     const i = list.findIndex((x) => x.uid === uid), it = list[i]; if (!it || ITEMS[it.id].kind !== 'gun') continue;
-    list.splice(i, 1); const [old, t] = strip(v, slot); if (old && !lay(s, { id: old, trim: t ?? undefined }, where)) { arm(v, slot, old, t ?? undefined); list.splice(i, 0, it); return false; }
+    list.splice(i, 1); const [old, t] = strip(v, slot); if (old && !lay(s, { id: old, trim: t ?? undefined }, where, undefined, spare)) { arm(v, slot, old, t ?? undefined); list.splice(i, 0, it); return false; }
     arm(v, slot, it.id as GunId, it.trim); return true;
   }
   return false;
@@ -234,7 +238,7 @@ export function setDash(s: GameState, uid: number, lists: Item[][] = [s.trunk, s
   for (const list of lists) { const i = list.findIndex((x) => x.uid === uid), it = list[i]; if (!it?.trim || ITEMS[it.id].kind !== 'gear') continue; list.splice(i, 1); const k = v.hp / specOf(s).hp; v.dash.push({ id: it.id, trim: it.trim }); v.hp = Math.round(specOf(s).hp * k); return true; }
   return false;
 }
-export function dropDash(s: GameState, i: number, where: Where = 'any', at?: Place): boolean { const v = active(s), d = v.dash?.[i]; if (!d || !lay(s, d, where, at)) return false; const k = v.hp / specOf(s).hp; v.dash!.splice(i, 1); v.hp = Math.round(specOf(s).hp * k); v.fuel = Math.min(v.fuel, specOf(s).tank); return true; }
+export function dropDash(s: GameState, i: number, where: Where = 'any', at?: Place, spare?: Spare): boolean { const v = active(s), d = v.dash?.[i]; if (!d || !lay(s, d, where, at, spare)) return false; const k = v.hp / specOf(s).hp; v.dash!.splice(i, 1); v.hp = Math.round(specOf(s).hp * k); v.fuel = Math.min(v.fuel, specOf(s).tank); return true; }
 /** Поместится ли груз, если поставить эту деталь. */
 export const partFits = (s: GameState, change: Partial<VehicleState>) => !!repackIf(s.trunk, buildSpec({ ...active(s), ...change }, perks(s)).grid);
 export const paintPrice = (s: GameState, p: PaintId) => (s.paints.includes(p) ? 0 : PAINTS[p].price);
@@ -308,7 +312,7 @@ function stopFor(s: GameState, t: TownId, to: TownId, rng: Rng): PoiId | null {
   const straight = span(TOWNS[t], TOWNS[to]), l = keys(POIS).filter((k) => holds(s, POIS[k].if)).filter((k) => { const d = span(TOWNS[t], POIS[k]) + span(POIS[k], TOWNS[to]); return d < straight * 1.55 + 250 && d > straight * 1.04; }); return l.length ? rng.pick(l) : null;
 }
 export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
-  const boss = office(s, t), big = specOf(s).grid[0] >= 7, ways = routes(s, t, rng), at = (i: number) => ways[i % ways.length]!, pay = (n: number) => Math.round(n * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
+  const boss = office(s, t), big = specOf(s).grid[0] >= 7, ways = routes(s, t, rng), at = (i: number) => ways[i % ways.length]!, pay = (n: number) => Math.round(n * payRate(s) * growth(s));
   // Плата, опыт и срок считаются по длине пути. За дорогу, где вас давно не видели, доплачивают.
   const base = (c: Omit<Contract, 'id' | 'from'>): Contract => { const k = c.item ? haul(TOWNS[t], TOWNS[c.to], c.via && POIS[c.via]) : 1, n = c.item && c.type !== 'duty' && !worn(s, t, c.to) ? 1 + CFG.fresh : 1; return { id: s.nextId++, from: t, ...(boss === 'company' ? {} : { faction: boss }), ...c, pay: Math.round(c.pay * fare(k, n)), xp: Math.round(c.xp * k), ...(c.timeLeft ? { timeLeft: Math.round((c.timeLeft * k) / 5) * 5 } : {}) }; };
   const list: Contract[] = [], warm = repTier(s.rep[boss]).contracts;
@@ -323,7 +327,7 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
     if (halt) list.push(base({ type: 'delivery', to: at(0), via: halt, title: why[0], text: `${why[1]} Заехать: ${POIS[halt].name}.`, item: 'crate', pay: pay(rng.int(80, 92)), xp: 65 }));
     list.push(base({ type: 'express', to: at(1), title: 'Срочный пакет', text: `Довезти в ${TOWNS[at(1)].name} до истечения времени. Опоздание съедает половину оплаты.`, item: 'packet', pay: pay(rng.int(78, 90)), xp: 65, timeLeft: 300 }));
     list.push(rng.chance(0.55)
-      ? base({ type: 'hunt', to: t, title: 'Охота на бандита', text: 'Подбить или заставить сдаться одну бандитскую машину. Награда ждёт в любом городе.', pay: pay(rng.int(38, 46)), xp: 55, need: 1, progress: 0 })
+      ? base({ type: 'hunt', to: t, title: 'Охота на бандита', text: 'Подбить или заставить сдаться одну бандитскую машину. Награда ждёт в любом городе.', pay: pay(rng.int(CFG.pay.hunt[0]!, CFG.pay.hunt[1]!)), xp: 55, need: 1, progress: 0 })
       : base({ type: 'salvage', to: t, title: 'Запчасти для верфи', text: 'Привезти 3 запчасти в любой город. Они лежат там, где кому-то не повезло.', pay: pay(rng.int(110, 120)), xp: 40, need: 3 }));
   }
   // Работа под машину: где-то пролезет только лёгкая, где-то вытянет только тяжёлая.
@@ -339,6 +343,18 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
   list.push(base({ type: 'duty', to: otherTown(t), title: 'Дежурный рейс', text: 'Мешок казённых бумаг. Платят мало, зато Компания заправит 12 литров и залатает машину за свой счёт.', item: 'sack', pay: 26, xp: 30 }));
   return list;
 }
+/** Плата за дополнительное задание: не меньше двух обычных доставок того же уровня, а запчасти, которые просят привезти, оплачены отдельно. */
+export function questFee(s: GameState, id: QuestId): number {
+  const Q = QUESTS[id], P = CFG.pay, k = Q.kind === 'story' || Q.kind === 'lesson' ? 0 : Q.fee ?? P.quest; if (!k) return Q.reward?.money ?? 0;
+  return Math.round(Math.max(k * P.usual, Q.reward?.money ?? 0) * growth(s) + Q.stages.reduce((n, st) => n + (st.type === 'bring' ? st.n! : 0), 0) * P.part);
+}
+/** Сколько стоит мир с фракцией: чем глубже ссора, тем дороже каждое очко. 0, если мириться не из-за чего. */
+export const peacePrice = (s: GameState, f: FactionId) => { const n = -s.rep[f], P = CFG.peace; return n < -P.from ? 0 : Math.round(n * (P.point + n * P.deep) * growth(s)); };
+/** Почему деньгами не помириться: ссора по сюжету. */
+export const feud = (s: GameState, f: FactionId) => { const F = FACTIONS[f].feud; return F && holds(s, F.if) ? F.why : null; };
+/** Плата за мир поднимает репутацию до нуля, не выше. */
+export function makePeace(s: GameState, f: FactionId): boolean { const p = peacePrice(s, f); if (!p || feud(s, f) || s.money < p) return false; s.money -= p; s.rep[f] = 0; return true; }
+
 const isCargo = (k: Contract) => k.type === 'delivery' || k.type === 'express' || k.type === 'duty' || k.type === 'smuggle';
 /** Почему контракт нельзя взять, или null. */
 export function refuse(s: GameState, c: Contract): string | null {
@@ -360,12 +376,12 @@ export const jobSlots = (s: GameState) => (s.level >= CFG.slots.job ? 1 : 0);
 /** Сколько всего контрактов в городе на день: больше с уровнем и с доброй славой у хозяев города. */
 export const slots = (s: GameState, t: TownId) => CFG.slots.level[Math.min(s.level, CFG.slots.level.length) - 1]! + (s.rep[office(s, t)] >= CFG.slots.rep ? 1 : 0);
 export function makeJob(s: GameState, who: CharId, rng: Rng): Contract {
-  const c = CHARS[who], cargo = ['delivery', 'smuggle', 'courier'].includes(c.job), to = cargo ? routes(s, c.town, rng)[0]! : c.town, far = cargo ? haul(TOWNS[c.town], TOWNS[to]) : 1, pay = (n: number) => Math.round(n * fare(far) * payRate(s) * (1 + Math.min(s.level - 1, 10) * 0.03));
+  const c = CHARS[who], cargo = ['delivery', 'smuggle', 'courier'].includes(c.job), to = cargo ? routes(s, c.town, rng)[0]! : c.town, far = cargo ? haul(TOWNS[c.town], TOWNS[to]) : 1, pay = (n: number) => Math.round(n * fare(far) * payRate(s) * growth(s));
   const base = { id: s.nextId++, from: c.town, to, giver: who, faction: c.faction };
   switch (c.job) {
     case 'delivery': { const l = rng.pick(LOADS); return { ...base, type: 'delivery', title: l[0], text: l[1], item: 'long', pay: pay(rng.int(78, 90)), xp: Math.round(60 * far) }; }
     case 'smuggle': return { ...base, type: 'smuggle', title: 'Груз без накладной', text: 'Виски под видом микстуры. Дорожный пост может его изъять.', item: 'crate', pay: Math.round(pay(rng.int(96, 112)) * (1 + echo(s, 'smuggle')) * (has(s, 'bottom') ? 1.6 : 1) * (1 + trait(s, 'smuggle'))), xp: Math.round(70 * far) };
-    case 'hunt': { const need = s.level >= 3 ? 2 : 1; return { ...base, type: 'hunt', title: need > 1 ? 'Зачистка дороги' : 'Одним бандитом меньше', text: `Подбить или заставить сдаться: ${need}. Награда ждёт в любом городе.`, pay: pay(40 * need), xp: 50 * need, need, progress: 0 }; }
+    case 'hunt': { const need = s.level >= 3 ? 2 : 1; return { ...base, type: 'hunt', title: need > 1 ? 'Зачистка дороги' : 'Одним бандитом меньше', text: `Подбить или заставить сдаться: ${need}. Награда ждёт в любом городе.`, pay: pay(CFG.pay.target * need), xp: 50 * need, need, progress: 0 }; }
     case 'raid': return { ...base, type: 'raid', title: 'Привет Компании', text: 'Остановить один грузовик или патруль Компании. Компания этого не забудет.', pay: pay(rng.int(92, 106)), xp: 70, need: 1, progress: 0 };
     case 'courier': return { ...base, type: 'express', title: 'Письмо, которое не читали', text: 'Довезти быстро и не заглядывать. Опоздание съедает половину оплаты.', item: 'packet', pay: pay(rng.int(80, 94)), xp: Math.round(65 * far), timeLeft: Math.round(58 * far) * 5 };
     default: return { ...base, type: 'salvage', title: 'Железо для своих', text: 'Привезти 3 запчасти в любой город.', pay: pay(rng.int(110, 122)), xp: 40, need: 3 };
@@ -377,7 +393,9 @@ export function takeJob(s: GameState, who: CharId): string | null {
   delete s.jobs[who]; s.contracts.push(c); if (c.item) give(s, c.item, { contract: c.id });
   return null;
 }
-export const jobHint = (c: Contract) => `${c.pay} $${c.item ? `, груз: ${ITEMS[c.item].name.toLowerCase()}, клеток ${area(c.item)}` : ''}, ${FACTIONS[c.faction ?? 'company'].short}`;
+/** Сколько очков репутации принесёт контракт. */
+export const credit = (c: Contract) => (c.type === 'duty' ? 1 : c.giver ? 5 : 3);
+export const jobHint = (c: Contract) => `${c.pay} $${c.item ? `, груз: ${ITEMS[c.item].name.toLowerCase()}, клеток ${area(c.item)}` : ''}, ${FACTIONS[c.faction ?? 'company'].short} +${credit(c)}`;
 
 export function takeContract(s: GameState, t: TownId, id: number): string | null {
   const i = s.offers[t].findIndex((c) => c.id === id), c = s.offers[t][i];
@@ -404,7 +422,7 @@ export function settle(s: GameState, t: TownId, id?: number): { done: Settled[];
     const late = c.type === 'express' && (c.timeLeft ?? 0) <= 0, pay = Math.round((late ? c.pay / 2 : c.pay) * (1 - (s.gunner ? GUNNERS[s.gunner].share : 0)));
     s.money += pay; s.stats.earned += pay; s.stats.trips++; deed(s, 'trip'); if (c.type === 'smuggle') deed(s, 'smuggle');
     ups += addXp(s, late ? c.xp / 2 : c.xp);
-    favor(s, c.faction ?? 'company', late ? 0 : c.type === 'duty' ? 1 : c.giver ? 5 : 3);
+    favor(s, c.faction ?? 'company', late ? 0 : credit(c));
     done.push({ contract: c, pay, late });
     return false;
   });

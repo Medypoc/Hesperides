@@ -57,17 +57,17 @@ export function grid(name: string, list: Item[], size: Size, chosen: number | nu
 }
 
 export interface Held { from: string; item: Item }
-/** Перетаскивание между клетками и слотами машины. Прямоугольный предмет стоит или лежит, квадратный не вращается. Правая кнопка, колесо и R поворачивают то, что в руке. */
+/** Перетаскивание между клетками и слотами машины. Прямоугольный предмет стоит или лежит, квадратный не вращается. Колесо и R поворачивают то, что в руке, правая кнопка ставит, покупает или перекладывает вещь сразу. */
 export class Drag {
   private held: (Held & { ghost: HTMLElement; dx: number; dy: number; sx: number; sy: number; moved: boolean; id: number }) | null = null; private mx = 0; private my = 0; private last = { uid: -1, t: 0 }; private lastPart = { key: '', t: 0 };
-  constructor(private root: HTMLElement, private cb: { find: (grid: string, uid: number) => Item | undefined; look: (grid: string) => { list: Item[]; size: Size } | null; pick: (h: Held) => void; quick: (h: Held) => void; drop: (h: Held, to: string, at?: { x: number; y: number; rot: number }) => void; /** Подходит ли предмет к слоту. */ suits: (id: ItemId, slot: string) => boolean; /** Деталь бросили на машину или выбрали двойным щелчком. */ part: (key: string) => void }) {
+  constructor(private root: HTMLElement, private cb: { find: (grid: string, uid: number) => Item | undefined; look: (grid: string) => { list: Item[]; size: Size } | null; pick: (h: Held) => void; quick: (h: Held) => void; /** Правая кнопка. */ use: (h: Held) => void; drop: (h: Held, to: string, at?: { x: number; y: number; rot: number }) => void; /** Подходит ли предмет к слоту. */ suits: (id: ItemId, slot: string) => boolean; /** Деталь бросили на машину или выбрали двойным щелчком. */ part: (key: string) => void }) {
     root.addEventListener('dragstart', (e) => e.preventDefault());
     root.addEventListener('pointerdown', (e) => {
-      if (this.held) { if (e.button === 2) { e.preventDefault(); this.turn(); } return; }
-      const tile = (e.target as HTMLElement).closest<HTMLElement>('[data-part]'); if (tile && !e.button) { this.lift(tile, e); return; }
+      if (this.held) return;
+      const tile = (e.target as HTMLElement).closest<HTMLElement>('[data-part]'); if (tile && !e.button) { this.lift(tile, e); return; } if (tile && e.button === 2) { e.preventDefault(); const key = tile.dataset.part!; setTimeout(() => this.cb.part(key)); return; }
       const el = (e.target as HTMLElement).closest<HTMLElement>('.it'), from = el?.closest<HTMLElement>('[data-grid]')?.dataset.grid; if (!el || !from) return;
       const item = this.cb.find(from, +el.dataset.uid!); if (!item) return; e.preventDefault();
-      if (e.button === 2) { if (from.startsWith('slot:')) return; this.cb.drop({ from, item }, from, { x: item.x, y: item.y, rot: spin(item.id, item.rot + 1) }); return; }
+      if (e.button === 2) { this.cb.use({ from, item: { ...item } }); return; }
       if (e.button) return;
       const slot = !el.closest('.cells'), c = slot ? 42 : this.size(el), r = el.getBoundingClientRect(), ghost = document.createElement('div'); ghost.className = 'ghost'; ghost.style.setProperty('--c', `${c}px`); this.mx = e.clientX; this.my = e.clientY;
       this.held = { from, item: { ...item }, ghost, dx: slot ? box(item.id, 0)[0] / 2 : (e.clientX - r.left) / c, dy: slot ? box(item.id, 0)[1] / 2 : (e.clientY - r.top) / c, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId };
@@ -79,7 +79,7 @@ export class Drag {
       const now = performance.now(), twice = this.last.uid === h.item.uid && now - this.last.t < 380; this.last = { uid: h.item.uid, t: now }; if (twice || e.shiftKey) this.cb.quick(h); else this.cb.pick(h);
     });
     addEventListener('pointercancel', () => this.stop());
-    root.addEventListener('contextmenu', (e) => { if ((e.target as HTMLElement).closest('.cells') || this.held) e.preventDefault(); });
+    root.addEventListener('contextmenu', (e) => e.preventDefault());
     root.addEventListener('wheel', (e) => { if (this.held?.moved) { e.preventDefault(); this.turn(); } }, { passive: false });
     addEventListener('keydown', (e) => { if (this.held?.moved && e.code === 'KeyR') this.turn(); });
   }

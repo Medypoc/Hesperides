@@ -1,12 +1,12 @@
 /** Сюжет, ветви героев, дела мест и поручения. Содержание лежит в src/data/quests.json и src/data/pois.json. */
 import type { Game, Npc, Option } from './game';
-import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, isPlace, keys, type CharId, type Choice, type FactionId, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
+import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, WEAPONS, isPlace, keys, type CharId, type Choice, type FactionId, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
 import { hearNews } from './ledger';
 import { itemName } from './gear';
 import { stow } from './trunk';
 import { STASH, active, count, give, holds, keep, mark as remember, odds, room, stock, take, tied, type Contract, type QuestState } from './state';
 import { favor } from './echo';
-import { jobHint, jobSlots, openOffers, ready, refuse, settle, takeContract, takeJob, type Settled } from './economy';
+import { credit, feud, jobHint, jobSlots, makePeace, openOffers, peacePrice, questFee, ready, refuse, settle, takeContract, takeJob, type Settled } from './economy';
 import type { Vehicle } from './vehicle';
 import { dist2 } from './math';
 import type { Road } from './terrain';
@@ -102,7 +102,7 @@ export class Quests {
     if (moved) this.g.note(`Багажник был полон. На склад уехало вещей: ${moved}`);
   }
   private advance(id: QuestId) {
-    if (this.s.quests[id]!.stage >= QUESTS[id].stages.length - 1) { this.reward(QUESTS[id].reward ?? {}); this.finish(id); return; }
+    if (this.s.quests[id]!.stage >= QUESTS[id].stages.length - 1) { this.finish(id); return; }
     this.next(id); this.g.reveal(); this.g.refit();
     this.g.note(`${QUESTS[id].title}: ${this.goalText(id).toLowerCase()}`, 'good'); this.g.emit({ type: 'sound', name: 'quest' }); this.g.emit({ type: 'save' });
   }
@@ -233,6 +233,11 @@ export class Quests {
     if (r.odd) { const o = this.g.odd(r.odd); this.g.note(`${itemName(o)}${keep(s, o.id, o.trim) === 'stash' ? ': отправлено на склад' : ''}`, 'good'); }
     if (r.ambush) this.g.director.ambush(r.ambush); if (r.hurt) active(s).hp = Math.max(8, active(s).hp - r.hurt);
   }
+  /** Награда словами: её видно до того, как задание взято. */
+  prize(id: QuestId): string {
+    const Q = QUESTS[id], r = Q.reward ?? {}, fee = questFee(this.s, id), own = !!Q.choices?.some((c) => c.rep), out = [fee ? `${fee} $` : '', r.engine ? 'двигатель мощнее' : '', r.gun ? WEAPONS[r.gun].name.toLowerCase() : '', r.parts ? `запчастей ${r.parts}` : '', ...keys(r.rep ?? {}).map((f) => `${FACTIONS[f].short} ${r.rep![f]! > 0 ? '+' : '−'}${Math.abs(r.rep![f]!)}`), own ? 'репутация по вашему решению' : ''].filter(Boolean);
+    return out.length ? `Награда: ${out.join(', ')}` : '';
+  }
   /** Последний ли это этап: дальше остались только пропускаемые. */
   private ends(id: QuestId) { return !QUESTS[id].stages.slice(this.s.quests[id]!.stage + 1).some((k) => holds(this.s, k.if)); }
   private open(): QuestId[] { return keys(QUESTS).filter((k) => !QUESTS[k].lvl && this.status(k) === 'available'); }
@@ -258,7 +263,8 @@ export class Quests {
     g.levelUp(r.ups); g.refreshOffers(); g.refit(); g.emit({ type: 'sound', name: 'coin' }); g.emit({ type: 'save' }); return d;
   }
   private finish(id: QuestId) {
-    const was = this.open(), Q = QUESTS[id]; this.s.quests[id]!.done = true; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); delete this.s.quests[id]!.ask; if (this.s.track === `q:${id}`) this.s.track = null; if (id !== 'lesson') this.s.stats.trips++;
+    const was = this.open(), Q = QUESTS[id], fee = questFee(this.s, id); this.reward({ ...Q.reward, money: fee }); if (fee) { this.g.note(`${Q.title}: заплатили ${fee} $`, 'good'); this.g.emit({ type: 'sound', name: 'coin' }); }
+    this.s.quests[id]!.done = true; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); delete this.s.quests[id]!.ask; if (this.s.track === `q:${id}`) this.s.track = null; if (id !== 'lesson') this.s.stats.trips++;
     this.g.gainXp(Q.xp); this.g.refit(); this.g.emit({ type: 'save' }); if (Q.ending) { this.s.ending = this.s.marks.filter((m) => m.startsWith('act2:')).at(-1) ?? null; }
     this.g.reveal(); this.chain();
     for (const k of this.open()) if (!was.includes(k) && QUESTS[k].kind !== 'place') this.g.note(`Новое дело: ${this.name(QUESTS[k].giver)}${isPlace(QUESTS[k].giver) ? '' : `, бар в ${TOWNS[CHARS[QUESTS[k].giver as CharId].town].name}`}`, 'good');
@@ -305,13 +311,17 @@ export class Quests {
     const deals = this.deals(C.town, c), deal = deals.find((k) => k.id === bar.deal);
     if (deal) {
       const no = refuse(s, deal), when = deal.timeLeft ? `, ${Math.floor(deal.timeLeft / 60)}:${String(deal.timeLeft % 60).padStart(2, '0')} мин` : '';
-      return [{ label: 'По рукам', hint: no ?? `${jobHint(deal)}${when}`, disabled: !!no, run: () => { bar.deal = undefined; const e = takeContract(s, C.town, deal.id); bar.line = e ? `«${e}».` : `«Договорились». ${deal.item ? `Груз в багажнике, везём в ${TOWNS[deal.to].name}.` : 'Записано в журнал.'}`; g.refit(); } }, { label: 'Не сегодня', hint: '', run: () => { bar.deal = undefined; bar.line = this.greet(c, false); } }];
+      return [{ label: 'По рукам', hint: no ?? `${jobHint(deal.type === 'duty' ? deal : { ...deal, faction: C.faction })}${when}`, disabled: !!no, run: () => { bar.deal = undefined; if (deal.type !== 'duty') deal.faction = C.faction; const e = takeContract(s, C.town, deal.id); bar.line = e ? `«${e}».` : `«Договорились». ${deal.item ? `Груз в багажнике, везём в ${TOWNS[deal.to].name}.` : 'Записано в журнал.'}`; g.refit(); } }, { label: 'Не сегодня', hint: '', run: () => { bar.deal = undefined; bar.line = this.greet(c, false); } }];
     }
-    for (const k of deals) out.push({ label: title('Контракт', k.title, 'взять'), hint: `${k.type === 'express' ? 'Срочно, ' : ''}${k.pay} $${k.item ? `, в ${TOWNS[k.to].name}` : ''}`, run: () => { bar.deal = k.id; bar.line = `«${k.title}. ${k.text.replace(/\.$/, '')}».${k.item && k.type !== 'express' ? ` Везти в ${TOWNS[k.to].name}.` : ''} Завтра этой работы уже не будет.`; } });
+    // Мир за деньги: сначала человек называет цену, платят вторым ответом.
+    const cost = peacePrice(s, C.faction), F = FACTIONS[C.faction];
+    if (bar.peace && cost) return [{ label: `Заплатить ${cost} $`, hint: s.money < cost ? `Не хватает ${cost - s.money} $` : `${F.short}: репутация станет 0`, disabled: s.money < cost, run: () => { bar.peace = false; if (!makePeace(s, C.faction)) return; g.emit({ type: 'sound', name: 'coin' }); g.emit({ type: 'save' }); g.refreshOffers(); bar.line = '«Деньги приняты. Я скажу своим, что ссора закончена».'; } }, { label: 'Не сейчас', hint: '', run: () => { bar.peace = false; bar.line = this.greet(c, false); } }];
+    for (const k of deals) out.push({ label: title('Контракт', k.title, 'взять'), hint: `${k.type === 'express' ? 'Срочно, ' : ''}${k.pay} $${k.item ? `, в ${TOWNS[k.to].name}` : ''}${k.type === 'duty' ? '' : `, ${F.short} +${credit(k)}`}`, run: () => { bar.deal = k.id; bar.line = `«${k.title}. ${k.text.replace(/\.$/, '')}».${k.item && k.type !== 'express' ? ` Везти в ${TOWNS[k.to].name}.` : ''} Завтра этой работы уже не будет.`; } });
     const j = s.jobs[c];
     if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: title('Контракт', j.title, 'взять'), hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); bar.line = no ? `«${no}».` : `«${j.text}»`; g.refit(); } }); }
     // Сверху основной сюжет, потом то, что можно сдать, потом новое.
     const rank = (o: Option) => (o.label.startsWith(KIND.story) ? 0 : o.label.endsWith('взять') ? 2 : 1); out.sort((a, b) => rank(a) - rank(b));
+    if (cost) { const why = feud(s, C.faction); out.push({ label: `Помириться: ${F.short}`, hint: why ? 'Эту ссору деньгами не уладить' : `Репутация ${s.rep[C.faction]}, мир стоит ${cost} $`, run: () => { bar.line = why ? `«${why}»` : `«Из-за вас у наших одни убытки. Заплатите ${cost} $, и мы забудем об этом. Но если нападёте снова, придётся платить ещё раз».`; bar.peace = !why; } }); }
     if (!bar.rumor) out.push({ label: 'Как дела?', hint: 'Просто разговор, иногда новости о ценах', run: () => { bar.rumor = true; const fresh = s.heardDay[C.town] !== s.day && s.level > 1, price = fresh ? hearNews(s) : null; if (price) s.heardDay[C.town] = s.day; bar.line = `«${price ?? C.rumor}»`; } });
     return out;
   }
@@ -319,7 +329,7 @@ export class Quests {
     const s = this.s, out: Option[] = [], say = (t: string) => { bar.line = t; };
     if (bar.offer) {
       const id = bar.offer, Q = QUESTS[id], box = Q.stages[0]!.cargo, no = !!box && !room(s, box, true);
-      return [{ label: 'Взяться', hint: no ? 'Не хватает места в багажнике' : Q.stages[0]!.goal, disabled: no, run: () => { this.accept(id); bar.offer = undefined; say(Q.kind === 'side' || Q.kind === 'place' ? '«Договорились. Буду ждать».' : `Записано в журнал: ${this.goalText(id).toLowerCase()}.`); } }, { label: 'Не сейчас', hint: '', run: () => { bar.offer = undefined; say(this.greet(c, false)); } }];
+      return [{ label: 'Взяться', hint: no ? 'Не хватает места в багажнике' : `${Q.stages[0]!.goal}. ${this.prize(id)}`, disabled: no, run: () => { this.accept(id); bar.offer = undefined; say(Q.kind === 'side' || Q.kind === 'place' ? '«Договорились. Буду ждать».' : `Записано в журнал: ${this.goalText(id).toLowerCase()}.`); } }, { label: 'Не сейчас', hint: '', run: () => { bar.offer = undefined; say(this.greet(c, false)); } }];
     }
     for (const [id, q, st] of this.active()) {
       if (st.who !== c || st.type === 'goto') continue; if (st.talk) { out.unshift({ label: title(KIND[QUESTS[id].kind], QUESTS[id].title, !q.stage && id !== 'lesson' ? 'взять' : this.ends(id) ? 'завершить' : 'продолжить'), hint: '', run: () => this.converse(id) }); continue; } const Q = QUESTS[id], last = q.stage >= Q.stages.length - 1, picks = last ? Q.choices : st.choices, text = last ? Q.outro : st.text;
@@ -329,11 +339,11 @@ export class Quests {
         if (st.type === 'bring') take(s, 'part', st.n!);
         say(this.told(text)); if (picks) { q.ask = true; return; }
         if (!last) { this.advance(id); return; }
-        this.reward(Q.reward ?? {}); this.finish(id);
+        this.finish(id);
       } });
     }
     for (const id of keys(QUESTS)) if (QUESTS[id].giver === c && !QUESTS[id].lvl && this.status(id) === 'available') { const Q = QUESTS[id];
-      out.push({ label: title(KIND[Q.kind], Q.title, 'взять'), hint: '', run: () => { /* Длинный разговор сам и есть предложение. */ if (Q.stages[0]!.talk && Q.stages[0]!.who === c) { this.accept(id); this.converse(id); return; } bar.offer = id; say(this.told(Q.intro)); } }); }
+      out.push({ label: title(KIND[Q.kind], Q.title, 'взять'), hint: this.prize(id), run: () => { /* Длинный разговор сам и есть предложение. */ if (Q.stages[0]!.talk && Q.stages[0]!.who === c) { this.accept(id); this.converse(id); return; } bar.offer = id; say(this.told(Q.intro)); } }); }
     return out;
   }
   /** Сколько запчастей при себе: для подсказок. */

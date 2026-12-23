@@ -172,9 +172,9 @@ export interface Stage {
 export type QuestKind = 'lesson' | 'story' | 'branch' | 'place' | 'side';
 export interface Quest {
   title: string; kind: QuestKind; giver: Who; after: QuestId | null; /** Сколько дел нужно закончить, чтобы это появилось. */ need?: number; /** Сколько глав в ветвях героев. */ branches?: number;
-  if?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; xp: number; ending?: boolean; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
+  if?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; /** Сколько обычных доставок стоит задание. Без поля действует общее правило из `pay.quest`, 0 значит без платы сверх `reward`. */ fee?: number; xp: number; ending?: boolean; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
 }
-export const FACTIONS = factions as unknown as Record<FactionId, { name: string; short: string; color: string; perk: string; aid: string; tech: string; shop: TownId; foes: FactionId[] }>;
+export const FACTIONS = factions as unknown as Record<FactionId, { name: string; short: string; color: string; perk: string; aid: string; tech: string; shop: TownId; foes: FactionId[]; /** Сюжетная ссора: при этой отметке деньгами её не уладить. */ feud?: { if: string; why: string } }>;
 /** След поступка: что изменилось и почему. */
 export interface Echo { id: string; if: string; title: string; text: string; town?: TownId; owner?: FactionId; about?: string; fx?: { goods?: Partial<Record<TownId, Partial<Record<GoodId, number>>>>; fuel?: Partial<Record<TownId, number>>; mix?: Record<string, number>; pay?: number; lure?: number; smuggle?: number; repair?: number; toll?: number } }
 export const ECHOES = echoesRaw as unknown as Echo[];
