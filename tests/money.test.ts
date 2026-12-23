@@ -50,5 +50,5 @@ describe('старые сохранения', () => {
     const t = loadGame(s)!; for (const k of ['debt', 'overdue', 'loan']) expect(k in t, k).toBe(false); expect(t.money).toBe(m); expect(t.ending).toBeNull(); expect(t.marks).toEqual(['light:on']); expect(t.apples).toBe(0); expect(Object.keys(t.quests)).toEqual(['flour']); expect(t.trunk.some((i) => i.uid === 990)).toBe(false);
     const g = new Game(RAPIER, t, 3); g.quests.chain(); expect(g.quests.status('grave')).toBe('active');
   });
-  it('старое сохранение получает новые поля', () => { const s = JSON.parse(JSON.stringify(newGame(1))) as Record<string, unknown>; for (const k of ['news', 'orders', 'rare', 'lease', 'rumors', 'tales', 'sky']) delete s[k]; const t = loadGame(s)!; expect(t.news).toEqual([]); expect(t.sky).toBe('clear'); expect(refuse(t, makeOffers(t, 'port', new Rng(1))[0]!)).toBeNull(); });
+  it('старое сохранение получает новые поля', () => { const s = JSON.parse(JSON.stringify(newGame(1))) as Record<string, unknown>; for (const k of ['news', 'orders', 'rare', 'lease', 'tales', 'sky']) delete s[k]; const t = loadGame(s)!; expect(t.news).toEqual([]); expect(t.sky).toBe('clear'); expect(refuse(t, makeOffers(t, 'port', new Rng(1))[0]!)).toBeNull(); });
 });

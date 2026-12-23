@@ -3,7 +3,7 @@ import type { Game, Out } from '../sim/game';
 import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId } from '../sim/data';
 import { ROLE_NAME } from '../sim/gang';
 import { count, has, stock, xpFor } from '../sim/state';
-import { LANDS, landAt, type LandId } from '../sim/lands';
+import { LANDS, type LandId } from '../sim/lands';
 import { used } from '../sim/trunk';
 import { dist2 } from '../sim/math';
 import { Route, length } from '../sim/route';
@@ -109,7 +109,7 @@ export class Hud {
       // Радар: дорога, города и цели, а из машин только те, кого видно или с кем идёт бой.
       const near = (a: { x: number; z: number }) => { const [u, v, out] = edge(a); return out || Math.hypot(u - W / 2, v - W / 2) > W / 2 - 8 ? null : ([u, v] as const); };
       trail(5);
-      for (const id of T.towns) { const [u, v] = edge(TOWNS[id]); town(u, v, 0.85); }
+      for (const id of T.towns) { const at = near(TOWNS[id]); if (at) town(...at, 0.85); } // Домик только рядом: дорогу к городу показывает цель.
       for (const q of T.gates) if (near(q)) dot(q, '#2b2318', 7);
       for (const id of T.places) if (g.quests.known(id) && near(POIS[id])) dot(POIS[id], g.state.pois.includes(id) ? '#f4ecd8' : '#6d6250', 6);
       for (const t of veins) { const q = near(t); if (!q) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#f4ecd8'; x.lineWidth = 2; x.beginPath(); x.rect(q[0] - 5, q[1] - 5, 10, 10); x.fill(); x.stroke(); }
@@ -122,11 +122,6 @@ export class Hud {
     x.save(); x.translate(X(p.x), Z(p.z)); x.rotate(-g.player.yaw + Math.PI); if (full) x.scale(1.9, 1.9); else x.scale(1.3, 1.3); x.beginPath(); x.moveTo(0, -9); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fillStyle = full ? '#2f86cf' : '#fff'; x.fill(); x.strokeStyle = '#1c2422'; x.lineWidth = 2; x.stroke(); x.restore();
   }
 
-  /** Нарисованная карта: кусок земли, крестик и ни одной подписи. */
-  sketch(cv: HTMLCanvasElement, i: number) {
-    const x = cv.getContext('2d')!, W = cv.width, p = this.g.wilds.spots[i]!, k0 = landAt(p.x, p.z), L = LANDS[k0], size = L.cells * 6.4, M = (v: number) => ((v - L.x) / size + 0.5) * PX, N = (v: number) => ((v - L.z) / size + 0.5) * PX, map = this.charts[k0]?.[0], span = 420, ox = ((i * 73) % 160) - 80, oz = ((i * 131) % 160) - 80, k = PX / size; x.filter = 'sepia(1) contrast(1.15)'; if (map) x.drawImage(map, M(p.x + ox) - (span * k) / 2, N(p.z + oz) - (span * k) / 2, span * k, span * k, 0, 0, W, W); x.filter = 'none'; if (!map) { x.fillStyle = '#c9b487'; x.fillRect(0, 0, W, W); x.fillStyle = '#5a3420'; x.font = `700 ${W / 9}px "PT Sans Narrow",sans-serif`; x.textAlign = 'center'; x.fillText(L.name, W / 2, W - 10); }
-    const u = W / 2 - (ox / span) * W, v = W / 2 - (oz / span) * W; x.strokeStyle = '#a8281c'; x.lineWidth = 5; x.lineCap = 'round'; x.beginPath(); x.moveTo(u - 9, v - 8); x.lineTo(u + 9, v + 9); x.moveTo(u + 8, v - 9); x.lineTo(u - 9, v + 8); x.stroke();
-  }
   /** Реплика встречного: облачко над машиной и строка в ленте слева. */
   say(e: Extract<Out, { type: 'say' }>) {
     const color = e.faction === 'civil' || e.faction === 'player' ? '#e6dfcc' : FACTIONS[e.faction as FactionId].color, who = e.faction === 'player' ? '' : e.faction === 'civil' ? 'Мирный' : FACTIONS[e.faction as FactionId].short;

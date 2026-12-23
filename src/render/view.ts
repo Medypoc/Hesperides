@@ -9,6 +9,7 @@ import { clamp, dist2, lerp, smooth, type V3 } from '../sim/math';
 import type { Vehicle } from '../sim/vehicle';
 import { buildGround, Water, type Ground } from './ground';
 import { buildProps } from './props';
+import { Folk } from './folk';
 import { Fx } from './fx';
 import { VehicleView, lookOf, type Look } from './vehicles';
 import { Builder, CANOPY } from './build';
@@ -31,7 +32,7 @@ export class View {
   zoom = 64; chase = true; camYaw = 0; camPitch = -0.13; private dist = 12; private beams: THREE.Mesh[] = []; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
   private water = new Water(); private storm = new Rain(); private cars = new Map<Vehicle, VehicleView | GiantView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
   private look = new THREE.Vector3(); private focus = new THREE.Vector3(); private time = 0; private rings: THREE.Mesh[] = []; private first = true; private ray = new THREE.Raycaster();
-  private aimLine: THREE.Line; private land!: Ground; private props: Scatter[] = []; /** Прячет сломанный предмет. */ smash: (i: number) => void = () => {}; private eyes!: Eyes; private world: THREE.Object3D[] = []; private count = 0;
+  private aimLine: THREE.Line; private land!: Ground; private props: Scatter[] = []; /** Прячет сломанный предмет. */ smash: (i: number) => void = () => {}; private eyes!: Eyes; private folk!: Folk; private world: THREE.Object3D[] = []; private count = 0;
 
   constructor(canvas: HTMLCanvasElement, private g: Game, private q: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.soft, stencil: true, powerPreference: 'high-performance' });
@@ -47,8 +48,8 @@ export class View {
   }
   /** Строит землю той локации, в которой стоит игрок, а прежнюю убирает. */
   settle() {
-    const g = this.g; for (const o of this.world) { o.removeFromParent(); o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); } for (const p of this.props) p.dispose(); this.land?.grass.dispose(); this.world = []; this.rings = []; this.flags = [];
-    frame(g.terrain); this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z)); this.world.push(this.land.root, props.root); this.scene.add(this.land.root, props.root);
+    const g = this.g; for (const o of this.world) { o.removeFromParent(); o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); } for (const p of this.props) p.dispose(); this.folk?.dispose(); this.land?.grass.dispose(); this.world = []; this.rings = []; this.flags = [];
+    frame(g.terrain); this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z)); this.folk = new Folk(g); this.world.push(this.land.root, props.root, this.folk.root); this.scene.add(this.land.root, props.root, this.folk.root);
     for (const id of g.terrain.towns) {
       const t = TOWNS[id], r = new THREE.Mesh(new THREE.RingGeometry(25.4, 26.4, 48), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));
       r.rotation.x = -Math.PI / 2; r.position.set(t.x, g.terrain.height(t.x, t.z) + 0.3, t.z); this.scene.add(r); this.rings.push(r); this.world.push(r);
@@ -117,7 +118,7 @@ export class View {
       g.add(w.root);
     } else if (t.kind === 'checkpoint') g.add(new Builder().box(0.5, 1.5, 0.5, -6, 0.7, 0, C.company).box(11, 0.28, 0.28, 0, 1.35, 0, C.bone).box(1.6, 0.3, 0.3, -3, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 0, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 3, 1.35, 0, 0xb3402a).box(3, 2.6, 3, -9, 1.2, 1, C.company).box(3.6, 0.3, 3.6, -9, 2.6, 1, C.companyDark).cyl(0.08, 0.08, 6, -7, 3, -1, C.wood, 5).box(0.06, 1.1, 1.8, -7, 5.4, -0.1, C.bone).box(0.08, 0.35, 1.8, -7, 5.4, -0.1, C.company).mesh());
     else if (t.kind === 'store') { const b = new Builder().box(4.4, 0.3, 3.4, 0, 0.15, 0, C.wood).box(4.2, 2.2, 0.14, 0, 1.3, -1.6, 0x8a5a42).box(0.14, 2.2, 3.2, -2.1, 1.3, 0, 0x6a4a36).box(0.14, 2.2, 3.2, 2.1, 1.3, 0, 0x6a4a36).box(4.8, 0.14, 3.9, 0, 2.5, 0, 0x7c4632, 0.12); for (const [x, y, z, c] of [[-1.3, 0.8, -0.7, 0xc9a15c], [-0.2, 0.8, -0.8, 0x5b8a94], [1, 0.8, -0.7, 0xb0603c], [-0.8, 1.7, -0.8, 0x6d6a4c], [0.4, 1.7, -0.8, 0xc9a15c]] as const) b.box(1, 0.9, 0.9, x, y, z, c, 0, x * 0.1); g.add(b.cyl(0.4, 0.4, 1, 1.4, 0.8, 0.6, 0xb3402a, 9).cyl(0.4, 0.4, 1, -1.4, 0.8, 0.7, C.company, 9).box(0.5, 0.6, 0.1, 0, 2.1, 1.9, C.brass).mesh()); }
-    else if (t.kind === 'tale' || t.kind === 'cache' || t.kind === 'vein') g.add(sceneModel(t.kind === 'cache' ? 'cache' : t.look!).mesh());
+    else if (t.kind === 'tale' || t.kind === 'vein') g.add(sceneModel(t.look!).mesh());
     else if (t.kind === 'junk') g.add(new Builder().cyl(0.5, 0.5, 0.26, 0, 0.3, 0, C.tyre, 10, 0.5).cyl(0.28, 0.28, 0.3, 0, 0.32, 0, C.brass, 8, 0.5).box(0.6, 0.3, 0.4, 0.7, 0.2, 0.3, C.iron, 0, 0.6).box(0.08, 1.6, 0.08, 0, 1, 0, 0xf3cf4a).mesh());
     else if (t.kind === 'pile') g.add(new Builder().box(1.2, 1, 1.2, 0, 0.5, 0, 0xc9a15c).box(1, 0.9, 1, 1.4, 0.45, 0.3, 0x5b8a94, 0, 0.5).box(1, 0.9, 1, 0.5, 1.4, 0.1, 0xb0603c, 0, 0.3).mesh());
     g.position.set(t.x, t.y, t.z); g.rotation.y = t.yaw; return g;
@@ -194,7 +195,7 @@ export class View {
   render(alpha: number, dt: number) {
     this.part = alpha;
     this.time += dt; const driving = this.g.mode === 'drive';
-    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncGuard(alpha, dt); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
+    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncGuard(alpha, dt); this.folk.step(dt, at); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
     this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;

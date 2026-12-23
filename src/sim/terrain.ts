@@ -265,7 +265,7 @@ export class Terrain {
     for (const id of this.towns) if (dist2(TOWNS[id], { x, z }) < town) return false;
     if (poi) for (const k in this.spots) if (dist2(this.spots[k]!, { x, z }) < poi) return false;
     for (const f of this.fields) { const c = Math.cos(f.rot), q = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * c - dz * q) < f.w / 2 + 3 && Math.abs(dx * q + dz * c) < f.d / 2 + 3) return false; }
-    return !WILDS.digs.some((d) => dist2(d, { x, z }) < 17) && !WILDS.caches.some((d) => dist2(d, { x, z }) < 13) && !this.bases.some((b) => dist2(b, { x, z }) < yard(b) + 16);
+    return !WILDS.digs.some((d) => dist2(d, { x, z }) < 17) && !this.bases.some((b) => dist2(b, { x, z }) < yard(b) + 16);
   }
 
   private placeProps(rng: Rng) {

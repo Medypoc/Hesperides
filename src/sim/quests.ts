@@ -1,6 +1,6 @@
 /** Сюжет, ветви героев, дела мест и поручения. Содержание лежит в src/data/quests.json и src/data/pois.json. */
 import type { Game, Npc, Option } from './game';
-import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, WILDS, isPlace, keys, type CharId, type Choice, type FactionId, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
+import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, isPlace, keys, type CharId, type Choice, type FactionId, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
 import { hearNews } from './ledger';
 import { itemName } from './gear';
 import { stow } from './trunk';
@@ -231,7 +231,7 @@ export class Quests {
     if (r.engine) { const v = active(s); if (v.upgrades.engine < 3) v.upgrades.engine++; else s.money += 120; }
     remember(s, r.mark); if (r.xp) this.g.gainXp(r.xp); if (r.deed) this.g.deed(r.deed); if (r.rider) this.g.tales.seat(r.rider); if (r.cost) take(s, r.cost);
     if (r.odd) { const o = this.g.odd(r.odd); this.g.note(`${itemName(o)}${keep(s, o.id, o.trim) === 'stash' ? ': отправлено на склад' : ''}`, 'good'); }
-    for (let i = r.rumor ?? 0; i > 0; i--) this.g.wilds.rumor(); if (r.ambush) this.g.director.ambush(r.ambush); if (r.hurt) active(s).hp = Math.max(8, active(s).hp - r.hurt);
+    if (r.ambush) this.g.director.ambush(r.ambush); if (r.hurt) active(s).hp = Math.max(8, active(s).hp - r.hurt);
   }
   /** Последний ли это этап: дальше остались только пропускаемые. */
   private ends(id: QuestId) { return !QUESTS[id].stages.slice(this.s.quests[id]!.stage + 1).some((k) => holds(this.s, k.if)); }
@@ -279,10 +279,13 @@ export class Quests {
     if (l.length && (!first || this.g.rng.chance(0.7))) return this.g.rng.pick(l.slice(-2)).text;
     return first ? P.hello : P.again;
   }
+  /** Люди отсюда ушли: насос увезли или запруду взорвали. */
+  empty(id: PoiId) { const m = POIS[id].empty; return !!m && holds(this.s, m); }
   sit(c: CharId) { this.g.bar = { char: c, line: this.greet(c, true) }; }
   /** Место в глуши: хозяин говорит сам, выбор открывается тут же, на дороге. */
   visit(id: PoiId, line?: string) {
     const g = this.g, s = this.s, P = POIS[id], first = !s.pois.includes(id); if (first) { s.pois.push(id); g.gainXp(25); }
+    if (this.empty(id)) { g.ask({ title: P.name, speaker: 'Здесь никого нет', face: 'none', text: P.says!.find((l) => l.if === P.empty)!.text, options: [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }] }); return; }
     const tale = this.active().find(([, , st]) => st.who === id && st.talk && st.type === 'talk'); if (tale && line === undefined) return this.converse(tale[0]);
     const talk: { offer?: QuestId; line: string } = { line: line ?? this.greet(id, first) }, bar = g.bar; g.bar = null;
     const show = () => g.ask({ title: P.name, speaker: `${P.who}, ${P.role}`, face: 'none', look: P.look, text: talk.line, options: [
@@ -291,7 +294,7 @@ export class Quests {
     ] });
     g.bar = bar; show();
   }
-  /** Реплики бара: свои варианты плюс контракты, работа и слухи. */
+  /** Реплики бара: свои варианты плюс контракты, работа и новости. */
   options(): Option[] {
     const g = this.g, bar = g.bar, s = this.s; if (!bar) return [];
     const c = bar.char, C = CHARS[c], out = this.lines(c, bar); if (bar.offer || this.active().some(([, q, st]) => q.ask && st.who === c)) return out;
@@ -309,7 +312,7 @@ export class Quests {
     if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: title('Контракт', j.title, 'взять'), hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); bar.line = no ? `«${no}».` : `«${j.text}»`; g.refit(); } }); }
     // Сверху основной сюжет, потом то, что можно сдать, потом новое.
     const rank = (o: Option) => (o.label.startsWith(KIND.story) ? 0 : o.label.endsWith('взять') ? 2 : 1); out.sort((a, b) => rank(a) - rank(b));
-    if (!bar.rumor) out.push({ label: 'Что слышно?', hint: 'Слухи', run: () => { bar.rumor = true; const fresh = s.heardDay[C.town] !== s.day && s.level > 1, price = fresh ? hearNews(s) : null, at = fresh && !price ? g.wilds.rumor() : null; if (at !== null || price) s.heardDay[C.town] = s.day; bar.line = price ? `«${price}»` : at === null ? `«${C.rumor}»` : WILDS.caches[at]!.map ? `«Слухи не по моей части. Зато вот, под стаканом лежало». ${WILDS.caches[at]!.hint}` : WILDS.caches[at]!.hint; } });
+    if (!bar.rumor) out.push({ label: 'Как дела?', hint: 'Просто разговор, иногда новости о ценах', run: () => { bar.rumor = true; const fresh = s.heardDay[C.town] !== s.day && s.level > 1, price = fresh ? hearNews(s) : null; if (price) s.heardDay[C.town] = s.day; bar.line = `«${price ?? C.rumor}»`; } });
     return out;
   }
   private lines(c: Who, bar: { offer?: QuestId; line: string }): Option[] {

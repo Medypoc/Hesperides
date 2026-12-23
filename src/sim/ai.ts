@@ -10,7 +10,7 @@ import type { Base, Road } from './terrain';
 
 export type Mood = 'fight' | 'flee' | 'surrender' | 'travel' | 'parked';
 export interface Brain {
-  mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; reverse: number; think: number;
+  mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; /** Сколько раз подряд застрял. */ jam?: number; reverse: number; think: number;
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   /** Хозяин: громадина, соперник или крепость, и место в ней. */ giant?: BossId; rival?: RivalId; fort?: number; post?: string;
   /** Лагерь, из которого машина, её дозор, место на просёлке и выехала ли она за ворота. */ camp?: Base; beat?: 'yard' | 'lane'; laneI?: number; laneDir?: number; out?: boolean;
@@ -27,7 +27,7 @@ export function steerTo(g: Game, v: Vehicle, b: Brain, x: number, z: number, spe
   const c = idle();
   const err = wrap(Math.atan2(x - v.pos.x, z - v.pos.z) - v.yaw);
   if (b.reverse > 0) {
-    b.reverse -= dt; c.throttle = -1; c.steer = err > 0 ? -1 : 1;
+    b.reverse -= dt; c.throttle = -1; c.steer = (err > 0 ? -1 : 1) * (b.jam && b.jam % 3 === 0 ? -1 : 1);
     return c;
   }
   b.think -= dt;
@@ -43,7 +43,9 @@ export function steerTo(g: Game, v: Vehicle, b: Brain, x: number, z: number, spe
   c.throttle = v.speed < want ? 1 : v.speed > want + 4 ? -0.6 : 0;
   c.handbrake = Math.abs(err) > 1.5 && v.speed > 11;
   b.stuck = Math.abs(v.speed) < 1 && speed > 2 ? b.stuck + dt : 0;
-  if (b.stuck > 1.3) { b.stuck = 0; b.reverse = 1.3; }
+  if (Math.abs(v.speed) > 6) b.jam = 0;
+  // Застрял снова на том же месте: сдаём назад дольше, а каждый третий раз с рулём в другую сторону.
+  if (b.stuck > 1.3) { b.stuck = 0; b.reverse = 1.3 + 0.6 * Math.min(3, b.jam ?? 0); b.jam = (b.jam ?? 0) + 1; }
   return c;
 }
 

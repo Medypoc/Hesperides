@@ -85,7 +85,7 @@ export interface Cab { name: string; about: string; price: number; hp: number; a
 export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number }
 export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; color: string; illegal?: boolean }
 /** Место с собственной историей: хозяин, его слова и дело. */
-export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string }
+export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string; /** После этой отметки люди отсюда уходят. */ empty?: string }
 export interface Line { if?: string; text: string }
 
 export const VEHICLES = Object.fromEntries(Object.entries(vehicles).map(([k, v]) => [k, { ...v, grid: [4, 3] }])) as unknown as Record<VehicleKind, Spec>;
@@ -145,7 +145,7 @@ export type QuestId = keyof typeof quests;
 export type JobType = 'delivery' | 'hunt' | 'salvage' | 'courier' | 'smuggle' | 'raid';
 export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; says?: Line[]; /** С какой репутацией у своей фракции или с какого уровня приходит в бар. Без поля сидит там с начала. */ come?: { rep: number; level: number }; /** Условие, после которого человека в баре больше нет. */ gone?: string }
 export interface Reward { money?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string;
-  xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Сколько слухов о тайниках. */ rumor?: number; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
+  xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
 /** Проверка навыка: шанс виден заранее, провал ведёт к своей сцене. */
 export interface Check { skill: SkillId; base: number }
 export interface Choice extends Reward { label: string; hint: string; text: string; /** Условие, при котором выбор виден. */ if?: string; check?: Check; fail?: Reward & { text: string }; /** Нужная репутация у фракции. */ trust?: [FactionId, number]; /** Реплики после выбора. */ then?: Say[] }

@@ -45,7 +45,7 @@ export interface Option { label: string; hint: string; disabled?: boolean; /** �
 /** Сказанное в длинном разговоре. */
 export interface Said { who: string; name: string; text: string }
 export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
-export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'cache' | 'vein';
+export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein';
 export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
@@ -89,7 +89,7 @@ export class Game {
     // Мягких тел в игре нет, а сверка их списка каждый шаг обходит тысячи камней и деревьев и съедает больше половины времени.
     (w as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => {}; return w;
   }
-  /** Места, тайники и потерянный груз этой локации. */
+  /** Места, жилы и потерянный груз этой локации. */
   private furnish() { this.reveal(); this.wilds.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); }
 
   /** Ставит на землю места, о которых герой уже знает. */
@@ -193,7 +193,7 @@ export class Game {
   model(f: Fam, tier: number): GunId { const M = models(f), C = CFG.arms.model[tier]!, r = this.rng.next(), i = r < C[1]! ? 2 : r < C[1]! + C[0]! ? 1 : 0; let k = Math.min(i, M.length - 1); while (k && WEAPONS[M[k]!].lvl > this.state.level + 1) k--; return M[k]!; }
   /** Именная вещь: каждая встречается один раз. Второй раз вместо неё лежит вещь попроще. */
   unique(id: NamedId): { id: ItemId; trim?: Trim } { const s = this.state, N = NAMED[id]; if (s.found.includes(id)) return N.item === 'charm' ? this.odd('gizmo') : this.prize(N.item as GunId); s.found.push(id); return { id: N.item, trim: { named: id } }; }
-  /** Все именные вещи одного хозяина: соперника, базы, громадины или тайника. */
+  /** Все именные вещи одного хозяина: соперника, базы или громадины. */
   spoils(from: string) { return keys(NAMED).filter((k) => NAMED[k].from === from).map((k) => this.unique(k)); }
   /** Засчитывает поступок и объявляет новую черту характера. */
   deed(id: string, n = 1) { const t = deed(this.state, id, n); if (!t) return; const T = TRAITS[t]; this.note(`Новая черта: «${T.name}». ${T.plus}. ${T.minus}.`, 'good'); this.emit({ type: 'sound', name: 'quest' }); this.refit(); }
@@ -685,7 +685,7 @@ export class Game {
   private clearField() {
     for (const n of this.npcs) n.v.free();
     for (const n of this.npcs) if (n.brain.tag === 'escort' || n.brain.tag === 'chase') this.quests.lost(n, true); this.npcs = []; this.shots = []; this.mines = []; this.field.clear(); this.guard.sleep(); this.giants.clear(); this.forts.clear(); this.wilds.clear(); this.director.convoy = null;
-    for (const t of [...this.things]) if (!['poi', 'pile', 'cache', 'vein'].includes(t.kind)) this.removeThing(t);
+    for (const t of [...this.things]) if (!['poi', 'pile', 'vein'].includes(t.kind)) this.removeThing(t);
   }
   private lose() {
     this.fixing = null; this.rivals.won(); const p = this.player, r = defeat(this.state, p.pos.x, p.pos.z); this.emit({ type: 'boom', pos: p.pos, size: 1.6 });
@@ -717,7 +717,7 @@ export class Game {
   errands(): { key: string; x: number; z: number; label: string; story: boolean }[] {
     const s = this.state, out = this.quests.targets().map((t) => ({ key: `q:${t.id}`, x: t.x, z: t.z, label: t.label, story: t.story }));
     for (const c of s.contracts) {
-      if (c.lost) continue; const home = c.giver ? CHARS[c.giver].town : c.from, p = c.item ? (c.via && !c.seen ? POIS[c.via] : TOWNS[c.to]) : ready(s, home, c) ? TOWNS[home] : null;
+      if (c.lost) { if (s.pile) out.push({ key: `c:${c.id}`, x: s.pile.x, z: s.pile.z, label: `${c.title}: потерянный груз`, story: false }); continue; } const home = c.giver ? CHARS[c.giver].town : c.from, p = c.item ? (c.via && !c.seen ? POIS[c.via] : TOWNS[c.to]) : ready(s, home, c) ? TOWNS[home] : null;
       if (p) out.push({ key: `c:${c.id}`, x: p.x, z: p.z, label: `${c.title}: ${p.name}`, story: false });
     }
     return out;

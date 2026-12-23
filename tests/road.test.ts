@@ -6,7 +6,6 @@ import { holds, loadGame, newGame, odds } from '../src/sim/state';
 import { settle } from '../src/sim/economy';
 import { count, keep, stock } from '../src/sim/state';
 import { idle } from '../src/sim/vehicle';
-import { dist2 } from '../src/sim/math';
 
 beforeAll(() => RAPIER.init());
 const make = (seed = 3) => { const g = new Game(RAPIER, newGame(1921), seed); g.bandits = false; return g; };
@@ -49,12 +48,6 @@ describe('истории в дороге', () => {
   });
 });
 describe('глушь', () => {
-  it('двенадцать тайников доступны, находятся по слухам и открываются один раз', () => {
-    const g = make(); expect(WILDS.caches).toHaveLength(18); expect(g.wilds.spots.every((p, i) => g.away(p) || dist2(p, WILDS.caches[i]!) < 25 && g.terrain.height(p.x, p.z) > 0.3)).toBe(true);
-    for (let i = 0; i < 12; i++) expect(g.wilds.rumor()).not.toBeNull(); expect(g.wilds.rumor()).toBeNull(); expect(new Set(g.state.rumors).size).toBe(12); expect(g.state.rumors.every((i) => !g.away(WILDS.caches[i]!))).toBe(true);
-    const p = g.wilds.spots[1]!; g.player.place(p.x + 4, p.z, 0, g.terrain); run(g, 1, parked); expect(g.near?.kind).toBe('cache'); const m = g.state.money; g.interact(); expect(g.mode).toBe('loot'); expect(g.state.money).toBeGreaterThan(m); expect(g.state.found).toContain('icon'); g.lootAll(); g.closeLoot(); expect(g.things.filter((t) => t.kind === 'cache')).toHaveLength(11);
-    const h = new Game(RAPIER, loadGame(JSON.parse(JSON.stringify(g.state)))!, 1); expect(h.things.filter((t) => t.kind === 'cache')).toHaveLength(11);
-  });
   it('жила даёт от одной до трёх единиц, каждый раз по-разному', () => {
     const g = make(9); g.bandits = false; const t = g.things.find((k) => k.kind === 'vein')!, seen = new Set<number>(); g.player.place(t.x + 6, t.z, 0, g.terrain); for (let i = 0; i < 40; i++) { g.wilds.dig = null; g.wilds.start(0, t); seen.add(g.wilds.dig!.all); } expect([...seen].sort()).toEqual([1, 2, 3]);
   });
