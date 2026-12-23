@@ -65,6 +65,8 @@ async function boot() {
   };
   let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false, still = 0;
   /** Ошибка в кадре: вместо застывшей картинки говорим, что случилось, и предлагаем вернуться к последнему сохранению. */
+  /** Срыв с обрыва: экран на миг гаснет, пока лебёдка тянет машину. */
+  const blink = () => { const dark = document.getElementById('dark')!; dark.textContent = ''; dark.hidden = false; dark.style.transition = 'none'; dark.style.opacity = '1'; void dark.offsetWidth; dark.style.transition = ''; dark.style.opacity = '0'; setTimeout(() => { if (veil) return; dark.hidden = true; dark.style.opacity = ''; }, FADE + 40); };
   const crash = (e: unknown) => {
     halted = stopped = true; input.halt(); console.error(e); const dark = document.getElementById('dark')!, why = e instanceof Error ? `${e.message} ${(e.stack ?? '').split('\n').slice(1, 4).join(' ').replace(/\s+/g, ' ')}` : String(e);
     dark.innerHTML = '<b>Игра остановилась из-за ошибки</b><span>Последнее сохранение цело, оно сделано не больше 15 секунд назад.</span><button class="btn main">Продолжить с сохранения</button><small></small>'; dark.querySelector('small')!.textContent = `Если это повторится, пришлите эту строку: ${why.slice(0, 260)}`; dark.querySelector('button')!.onclick = () => location.reload(); dark.hidden = false;
@@ -102,6 +104,7 @@ async function boot() {
         case 'defeat': screens.lose(e.text); break;
         case 'ending': input.clear(); screens.show('ending'); break;
         case 'gate': tunnel(); break;
+        case 'fall': blink(); view.faceCar(); break;
       }
     }
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'loot') { input.clear(); screens.show('loot'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }

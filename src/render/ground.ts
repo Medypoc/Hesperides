@@ -2,6 +2,7 @@
 import { ARENAS } from '../sim/arenas';
 import * as THREE from 'three';
 import { LANDS } from '../sim/lands';
+import type { Ledge } from '../sim/ledge';
 import { flat, Builder } from './build';
 import { CELL, type P2, type Terrain } from '../sim/terrain';
 import { dist2, smooth } from '../sim/math';
@@ -66,7 +67,7 @@ export function buildGround(t: Terrain): Ground {
     // Под дорогой подробная сетка нужна дальше: иначе склон протыкает полотно.
     tiles.push({ ci, cj, x, z, swap: road ? 330 : 170, fine: null, rough: null });
   }
-  const roads = buildRoads(t), grass = tufts(t, root); root.add(...roads, riverMesh(t));
+  const roads = buildRoads(t), grass = tufts(t, root); root.add(...roads, riverMesh(t)); if (t.ledge) root.add(...buildLedge(t, t.ledge));
   // Участки собираются по мере подъезда: сначала то, без чего в кадре была бы дыра, и не больше двух заготовок впрок за кадр. Далёкие выбрасываются.
   const drop = (m: THREE.Mesh | null) => { if (m) { root.remove(m); m.geometry.dispose(); } return null; };
   return { root, grass, step: (x, z, sight) => {
@@ -81,6 +82,23 @@ export function buildGround(t: Terrain): Ground {
   } };
 }
 
+/** Уступ: полотно, скала с пластами породы и обрыв. У края белёные камни, чтобы его было видно в темноте. */
+function buildLedge(t: Terrain, L: Ledge): THREE.Mesh[] {
+  const { rows } = L.strip((x, z) => t.height(x, z)), pos: number[] = [], col: number[] = [], c = new THREE.Color(), d = new THREE.Color(), mid = (a: number[], b: number[], k: number, push = 0) => { const h = Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!) || 1; return [a[0]! + (b[0]! - a[0]!) * k + ((b[0]! - a[0]!) / h) * push, a[1]! + (b[1]! - a[1]!) * k, a[2]! + (b[2]! - a[2]!) * k + ((b[2]! - a[2]!) / h) * push]; };
+  // Скалу и обрыв режем на пласты: ровная стена в десять метров выглядела бы картонной.
+  const cut = (r: number[][], i: number) => { const n = (k: number) => t.noise(i * 0.9 + k * 5, k * 3.3) * 0.5; return [r[0]!, mid(r[0]!, r[1]!, 0.4, n(1) - 0.3), mid(r[0]!, r[1]!, 0.75, n(2) - 0.2), r[1]!, r[2]!, mid(r[2]!, r[3]!, 0.3, n(3) * 0.4), mid(r[2]!, r[3]!, 0.65, n(4) * 0.4), r[3]!, r[4]!, r[5]!]; };
+  const lay = [0x7a4436, 0x94543f, 0x84493a, 0xa9764c, 0x8a5040, 0xa15c43, 0x7f4738, 0xa5583a, 0xa5583a]; let prev = cut(rows[0]!, 0);
+  for (let i = 1; i < rows.length; i++) {
+    const cur = cut(rows[i]!, i);
+    for (let k = 0; k < lay.length; k++) for (const tri of [[prev[k]!, cur[k]!, cur[k + 1]!], [prev[k]!, cur[k + 1]!, prev[k + 1]!]]) { c.setHex(lay[k]!).multiplyScalar((k > 3 && k < 7 ? 1.4 : 1.05) + (k % 2 ? 0.12 : -0.06) - 0.04 + t.noise(i * 1.9 + k, k * 2.3) * 0.07); if (k > 6) c.lerp(groundColor(t, tri[0]![0]!, tri[0]![2]!, 0.2, d), 0.6); for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); } }
+    prev = cur;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  const rock = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); rock.receiveShadow = rock.castShadow = true;
+  const b = new Builder(); rows.forEach((r, i) => { if (i % 2) return; const p = mid(r[1]!, r[2]!, 0, 0.35), a = t.noise(i, 5); b.box(0.42, 0.7, 0.42, p[0]!, p[1]! + 0.22, p[2]!, i % 4 ? 0xd9cfb8 : 0xc9bda2, a * 0.2, a * 3, a * 0.15); }); const posts = b.mesh(); posts.castShadow = true;
+  return [rock, posts];
+}
+
 function buildRoads(t: Terrain): THREE.Mesh[] {
   let pos: number[] = [], col: number[] = []; const c = new THREE.Color(), out: THREE.Mesh[] = [], mat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   // Дорога порезана на куски: за кадром они не рисуются.
@@ -88,7 +106,7 @@ function buildRoads(t: Terrain): THREE.Mesh[] {
   for (const r of t.roads) {
     const L = r.pts, across = 6, row = (i: number) => {
       const a = L[Math.max(0, i - 1)]!, b = L[Math.min(L.length - 1, i + 1)]!, p = L[i]!, len = Math.hypot(b.x - a.x, b.z - a.z), nx = (b.z - a.z) / len, nz = -(b.x - a.x) / len;
-      return Array.from({ length: across + 1 }, (_, k) => { const e = (k / across - 0.5) * (r.width + (k === 0 || k === across ? t.noise(i * 0.7, k) * 0.9 : 0)), x = p.x + nx * e, z = p.z + nz * e; return [x, t.height(x, z) + 0.09, z] as const; });
+      return Array.from({ length: across + 1 }, (_, k) => { const e = (k / across - 0.5) * (r.width + (k === 0 || k === across ? t.noise(i * 0.7, k) * (r.id === 'ledge' ? 0.2 : 0.9) : 0)), x = p.x + nx * e, z = p.z + nz * e; return [x, t.height(x, z) + 0.09, z] as const; });
     };
     let prev = row(0);
     for (let i = 1; i < L.length; i++) {

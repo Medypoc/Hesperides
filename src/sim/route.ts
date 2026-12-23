@@ -3,7 +3,7 @@ import { dist2 } from './math';
 import type { P2, Road, Terrain } from './terrain';
 
 /** Во сколько раз метр дороги дороже метра большой: по тропам и просёлкам едут медленнее, по целине ещё медленнее. */
-const COST: Record<Road['id'], number> = { main: 1, track: 1.2, spur: 1.35, dirt: 1.8 }, WILD = 3.2;
+const COST: Record<Road['id'], number> = { main: 1, track: 1.2, spur: 1.35, dirt: 1.8, ledge: 2.2 }, WILD = 3.2;
 /** Ближе этого перекрёсток, а не две дороги рядом. С какого расстояния до дороги ещё съезжают, и когда едут прямо. */
 const CROSS = 6, REACH = 420, STRAIGHT = 110;
 interface Net { pts: P2[]; cost: number[]; near: number[][] }

@@ -16,6 +16,7 @@ import { ROLE, assemble, type Role } from './gang';
 import { Field } from './field';
 import { Giants } from './giants';
 import { Forts } from './forts';
+import { Cliff } from './cliff';
 import { Camps } from './camps';
 import { Rivals } from './rivals';
 import { Crew } from './crew';
@@ -42,7 +43,7 @@ export type Tone = 'good' | 'bad' | 'plain';
 export type Out =
   | { type: 'toast'; text: string; tone?: Tone } | { type: 'shot'; gun: GunId; pos: V3; dir: V3; own: boolean }
   | { type: 'hit'; pos: V3; dmg: number; side: Side; weak: boolean; mine: boolean; own: boolean; cause: 'shot' | 'mine' | 'crash'; part?: string } | { type: 'dirt'; pos: V3; big: boolean }
-  | { type: 'boom'; pos: V3; size: number } | { type: 'sound'; name: string } | { type: 'crash'; pos: V3; power: number }
+  | { type: 'fall' } | { type: 'boom'; pos: V3; size: number } | { type: 'sound'; name: string } | { type: 'crash'; pos: V3; power: number }
   | { type: 'level'; level: number } | { type: 'defeat'; text: string } | { type: 'save' } | { type: 'say'; id: number; name: string; faction: Faction; text: string } | { type: 'model' } | { type: 'ending' } | { type: 'gate' } | { type: 'stomp'; pos: V3 } | { type: 'break'; i: number; kind: PropKind; pos: V3; vel: V3 };
 export interface Option { label: string; hint: string; disabled?: boolean; /** Вопрос, который можно не задавать, или пропуск разговора. */ kind?: 'ask' | 'skip'; run: () => void }
 /** Сказанное в длинном разговоре. */
@@ -78,7 +79,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); crates = new Crates(this); ruins = new Ruins(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; /** Туман на карте. */ fog!: Fog; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Речь о мире за деньги. */ peace?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port';
+  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); cliff = new Cliff(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); crates = new Crates(this); ruins = new Ruins(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; /** Туман на карте. */ fog!: Fog; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Речь о мире за деньги. */ peace?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port';
   near: Thing | null = null; /** Сдавшийся рядом: разговор начинает игрок, кнопкой. */ captive: Npc | null = null; atTown: TownId | null = null; tick = 0;
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
@@ -127,7 +128,7 @@ export class Game {
   /** Въезжает в соседнюю локацию: старый мир разбирают, новый собирают, машина выезжает из того же тоннеля с другой стороны. */
   cross(g: Gate) {
     const s = this.state; if (g.to === 'high' && !s.marks.includes('high:in')) s.marks.push('high:in'); const to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);
-    this.world.free(); this.terrain = new Terrain(s.seed, g.to); this.world = this.newWorld(); this.brittle = new Brittle(this); this.camps = new Camps(this); this.giants = new Giants(this); this.buildStatics();
+    this.world.free(); this.terrain = new Terrain(s.seed, g.to); this.world = this.newWorld(); this.brittle = new Brittle(this); this.camps = new Camps(this); this.giants = new Giants(this); this.cliff = new Cliff(this); this.buildStatics();
     s.pos = { x: to.x - Math.sin(to.yaw) * 46, z: to.z - Math.cos(to.yaw) * 46, yaw: to.yaw + Math.PI }; this.player = this.makePlayer(s.pos.x, s.pos.z, s.pos.yaw); this.bodyBed = `${active(s).bed}${active(s).wheels}`;
     this.stuck = 0; this.near = this.captive = null; this.atTown = null; this.eye = null; this.fog = new Fog(this); this.furnish(); this.refit(); this.traffic.leg(); this.director.toEvent = Math.max(this.director.toEvent, 25);
     this.note(`${LANDS[g.to].name}. ${hot ? 'Погоня осталась за горой.' : LANDS[g.to].about}`, 'good'); this.emit({ type: 'save' });
@@ -151,6 +152,10 @@ export class Game {
     let n = 0;
     for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) { const a = j * N + i; idx.set([a, a + N, a + N + 1, a, a + N + 1, a + 1], n); n += 6; }
     this.world.createCollider(A.ColliderDesc.trimesh(verts, idx).setFriction(0.6));
+    if (t.ledge) {
+      const rows = t.ledge.strip((x, z) => t.height(x, z)).rows, W = rows[0]!.length, tri: number[] = []; for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < W; j++) { const a = i * W + j; tri.push(a, a + W, a + W + 1, a, a + W + 1, a + 1); }
+      this.world.createCollider(A.ColliderDesc.trimesh(new Float32Array(rows.flat(2)), new Uint32Array(tri)).setFriction(0.6));
+    }
     for (let k = 0; k < t.props.length; k++) {
       const p = t.props[k]!, h = houseOf(p.kind, p.v), f = h ? (s: number): [number, number, number] => [(h.w / 2) * s, Math.min(6.5, (h.n * h.f) / 2 + 0.6), (h.d / 2) * s] : SOLID[p.kind]; if (!f) { this.brittle.add(k, p); continue; }
       const [a, b, c] = f(p.s);
@@ -386,7 +391,7 @@ export class Game {
     // Удар одной машины может уничтожить другую из этого же списка: ворота, турель, громадину.
     for (const w of [p, ...this.npcs.map((n) => n.v)]) if (!w.dead) this.impact(w, w.sync(DT));
     for (const w of this.vehicles()) this.smoulder(w);
-    this.moveShots(); this.stepMines(); this.field.step();
+    this.cliff.step(); this.moveShots(); this.stepMines(); this.field.step();
     if (this.prologue.on) this.prologue.step(c, DT); else if (this.bandits) { this.traffic.step(DT); this.director.step(DT); this.forts.step(); this.camps.step(); this.rivals.step(DT); }
     this.guard.step(DT); this.talk.ride(DT); this.crew.step(DT); this.weather.step(DT); this.tales.step(DT); this.wilds.step(); if (this.bandits && !this.prologue.on) this.allies.step(DT);
     if (this.mode === 'drive') this.quests.step(DT);
@@ -552,7 +557,7 @@ export class Game {
     });
   }
   private impact(v: Vehicle, dv: number) {
-    if (dv < 3.2 || v.dead || v.rail) return;
+    if (dv < 3.2 || v.dead || v.rail || (v === this.player && this.cliff.falling)) return;
     const other = [this.player, ...this.npcs.map((n) => n.v)].find((o) => o !== v && dist2(o.pos, v.pos) < Math.max(o.half[0], o.half[2]) + v.half[2] + 0.8) ?? null;
     const push = v.toLocal({ x: v.pos.x + v.lastVel.x - v.vel.x, y: v.pos.y, z: v.pos.z + v.lastVel.z - v.vel.z });
     const side: Side = Math.abs(push.x) > Math.abs(push.z) ? 'side' : push.z > 0 ? 'front' : 'rear';
@@ -682,7 +687,7 @@ export class Game {
   }
   /** Лебёдка: ставит застрявшую машину на ближайшую дорогу. */
   private winch() {
-    const p = this.player, road = this.terrain.roads.map((r) => { let i = 0, d = 1e9; r.pts.forEach((q, k) => { const e = dist2(q, p.pos); if (e < d) { d = e; i = k; } }); return { r, i, d }; }).sort((a, b) => a.d - b.d)[0]!;
+    const p = this.player, road = this.terrain.roads.map((r) => { let i = 0, d = 1e9; r.pts.forEach((q, k) => { const e = dist2(q, p.pos); if (e < d) { d = e; i = k; } }); return { r, i, d }; }).filter((k) => k.r.id !== 'ledge' || Math.abs(k.r.pts[k.i]!.y - p.pos.y) < 4).sort((a, b) => a.d - b.d)[0]!;
     const i = clamp(road.i, 6, road.r.pts.length - 7), a = road.r.pts[i]!, b = road.r.pts[i + 1]!; this.stuck = 0;
     p.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), this.terrain); this.note('Лебёдка вытащила машину на дорогу.', 'good');
   }

@@ -1,4 +1,5 @@
 /** Рельеф, дороги и расстановка предметов. Не знает ни о физике, ни о графике. */
+import { Ledge, type LedgePlan } from './ledge';
 import { Rng } from './rng';
 import { clamp, dist2, lerp, smooth, wrap } from './math';
 import { TOWNS, POIS, WILDS, keys, type PoiId, type TownId } from './data';
@@ -13,7 +14,7 @@ export type Surface = 'road' | 'track' | 'grass' | 'sand' | 'mud' | 'water';
 export interface P2 { x: number; z: number }
 export interface RoadPoint extends P2 { y: number }
 /** dirt: просёлок к лагерю бандитов, от его двора к большой дороге. */
-export interface Road { id: 'main' | 'track' | 'spur' | 'dirt'; width: number; pts: RoadPoint[]; step: number }
+export interface Road { /** 'dirt' просёлок к лагерю, 'ledge' уступ: мирные по ним не ездят. */ id: 'main' | 'track' | 'spur' | 'dirt' | 'ledge'; width: number; pts: RoadPoint[]; step: number }
 export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 'tank' | 'derrick' | 'crane' | 'lighthouse' | 'airship' | 'barn' | 'goldtree' | 'tent' | 'pier' | 'ship' | 'warehouse' | 'fence'
   | 'tower' | 'church' | 'saloon' | 'fountain' | 'stall' | 'crates' | 'barrels' | 'lamp' | 'pole' | 'hay' | 'windpump' | 'ruin' | 'cow' | 'sign' | 'billboard' | 'cart' | 'mill' | 'chapel' | 'sandbags' | 'hulk' | 'minehead'
   | 'face' | 'wreckship' | 'station' | 'circus' | 'wagon' | 'cabin' | 'mast' | 'steamtank' | 'stone' | 'crop' | 'person' | 'scarecrow' | 'bridge' | 'milestone' | 'reeds' | 'flag' | 'pipe' | 'cross' | 'flowers' | 'spring' | 'bones' | 'shell' | 'lair' | 'palisade' | 'lookout' | 'portal'
@@ -129,6 +130,26 @@ export class Terrain {
     this.scatterFinds(new Rng(seed + 71));
     // Арену расчищаем последней: остальной мир остаётся на прежних местах.
     for (const a of ARENAS) if (a.land === land) { const off = (p: P2) => dist2(p, a) > a.r + 2, keep = this.props.filter((p) => off(p) || p.kind === 'pole' || p.kind === 'milestone'); this.props.length = 0; for (const p of keep) this.props.push(p); this.finds = this.finds.filter(off); this.spots[a.place] = POIS[a.place]; layArena(this, a, new Rng(seed + 101), (k, x, z, rot, s, r, tint) => this.add(k, x, z, rot, s, r, tint)); }
+    if (L.ledge) this.layLedge(L.ledge);
+  }
+
+  /** Горная дорога по уступу. Её прокладывают после всего, чтобы остальной мир остался на прежних местах. */ ledge: Ledge | null = null;
+  private layLedge(plan: LedgePlan) {
+    const step = 4, line = plan.line.map(([x, z]) => [x! + this.cx, z! + this.cz]); for (const i of [0, line.length - 1]) { const [x, z] = line[i]! as [number, number], r = this.nearestRoad(x, z)!, p = r.road.pts[r.i]!; line[i] = [p.x, p.z]; }
+    // У больших дорог полотно лежит на готовой обочине, подъём начинается за ней.
+    const flat = spline(line, step), n = flat.length, EDGE = 8, low = (i: number) => this.height(flat[i]!.x, flat[i]!.z), a = low(EDGE), b = low(n - 1 - EDGE); let ys = flat.map((_, i) => (i < EDGE || i > n - 1 - EDGE ? low(i) : Math.min(plan.top, a + (i - EDGE) * step * plan.grade, b + (n - 1 - EDGE - i) * step * plan.grade)));
+    for (let pass = 0; pass < 24; pass++) ys = ys.map((y, i) => (i < EDGE || i > n - 1 - EDGE ? y : (ys[i - 1]! + y + ys[i + 1]!) / 3));
+    const pts = flat.map((p, i) => ({ ...p, y: ys[i]! })), L = new Ledge(plan, pts, step, (i) => this.noise(i * 0.55, 71)), src = this.heights.slice(), done = new Set<number>();
+    for (const p of pts) this.eachNear(p.x, p.z, 72, (k) => {
+      if (done.has(k)) return; done.add(k); const x = (k % this.n) * CELL + this.x0, z = Math.floor(k / this.n) * CELL + this.z0, r = this.nearestRoad(x, z), hold = r ? smooth(r.road.width / 2 + 2, r.road.width / 2 + 24, r.d) : 1;
+      this.heights[k] = lerp(src[k]!, L.shape(x, z, src[k]!), hold);
+    });
+    L.settle((x, z) => this.height(x, z)); this.ledge = L; const road: Road = { id: 'ledge', width: plan.half * 2 - 0.3, step, pts }; this.roads.push(road); this.index(road);
+    const keep = this.props.filter((p) => { const f = L.find(p.x, p.z, true)!; return Math.abs(f.s) > f.row.half + 13 || p.kind === 'pole' || p.kind === 'milestone'; }); this.props.length = 0;
+    for (const p of keep) { if (Math.abs(p.x - this.cx) < 1e5 && done.size && L.find(p.x, p.z, true)!.s ** 2 < 5200) p.y = this.height(p.x, p.z); this.props.push(p); }
+    // Наверху площадка с видом: здесь можно разъехаться, и здесь же ящик для того, кто доехал.
+    const top = L.rows[Math.round(plan.yard[0] * (n - 1))]!, at = (a: number, s: number) => ({ x: top.x + top.nx * s - top.nz * a, z: top.z + top.nz * s + top.nx * a }), c = at(4, 5.2), f = at(-4, 5.6), yaw = Math.atan2(-top.nx, -top.nz);
+    this.add('cairn', f.x, f.z, 0, 1, 1); this.finds.push({ ...c, yaw, by: 'cairn', n: 900 });
   }
 
   private hash(x: number, z: number): number {
@@ -200,14 +221,16 @@ export class Terrain {
     // Слишком крутой подъём растягиваем на соседние точки. Концы стоят на месте.
     const steep = step * (id !== 'dirt' ? 0.27 : this.land === 'high' ? 0.18 : 0.23); for (let pass = 0; pass < 60; pass++) for (let i = 1; i < ys.length - 2; i++) { const d = ys[i + 1]! - ys[i]!, over = Math.abs(d) - steep; if (over > 0) { const k = (over / 2) * Math.sign(d); ys[i]! += k; ys[i + 1]! -= k; } }
     const road: Road = { id, width, step, pts: flat.map((p, i) => ({ ...p, y: ys[i]! })) };
-    this.roads.push(road);
+    this.roads.push(road); this.index(road); return road;
+  }
+  /** Дорога становится видна поиску ближайшей. */
+  private index(road: Road) {
     road.pts.forEach((p, i) => {
       const key = this.bucket(p.x, p.z);
       let list = this.buckets.get(key);
       if (!list) this.buckets.set(key, (list = []));
       list.push({ road, i });
     });
-    return road;
   }
   private bucket(x: number, z: number) { return Math.floor((x - this.x0) / 32) * 1000 + Math.floor((z - this.z0) / 32); }
 
@@ -248,7 +271,7 @@ export class Terrain {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
       const list = this.buckets.get(this.bucket(x + a * 32, z + b * 32));
       if (list) for (const e of list) {
-        if (big && e.road.id === 'dirt') continue; const p = e.road.pts[e.i]!, d = Math.hypot(p.x - x, p.z - z), r = d - e.road.width / 2;
+        if (big && (e.road.id === 'dirt' || e.road.id === 'ledge')) continue; const p = e.road.pts[e.i]!, d = Math.hypot(p.x - x, p.z - z), r = d - e.road.width / 2;
         if (r < rel) { rel = r; out = { road: e.road, i: e.i, d, y: p.y }; }
       }
     }
@@ -257,6 +280,7 @@ export class Terrain {
 
   /** Высота той же треугольной сетки, которую видит игрок и по которой едут колёса. */
   height(x: number, z: number): number {
+    const shelf = this.ledge?.height(x, z); if (shelf !== null && shelf !== undefined) return shelf;
     const N = this.n, gx = clamp((x - this.x0) / CELL, 0, this.cells - 1e-4), gz = clamp((z - this.z0) / CELL, 0, this.cells - 1e-4);
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * N + i;
     const a = this.heights[k]!, b = this.heights[k + 1]!, c = this.heights[k + N]!, d = this.heights[k + N + 1]!;
