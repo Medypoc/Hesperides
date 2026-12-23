@@ -305,7 +305,7 @@ export class Quests {
   private chart(id: PoiId, talk: { line: string }): Option[] {
     const g = this.g, s = this.s, P = POIS[id], out: Option[] = [];
     if (P.map && !g.fog.full) out.push({ label: `Купить карту: ${g.terrain.lay.name}, ${P.map} $`, hint: s.money < P.map ? `Не хватает ${P.map - s.money} $` : 'Откроет всю землю и дороги', disabled: s.money < P.map, run: () => { s.money -= P.map!; g.fog.all(); g.emit({ type: 'sound', name: 'coin' }); g.emit({ type: 'save' }); talk.line = '«Вот карта. На ней вся земля и все дороги. Места я не подписываю: что там сейчас, вы увидите сами, когда приедете».'; } });
-    for (const [q, a] of P.asks ?? []) if (talk.line !== a) out.push({ label: q, hint: '', run: () => { talk.line = a; } });
+    for (const [q, a, when] of P.asks ?? []) if (talk.line !== a && holds(s, when)) out.push({ label: q, hint: '', run: () => { talk.line = a; } });
     return out;
   }
   /** Реплики бара: свои варианты плюс контракты, работа и новости. */

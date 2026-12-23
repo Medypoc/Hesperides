@@ -7,11 +7,12 @@ import { CHURCH, facade } from './facades';
 import { houseOf } from '../sim/data';
 import { C } from './palette';
 import { WOODS, WOODS_FAR } from './woods';
+import { WRECKS } from './wrecks';
 import { type Prop, type PropKind, type Terrain } from '../sim/terrain';
 import { Scatter, type Style } from './scatter';
 
 const make: Partial<Record<PropKind, () => Builder>> = {
-  ...WOODS, ...DESERT, ...HOUSES,
+  ...WOODS, ...DESERT, ...HOUSES, ...WRECKS,
   pine: () => new Builder().cyl(0.22, 0.34, 2, 0, 1, 0, 0x5d4636, 5).cone(1.9, 3, 0, 3, 0, 0x2f5a50, 6).cone(1.4, 2.6, 0.1, 4.9, 0, 0x376658, 6, 0, 0.5).cone(0.8, 2, 0, 6.6, 0, 0x437565, 6),
   tree: () => new Builder().cyl(0.2, 0.36, 2.6, 0, 1.3, 0, 0x65503c, 5).ball(1.9, 0, 3.8, 0, 0x8d8a3c, 1, 0.8, 1).ball(1.3, 1, 4.6, 0.5, 0xa39a45, 1, 0.8, 1).ball(1.1, -0.9, 4.4, -0.5, 0x7b7c38),
   bush: () => new Builder().ball(0.7, 0, 0.35, 0, 0x6f7a45, 1.2, 0.7, 1).ball(0.45, 0.6, 0.3, 0.3, 0x82874a, 1, 0.8, 1),
@@ -99,7 +100,7 @@ export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; hi
       const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Посевы двух видов, дома чуть отличаются краской.
-      if (house || v !== undefined) c.setHSL(0.09, 0.1, 0.86 + (p.tint * 7 % 1) * 0.12); else if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else if (kind === 'fir' || kind === 'oak') c.setHSL(0.12 + p.tint * 0.12, 0.16, 0.66 + (p.tint * 5 % 1) * 0.3); else if (kind === 'rock' && t.land === 'high') c.setRGB(1.5, 0.8, 0.5).multiplyScalar(0.7 + p.tint * 0.3); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
+      if (house || v !== undefined) c.setHSL(0.09, 0.1, 0.86 + (p.tint * 7 % 1) * 0.12); else if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house' || kind === 'husk' || kind === 'halfhouse' || kind === 'crushed') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else if (kind === 'fir' || kind === 'oak') c.setHSL(0.12 + p.tint * 0.12, 0.16, 0.66 + (p.tint * 5 % 1) * 0.3); else if (kind === 'rock' && t.land === 'high') c.setRGB(1.5, 0.8, 0.5).multiplyScalar(0.7 + p.tint * 0.3); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
     }, style); out.push(one); by.set(key, one);
   }
   // Телеграфные провода между столбами.

@@ -46,7 +46,7 @@ describe('въезд на нагорье по сюжету', () => {
 describe('тоннели', () => {
   it('туда через один тоннель, обратно через другой', () => {
     const g = make(); drive(g, 'north'); expect(g.terrain.land).toBe('high'); for (let i = 0; i < 2 / DT; i++) g.step(idle()); expect(g.leaving).toBeNull(); expect(g.player.pos.y).toBeGreaterThan(g.terrain.height(g.player.pos.x, g.player.pos.z) - 0.5);
-    expect(g.things.filter((t) => t.kind === 'poi')).toHaveLength(9); expect(g.forts.list()).toHaveLength(3); expect(g.giants.known('train' as never)).toBe(false);
+    expect(g.things.filter((t) => t.kind === 'poi')).toHaveLength(10); expect(g.forts.list()).toHaveLength(3); expect(g.giants.known('train' as never)).toBe(false);
     drive(g, 'south'); expect(g.terrain.land).toBe('home'); expect(dist2(g.player.pos, TOWNS.crown)).toBeLessThan(700); expect(g.things.filter((t) => t.kind === 'poi')).toHaveLength(11);
   });
   it('сохранение открывается там, где стояла машина, а старое сохранение без новых полей живёт', () => {

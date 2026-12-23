@@ -3,6 +3,7 @@ import { Rng } from './rng';
 import { clamp, dist2, lerp, smooth, wrap } from './math';
 import { TOWNS, POIS, WILDS, keys, type PoiId, type TownId } from './data';
 import { layTown } from './streets';
+import { RUINS, RUIN_R, layRuins } from './ruins';
 import { LANDS, type Gate, type LandId, type Layout } from './lands';
 
 /** Сторона клетки земли, метры. */
@@ -18,7 +19,8 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'fir' | 'oak' | 'deadtree' | 'stump' | 'log' | 'crag' | 'campfire' | 'cairn' | 'totem' | 'traction'
   | 'saguaro' | 'pear' | 'barrelcactus' | 'agave' | 'acacia' | 'baobab' | 'palm' | 'straw' | 'drybush' | 'termite' | 'hoodoo' | 'skull'
   | 'terrace' | 'clocktower' | 'cargo' | 'boat' | 'falsefront' | 'pumpjack' | 'cottage' | 'barrack' | 'rampart' | 'bastion' | 'cannon' | 'adobe' | 'smelter' | 'slag' | 'trolley' | 'villa' | 'hedge' | 'topiary' | 'gazebo' | 'glasshouse'
-  | 'bench' | 'laundry' | 'trough' | 'sentry' | 'picket' | 'planter' | 'survey' | 'level';
+  | 'bench' | 'laundry' | 'trough' | 'sentry' | 'picket' | 'planter' | 'survey' | 'level'
+  | 'husk' | 'halfhouse' | 'crushed' | 'steeple' | 'cistern' | 'rubble' | 'vault' | 'stomp';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
 export interface Find { x: number; z: number; yaw: number; by: PropKind }
@@ -98,7 +100,7 @@ export class Terrain {
     this.seed = seed; const L = this.lay = LANDS[land], N = this.n = L.cells + 1, on = (l: number[][]) => l.map(([x, z]) => [x! + L.x, z! + L.z]), HALF = this.half = (this.size = L.cells * CELL) / 2; this.cells = L.cells;
     this.cx = L.x; this.cz = L.z; this.x0 = L.x - HALF; this.z0 = L.z - HALF; this.heights = new Float32Array(N * N); this.open = new Float32Array(N * N).fill(400);
     const here = (p: P2) => Math.abs(p.x - L.x) < HALF && Math.abs(p.z - L.z) < HALF; this.towns = keys(TOWNS).filter((t) => here(TOWNS[t])); this.places = keys(POIS).filter((t) => here(POIS[t]));
-    this.spots = Object.fromEntries([...this.places.filter((k) => !POIS[k].hid).map((k) => [k, POIS[k]]), ...Object.entries(L.scenery).map(([k, p]) => [k, { x: p.x + L.x, z: p.z + L.z }])]); this.farmland = L.farms.map(([x, z, a]) => [x + L.x, z + L.z, a]);
+    this.spots = Object.fromEntries([...this.places.filter((k) => !POIS[k].hid && k !== RUINS.place).map((k) => [k, POIS[k]]), ...Object.entries(L.scenery).map(([k, p]) => [k, { x: p.x + L.x, z: p.z + L.z }])]); this.farmland = L.farms.map(([x, z, a]) => [x + L.x, z + L.z, a]);
     this.gates = L.gates.map((g) => ({ ...g, x: L.at[g.id][0] + L.x, z: L.at[g.id][1] + L.z }));
     const MAIN = on(L.main), TRACK = on(L.track), SPURS = L.spurs.map(on), CROWN = L.tracks.map(on), WIDE = L.mains.map(on), RIVER = on(L.river), HERMIT = on(L.hermit), FARMS = this.farmland, SPOTS = this.spots;
     const lines = [MAIN, TRACK, ...SPURS, ...CROWN, ...WIDE].map((l) => spline(l, 32)).flat(), dots = [...lines.map((p) => [p, 0] as const), ...spline(RIVER, 40).map((p) => [p, -20] as const), ...this.towns.map((t) => [TOWNS[t], -110] as const), ...keys(SPOTS).map((t) => [SPOTS[t]!, -10] as const), ...FARMS.map((f) => [{ x: f[0], z: f[1] }, -40] as const)];
@@ -116,6 +118,7 @@ export class Terrain {
     this.settle(new Rng(seed + 19)); this.wet.clear();
     // Дом картографа ставим после лагерей, чтобы они остались на прежних местах.
     for (const k of this.places) if (POIS[k].hid) { const p = POIS[k], y = this.height(p.x, p.z); this.spots[k] = p; this.eachNear(p.x, p.z, 74, (n, d) => { this.heights[n] = lerp(y, this.heights[n]!, smooth(26, 72, d)); }); this.trail = this.makeRoad('spur', 5, HERMIT); }
+    if (this.places.includes(RUINS.place)) { const p = POIS[RUINS.place], y = this.height(p.x, p.z); this.spots[RUINS.place] = p; this.eachNear(p.x, p.z, 190, (n, d) => { this.heights[n] = lerp(y, this.heights[n]!, smooth(RUIN_R, 188, d)); }); this.waste = { x: p.x, z: p.z, road: this.makeRoad('spur', 6, RUINS.road.map(([x, z]) => [x! + p.x, z! + p.z])) }; }
     this.carveRoads();
     this.carveRiver(RIVER);
     this.plug();
@@ -294,7 +297,7 @@ export class Terrain {
     const r = this.nearestRoad(x, z);
     if (r && r.d < r.road.width / 2 + road) return false;
     if (this.outside(x, z, 25) || this.gates.some((g) => dist2(g, { x, z }) < 34) || this.height(x, z) < 0.3 || this.riverDist(x, z) < 15) return false;
-    for (const id of this.towns) if (dist2(TOWNS[id], { x, z }) < town) return false;
+    for (const id of this.towns) if (dist2(TOWNS[id], { x, z }) < town) return false; if (this.waste && dist2(this.waste, { x, z }) < RUIN_R) return false;
     if (poi) for (const k in this.spots) if (dist2(this.spots[k]!, { x, z }) < poi) return false;
     for (const f of this.fields) { const c = Math.cos(f.rot), q = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * c - dz * q) < f.w / 2 + 3 && Math.abs(dx * q + dz * c) < f.d / 2 + 3) return false; }
     return !WILDS.digs.some((d) => dist2(d, { x, z }) < 17) && !this.bases.some((b) => dist2(b, { x, z }) < yard(b) + 16);
@@ -305,7 +308,7 @@ export class Terrain {
     // Лагерный хлам у кривого просёлка мог лечь прямо на дорогу. Постройка стоит от большой дороги дальше: об её угол бьётся любой, кто срезал поворот.
     const wide = new Set<PropKind>(['shed', 'house', 'barn', 'warehouse', 'tank', 'cabin', 'shell', 'lair', 'ruin', 'windpump', 'mill', 'chapel']);
     const free = this.props.filter((p) => { const r = p.r > 0 ? this.nearestRoad(p.x, p.z) : null; const big = p.r > 0 && wide.has(p.kind) ? this.nearestRoad(p.x, p.z, true) : null; return (!r || r.d > r.road.width / 2 + Math.min(p.r * p.s, 1.2)) && (!big || big.d > big.road.width / 2 + Math.max(p.r * p.s, 3.4) + 1.5); }); this.props.length = 0; for (const p of free) this.props.push(p);
-    this.hermit(new Rng(this.seed + 83));
+    this.hermit(new Rng(this.seed + 83)); if (this.waste) layRuins(this, this.waste.road, new Rng(this.seed + 97), (k, x, z, rot, s, r, tint) => this.add(k, x, z, rot, s, r, tint));
     for (const g of this.gates) this.add('portal', g.x, g.z, g.yaw, 1, 0);
     for (const b of this.bridges) this.props.push({ kind: 'bridge', x: b.x, z: b.z, y: b.y + 0.12, rot: b.yaw, s: b.width / 10, r: 0, tint: 0.6 });
     for (let i = 4; i < this.river.length - 4; i += 1) for (const s of [-1, 1]) if (rng.chance(0.5)) { const p = this.river[i]!, q = this.river[i + 1]!, l = dist2(p, q) || 1, o = s * rng.range(6, 9), x = p.x + ((q.z - p.z) / l) * o, z = p.z - ((q.x - p.x) / l) * o; const r = this.nearestRoad(x, z); if (!r || r.d > r.road.width / 2 + 3) this.add('reeds', x, z, rng.range(0, 6), rng.range(0.8, 1.5), 0, rng.next()); }
@@ -458,7 +461,7 @@ export class Terrain {
 
   /** Столбы, вешки, щиты и брошенные вещи: по ним видно скорость и расстояние. */
   private roadside(rng: Rng) {
-    const all = this.roads.filter((r) => r.id !== 'dirt' && r !== this.trail), [main, track, ...spurs] = all as [Road, Road, ...Road[]];
+    const all = this.roads.filter((r) => r.id !== 'dirt' && r !== this.trail && r !== this.waste?.road), [main, track, ...spurs] = all as [Road, Road, ...Road[]];
     const side = (r: Road, i: number, off: number) => { const p = r.pts[i]!, q = r.pts[Math.min(r.pts.length - 1, i + 1)]!, yaw = Math.atan2(q.x - p.x, q.z - p.z); return { x: p.x + Math.cos(yaw) * off, z: p.z - Math.sin(yaw) * off, yaw }; };
     for (const main of all.filter((r) => r.id === 'main')) { const line: number[] = [];
     for (let i = 16; i < main.pts.length - 14; i += 9) {
@@ -479,7 +482,7 @@ export class Terrain {
   }
 
   /** Дом картографа в глуши и его вышки: стоят у съезда и вдоль заброшенной дороги, по ним его и находят. */
-  private trail: Road | null = null;
+  /** Мёртвый город: ничего случайного внутри не растёт. */ waste: { x: number; z: number; road: Road } | null = null; private trail: Road | null = null;
   private hermit(rng: Rng) {
     const id = this.places.find((k) => POIS[k].hid), road = this.trail; if (!id || !road) return; const P = POIS[id];
     const free = (x: number, z: number) => { const r = this.nearestRoad(x, z); return (!r || r.d > r.road.width / 2 + 2.6) && this.riverDist(x, z) > 14 && !this.props.some((q) => q.r > 0 && dist2(q, { x, z }) < q.r * q.s + 3); };

@@ -145,7 +145,7 @@ export class View {
       if (t.kind === 'wreck' && Math.random() < dt * 6) this.fx.smoke(t.x, t.y + 1.4, t.z, true, 0.8);
       if (t.look === 'camp' && Math.random() < dt * 9) this.fx.smoke(t.x, t.y + 1, t.z, false, 0.5);
       if (t.kind === 'vein' && this.g.wilds.dig?.thing === t && Math.random() < dt * 12) this.fx.smoke(t.x + 0.8, t.y + 3.4, t.z, true, 0.9);
-      if (t.kind === 'box' && Math.random() < dt * 0.8) this.fx.add(t.x + Math.random() - 0.5, t.y + 1.2, t.z + Math.random() - 0.5, { color: 0xffe9a8, vx: 0, vy: 0.5, vz: 0, size: 0.11, life: 0.9, hot: true });
+      if ((t.kind === 'box' || t.kind === 'clue') && Math.random() < dt * 0.8) this.fx.add(t.x + Math.random() - 0.5, t.y + 1.2, t.z + Math.random() - 0.5, { color: 0xffe9a8, vx: 0, vy: 0.5, vz: 0, size: 0.11, life: 0.9, hot: true });
       if (t.kind === 'stalled' && Math.random() < dt * 4) this.fx.smoke(t.x, t.y + 1.8, t.z, false, 0.6);
     }
     const ids = new Set(this.g.mines.map((m) => m.id));

@@ -324,7 +324,7 @@ export function routes(s: GameState, t: TownId, rng: Rng): TownId[] {
 }
 /** Место для заезда: не по пути, но и не на другом краю земли. */
 function stopFor(s: GameState, t: TownId, to: TownId, rng: Rng): PoiId | null {
-  const straight = span(TOWNS[t], TOWNS[to]), l = keys(POIS).filter((k) => !POIS[k].hid && holds(s, POIS[k].if) && within(s, POIS[k])).filter((k) => { const d = span(TOWNS[t], POIS[k]) + span(POIS[k], TOWNS[to]); return d < straight * 1.55 + 250 && d > straight * 1.04; }); return l.length ? rng.pick(l) : null;
+  const straight = span(TOWNS[t], TOWNS[to]), l = keys(POIS).filter((k) => !POIS[k].hid && !(POIS[k].empty && holds(s, POIS[k].empty)) && holds(s, POIS[k].if) && within(s, POIS[k])).filter((k) => { const d = span(TOWNS[t], POIS[k]) + span(POIS[k], TOWNS[to]); return d < straight * 1.55 + 250 && d > straight * 1.04; }); return l.length ? rng.pick(l) : null;
 }
 export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
   const boss = office(s, t), big = specOf(s).grid[0] >= 7, ways = routes(s, t, rng), at = (i: number) => ways[i % ways.length]!, pay = (n: number) => Math.round(n * payRate(s) * growth(s) * hard(TOWNS[t]));

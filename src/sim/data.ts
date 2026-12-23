@@ -87,7 +87,7 @@ export interface Cab { name: string; about: string; price: number; hp: number; a
 export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number }
 export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; color: string; illegal?: boolean }
 /** Место с собственной историей: хозяин, его слова и дело. */
-export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Картограф: сколько стоит его карта этой локации. Место спрятано, на карте его нет, пока вы его не нашли. */ map?: number; hid?: boolean; /** Вопросы хозяину и его ответы. */ asks?: [string, string][]; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string; /** После этой отметки люди отсюда уходят. */ empty?: string }
+export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Картограф: сколько стоит его карта этой локации. Место спрятано, на карте его нет, пока вы его не нашли. */ map?: number; hid?: boolean; /** Вопросы хозяину и его ответы. */ asks?: [string, string, string?][]; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string; /** После этой отметки люди отсюда уходят. */ empty?: string }
 export interface Line { if?: string; text: string }
 
 export const VEHICLES = Object.fromEntries(Object.entries(vehicles).map(([k, v]) => [k, { grid: [4, 3], ...v }])) as unknown as Record<VehicleKind, Spec>;
