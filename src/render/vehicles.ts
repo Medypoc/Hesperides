@@ -176,6 +176,8 @@ function spoils(b: Builder, l: Look, F: VehicleKind) {
   const k = l.cab.length * 3 + l.bed.length + l.wheels.length; b.cyl(0.03, 0.03, 1.5, -hw * 0.8, Y(h + 0.7), -hd * 0.3, C.wood, 4).box(0.04, 0.34, 0.6, -hw * 0.8, Y(h + 1.2), -hd * 0.3 - 0.3, [0x7a2a20, 0x2d2a28, 0xa8843a][k % 3]!, 0, 0.2);
   if (k % 2) b.cyl(0.15, 0.15, w * 0.5, 0, Y(0.62), -hd - 0.02, 0x6d6a4c, 7, 0, 0, X); if (k % 3 === 0) b.box(0.4, 0.3, 0.3, hw * 0.98, Y(0.42), 0.1, 0x8b7355, 0, 0.1);
 }
+/** Масштаб орудий на машинах: чем мельче орудие, тем крупнее выглядит сама машина. */
+const GUN = 0.7;
 export class VehicleView {
   root = new THREE.Group(); wheels: THREE.Mesh[] = []; guns: THREE.Mesh[] = []; spin = 0; flag: THREE.Mesh | null = null; key = ''; age = 0;
   private bodyMesh: THREE.Mesh; /** Ленты гусениц и их кадры. */ private belts: THREE.Mesh[] = []; private reel: THREE.BufferGeometry[] = []; /** Пятно под машиной, когда настоящих теней нет. */ blob: THREE.Mesh;
@@ -185,7 +187,7 @@ export class VehicleView {
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[track ? (i < 2 ? 0 : 1) : [0, 1, 2, 0][(i + look.kind.length) % 4]!]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
     if (track) { this.reel = treads(s.wheelRadius, wide); for (const i of [2, 3]) { const m = new THREE.Mesh(this.reel[0]!, this.bodyMesh.material); m.castShadow = true; this.wheels[i]!.add(m); this.belts.push(m); } }
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(1, 14), blobMat); this.blob.rotation.x = -Math.PI / 2; this.blob.scale.set(s.size[0]! * 0.72, s.size[2]! * 0.62, 1); this.blob.position.y = -s.size[1]! / 2 - 0.3 - s.wheelRadius + 0.1; this.blob.visible = false; this.root.add(this.blob);
-    look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i); m.position.set(at.x, at.y, at.z); const fam = famOf(k); if (light && fam !== 'mg') { const q = fam === 'shotgun' ? 0.78 : 0.62; m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; } this.root.add(m); this.guns.push(m); });
+    look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i); m.position.set(at.x, at.y, at.z); const fam = famOf(k); const q = GUN * (light && fam !== 'mg' ? (fam === 'shotgun' ? 0.84 : 0.72) : 1); m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; this.root.add(m); this.guns.push(m); });
   }
   /** Задние колёса лёгких машин крупнее передних: отсюда посадка кузнечика. */
   private fit(i: number) { const F = frameOf(this.look); return F === 'buggy' ? (this.look.wheels === 'track' ? 1 : i < 2 ? 0.86 : 1.12) : !LIGHT.has(F) || F === 'light' ? 1 : i < 2 ? 0.92 : 1.16; }

@@ -6,7 +6,8 @@ import { Bot } from './bot';
 /** Полчаса игры ботом. Каждое зерно лежит в своём файле, чтобы vitest считал их параллельно. */
 export async function session(seed: number) {
   await RAPIER.init();
-  const g = new Game(RAPIER, newGame(1921), seed), bot = new Bot(g), t0 = performance.now();
+  const start = newGame(1921); start.high = !!process.env.HIGH; // HIGH=1: тоннели открыты с начала, бот ездит и на нагорье.
+  const g = new Game(RAPIER, start, seed), bot = new Bot(g), t0 = performance.now();
   while (g.state.stats.seconds < +(process.env.SEC ?? 1800)) {
     bot.tick();
     if (!Number.isFinite(g.player.pos.x + g.player.pos.y)) throw new Error('физика развалилась');

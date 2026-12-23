@@ -4,7 +4,7 @@ import { AMMO, BEDS, CABS, CFG, EMBLEMS, ENGINES, FACTIONS, GOODS, NAMED, NEWS, 
 import { dps } from '../sim/combat';
 import * as E from '../sim/economy';
 import { gunText, itemName, quality, trimText, weaponOf, type Trim } from '../sim/gear';
-import { STASH, active, ammoMax, buildSpec, count, holds, newVehicle, perks, specOf, stock, tied, trophies, type Kit, type VehicleState } from '../sim/state';
+import { STASH, active, ammoMax, buildSpec, count, holds, newVehicle, perks, specOf, stock, tied, trophies, within, type Kit, type VehicleState } from '../sim/state';
 import { ITEMS, fits, qty, repack, spin, turns, used, type Item, type ItemId, type Size } from '../sim/trunk';
 import { buyRare, fillOrder, running } from '../sim/ledger';
 import { buyTech, techOf } from '../sim/echo';
@@ -270,7 +270,7 @@ export class Bay {
     const G = GOODS[i.id as GoodId]; return `Обычно около ${G.base} $.${(G as { illegal?: boolean }).illegal ? ' Контрабанда: пост Компании может изъять.' : ''}`;
   }
   private prices(i: Item): string {
-    const s = this.h.g.state, t = this.h.g.town; if (!this.h.town || tied(i)) return ''; const ask = E.askPrice(s, t, i.id, i.trim), far = ITEMS[i.id].kind === 'good' ? keys(TOWNS).filter((o) => o !== t).map((o) => { const p = E.sellPrice(s, o, i.id as GoodId); return `, ${TOWNS[o].name} даст <b class="${p > ask ? 'good' : ''}">${p} $</b>`; }).join('') : '';
+    const s = this.h.g.state, t = this.h.g.town; if (!this.h.town || tied(i)) return ''; const ask = E.askPrice(s, t, i.id, i.trim), far = ITEMS[i.id].kind === 'good' ? keys(TOWNS).filter((o) => o !== t && within(s, TOWNS[o])).map((o) => { const p = E.sellPrice(s, o, i.id as GoodId); return `, ${TOWNS[o].name} даст <b class="${p > ask ? 'good' : ''}">${p} $</b>`; }).join('') : '';
     return `<p>${ITEMS[i.id].kind === 'gun' ? 'Стоит' : 'Здесь продают за'} ${ask} $, берут за <b>${E.bidPrice(s, t, i.id, i.trim)} $</b>${qty(i) > 1 ? ` за штуку, за всю стопку <b>${E.bidStack(s, t, i)} $</b>` : ''}${far}</p>`;
   }
   /** Верх правой половины: крупная картинка, слова и что с этим можно сделать. */

@@ -3,7 +3,7 @@ import type { Game, Out } from '../sim/game';
 import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId, type TownId } from '../sim/data';
 import { owner } from '../sim/echo';
 import { ROLE_NAME } from '../sim/gang';
-import { count, has, stock, xpFor } from '../sim/state';
+import { count, has, opened, stock, xpFor } from '../sim/state';
 import { LANDS, type LandId } from '../sim/lands';
 import { used } from '../sim/trunk';
 import { dist2 } from '../sim/math';
@@ -98,7 +98,7 @@ export class Hud {
         rows.push([u, v, w]); late.push(() => { x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.lineWidth = 6; x.lineJoin = 'round'; x.strokeStyle = 'rgba(240,230,204,.92)'; x.fillStyle = c; x.strokeText(s, u, v); x.fillText(s, u, v); });
       };
       this.way = goal ? this.route.find(T, p, goal) : []; trail(6);
-      for (const q of T.gates) { x.beginPath(); x.arc(X(q.x) - 4 * Math.sign(q.x - T.cx), Z(q.z), 13, 0, 7); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, LANDS[q.to].name, 24, '#4a2c1c'); }
+      for (const q of T.gates) { x.beginPath(); x.arc(X(q.x) - 4 * Math.sign(q.x - T.cx), Z(q.z), 13, 0, 7); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, opened(g.state) ? LANDS[q.to].name : `${LANDS[q.to].name}, закрыто`, 24, '#4a2c1c'); }
       for (const id of T.towns) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9, lord(id)); text(T, T.name, 36, '#2b2318', 20); }
       for (const b of g.forts.list()) tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c');
       for (const id of T.places) { if (!g.quests.known(id)) continue; const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }

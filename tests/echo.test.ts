@@ -23,7 +23,7 @@ describe('последствия', () => {
     s.garage[0]!.hp = 80; s.lastTown = 'wells'; const fix = repairCost(s); mark(s, 'osip:peace'); expect(repairCost(s)).toBeLessThan(fix);
   });
   it('до третьего акта города остаются у прежних хозяев, а сгоревшая слобода меняет описание города', () => {
-    const s = newGame(1); for (const e of ECHOES) { expect(e.owner, e.id).toBeUndefined(); mark(s, rules(e.if)[0]!); } expect(owner(s, 'wells')).toBe('company'); expect(office(s, 'crown')).toBe('company');
+    const s = newGame(1); for (const e of ECHOES) { expect(e.owner, e.id).toBeUndefined(); mark(s, rules(e.if)[0]!); } expect(owner(s, 'wells')).toBe('prospectors'); expect(office(s, 'crown')).toBe('company');
     expect(ECHOES.filter((e) => e.about).every((e) => e.town === 'copper')).toBe(true);
   });
   it('помощь одним портит отношения с их врагами, но не до войны', () => {

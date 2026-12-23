@@ -4,7 +4,7 @@ import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, WEAPONS, isPlace, ke
 import { hearNews } from './ledger';
 import { itemName } from './gear';
 import { stow } from './trunk';
-import { STASH, active, count, give, holds, keep, mark as remember, odds, room, stock, take, tied, type Contract, type QuestState } from './state';
+import { STASH, active, count, give, holds, keep, mark as remember, odds, room, stock, take, tied, within, type Contract, type QuestState } from './state';
 import { favor } from './echo';
 import { credit, feud, jobHint, jobSlots, makePeace, openOffers, peacePrice, questFee, ready, refuse, settle, takeContract, takeJob, type Settled } from './economy';
 import type { Vehicle } from './vehicle';
@@ -33,7 +33,7 @@ export class Quests {
   status(id: QuestId): 'locked' | 'available' | 'active' | 'done' {
     const q = this.s.quests[id], Q = QUESTS[id];
     if (q) return q.done ? 'done' : 'active';
-    if (Q.lvl ? this.s.level < Q.lvl : this.absent(Q.giver) || (!isPlace(Q.giver) && !this.familiar(Q.giver))) return 'locked';
+    if (Q.lvl ? this.s.level < Q.lvl : !within(this.s, this.home(Q.giver)) || this.absent(Q.giver) || (!isPlace(Q.giver) && !this.familiar(Q.giver))) return 'locked';
     if ((Q.after && !this.s.quests[Q.after]?.done) || (Q.need && this.doneCount() < Q.need) || (Q.branches && this.doneCount('branch') < Q.branches) || !holds(this.s, Q.if)) return 'locked';
     return 'available';
   }

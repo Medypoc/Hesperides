@@ -2,7 +2,7 @@
 import { CFG, GOODS, GUNS, NAMED, NEWS, TOWNS, WEAPONS, keys, type GoodId, type TownId } from './data';
 import { rollArm, rollGizmo, trimWorth, type Trim } from './gear';
 import type { Rng } from './rng';
-import { count, deed, has, keep, take, type GameState } from './state';
+import { count, deed, has, keep, take, within, type GameState } from './state';
 import { ITEMS, type ItemId } from './trunk';
 import { askPrice, midPrice } from './economy';
 
@@ -22,7 +22,7 @@ export function hearNews(s: GameState): string | null { const n = coming(s).find
 export function turnPage(s: GameState, rng: Rng) {
   s.news = s.news.filter((n) => s.day < n.until);
   if (s.news.length < 3 && rng.chance(CFG.news.chance)) {
-    const busy = new Set(s.news.map((n) => NEWS[n.id]!.town)), pool = NEWS.map((_, i) => i).filter((i) => !s.news.some((n) => n.id === i) && !busy.has(NEWS[i]!.town)); if (pool.length) { const id = rng.pick(pool), from = s.day + rng.int(CFG.news.lead[0]!, CFG.news.lead[1]!); s.news.push({ id, from, until: from + NEWS[id]!.days }); }
+    const busy = new Set(s.news.map((n) => NEWS[n.id]!.town)), pool = NEWS.map((_, i) => i).filter((i) => !s.news.some((n) => n.id === i) && !busy.has(NEWS[i]!.town) && within(s, TOWNS[NEWS[i]!.town])); if (pool.length) { const id = rng.pick(pool), from = s.day + rng.int(CFG.news.lead[0]!, CFG.news.lead[1]!); s.news.push({ id, from, until: from + NEWS[id]!.days }); }
   }
   for (const t of keys(TOWNS)) {
     const o = s.orders[t]; if (o && o.until < s.day) delete s.orders[t];

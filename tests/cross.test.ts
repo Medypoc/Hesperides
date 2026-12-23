@@ -2,19 +2,47 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
-import { POIS, TOWNS, keys } from '../src/sim/data';
-import { loadGame, newGame, type Contract } from '../src/sim/state';
+import { CFG, NEWS, POIS, TOWNS, keys } from '../src/sim/data';
+import { landAt } from '../src/sim/lands';
+import { makeOffers } from '../src/sim/economy';
+import { turnPage } from '../src/sim/ledger';
+import { Rng } from '../src/sim/rng';
+import { loadGame, newGame, opened, within, type Contract, type GameState } from '../src/sim/state';
 import { followRoad, newBrain } from '../src/sim/ai';
 import { idle } from '../src/sim/vehicle';
 import { dist2 } from '../src/sim/math';
 beforeAll(async () => { await RAPIER.init(); });
-const make = (s = newGame(1921)) => { const g = new Game(RAPIER, s, 5); g.bandits = false; return g; };
+const free = () => { const s = newGame(1921); s.high = true; return s; };
+const make = (s = free()) => { const g = new Game(RAPIER, s, 5); g.bandits = false; return g; };
 /** Доезжает до тоннеля по дороге и проходит его, как это делает точка входа. */
 function drive(g: Game, id: 'north' | 'south') {
   const gate = g.terrain.gates.find((k) => k.id === id)!, r = g.terrain.nearestRoad(gate.x, gate.z)!, end = r.i > r.road.pts.length / 2, k = end ? r.road.pts.length - 40 : 40, a = r.road.pts[k]!, dir = end ? 1 : -1, b = r.road.pts[k + dir]!;
   g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); const brain = newBrain('travel'); Object.assign(brain, { road: r.road, roadI: k + dir * 2, roadDir: dir });
   for (let i = 0; i < 40 / DT && !g.leaving; i++) g.step(followRoad(g, g.player, brain, 16, DT)); expect(g.leaving?.id, `до тоннеля «${gate.name}» не доехали`).toBe(id); expect(g.drain().some((e) => e.type === 'gate')).toBe(true); g.cross(g.leaving!);
 }
+describe('въезд на нагорье по сюжету', () => {
+  const shut = () => make(newGame(1921));
+  it('до разговора с Амосом тоннели закрыты, контракты и новости только на побережье', () => {
+    const g = shut(), s = g.state; s.level = 9; expect(g.things.filter((t) => t.kind === 'bar')).toHaveLength(2); for (const gate of g.terrain.gates) { g.player.place(gate.x, gate.z, 0, g.terrain); for (let i = 0; i < 40; i++) g.step(idle()); expect(g.leaving).toBeNull(); }
+    for (const t of ['port', 'wells', 'crown'] as const) for (let i = 0; i < 60; i++) for (const c of makeOffers(s, t, new Rng(i))) { expect(landAt(TOWNS[c.to].x, TOWNS[c.to].z)).toBe('home'); if (c.via) expect(landAt(POIS[c.via].x, POIS[c.via].z)).toBe('home'); }
+    for (let i = 0; i < 200; i++) { s.news = []; turnPage(s, new Rng(i)); for (const n of s.news) expect(within(s, TOWNS[NEWS[n.id]!.town])).toBe(true); } expect(g.quests.status('strike')).toBe('locked');
+  });
+  it('к шлагбауму подъезжают и упираются в него', () => {
+    const g = shut(), gate = g.terrain.gates.find((k) => k.id === 'north')!, r = g.terrain.nearestRoad(gate.x, gate.z)!, k = r.road.pts.length - 40, a = r.road.pts[k]!, b = r.road.pts[k + 1]!, brain = newBrain('travel'); g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); Object.assign(brain, { road: r.road, roadI: k + 2, roadDir: 1 });
+    for (let i = 0; i < 40 / DT; i++) g.step(followRoad(g, g.player, brain, 16, DT)); const d = dist2(g.player.pos, gate); expect(d).toBeGreaterThan(20); expect(d).toBeLessThan(45); expect(g.drain().filter((e) => e.type === 'toast' && e.text.includes('закрыт'))).toHaveLength(1);
+  });
+  it('разговор с Амосом открывает оба тоннеля', () => {
+    const g = shut(), s = g.state; s.quests.passage = { stage: 1, n: 0 }; expect(opened(s)).toBe(false); s.quests.passage.stage = 2; expect(opened(s)).toBe(true); for (let i = 0; i < 40; i++) g.step(idle()); expect(g.things.some((t) => t.kind === 'bar')).toBe(false); drive(g, 'south'); expect(g.terrain.land).toBe('high');
+  });
+  it('старое сохранение: кто уже ездил на нагорье, тому тоннели открыты', () => {
+    const old = (f: (s: GameState) => void) => { const s = JSON.parse(JSON.stringify(newGame(1921))); delete s.high; f(s); return loadGame(s)!.high; };
+    expect(old(() => {})).toBe(false); expect(old((s) => { s.pos = { x: TOWNS.copper.x, z: TOWNS.copper.z, yaw: 0 }; })).toBe(true); expect(old((s) => { s.trail = ['port', 'copper', 'port']; })).toBe(true); expect(old((s) => { s.quests.strike = { stage: 0, n: 0 }; })).toBe(true); expect(old((s) => { s.pois = ['hotel']; })).toBe(true); expect(old((s) => { s.trail = ['port', 'wells']; s.pois = ['mine']; })).toBe(false);
+  });
+  it('на нагорье бандиты сильнее, а внутри локации место ничего не решает', () => {
+    const s = free(); s.level = 6; const g = make(s), mean = (x: number, z: number) => { let n = 0; for (let i = 0; i < 4000; i++) n += g.grade({ x, z }); return n / 4000; }, coast = mean(-800, 700), hp = () => { const p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 30, p.z, 0, 'fight', 1, { tier: 1, role: 'flank' }), h = n.v.spec.hp; g.drop(n); return h; }, some = () => { let n = 0; for (let i = 0; i < 80; i++) n += hp(); return n; }, soft = some();
+    g.cross(g.terrain.gates[0]!); expect(mean(8800, -900)).toBeGreaterThan(coast + 0.4); expect(Math.abs(mean(8800, -900) - mean(10400, 1400))).toBeLessThan(0.1); expect(Math.abs(some() / soft - CFG.grade.high.hp)).toBeLessThan(0.06);
+  });
+});
 describe('тоннели', () => {
   it('туда через один тоннель, обратно через другой', () => {
     const g = make(); drive(g, 'north'); expect(g.terrain.land).toBe('high'); for (let i = 0; i < 2 / DT; i++) g.step(idle()); expect(g.leaving).toBeNull(); expect(g.player.pos.y).toBeGreaterThan(g.terrain.height(g.player.pos.x, g.player.pos.z) - 0.5);

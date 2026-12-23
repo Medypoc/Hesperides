@@ -1,7 +1,7 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { AMMO, BEDS, CABS, CFG, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { renew, trimFx, type Fx, type Trim } from './gear';
-import { LANDS } from './lands';
+import { LANDS, landAt } from './lands';
 import { CELL } from './terrain';
 import { clamp } from './math';
 import type { NewsState, Order, Rarity } from './ledger';
@@ -36,7 +36,7 @@ export interface GameState {
   market: Record<TownId, Partial<Record<GoodId, number>>>;
   /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; /** Последние города, через которые вы проехали: по ним контора решает, где вас давно не было. */ trail: TownId[]; pile: CargoPile | null; leak: boolean; lastTown: TownId;
   rivals: Partial<Record<RivalId, RivalState>>; /** Стрелок, который едет с вами. */ gunner: GunnerId | null; /** Когда друг приезжал на помощь. */ friendDay: number;
-  sky: 'clear' | 'rain' | 'fog'; /** Секунды до перемены погоды. */ skyLeft: number; lights: boolean; /** В какой день рассказана история. */ tales: Partial<Record<TaleId, number>>; rider: RiderId | null; /** День последней новости в баре и выбранные жилы. */ heardDay: Partial<Record<TownId, number>>; dug: Record<number, number>; /** В какой день открыт ящик у дороги. */ boxes: Record<string, number>; /** Размер локаций: 3 с версии 1.14.1, 1 значит, что машину надо поставить на дорогу. */ lands: number;
+  sky: 'clear' | 'rain' | 'fog'; /** Секунды до перемены погоды. */ skyLeft: number; lights: boolean; /** В какой день рассказана история. */ tales: Partial<Record<TaleId, number>>; rider: RiderId | null; /** День последней новости в баре и выбранные жилы. */ heardDay: Partial<Record<TownId, number>>; dug: Record<number, number>; /** В какой день открыт ящик у дороги. */ boxes: Record<string, number>; /** Размер локаций: 3 с версии 1.14.1, 1 значит, что машину надо поставить на дорогу. */ lands: number; /** Старое сохранение, где на нагорье уже ездили: тоннели остаются открытыми. */ high: boolean;
   news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Орудия на прилавках, меняются каждый день. */ arms: Partial<Record<TownId, Item[]>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number;
   pos: { x: number; z: number; yaw: number }; hint: number;
   stats: { trips: number; kills: number; defeats: number; earned: number; seconds: number; secondsToMule: number };
@@ -55,7 +55,7 @@ export function newGame(seed: number): GameState {
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], found: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
-    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, news: [], orders: {}, rare: {}, arms: {},
+    pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, pile: null, leak: false, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, high: false, news: [], orders: {}, rare: {}, arms: {},
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }
@@ -76,7 +76,7 @@ export function loadGame(raw: unknown): GameState | null {
   s.picks ??= []; for (const k of keys(SKILLS)) SKILLS[k].steps.forEach((o, i) => { if (o.length > 1 && i < (s.skills[k] ?? 0) && !o.some((p) => s.picks.includes(p.id))) s.picks.push(o[0]!.id); });
   // Нагорье меняло размер: до 1.14 сторона была 5376 м, в 1.14 2688 м, с 1.14.1 3840 м. Точки из старого сохранения сдвигаем вокруг середины карты.
   if (s.lands !== 3) { const L = LANDS.high, k = (L.cells * CELL) / (s.lands === 2 ? 2688 : 5376), fit = <T extends { x: number; z: number }>(p: T): T => (p.x > L.x / 2 ? { ...p, x: L.x + (p.x - L.x) * k, z: L.z + (p.z - L.z) * k } : p), [m, x, z] = s.track?.split(':') ?? []; s.lands = 1; s.pos = fit(s.pos); if (s.pile) s.pile = fit(s.pile); if (m === 'm') { const p = fit({ x: Number(x), z: Number(z) }); s.track = `m:${Math.round(p.x)}:${Math.round(p.z)}`; } }
-  s.level = Math.min(s.level, CFG.maxLevel);
+  s.high ??= been(s); s.level = Math.min(s.level, CFG.maxLevel);
   melt(s);
   // Грузовик в кредит убрали в 1.5.3: взятая машина остаётся у вас, остаток платежей списан.
   // Долг и заём убрали в 1.8, а главную историю переписали: прежние главы закрыты, новая начинается с первой.
@@ -87,6 +87,16 @@ export function loadGame(raw: unknown): GameState | null {
   if (!s.quests.grave) { const old = new Set(['doe:gone', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).flatMap((c) => [c.mark, c.fail?.mark])]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
   return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats }, offers: { ...base.offers, ...s.offers }, market: { ...base.market, ...s.market } };
 }
+
+/** Бывал ли игрок на нагорье до того, как тоннели закрыли: стоит там, ездил туда, везёт туда груз или ведёт там дело. */
+function been(s: GameState): boolean {
+  const far = (p?: { x: number; z: number }) => !!p && landAt(p.x, p.z) === 'high', town = (t?: TownId) => far(t && TOWNS[t]), giver = (id: string) => { const w = QUESTS[id as QuestId]?.giver; return !!w && (isPlace(w) ? far(POIS[w]) : town(CHARS[w].town)); };
+  return far(s.pos) || far(s.pile ?? undefined) || town(s.lastTown) || (s.trail ?? []).some(town) || (s.contracts ?? []).some((c) => town(c.from) || town(c.to) || (!!c.via && far(POIS[c.via]))) || (s.pois ?? []).some((p) => far(POIS[p])) || Object.keys(s.quests ?? {}).some(giver);
+}
+/** Открыты ли тоннели на нагорье. Их открывает разговор с Амосом в главе «Признание Амоса». */
+export const opened = (s: GameState) => { const q = s.quests.passage; return s.high || !!q && (!!q.done || q.stage > 1); };
+/** Можно ли сейчас доехать до точки: пока тоннели закрыты, нагорье недоступно. */
+export const within = (s: GameState, p: { x: number; z: number }) => landAt(p.x, p.z) === 'home' || opened(s);
 
 /** До 1.5.2 в игре был металлолом: два куска становятся запчастью, а что не поместилось, деньгами по цене лавки. */
 function melt(s: GameState & { scrap?: number }) {

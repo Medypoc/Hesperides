@@ -5,7 +5,7 @@ import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
 import { GRAVITY, Vehicle, type Controls, type Eye, type Faction, type R } from './vehicle';
-import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState } from './state';
+import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, opened, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState } from './state';
 import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, ready, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
@@ -46,7 +46,7 @@ export interface Option { label: string; hint: string; disabled?: boolean; /** �
 /** Сказанное в длинном разговоре. */
 export interface Said { who: string; name: string; text: string }
 export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
-export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box';
+export type ThingKind = 'stalled' | 'wreckSmoke' | 'checkpoint' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar';
 export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
@@ -95,13 +95,22 @@ export class Game {
     (w as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => {}; return w;
   }
   /** Места, жилы, ящики и потерянный груз этой локации. */
-  private furnish() { this.reveal(); this.wilds.plant(); this.crates.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); }
+  private furnish() { this.reveal(); if (!opened(this.state)) for (const g of this.terrain.gates) this.placeBar(g); this.wilds.plant(); this.crates.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); }
 
   /** Ставит на землю места, о которых герой уже знает. */
   reveal() { for (const id of this.terrain.places) if (this.quests.known(id) && !this.things.some((t) => t.poi === id)) this.placePoi(id); }
 
   // ---------- переход между локациями ----------
   /** Тоннель, в который въехала машина. Пока мир не сменился, время стоит. */ leaving: Gate | null = null;
+  /** Шлагбаум перед закрытым тоннелем. */
+  private placeBar(g: Gate) { this.addThing({ kind: 'bar', x: g.x - Math.sin(g.yaw) * 21, z: g.z - Math.cos(g.yaw) * 21, yaw: g.yaw, r: 0, label: g.name }); }
+  /** Говорит у закрытого тоннеля, почему он закрыт, и убирает шлагбаумы, когда путь открыт. */
+  private bars() {
+    const l = this.things.filter((t) => t.kind === 'bar'); if (!l.length) return;
+    if (opened(this.state)) { for (const t of l) this.removeThing(t); this.note('Тоннели открыты. Можно ехать на Красное нагорье.', 'good'); return; }
+    const t = l.find((k) => dist2(k, this.player.pos) < 38); if (t && this.barred !== t) this.note(`${t.label} закрыт. Компания пропускает на нагорье только свои колонны. Путь откроется по основному сюжету.`); this.barred = t ?? null;
+  }
+  private barred: Thing | null = null;
   /** Точка на здешней карте: цель из другой локации показывает на тоннель. */
   here(p: { x: number; z: number }): { x: number; z: number } { return this.away(p) ? this.wayOut(p) : p; }
   /** Лежит ли точка в другой локации. */
@@ -171,6 +180,7 @@ export class Game {
       th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed().setTranslation(t.x, th.y + 0.9, t.z).setRotation(yawQuat(t.yaw)));
       this.world.createCollider(this.api.ColliderDesc.cuboid(1, 0.8, 2).setFriction(0.1), th.body);
     }
+    if (t.kind === 'bar') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed().setTranslation(t.x, th.y + 1.2, t.z).setRotation(yawQuat(t.yaw))); this.world.createCollider(this.api.ColliderDesc.cuboid(17, 4, 0.35).setFriction(0.2), th.body); }
     this.things.push(th); return th;
   }
   removeThing(t: Thing) { t.used = true; if (t.body) { this.world.removeRigidBody(t.body); t.body = undefined; } this.things = this.things.filter((x) => x !== t); if (this.near === t) this.near = null; }
@@ -293,7 +303,7 @@ export class Game {
   }
   /** Выучка бандитов от 0 до 3. Одинакова по всей карте и зависит от жребия: новичка не трогают, у взятой крепости народ пожиже. */
   grade(at: { x: number; z: number }): number {
-    const G = CFG.grade; if (this.state.level < G.green) return 0; let r = this.rng.next(), k = 0; while (k < 3 && (r -= G.share[k]!) >= 0) k++;
+    const G = CFG.grade; if (this.state.level < G.green) return 0; const share = this.terrain.land === 'high' ? G.high.share : G.share; let r = this.rng.next(), k = 0; while (k < 3 && (r -= share[k]!) >= 0) k++;
     return Math.max(0, k - (this.forts.calm(at) ? 1 : 0));
   }
   /** Орудие под стать машине и выучке. */
@@ -306,9 +316,9 @@ export class Game {
   }
   spawnNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, orbit: number, o: { gun?: GunId; tough?: number; tier?: number; role?: Role } = {}): Npc {
     const war = faction === 'bandits' || mood === 'fight', tier = o.tier ?? (war ? this.grade({ x, z }) : 0), D = CFG.grade, role = o.role ?? (kind === 'jackal' && war && this.rng.chance(0.25) ? 'ram' : ROLE[kind] ?? 'flank'), { st, spec } = assemble(kind, faction, tier, o.gun ?? this.model(role === 'far' ? (tier > 1 ? this.rng.pick(['hmg', 'rocket'] as const) : 'mg') : this.armOf(kind, tier), tier), this.rng, role);
-    if (war) spec.hp = Math.round(spec.hp * D.hp[tier]! * (o.tough ?? 1)); if (tier >= 3) spec.armor++;
+    const up = this.terrain.land === 'high' ? D.high : { hp: 1, power: 1 }; if (war) spec.hp = Math.round(spec.hp * D.hp[tier]! * up.hp * (o.tough ?? 1)); if (tier >= 3) spec.armor++;
     const n = this.addNpc(kind, faction, x, z, yaw, mood, { st, spec }); n.brain.orbit = orbit;
-    n.v.power = war ? D.power[tier]! : 1; n.brain.tier = tier; n.brain.role = role; if (st.gadget === 'smoke') n.brain.mines = 1; return n;
+    n.v.power = war ? D.power[tier]! * up.power : 1; n.brain.tier = tier; n.brain.role = role; if (st.gadget === 'smoke') n.brain.mines = 1; return n;
   }
   /** Ставит в мир готовую машину. */
   addNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, { st, spec }: { st: VehicleState; spec: Spec }): Npc {
@@ -639,7 +649,7 @@ export class Game {
   private look() {
     const p = this.player; if (this.tick % 60 === 0 && (this.giants.awake || this.forts.alarm !== null)) this.rivals.help();
     if (this.lastDamage && (this.lastDamage.t -= DT) <= 0) this.lastDamage = null;
-    if (!this.prologue.on && this.mode === 'drive') { const g = this.terrain.gates.find((k) => dist2(k, p.pos) < 15); if (g) { this.leaving = g; this.emit({ type: 'gate' }); return; } }
+    if (!this.prologue.on && this.mode === 'drive') { if (this.tick % 20 === 0) this.bars(); const g = opened(this.state) && this.terrain.gates.find((k) => dist2(k, p.pos) < 15); if (g) { this.leaving = g; this.emit({ type: 'gate' }); return; } }
     this.atTown = null; for (const t of this.terrain.towns) if (dist2(TOWNS[t], p.pos) < 27) this.atTown = t;
     // Своя метка на карте снимается сама, когда вы доехали.
     const tr = this.state.track; if (tr && (tr === `t:${this.atTown}` || (tr.startsWith('m:') && dist2(this.aimed() ?? p.pos, p.pos) < 24))) this.state.track = null;
@@ -685,7 +695,7 @@ export class Game {
   private clearField() {
     for (const n of this.npcs) n.v.free();
     for (const n of this.npcs) if (n.brain.tag === 'escort' || n.brain.tag === 'chase') this.quests.lost(n, true); this.npcs = []; this.shots = []; this.mines = []; this.field.clear(); this.guard.sleep(); this.giants.clear(); this.forts.clear(); this.wilds.clear(); this.director.convoy = null;
-    for (const t of [...this.things]) if (!['poi', 'pile', 'vein', 'box'].includes(t.kind)) this.removeThing(t);
+    for (const t of [...this.things]) if (!['poi', 'pile', 'vein', 'box', 'bar'].includes(t.kind)) this.removeThing(t);
   }
   private lose() {
     this.fixing = null; this.rivals.won(); const p = this.player, r = defeat(this.state, p.pos.x, p.pos.z); this.emit({ type: 'boom', pos: p.pos, size: 1.6 });
