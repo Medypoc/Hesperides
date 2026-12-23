@@ -1,4 +1,5 @@
 /** Приборы в дороге. Постоянно видны скорость, топливо, прочность, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
+import { SIDE as FOG_SIDE, type Fog } from '../sim/fog';
 import type { Game, Out } from '../sim/game';
 import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId, type TownId } from '../sim/data';
 import { owner } from '../sim/echo';
@@ -73,10 +74,20 @@ export class Hud {
     y.lineCap = 'round'; y.lineJoin = 'round'; const ink = (id: string, c: string, w: number, dash: number[] = []) => { y.strokeStyle = c; y.lineWidth = w; y.setLineDash(dash); for (const r of t.roads) if ((r.id === 'main' ? 'main' : r.id === 'spur' ? 'spur' : r.id === 'dirt' ? 'dirt' : 'trail') === id) line(r.pts, y); };
     y.strokeStyle = '#8eb0ac'; y.lineWidth = 7; line(t.river, y); ink('spur', '#8a7048', 1.8); ink('trail', '#7a4a30', 2.6, [7, 6]); ink('main', '#5a3420', 8); ink('main', '#d9a066', 4.6); y.setLineDash([]);
   }
+  /** Неизведанная земля: чистый лист с карандашной штриховкой. Края тумана мягкие, потому что клетки растянуты со сглаживанием. */
+  private veil: { cv: HTMLCanvasElement; fog: Fog | null; turn: number } = { cv: document.createElement('canvas'), fog: null, turn: 0 };
+  private shroud(W: number): HTMLCanvasElement {
+    const f = this.g.fog, l = this.veil, c = l.cv; if (l.fog === f && l.turn === f.turn && c.width === W) return c; l.fog = f; l.turn = f.turn; c.width = c.height = W;
+    const N = f.n, m = document.createElement('canvas'), y = m.getContext('2d')!, im = y.createImageData(N, N), x = c.getContext('2d')!; m.width = m.height = N;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) im.data[(j * N + i) * 4 + 3] = f.cell(i, j) ? 0 : 255; y.putImageData(im, 0, 0);
+    // Клетка карты и клетка тумана не делят размер нацело: тянем по настоящей стороне.
+    const side = ((N * FOG_SIDE) / this.g.terrain.size) * W; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(m, 0, 0, side, side); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#a8966f'; x.fillRect(0, 0, W, W);
+    x.globalCompositeOperation = 'source-atop'; x.strokeStyle = 'rgba(74,58,40,.2)'; x.lineWidth = 2; x.beginPath(); for (let k = -W; k < W; k += 15) { x.moveTo(k, W); x.lineTo(k + W, 0); } x.stroke(); x.globalCompositeOperation = 'source-over'; return c;
+  }
   /** Рисует карту: малую вокруг машины или большую целиком. */
   draw(cv: HTMLCanvasElement, span: number) {
     const x = cv.getContext('2d')!, W = cv.width, g = this.g, p = g.player.pos, T = g.terrain, full = !span, cx = full ? T.cx : p.x, cz = full ? T.cz : p.z, k = W / (span || T.size), X = (v: number) => (v - cx) * k + W / 2, Z = (v: number) => (v - cz) * k + W / 2;
-    x.fillStyle = T.lay.sea && p.x < 0 ? '#2f5b5f' : '#4a3a30'; x.fillRect(0, 0, W, W); x.imageSmoothingEnabled = true; x.drawImage(full ? this.chart : this.map, X(T.x0), Z(T.z0), T.size * k, T.size * k);
+    x.fillStyle = T.lay.sea && p.x < 0 ? '#2f5b5f' : '#4a3a30'; x.fillRect(0, 0, W, W); x.imageSmoothingEnabled = true; x.drawImage(full ? this.chart : this.map, X(T.x0), Z(T.z0), T.size * k, T.size * k); if (full) x.drawImage(this.shroud(W), 0, 0);
     const edge = (a: { x: number; z: number }) => { let u = X(a.x), v = Z(a.z); const m = full ? 8 : 12, out = u < m || v < m || u > W - m || v > W - m; if (out) { const dx = u - W / 2, dy = v - W / 2, s = (W / 2 - m) / Math.max(Math.abs(dx), Math.abs(dy)); u = W / 2 + dx * s; v = W / 2 + dy * s; } return [u, v, out] as const; };
     const dot = (a: { x: number; z: number }, c: string, r: number) => { const [u, v] = edge(a); x.beginPath(); x.arc(u, v, r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
     const mark = (u: number, v: number, r: number, c: string) => { x.save(); x.translate(u, v); x.rotate(Math.PI / 4); x.fillStyle = c; x.strokeStyle = '#1c2422'; x.lineWidth = 2.5; x.fillRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.strokeRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.restore(); };
@@ -98,12 +109,12 @@ export class Hud {
         rows.push([u, v, w]); late.push(() => { x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.lineWidth = 6; x.lineJoin = 'round'; x.strokeStyle = 'rgba(240,230,204,.92)'; x.fillStyle = c; x.strokeText(s, u, v); x.fillText(s, u, v); });
       };
       this.way = goal ? this.route.find(T, p, goal) : []; trail(6);
-      for (const q of T.gates) { x.beginPath(); x.arc(X(q.x) - 4 * Math.sign(q.x - T.cx), Z(q.z), 13, 0, 7); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, opened(g.state) ? LANDS[q.to].name : `${LANDS[q.to].name}, закрыто`, 24, '#4a2c1c'); }
+      for (const q of T.gates) { if (!opened(g.state) && !g.fog.open(q)) continue; x.beginPath(); x.arc(X(q.x) - 4 * Math.sign(q.x - T.cx), Z(q.z), 13, 0, 7); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, opened(g.state) ? LANDS[q.to].name : `${LANDS[q.to].name}, закрыто`, 24, '#4a2c1c'); }
       for (const id of T.towns) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9, lord(id)); text(T, T.name, 36, '#2b2318', 20); }
-      for (const b of g.forts.list()) tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c');
-      for (const id of T.places) { if (!g.quests.known(id)) continue; const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
-      for (const t of veins) { x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#2b2318'; x.lineWidth = 2; x.beginPath(); x.rect(X(t.x) - 6, Z(t.z) - 6, 12, 12); x.fill(); x.stroke(); }
-      for (const id of keys(BOSSES)) if (g.giants.known(id) && !g.giants.done(id)) { const w = g.giants.where(id); tri(X(w.x), Z(w.z), 14, '#4a4038'); text(w, BOSSES[id].name, 23, '#2b2318'); }
+      for (const b of g.forts.list()) if (g.fog.open(b)) tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c');
+      for (const id of T.places) { if (!g.fog.charted(id)) continue; const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
+      for (const t of veins) { if (!g.fog.open(t)) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#2b2318'; x.lineWidth = 2; x.beginPath(); x.rect(X(t.x) - 6, Z(t.z) - 6, 12, 12); x.fill(); x.stroke(); }
+      for (const id of keys(BOSSES)) if (g.giants.known(id) && !g.giants.done(id)) { const w = g.giants.where(id); if (!g.fog.open(w)) continue; tri(X(w.x), Z(w.z), 14, '#4a4038'); text(w, BOSSES[id].name, 23, '#2b2318'); }
       for (const l of flags()) l.forEach((t, i) => late.push(() => mark(X(t.x) + (i - (l.length - 1) / 2) * 30, Z(t.z) - (T.towns.some((k) => dist2(TOWNS[k], t) < 40) ? 42 : 0), 13, t.story ? STORY : SIDE)));
       if (goal) { x.strokeStyle = WAY; x.lineWidth = 5; x.beginPath(); x.arc(X(goal.x), Z(goal.z), T.towns.some((k) => dist2(TOWNS[k], goal) < 40) ? 38 : 21, 0, 7); x.stroke(); if (!keys(TOWNS).some((t) => dist2(TOWNS[t], goal) < 40) && !keys(POIS).some((k) => g.state.pois.includes(k) && dist2(POIS[k], goal) < 40)) text(goal, goal.name, 25, '#17507f'); }
       for (const f of late) f();
@@ -113,7 +124,7 @@ export class Hud {
       trail(5);
       for (const id of T.towns) { const at = near(TOWNS[id]); if (at) town(...at, 0.85, lord(id)); } // Домик только рядом: дорогу к городу показывает цель.
       for (const q of T.gates) if (near(q)) dot(q, '#2b2318', 7);
-      for (const id of T.places) if (g.quests.known(id) && near(POIS[id])) dot(POIS[id], g.state.pois.includes(id) ? '#f4ecd8' : '#6d6250', 6);
+      for (const id of T.places) if (g.fog.charted(id) && near(POIS[id])) dot(POIS[id], g.state.pois.includes(id) ? '#f4ecd8' : '#6d6250', 6);
       for (const t of veins) { const q = near(t); if (!q) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#f4ecd8'; x.lineWidth = 2; x.beginPath(); x.rect(q[0] - 5, q[1] - 5, 10, 10); x.fill(); x.stroke(); }
       for (const b of g.forts.list()) { const q = near(b); if (q) tri(...q, 9, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c'); }
       for (const l of flags()) l.forEach((t, i) => { const [u, v] = edge(t); mark(u + (i - (l.length - 1) / 2) * 15, v, 8, t.story ? STORY : SIDE); });

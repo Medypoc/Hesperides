@@ -5,8 +5,8 @@ import { dist2 } from '../src/sim/math';
 import { LANDS, gateOf, landAt } from '../src/sim/lands';
 const LAND = { home: new Terrain(), high: new Terrain(1921, 'high') }, at = (x: number, z: number) => LAND[landAt(x, z)];
 describe('карта', () => {
-  it('пятнадцать мест, каждое доступно и у каждого есть хозяин', () => {
-    const ids = keys(POIS); expect(ids.length).toBe(19); for (const i of ids) { expect(POIS[i].who).toBeTruthy(); expect(keys(QUESTS).some((q) => QUESTS[q].giver === i || QUESTS[q].stages.some((k) => k.who === i && k.talk)), `${i}: нет своего дела`).toBe(true); }
+  it('двадцать одно место, каждое доступно и у каждого есть хозяин', () => {
+    const ids = keys(POIS); expect(ids.length).toBe(21); for (const i of ids) { expect(POIS[i].who).toBeTruthy(); expect(!!POIS[i].map || keys(QUESTS).some((q) => QUESTS[q].giver === i || QUESTS[q].stages.some((k) => k.who === i && k.talk)), `${i}: нет своего дела`).toBe(true); }
     for (const id of ids) { const p = POIS[id], t = at(p.x, p.z), r = t.nearestRoad(p.x, p.z); expect(t.height(p.x, p.z), id).toBeGreaterThan(0.3); expect(t.riverDist(p.x, p.z), id).toBeGreaterThan(25); if (r) expect(r.d, id).toBeGreaterThan(8); for (const o of ids) if (o !== id) expect(dist2(p, POIS[o]), `${id}-${o}`).toBeGreaterThan(60); expect(t.props.some((q) => q.r > 0 && dist2(q, p) < q.r + 2), `${id} загорожено`).toBe(false); }
   });
   it.each(['home', 'high'] as const)('на дороге ничего не стоит, мосты на месте: %s', (land) => {

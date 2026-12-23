@@ -18,7 +18,7 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'fir' | 'oak' | 'deadtree' | 'stump' | 'log' | 'crag' | 'campfire' | 'cairn' | 'totem' | 'traction'
   | 'saguaro' | 'pear' | 'barrelcactus' | 'agave' | 'acacia' | 'baobab' | 'palm' | 'straw' | 'drybush' | 'termite' | 'hoodoo' | 'skull'
   | 'terrace' | 'clocktower' | 'cargo' | 'boat' | 'falsefront' | 'pumpjack' | 'cottage' | 'barrack' | 'rampart' | 'bastion' | 'cannon' | 'adobe' | 'smelter' | 'slag' | 'trolley' | 'villa' | 'hedge' | 'topiary' | 'gazebo' | 'glasshouse'
-  | 'bench' | 'laundry' | 'trough' | 'sentry' | 'picket' | 'planter';
+  | 'bench' | 'laundry' | 'trough' | 'sentry' | 'picket' | 'planter' | 'survey' | 'level';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
 export interface Find { x: number; z: number; yaw: number; by: PropKind }
@@ -98,9 +98,9 @@ export class Terrain {
     this.seed = seed; const L = this.lay = LANDS[land], N = this.n = L.cells + 1, on = (l: number[][]) => l.map(([x, z]) => [x! + L.x, z! + L.z]), HALF = this.half = (this.size = L.cells * CELL) / 2; this.cells = L.cells;
     this.cx = L.x; this.cz = L.z; this.x0 = L.x - HALF; this.z0 = L.z - HALF; this.heights = new Float32Array(N * N); this.open = new Float32Array(N * N).fill(400);
     const here = (p: P2) => Math.abs(p.x - L.x) < HALF && Math.abs(p.z - L.z) < HALF; this.towns = keys(TOWNS).filter((t) => here(TOWNS[t])); this.places = keys(POIS).filter((t) => here(POIS[t]));
-    this.spots = Object.fromEntries([...this.places.map((k) => [k, POIS[k]]), ...Object.entries(L.scenery).map(([k, p]) => [k, { x: p.x + L.x, z: p.z + L.z }])]); this.farmland = L.farms.map(([x, z, a]) => [x + L.x, z + L.z, a]);
+    this.spots = Object.fromEntries([...this.places.filter((k) => !POIS[k].hid).map((k) => [k, POIS[k]]), ...Object.entries(L.scenery).map(([k, p]) => [k, { x: p.x + L.x, z: p.z + L.z }])]); this.farmland = L.farms.map(([x, z, a]) => [x + L.x, z + L.z, a]);
     this.gates = L.gates.map((g) => ({ ...g, x: L.at[g.id][0] + L.x, z: L.at[g.id][1] + L.z }));
-    const MAIN = on(L.main), TRACK = on(L.track), SPURS = L.spurs.map(on), CROWN = L.tracks.map(on), WIDE = L.mains.map(on), RIVER = on(L.river), FARMS = this.farmland, SPOTS = this.spots;
+    const MAIN = on(L.main), TRACK = on(L.track), SPURS = L.spurs.map(on), CROWN = L.tracks.map(on), WIDE = L.mains.map(on), RIVER = on(L.river), HERMIT = on(L.hermit), FARMS = this.farmland, SPOTS = this.spots;
     const lines = [MAIN, TRACK, ...SPURS, ...CROWN, ...WIDE].map((l) => spline(l, 32)).flat(), dots = [...lines.map((p) => [p, 0] as const), ...spline(RIVER, 40).map((p) => [p, -20] as const), ...this.towns.map((t) => [TOWNS[t], -110] as const), ...keys(SPOTS).map((t) => [SPOTS[t]!, -10] as const), ...FARMS.map((f) => [{ x: f[0], z: f[1] }, -40] as const)];
     for (const [p, near] of dots) this.eachNear(p.x, p.z, 300, (k, d) => { if (d + near < this.open[k]!) this.open[k] = d + near; });
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++)
@@ -114,6 +114,8 @@ export class Terrain {
     // Русло нужно лагерям раньше, чем его прорежут: просёлки не должны упираться в воду.
     for (const p of spline(RIVER, 5)) this.soak({ ...p, y: 0 });
     this.settle(new Rng(seed + 19)); this.wet.clear();
+    // Дом картографа ставим после лагерей, чтобы они остались на прежних местах.
+    for (const k of this.places) if (POIS[k].hid) { const p = POIS[k], y = this.height(p.x, p.z); this.spots[k] = p; this.eachNear(p.x, p.z, 74, (n, d) => { this.heights[n] = lerp(y, this.heights[n]!, smooth(26, 72, d)); }); this.trail = this.makeRoad('spur', 5, HERMIT); }
     this.carveRoads();
     this.carveRiver(RIVER);
     this.plug();
@@ -303,6 +305,7 @@ export class Terrain {
     // Лагерный хлам у кривого просёлка мог лечь прямо на дорогу. Постройка стоит от большой дороги дальше: об её угол бьётся любой, кто срезал поворот.
     const wide = new Set<PropKind>(['shed', 'house', 'barn', 'warehouse', 'tank', 'cabin', 'shell', 'lair', 'ruin', 'windpump', 'mill', 'chapel']);
     const free = this.props.filter((p) => { const r = p.r > 0 ? this.nearestRoad(p.x, p.z) : null; const big = p.r > 0 && wide.has(p.kind) ? this.nearestRoad(p.x, p.z, true) : null; return (!r || r.d > r.road.width / 2 + Math.min(p.r * p.s, 1.2)) && (!big || big.d > big.road.width / 2 + Math.max(p.r * p.s, 3.4) + 1.5); }); this.props.length = 0; for (const p of free) this.props.push(p);
+    this.hermit(new Rng(this.seed + 83));
     for (const g of this.gates) this.add('portal', g.x, g.z, g.yaw, 1, 0);
     for (const b of this.bridges) this.props.push({ kind: 'bridge', x: b.x, z: b.z, y: b.y + 0.12, rot: b.yaw, s: b.width / 10, r: 0, tint: 0.6 });
     for (let i = 4; i < this.river.length - 4; i += 1) for (const s of [-1, 1]) if (rng.chance(0.5)) { const p = this.river[i]!, q = this.river[i + 1]!, l = dist2(p, q) || 1, o = s * rng.range(6, 9), x = p.x + ((q.z - p.z) / l) * o, z = p.z - ((q.x - p.x) / l) * o; const r = this.nearestRoad(x, z); if (!r || r.d > r.road.width / 2 + 3) this.add('reeds', x, z, rng.range(0, 6), rng.range(0.8, 1.5), 0, rng.next()); }
@@ -455,7 +458,7 @@ export class Terrain {
 
   /** Столбы, вешки, щиты и брошенные вещи: по ним видно скорость и расстояние. */
   private roadside(rng: Rng) {
-    const all = this.roads.filter((r) => r.id !== 'dirt'), [main, track, ...spurs] = all as [Road, Road, ...Road[]];
+    const all = this.roads.filter((r) => r.id !== 'dirt' && r !== this.trail), [main, track, ...spurs] = all as [Road, Road, ...Road[]];
     const side = (r: Road, i: number, off: number) => { const p = r.pts[i]!, q = r.pts[Math.min(r.pts.length - 1, i + 1)]!, yaw = Math.atan2(q.x - p.x, q.z - p.z); return { x: p.x + Math.cos(yaw) * off, z: p.z - Math.sin(yaw) * off, yaw }; };
     for (const main of all.filter((r) => r.id === 'main')) { const line: number[] = [];
     for (let i = 16; i < main.pts.length - 14; i += 9) {
@@ -473,6 +476,20 @@ export class Terrain {
     }
     for (const r of spurs) { const p = side(r, 5, r.width / 2 + 2); this.add('sign', p.x, p.z, p.yaw, 1, 0.4); }
     for (const [r, i] of [[main, 13], [main, main.pts.length - 14], [track, 13], [track, track.pts.length - 14]] as const) { const p = side(r, i, r.width / 2 + 2); this.add('sign', p.x, p.z, p.yaw, 1, 0.4); }
+  }
+
+  /** Дом картографа в глуши и его вышки: стоят у съезда и вдоль заброшенной дороги, по ним его и находят. */
+  private trail: Road | null = null;
+  private hermit(rng: Rng) {
+    const id = this.places.find((k) => POIS[k].hid), road = this.trail; if (!id || !road) return; const P = POIS[id];
+    const free = (x: number, z: number) => { const r = this.nearestRoad(x, z); return (!r || r.d > r.road.width / 2 + 2.6) && this.riverDist(x, z) > 14 && !this.props.some((q) => q.r > 0 && dist2(q, { x, z }) < q.r * q.s + 3); };
+    const mast = (r: Road, i: number, k: number) => { const p = r.pts[i], q = r.pts[i + 1]; if (!p || !q) return; const yaw = Math.atan2(q.x - p.x, q.z - p.z); for (const off of [k, -k, k * 1.5, -k * 1.5]) { const x = p.x + Math.cos(yaw) * off, z = p.z - Math.sin(yaw) * off; if (free(x, z)) { this.add('survey', x, z, yaw, 1, 1.2, rng.next()); return; } } };
+    // Вышки у съезда видны с той дороги, по которой едут мимо.
+    let from: Road | null = null, at = 0, best = 30; for (const r of this.roads) if (r !== road && r.id !== 'dirt') r.pts.forEach((p, i) => { const d = dist2(p, road.pts[0]!); if (d < best) { best = d; from = r; at = i; } });
+    if (from) for (const d of [-26, -7, 9, 28]) mast(from, at + d, 8.5);
+    for (let i = 14; i < road.pts.length - 12; i += 19) mast(road, i, i % 2 ? 7.5 : -7.5);
+    const put = (k: PropKind, dx: number, dz: number, rot: number, r: number, s = 1) => this.add(k, P.x + dx, P.z + dz, rot, s, r, rng.next());
+    put('cabin', -9, -13, 0.4, 3, 1.15); put('lookout', 3, -17, 0.2, 2); put('level', 8, -8, 0.8, 0.6); put('survey', 17, -6, 0.3, 1.2); put('person', -2, -8, 0.3, 0); put('laundry', -17, -2, 1.2, 0); put('crates', -14, -8, 0.3, 1.4); put('barrels', -4, -15, 0.4, 1); put('hulk', 13, 9, 2.2, 2);
   }
 
   private landmarks(rng: Rng) {

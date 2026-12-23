@@ -296,9 +296,17 @@ export class Quests {
     const talk: { offer?: QuestId; line: string } = { line: line ?? this.greet(id, first) }, bar = g.bar; g.bar = null;
     const show = () => g.ask({ title: P.name, speaker: `${P.who}, ${P.role}`, face: 'none', look: P.look, text: talk.line, options: [
       ...this.lines(id, talk).map((o) => ({ ...o, run: () => { const was = talk.line; o.run(); if (g.mode === 'drive' && (talk.line !== was || talk.offer)) show(); } })),
+      ...(talk.offer ? [] : this.chart(id, talk).map((o) => ({ ...o, run: () => { o.run(); show(); } }))),
       ...(talk.offer ? [] : [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }]),
     ] });
     g.bar = bar; show();
+  }
+  /** Картограф продаёт карту своей локации и отвечает на вопросы. */
+  private chart(id: PoiId, talk: { line: string }): Option[] {
+    const g = this.g, s = this.s, P = POIS[id], out: Option[] = [];
+    if (P.map && !g.fog.full) out.push({ label: `Купить карту: ${g.terrain.lay.name}, ${P.map} $`, hint: s.money < P.map ? `Не хватает ${P.map - s.money} $` : 'Откроет всю землю и дороги', disabled: s.money < P.map, run: () => { s.money -= P.map!; g.fog.all(); g.emit({ type: 'sound', name: 'coin' }); g.emit({ type: 'save' }); talk.line = '«Вот карта. На ней вся земля и все дороги. Места я не подписываю: что там сейчас, вы увидите сами, когда приедете».'; } });
+    for (const [q, a] of P.asks ?? []) if (talk.line !== a) out.push({ label: q, hint: '', run: () => { talk.line = a; } });
+    return out;
   }
   /** Реплики бара: свои варианты плюс контракты, работа и новости. */
   options(): Option[] {
