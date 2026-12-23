@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DT, Game } from '../src/sim/game';
 import { CFG, RIDERS, TALES, TOWNS, WILDS, keys } from '../src/sim/data';
-import { holds, loadGame, newGame, odds } from '../src/sim/state';
+import { holds, loadGame, newGame } from '../src/sim/state';
 import { settle } from '../src/sim/economy';
 import { count, keep, stock } from '../src/sim/state';
 import { idle } from '../src/sim/vehicle';
@@ -32,7 +32,7 @@ describe('истории в дороге', () => {
   });
   it('каждый путь цепочки проходится до конца, выбор есть всегда', () => {
     for (const chain of new Set(keys(TALES).map((k) => TALES[k].chain).filter(Boolean))) {
-      const steps = keys(TALES).filter((k) => TALES[k].chain === chain), ways = (i: number, marks: string[]): number => { if (i === steps.length) return 1; const s = { ...newGame(1), marks }, list = TALES[steps[i]!].choices.filter((c) => holds(s, c.if)); expect(list.length, `${steps[i]} ${marks}`).toBeGreaterThan(0); return list.reduce((n, c) => n + ways(i + 1, c.mark ? [...marks, c.mark] : marks) + (c.fail ? ways(i + 1, c.fail.mark ? [...marks, c.fail.mark] : marks) : 0), 0); };
+      const steps = keys(TALES).filter((k) => TALES[k].chain === chain), ways = (i: number, marks: string[]): number => { if (i === steps.length) return 1; const s = { ...newGame(1), marks }, list = TALES[steps[i]!].choices.filter((c) => holds(s, c.if)); expect(list.length, `${steps[i]} ${marks}`).toBeGreaterThan(0); return list.reduce((n, c) => n + ways(i + 1, c.mark ? [...marks, c.mark] : marks), 0); };
       expect(ways(0, []), chain).toBeGreaterThan(5);
     }
   });
@@ -43,8 +43,8 @@ describe('истории в дороге', () => {
   it('продолжение приходит только через несколько дней', () => {
     const g = make(); expect(g.tales.ready('chain')).toContain('case1'); expect(g.tales.ready('chain')).not.toContain('case2'); g.state.tales.case1 = 1; expect(g.tales.ready('chain')).not.toContain('case2'); g.state.day = 3; expect(g.tales.ready('chain')).toContain('case2');
   });
-  it('попутчик платит по приезде, шанс проверки растёт с навыком', () => {
-    const g = make(); g.tales.seat('wounded'); const m = g.state.money; g.enterTown('wells'); expect(g.state.money).toBe(m + RIDERS.wounded.money!); expect(g.state.rider).toBeNull(); const s = newGame(1), c = { skill: 'trade' as const, base: 0.3 }, a = odds(s, c); s.skills.trade = 3; expect(odds(s, c)).toBeGreaterThan(a + 0.15);
+  it('попутчик платит по приезде', () => {
+    const g = make(); g.tales.seat('wounded'); const m = g.state.money; g.enterTown('wells'); expect(g.state.money).toBe(m + RIDERS.wounded.money!); expect(g.state.rider).toBeNull();
   });
 });
 describe('глушь', () => {

@@ -4,6 +4,7 @@ import { clamp, dist2, lerp, smooth, wrap } from './math';
 import { TOWNS, POIS, WILDS, keys, type PoiId, type TownId } from './data';
 import { layTown } from './streets';
 import { RUINS, RUIN_R, layRuins } from './ruins';
+import { ARENAS, layArena } from './arenas';
 import { LANDS, type Gate, type LandId, type Layout } from './lands';
 
 /** Сторона клетки земли, метры. */
@@ -20,10 +21,10 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'saguaro' | 'pear' | 'barrelcactus' | 'agave' | 'acacia' | 'baobab' | 'palm' | 'straw' | 'drybush' | 'termite' | 'hoodoo' | 'skull'
   | 'terrace' | 'clocktower' | 'cargo' | 'boat' | 'falsefront' | 'pumpjack' | 'cottage' | 'barrack' | 'rampart' | 'bastion' | 'cannon' | 'adobe' | 'smelter' | 'slag' | 'trolley' | 'villa' | 'hedge' | 'topiary' | 'gazebo' | 'glasshouse'
   | 'bench' | 'laundry' | 'trough' | 'sentry' | 'picket' | 'planter' | 'survey' | 'level'
-  | 'husk' | 'halfhouse' | 'crushed' | 'steeple' | 'cistern' | 'rubble' | 'vault' | 'stomp';
+  | 'husk' | 'halfhouse' | 'crushed' | 'steeple' | 'cistern' | 'rubble' | 'vault' | 'stomp' | 'spoil' | 'blocks';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
-export interface Find { x: number; z: number; yaw: number; by: PropKind }
+export interface Find { x: number; z: number; yaw: number; by: PropKind; /** Постоянный номер: по нему в сохранении помнят открытый ящик. */ n: number }
 export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number; /** Который из домов этого вида, см. houses.json. */ v?: number }
 /** Улица или дорожка внутри города. Езде не мешает и дорогой не считается. */
 export interface Way { town: TownId; w: number; pts: P2[]; walk?: boolean }
@@ -100,7 +101,7 @@ export class Terrain {
     this.seed = seed; const L = this.lay = LANDS[land], N = this.n = L.cells + 1, on = (l: number[][]) => l.map(([x, z]) => [x! + L.x, z! + L.z]), HALF = this.half = (this.size = L.cells * CELL) / 2; this.cells = L.cells;
     this.cx = L.x; this.cz = L.z; this.x0 = L.x - HALF; this.z0 = L.z - HALF; this.heights = new Float32Array(N * N); this.open = new Float32Array(N * N).fill(400);
     const here = (p: P2) => Math.abs(p.x - L.x) < HALF && Math.abs(p.z - L.z) < HALF; this.towns = keys(TOWNS).filter((t) => here(TOWNS[t])); this.places = keys(POIS).filter((t) => here(POIS[t]));
-    this.spots = Object.fromEntries([...this.places.filter((k) => !POIS[k].hid && k !== RUINS.place).map((k) => [k, POIS[k]]), ...Object.entries(L.scenery).map(([k, p]) => [k, { x: p.x + L.x, z: p.z + L.z }])]); this.farmland = L.farms.map(([x, z, a]) => [x + L.x, z + L.z, a]);
+    this.spots = Object.fromEntries([...this.places.filter((k) => !POIS[k].hid && k !== RUINS.place && !ARENAS.some((a) => a.place === k)).map((k) => [k, POIS[k]]), ...Object.entries(L.scenery).map(([k, p]) => [k, { x: p.x + L.x, z: p.z + L.z }])]); this.farmland = L.farms.map(([x, z, a]) => [x + L.x, z + L.z, a]);
     this.gates = L.gates.map((g) => ({ ...g, x: L.at[g.id][0] + L.x, z: L.at[g.id][1] + L.z }));
     const MAIN = on(L.main), TRACK = on(L.track), SPURS = L.spurs.map(on), CROWN = L.tracks.map(on), WIDE = L.mains.map(on), RIVER = on(L.river), HERMIT = on(L.hermit), FARMS = this.farmland, SPOTS = this.spots;
     const lines = [MAIN, TRACK, ...SPURS, ...CROWN, ...WIDE].map((l) => spline(l, 32)).flat(), dots = [...lines.map((p) => [p, 0] as const), ...spline(RIVER, 40).map((p) => [p, -20] as const), ...this.towns.map((t) => [TOWNS[t], -110] as const), ...keys(SPOTS).map((t) => [SPOTS[t]!, -10] as const), ...FARMS.map((f) => [{ x: f[0], z: f[1] }, -40] as const)];
@@ -119,11 +120,15 @@ export class Terrain {
     // Дом картографа ставим после лагерей, чтобы они остались на прежних местах.
     for (const k of this.places) if (POIS[k].hid) { const p = POIS[k], y = this.height(p.x, p.z); this.spots[k] = p; this.eachNear(p.x, p.z, 74, (n, d) => { this.heights[n] = lerp(y, this.heights[n]!, smooth(26, 72, d)); }); this.trail = this.makeRoad('spur', 5, HERMIT); }
     if (this.places.includes(RUINS.place)) { const p = POIS[RUINS.place], y = this.height(p.x, p.z); this.spots[RUINS.place] = p; this.eachNear(p.x, p.z, 190, (n, d) => { this.heights[n] = lerp(y, this.heights[n]!, smooth(RUIN_R, 188, d)); }); this.waste = { x: p.x, z: p.z, road: this.makeRoad('spur', 6, RUINS.road.map(([x, z]) => [x! + p.x, z! + p.z])) }; }
+    // Двор арены идёт за уклоном дороги, поэтому саму дорогу ровнять не нужно.
+    for (const a of ARENAS) if (a.land === land) { const way = this.roads.filter((r) => r.id === 'main').flatMap((r) => r.pts).filter((p) => dist2(p, a) < a.r + 60); this.eachNear(a.x, a.z, a.r + 46, (n, d) => { const x = (n % this.n) * CELL + this.x0, z = Math.floor(n / this.n) * CELL + this.z0, y = way.reduce((b, p) => (dist2(p, { x, z }) < dist2(b, { x, z }) ? p : b)).y; this.heights[n] = lerp(y + this.noise(x / 26, z / 26) * 0.5, this.heights[n]!, smooth(a.r, a.r + 44, d)); }); }
     this.carveRoads();
     this.carveRiver(RIVER);
     this.plug();
     this.placeProps(new Rng(seed + 7));
     this.scatterFinds(new Rng(seed + 71));
+    // Арену расчищаем последней: остальной мир остаётся на прежних местах.
+    for (const a of ARENAS) if (a.land === land) { const off = (p: P2) => dist2(p, a) > a.r + 2, keep = this.props.filter((p) => off(p) || p.kind === 'pole' || p.kind === 'milestone'); this.props.length = 0; for (const p of keep) this.props.push(p); this.finds = this.finds.filter(off); this.spots[a.place] = POIS[a.place]; layArena(this, a, new Rng(seed + 101), (k, x, z, rot, s, r, tint) => this.add(k, x, z, rot, s, r, tint)); }
   }
 
   private hash(x: number, z: number): number {
@@ -378,7 +383,7 @@ export class Terrain {
       const set = sets[n++ % sets.length]!, yaw = Math.atan2(a.x - x, a.z - z), at = (dx: number, dz: number) => ({ x: x + Math.cos(yaw) * dx + Math.sin(yaw) * dz, z: z - Math.sin(yaw) * dx + Math.cos(yaw) * dz });
       const keep = this.props.filter((t) => dist2(t, { x, z }) > 15); this.props.length = 0; for (const t of keep) this.props.push(t);
       for (const [k, dx, dz, rot, rad, s = 1] of set.set) { const c = at(dx, dz); this.add(k, c.x, c.z, yaw + rot, s, rad, rng.next()); }
-      const c = at(...set.box); this.finds.push({ x: c.x, z: c.z, yaw: yaw + rng.range(-0.5, 0.5), by: set.by });
+      const c = at(...set.box); this.finds.push({ x: c.x, z: c.z, yaw: yaw + rng.range(-0.5, 0.5), by: set.by, n: this.finds.length });
     }
   }
 

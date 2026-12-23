@@ -36,8 +36,8 @@ describe('1.0: крепости', () => {
 });
 describe('1.0: громадины', () => {
   for (const id of keys(BOSSES) as BossId[]) it(`${BOSSES[id].name}: ездит, стреляет и разбирается по частям`, () => {
-    const { g, s, run } = world(), at = g.giants.where(id); const c = g.clearSpot(at.x + 45, at.z + 30, 0, 1); g.player.place(c.x, c.z, 0, g.terrain); run(0.5); const cars = g.giants.cars(id); expect(cars).toHaveLength(BOSSES[id].cars.length);
-    const p0 = { ...cars[0]!.v.pos }; g.giants.wake(id); g.drain(); let shots = 0; run(9, () => { shots += g.drain().filter((e) => e.type === 'shot').length; return {}; }); expect(shots).toBeGreaterThan(5); expect(dist2(cars[0]!.v.pos, p0)).toBeGreaterThan(1);
+    const { g, s, run } = world(); if (id === 'hive') { s.quests.passage = { stage: 0, n: 0 }; s.marks.push('met:hive'); } const at = g.giants.where(id), k = id === 'hive' ? -1 : 1, c = g.clearSpot(at.x + 45 * k, at.z + 30, 0, 1); g.player.place(c.x, c.z, 0, g.terrain); run(0.5); const cars = g.giants.cars(id); expect(cars).toHaveLength(BOSSES[id].cars.length);
+    const p0 = { ...cars[0]!.v.pos }; g.giants.awake = null; g.giants.wake(id); g.drain(); let shots = 0; run(9, () => { shots += g.drain().filter((e) => e.type === 'shot').length; return {}; }); expect(shots).toBeGreaterThan(5); expect(dist2(cars[0]!.v.pos, p0)).toBeGreaterThan(1);
     if (id === 'hive') expect(g.npcs.some((n) => n.brain.tag === 'wasp')).toBe(true); if (id === 'train') { const [a, b2] = cars; expect(dist2(a!.v.pos, b2!.v.pos)).toBeLessThan(11); }
     // Корпус под защитой, пока цела хоть половина частей.
     const v = cars[0]!.v, h0 = v.state.hp; g.wound(v, 100, 'side', { x: 0, y: -5, z: 0 }, 1, g.player, v.pos); expect(h0 - v.state.hp).toBeLessThan(25);

@@ -47,7 +47,7 @@ describe('тоннели', () => {
   it('туда через один тоннель, обратно через другой', () => {
     const g = make(); drive(g, 'north'); expect(g.terrain.land).toBe('high'); for (let i = 0; i < 2 / DT; i++) g.step(idle()); expect(g.leaving).toBeNull(); expect(g.player.pos.y).toBeGreaterThan(g.terrain.height(g.player.pos.x, g.player.pos.z) - 0.5);
     expect(g.things.filter((t) => t.kind === 'poi')).toHaveLength(10); expect(g.forts.list()).toHaveLength(3); expect(g.giants.known('train' as never)).toBe(false);
-    drive(g, 'south'); expect(g.terrain.land).toBe('home'); expect(dist2(g.player.pos, TOWNS.crown)).toBeLessThan(700); expect(g.things.filter((t) => t.kind === 'poi')).toHaveLength(11);
+    drive(g, 'south'); expect(g.terrain.land).toBe('home'); expect(dist2(g.player.pos, TOWNS.crown)).toBeLessThan(700); expect(g.things.filter((t) => t.kind === 'poi')).toHaveLength(12);
   });
   it('сохранение открывается там, где стояла машина, а старое сохранение без новых полей живёт', () => {
     const g = make(); g.cross(g.terrain.gates[0]!); g.enterTown('copper'); const s = loadGame(JSON.parse(JSON.stringify(g.state)))!, h = make(s); expect(h.terrain.land).toBe('high'); h.enterTown('copper'); expect(h.state.offers.copper.length).toBeGreaterThan(1);

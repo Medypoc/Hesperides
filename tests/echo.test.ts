@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
-import { mark, newGame, odds } from '../src/sim/state';
+import { mark, newGame, skilled } from '../src/sim/state';
 import { ECHOES, FACTIONS, NAMED, PROLOGUE, QUESTS, TOWNS, keys } from '../src/sim/data';
 import { buyTech, crowd, echoes, favor, office, owner, techOf } from '../src/sim/echo';
 import { fuelPrice, repairCost, sellPrice } from '../src/sim/economy';
@@ -40,9 +40,14 @@ describe('последствия', () => {
   });
 });
 describe('проверки в разговорах', () => {
-  it('у каждой видимый шанс, своя сцена провала и свой поступок', () => {
-    let n = 0; for (const id of keys(QUESTS)) for (const c of [...(QUESTS[id].choices ?? []), ...QUESTS[id].stages.flatMap((x) => x.choices ?? [])]) if (c.check) { n++; expect(c.fail!.text, id).toBeTruthy(); expect(c.fail!.mark, id).toBeTruthy(); expect(c.fail!.text).not.toBe(c.text); const s = newGame(1), low = odds(s, c.check); s.skills[c.check.skill] = 5; expect(odds(s, c.check)).toBeGreaterThan(low); }
-    expect(n).toBeGreaterThanOrEqual(12);
+  it('требование видно заранее, растёт по сюжету и не выше шести, а рядом есть обычный выбор', () => {
+    let n = 0, last = 0; for (const id of keys(QUESTS)) for (const list of [QUESTS[id].choices ?? [], ...QUESTS[id].stages.map((x) => x.choices ?? [])]) for (const c of list) if (c.check) {
+      n++; const { need, skill } = c.check, Q = QUESTS[id]; expect(need, id).toBeGreaterThanOrEqual(1); expect(need, id).toBeLessThanOrEqual(6); expect(list.some((o) => !o.check && !o.if && !o.trust && !o.cost && (o.money ?? 0) >= 0), `${id}: нет обычного выбора`).toBe(true);
+      // Глава открывается с уровня lvl, к этому времени есть lvl - 1 очков.
+      if (Q.lvl) { expect(need, id).toBeLessThanOrEqual(Q.lvl - 1); expect(need, id).toBeGreaterThanOrEqual(last); last = need; }
+      const s = newGame(1); expect(skilled(s, c.check)).toBe(0); s.skills[skill] = need; expect(skilled(s, c.check)).toBe(need);
+    }
+    expect(n).toBe(12); const s = newGame(1); s.skills.trade = 6; expect(skilled(s, { skill: 'mech', need: 4 })).toBe(0); s.picks.push('tongue'); expect(skilled(s, { skill: 'mech', need: 4 })).toBe(6);
   });
 });
 describe('пролог', () => {

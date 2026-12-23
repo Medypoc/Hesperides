@@ -23,7 +23,7 @@ export class Crates {
       const t = g.addThing({ kind: 'box', x: p.x, z: p.z, yaw: p.yaw, r: 8, label: 'Брошенный ящик: открыть', used: false }); t.use = () => this.open(i, t); this.made.set(i, t);
     });
   }
-  private id(i: number) { return `${this.g.terrain.land}:${i}`; }
+  private id(i: number) { return `${this.g.terrain.land}:${this.spots[i]!.n}`; }
   private open(i: number, t: Thing) {
     const g = this.g, s = g.state; if (Math.abs(g.player.speed) > 6) return g.note('Сначала остановитесь');
     if (!t.items) { s.boxes[this.id(i)] = s.day; t.items = g.bundle(this.fillUp()); t.label = 'Открытый ящик'; g.emit({ type: 'sound', name: 'loot' }); }

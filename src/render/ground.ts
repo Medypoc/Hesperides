@@ -1,4 +1,5 @@
 /** Земля, дороги, вода и трава. Земля разбита на участки по 128 м: за кадром они не рисуются, вдали сетка вдвое реже. */
+import { ARENAS } from '../sim/arenas';
 import * as THREE from 'three';
 import { LANDS } from '../sim/lands';
 import { flat, Builder } from './build';
@@ -16,7 +17,7 @@ const CLAY = hex(0xa5583a), CLAY2 = hex(0xb96b43), OCHRE = hex(0xc08a50), DRY = 
 /** Земля в городах: брусчатка порта, пыль и нефть промысла, серый щебень форта, красная глина, стриженый газон. */
 const STREET: Record<TownId, [THREE.Color, THREE.Color]> = { port: [hex(0x8d8b84), hex(0x7d7c78)], wells: [hex(0xa88a5c), hex(0x6f5a42)], crown: [hex(0xaaa796), hex(0x9a988a)], copper: [hex(0xa64f32), hex(0x7c4334)], evergreen: [hex(0x6f9c52), hex(0x7aa85a)] };
 /** Пыль и известь мёртвого города. */
-const ASH = hex(0x8f7a62), ASH2 = hex(0x7a6653);
+const ASH = hex(0x8f7a62), ASH2 = hex(0x7a6653), YARD = hex(0xa09480), YARD2 = hex(0x8d8370);
 /** Мощение улиц: два цвета плит и край. */
 const PAVE: Record<TownId, [number, number, number]> = { port: [0x9a948a, 0x86827b, 0xc9c0ac], wells: [0x9c7a50, 0x8c6b44, 0x8c6b44], crown: [0xc9c0a4, 0xbbb196, 0x8f8f88], copper: [0xd08a60, 0xc07a54, 0x8a4a34], evergreen: [0xf0e8d6, 0xe0d6c0, 0xb8ad96] };
 /** Выжженный круг у дерева на нагорье. */
@@ -35,6 +36,7 @@ export function groundColor(t: Terrain, x: number, z: number, slope: number, out
   for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2) out.lerp(SOIL, 0.75); }
   for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(n > 0.25 ? STREET[id][1] : STREET[id][0], id === 'evergreen' ? smooth(108, 96, q) * 0.9 : smooth(92, 62, q) * 0.9); }
   if (t.waste) { const q = Math.hypot(t.waste.x - x, t.waste.z - z); if (q < 100) out.lerp(n > 0.2 ? ASH2 : ASH, smooth(100, 60, q) * 0.75); }
+  for (const a of ARENAS) if (a.land === t.land) { const q = Math.hypot(a.x - x, a.z - z); if (q < a.r + 8) out.lerp(n > 0.15 ? YARD : YARD2, smooth(a.r + 6, a.r - 22, q) * 0.8); }
   const O = high ? OLD : POIS.grove, g = Math.hypot(O.x - x, O.z - z); if (g < 34) out.lerp(high ? BURNT : BANK, smooth(34, 24, g));
   return out;
 }

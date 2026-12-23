@@ -2,9 +2,10 @@
 import type { Game, Npc, Option } from './game';
 import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, WEAPONS, isPlace, keys, type CharId, type Choice, type FactionId, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
 import { hearNews } from './ledger';
+import { arenaOf } from './arenas';
 import { itemName } from './gear';
 import { stow } from './trunk';
-import { STASH, active, count, give, holds, keep, mark as remember, odds, room, stock, take, tied, within, type Contract, type QuestState } from './state';
+import { STASH, active, count, give, holds, keep, mark as remember, room, skilled, stock, take, tied, within, type Contract, type QuestState } from './state';
 import { favor } from './echo';
 import { credit, feud, jobHint, jobSlots, makePeace, openOffers, peacePrice, questFee, ready, refuse, settle, takeContract, takeJob, type Settled } from './economy';
 import type { Vehicle } from './vehicle';
@@ -77,6 +78,7 @@ export class Quests {
     if (st.type === 'race') { const p = st.points![Math.min(q.n, st.points!.length - 1)]!; return at(p[0]!, p[1]!); }
     const n = st.type === 'chase' || st.type === 'escort' ? this.g.npcs.find((k) => k.brain.quest === id && (k.brain.tag === 'chase' || k.brain.tag === 'escort')) : null; if (n) return at(n.v.pos.x, n.v.pos.z);
     if (st.who) { const t = this.home(st.who); return at(t.x, t.z); }
+    if (st.boss) { const b = this.g.giants.where(st.boss); return at(b.x, b.z); }
     if (st.type === 'escape' && this.g.guard.on) return at(...st.exit!);
     return at(st.x!, st.z!);
   }
@@ -112,6 +114,7 @@ export class Quests {
     for (const [id, q, st] of this.active()) {
       const d = st.x === undefined ? 1e9 : dist2({ x: st.x, z: st.z! }, p.pos), mine = g.npcs.some((n) => n.brain.quest === id);
       if (st.type === 'goto' && d < 15) { if (st.talk) this.converse(id); else this.scene(id, st); return; }
+      if (st.type === 'boss') { if (this.duel(id, st)) return; continue; }
       if (st.sky && d < 450 && this.s.sky !== st.sky) g.weather.set(st.sky);
       if (st.type === 'escape') { if (!g.guard.on && d < 60) g.guard.wake({ x: st.exit![0], z: st.exit![1] }); else if (g.guard.on && dist2({ x: st.exit![0], z: st.exit![1] }, p.pos) < 20) { g.guard.sleep(); this.advance(id); return; } }
       // Противники встают на место заранее, пока его не видно, а замечают вас вблизи.
@@ -130,6 +133,14 @@ export class Quests {
       }
     }
   }
+  /** Бой на арене: сначала разговор, потом бой. Бой можно отложить, тогда босс ждёт, пока вы не вернётесь. */
+  private later = false;
+  private duel(id: QuestId, st: Stage): boolean {
+    const g = this.g, G = g.giants, boss = st.boss!, at = arenaOf(boss)!, d = dist2(at, g.player.pos); if (G.done(boss)) { this.advance(id); return true; }
+    if (d > at.r + 60) this.later = false; if (this.later || G.awake || d > at.r + 14 || !G.cars(boss).length) return false;
+    const met = `met:${boss}`; if (this.s.marks.includes(met)) { G.wake(boss); return false; }
+    g.talk.play(st.talk!, st.choices, (c) => { if (c?.wait) this.later = true; else { remember(this.s, met); G.wake(boss); } }); return true;
+  }
   /** Длинный разговор этапа. Он же двигает задание дальше. */
   private converse(id: QuestId) {
     const g = this.g, Q = QUESTS[id], st = Q.stages[this.s.quests[id]!.stage]!;
@@ -144,9 +155,8 @@ export class Quests {
   /** Варианты выбора: награда и отметка о поступке применяются сразу. */
   pick(list: Choice[], then: (c: Choice, text: string) => void): Option[] {
     const s = this.s; return list.filter((c) => holds(s, c.if)).map((c) => {
-      const poor = (c.money ?? 0) < 0 && s.money < -c.money! || (c.apples ?? 0) < 0 && s.apples < -c.apples! || !!c.cost && !stock(s, c.cost), shy = !!c.trust && s.rep[c.trust[0]] < c.trust[1], k = c.check && odds(s, c.check);
-      return { label: c.label, hint: k ? `${SKILLS[c.check!.skill].name}: шанс ${Math.round(k * 100)} %. ${c.hint}` : shy ? `${FACTIONS[c.trust![0]].short}: нужна репутация ${c.trust![1]}` : c.hint, disabled: poor || shy, run: () => {
-        if (k !== undefined && !this.g.rng.chance(k)) { this.reward(c.fail!); this.g.emit({ type: 'sound', name: 'fail' }); then(c, c.fail!.text); return; }
+      const poor = (c.money ?? 0) < 0 && s.money < -c.money! || (c.apples ?? 0) < 0 && s.apples < -c.apples! || !!c.cost && !stock(s, c.cost), shy = !!c.trust && s.rep[c.trust[0]] < c.trust[1], k = c.check, weak = !!k && skilled(s, k) < k.need;
+      return { label: c.label, hint: k ? `${SKILLS[k.skill].name}: нужно ${k.need}, у вас ${skilled(s, k)}. ${c.hint}` : shy ? `${FACTIONS[c.trust![0]].short}: нужна репутация ${c.trust![1]}` : c.hint, disabled: poor || shy || weak, run: () => {
         this.reward(c); then(c, c.text);
       } };
     });
@@ -291,7 +301,7 @@ export class Quests {
   /** Место в глуши: хозяин говорит сам, выбор открывается тут же, на дороге. */
   visit(id: PoiId, line?: string) {
     const g = this.g, s = this.s, P = POIS[id], first = !s.pois.includes(id); if (first) { s.pois.push(id); g.gainXp(25); }
-    if (this.empty(id)) { g.ask({ title: P.name, speaker: 'Здесь никого нет', face: 'none', text: P.says!.find((l) => l.if === P.empty)!.text, options: [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }] }); return; }
+    if (this.empty(id)) { g.ask({ title: P.name, speaker: 'Здесь никого нет', face: 'none', text: this.told(P.says!.filter((l) => l.if === P.empty || !P.who)), options: [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }] }); return; }
     const tale = this.active().find(([, , st]) => st.who === id && st.talk && st.type === 'talk'); if (tale && line === undefined) return this.converse(tale[0]);
     const talk: { offer?: QuestId; line: string } = { line: line ?? this.greet(id, first) }, bar = g.bar; g.bar = null;
     const show = () => g.ask({ title: P.name, speaker: `${P.who}, ${P.role}`, face: 'none', look: P.look, text: talk.line, options: [

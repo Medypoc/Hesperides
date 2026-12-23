@@ -63,9 +63,9 @@ describe('0.11: роли в банде', () => {
 });
 
 describe('ускоритель', () => {
-  it('без него Q молчит, с ним машина резко прибавляет, и только раз в пять секунд', () => {
+  it('без него Q молчит, с ним машина резко прибавляет, и только раз в 30 секунд', () => {
     const go = (gadget: 'none' | 'boost', kind: OwnKind) => { const { g, run } = arena({ kind, gadget }, 'jackal', 900); run(1, { throttle: 1 }); const a = g.player.speed; g.drain(); run(1.2, { throttle: 1, device: true }); const gain = (g.player.speed - a) * 3.6, out = g.drain(); return { g, run, gain, out }; };
-    for (const kind of ['light', 'medium', 'buggy'] as const) { const no = go('none', kind), yes = go('boost', kind); expect(yes.gain, kind).toBeGreaterThan(no.gain + 25); expect(yes.out.filter((e) => e.type === 'sound' && e.name === 'boost')).toHaveLength(1); yes.run(2, { throttle: 1, device: true }); expect(yes.g.player.boost).toBe(0); }
+    for (const kind of ['light', 'medium', 'buggy'] as const) { const no = go('none', kind), yes = go('boost', kind); expect(yes.gain, kind).toBeGreaterThan(no.gain + 25); expect(yes.out.filter((e) => e.type === 'sound' && e.name === 'boost')).toHaveLength(1); yes.run(2, { throttle: 1, device: true }); expect(yes.g.player.boost).toBe(0); yes.run(20, { device: true }); expect(yes.g.player.boost).toBe(0); expect(yes.g.player.boostCool).toBeGreaterThan(4); }
   });
   it('на тормозе заряд не тратится', () => { const { g, run } = arena({ gadget: 'boost' }, 'jackal', 900); run(0.5, { handbrake: true, device: true }); expect(g.player.boostCool).toBe(0); });
   it('кто изучил прежний «Рывок», получает ускоритель на все машины', () => {

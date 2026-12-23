@@ -54,5 +54,16 @@
    "#1a1614",
    "thin scarf freckles mean"
   ]
+ },
+ "horn": {
+  "name": "Командир «Улья»",
+  "look": [
+   "#5c2018",
+   "#b98060",
+   "#552820",
+   "#3a2a22",
+   "#2a1f1a",
+   "wide scar mean stubble goggles cap"
+  ]
  }
 }

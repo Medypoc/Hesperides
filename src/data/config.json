@@ -47,7 +47,7 @@
  "feud": { "share": 0.3, "floor": -40, "aid": 25, "tech": 60, "wait": 7 },
  "news": { "chance": 0.6, "lead": [1, 2] }, "fresh": 0.15, "fare": [0.65, 1.7],
  "heat": { "cool": 0.32, "jam": 1.6 },
- "boost": { "sec": [1.6, 2.1], "gap": [5, 2.5], "push": 9, "top": 1.45, "force": 1.35 },
+ "boost": { "sec": [1.6, 2.1], "gap": [30, 15], "push": 9, "top": 1.45, "force": 1.35 },
  "order": { "pay": 1.5, "days": 3 }, "bribe": { "base": 14, "tier": 9, "reach": 95 },
 
  "weather": { "clear": [170, 330], "rain": [90, 170], "fog": [80, 140], "wet": { "road": 0.14, "track": 0.26, "grass": 0.24, "sand": 0.04, "mud": 0.42, "water": 0 } },

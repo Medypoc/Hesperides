@@ -86,7 +86,7 @@ export function loadGame(raw: unknown): GameState | null {
   for (const k of GONE) delete (s as unknown as Record<string, unknown>)[k]; s.traits = (s.traits ?? []).filter((t) => t in TRAITS);
   s.quests = Object.fromEntries(Object.entries(s.quests ?? {}).filter(([k, q]) => k in QUESTS && q && (q.done || q.stage < QUESTS[k as QuestId].stages.length))); s.trunk = s.trunk.filter((i) => !i.quest || s.quests[i.quest as QuestId]); if (s.ending && !(s.ending in EPILOGUE.endings)) s.ending = null;
   // Сохранение старше нового сюжета: история начинается сначала, и её прежние отметки убирают, иначе нужных людей не будет в городе.
-  if (!s.quests.grave) { const old = new Set(['doe:gone', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).flatMap((c) => [c.mark, c.fail?.mark])]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
+  if (!s.quests.grave) { const old = new Set(['doe:gone', 'grist:shut', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).map((c) => c.mark)]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
   if (!s.seen) { s.seen = {}; s.drove = visited({ ...base, ...s }) ? ['home', 'high'] : ['home']; }
   return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats }, offers: { ...base.offers, ...s.offers }, market: { ...base.market, ...s.market } };
 }
@@ -151,8 +151,8 @@ export function deed(s: GameState, id: string, n = 1): TraitId | null {
 }
 /** Ночь ли сейчас. */
 export const nightAt = (time: number) => time < 0.22 || time > 0.83;
-/** Шанс проверки: ветка навыков, черты и талант убеждения. */
-export const odds = (s: GameState, c: Check) => clamp(c.base + s.skills[c.skill] * 0.07 + (has(s, 'tongue') ? 0.2 : 0) + trait(s, 'check'), 0.05, 0.95);
+/** Сколько очков засчитает проверка. С навыком «Серебряный язык» торговля заменяет любую ветку. */
+export const skilled = (s: GameState, c: Check) => Math.max(s.skills[c.skill], has(s, 'tongue') ? s.skills.trade : 0);
 /** Какие трофеи уже заслужены. */
 export const trophies = (s: GameState): TrophyId[] => keys(TROPHIES).filter((t) => { const T = TROPHIES[t]; return T.stat === 'kills' ? s.stats.kills >= T.need : (s.deeds[T.stat] ?? 0) >= T.need; });
 

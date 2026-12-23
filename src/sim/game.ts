@@ -69,6 +69,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
   adobe: (s) => [3.9 * s, 3, 3.3 * s], smelter: () => [7.6, 4, 4], slag: (s) => [4 * s, 1.8, 3.2 * s], trolley: () => [0.8, 0.9, 3.6], villa: () => [4.2, 4, 3.4], gazebo: () => [3.2, 2.6, 3.2], glasshouse: () => [6.1, 2.5, 3.1],
   bench: () => [0.9, 0.5, 0.35], trough: () => [1.1, 0.5, 0.45], sentry: () => [0.7, 1.3, 0.7], planter: () => [0.7, 0.5, 0.7],
   husk: (s) => [4.6 * s, 3, 4 * s], halfhouse: (s) => [5 * s, 3, 3.9 * s], crushed: (s) => [4.6 * s, 0.9, 3.9 * s], steeple: () => [4.6, 5, 8.4], cistern: () => [3.6, 2.2, 2.6], vault: () => [3.6, 2.6, 3.2],
+  spoil: () => [4.8, 2.3, 3], blocks: () => [3.6, 1.9, 1.7],
   survey: () => [0.9, 3, 0.9], level: () => [0.5, 0.9, 0.5],
   shell: () => [4.6, 2.2, 2.9], lair: () => [4.8, 2.1, 3.3], palisade: () => [3.4, 1.5, 0.3], lookout: () => [1.4, 4, 1.4],
   hulk: () => [0.95, 0.8, 1.9], minehead: () => [3, 5, 3], face: () => [0.9, 2, 0.8], wreckship: () => [15, 5, 4.4], station: () => [2.4, 2, 2.4], circus: () => [7, 4, 7], wagon: () => [1.7, 2, 7], cabin: () => [3, 2, 2.6], mast: () => [0.9, 9, 0.9], steamtank: () => [2, 1.7, 3.4], stone: () => [0.4, 0.4, 0.4],
@@ -176,7 +177,7 @@ export class Game {
   get rapier() { return this.api; }
   vehicles() { return [this.player, ...this.npcs.map((n) => n.v)]; }
   isNight() { return nightAt(this.state.time); }
-  boostPlayer() { this.player.boostCool = 8; this.player.boost = 1.6; }
+  boostPlayer() { this.player.boostCool = Math.max(this.player.boostCool, 8); this.player.boost = 1.6; }
 
   addThing(t: Omit<Thing, 'id' | 'y'>): Thing {
     const th: Thing = { ...t, id: this.ids++, y: this.terrain.height(t.x, t.z) };

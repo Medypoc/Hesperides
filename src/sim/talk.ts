@@ -11,7 +11,7 @@ export class Talk {
     return CAST[id] ?? CHARS[id as CharId] ?? (id in POIS ? { name: POIS[id as PoiId].who, look: POIS[id as PoiId].look } : { name: '' });
   }
   /** Проводит разговор. go двигает задание дальше, after срабатывает, когда игрок закрыл последнюю реплику. */
-  play(S: Script, picks: Choice[] | undefined, go: () => void, after: () => void = () => {}) {
+  play(S: Script, picks: Choice[] | undefined, go: (c?: Choice) => void, after: () => void = () => {}) {
     const g = this.g, log: Said[] = [], asked = new Set<number>(); let face = '', fresh = 0, more = !!S.more;
     const put = ([who, text]: Say) => { log.push({ who, name: who ? this.cast(who).name : '', text }); if (who && who !== 'you') face = who; };
     const show = (options: Option[]) => { const p = this.cast(face); g.ask({ title: S.title, speaker: p.name, face: 'none', look: p.look, text: log.at(-1)?.text ?? '', log: [...log], fresh, options }); fresh = log.length; };
@@ -27,7 +27,7 @@ export class Talk {
     };
     const bye = () => show([{ label: 'Дальше', hint: '', run: after }]);
     const chosen = (c: Choice, text: string) => {
-      const own = /^«.*»$/.test(c.label); if (own) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.')]); put(['', text]); go();
+      const own = /^«.*»$/.test(c.label); if (own) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.')]); put(['', text]); go(c);
       if (c.then) run(c.then, bye); else bye();
     };
     const open = () => {

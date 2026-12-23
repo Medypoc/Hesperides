@@ -32,7 +32,7 @@ function press(g: Game, id: QuestId, what: string | number) {
 /** Длинный разговор: задаёт все вопросы, потом выбирает. Считает реплики людей. */
 function converse(g: Game, id: QuestId, what: string | number) {
   expect(g.dialog?.log, `${id}: разговор не начался`).toBeTruthy(); const at = g.state.quests[id]!.stage;
-  for (let k = 0; !g.state.quests[id]!.done && g.state.quests[id]!.stage === at; k++) {
+  for (let k = 0; g.dialog && !g.state.quests[id]!.done && g.state.quests[id]!.stage === at; k++) {
     if (k > 60) throw new Error(`${id}: разговор не кончается`); const o = g.dialog!.options, ask = o.findIndex((x) => x.kind === 'ask'), skip = o.findIndex((x) => x.kind === 'skip');
     if (skip >= 0) g.answer(k % 2 ? skip : 0); else if (ask >= 0) g.answer(ask); else if (o.length === 1) g.answer(0); else press(g, id, typeof what === 'string' && !o.some((x) => x.label.includes(what)) ? 0 : what);
   }
@@ -50,10 +50,11 @@ function run(g: Game, id: QuestId, choice: string | number) {
       leave(g); if (g.mode === 'town') g.leaveTown(); g.player.state.hp = g.player.spec.hp; g.player.state.fuel = g.player.spec.tank;
       near(g, st.points ? { x: st.points[0]![0]!, z: st.points[0]![1]! } : { x: st.x!, z: st.z! });
       if (st.type === 'race') for (const q of st.points!) { g.player.place(q[0]!, q[1]!, 0, g.terrain); g.step(still(g)); }
-      else { g.player.place(st.x! + (st.type === 'goto' ? 0 : 40), st.z!, 0, g.terrain); g.step(still(g)); }
+      else { g.player.place(st.x! + (st.type === 'goto' ? 0 : st.type === 'boss' ? -40 : 40), st.z!, 0, g.terrain); g.step(still(g)); }
       if (st.type === 'escape') { g.player.place(st.x!, st.z!, 0, g.terrain); g.step(still(g)); expect(g.guard.on, id).toBe(true); g.player.place(st.exit![0], st.exit![1], 0, g.terrain); g.step(still(g)); expect(g.guard.on, id).toBe(false); }
       if (st.type === 'goto' && st.talk) converse(g, id, choice); else if (st.type === 'goto') { expect((g.dialog as { title: string } | null)?.title, id).toBe(st.title); press(g, id, st.choices ? choice : 0); }
       if (st.type === 'kill') { expect(mine(), id).toHaveLength(st.enemies!.length); for (const n of mine()) g.wound(n.v, 9999, 'rear', { x: 0, y: 0, z: -1 }, 1, g.player, n.v.pos); }
+      if (st.type === 'boss') { for (let i = 0; i < 25 && !g.dialog; i++) g.step(still(g)); converse(g, id, 0); leave(g); g.step(still(g)); expect(g.giants.awake, id).toBe(st.boss); const n = g.giants.cars(st.boss!)[0]!; for (const k of n.v.segs!) g.wound(n.v, 9999, 'side', k.at, 1, g.player, n.v.pos); for (let i = 0; i < 9 && !n.v.dead; i++) g.wound(n.v, 9999, 'side', { x: 0, y: -9, z: 0 }, 1, g.player, n.v.pos); g.step(still(g)); }
       if (st.type === 'chase') { const n = mine()[0]!; expect(n, id).toBeTruthy(); g.wound(n.v, n.v.spec.hp * 0.7, 'rear', { x: 0, y: 0, z: -1 }, 1, g.player, n.v.pos); if (g.dialog) press(g, id, st.choices ? choice : 0); }
       if (st.type === 'escort') { g.player.place(st.x! + 8, st.z!, 0, g.terrain); g.step(still(g)); const n = g.npcs.find((k) => k.brain.quest === id)!; expect(n, id).toBeTruthy(); const r = g.terrain.roads[0]!.pts, a = r[g.gate(st.to!) + (st.to === 'port' ? 12 : -12)]!; n.v.place(a.x, a.z, 0, g.terrain); n.v.sync(DT); g.player.place(a.x + 12, a.z, 0, g.terrain); g.step(still(g)); }
       leave(g);
@@ -91,14 +92,15 @@ describe('задания', () => {
     const hp = g.player.state.hp, d0 = dist2(g.guard.pos, g.player.pos); expect(d0).toBeGreaterThan(80); for (let i = 0; i < 30 / DT && g.mode === 'drive' && g.player.state.hp === hp; i++) g.step(still(g)); expect(g.player.state.hp).toBeLessThan(hp); expect(g.player.state.hp).toBeGreaterThan(0);
     expect(g.guard.blocks({ ...g.guard.pos, y: g.guard.pos.y + 8 })).toBe(true); expect(g.guard.blocks({ x: g.guard.pos.x + 20, y: g.guard.pos.y, z: g.guard.pos.z })).toBe(false); expect(CFG.guard.fast * 3.6).toBeLessThan(specOf(s0()).vmax);
   });
-  it('каждая проверка навыка доводит дело до конца и при удаче, и при провале', () => {
-    let n = 0; for (const id of keys(QUESTS)) for (const c of [...(QUESTS[id].choices ?? []), ...QUESTS[id].stages.flatMap((s) => s.choices ?? [])].filter((k) => k.check)) for (const luck of [true, false]) {
+  it('похититель льва ждёт далеко от цирка', () => { const st = QUESTS.lion.stages[0]!; expect(dist2({ x: st.x!, z: st.z! }, POIS.circus)).toBeGreaterThan(500); });
+  it('каждая проверка открывается ровно на нужном числе очков и доводит дело до конца', () => {
+    let n = 0; for (const id of keys(QUESTS)) for (const c of [...(QUESTS[id].choices ?? []), ...QUESTS[id].stages.flatMap((s) => s.choices ?? [])].filter((k) => k.check)) {
       const g = new Game(RAPIER, newGame(1921), 5), s = g.state; g.bandits = false; s.money = 400; s.level = 6; s.rep.british = 20; const Q = QUESTS[id];
       for (let k: QuestId | null = Q.after; k; k = QUESTS[k].after) s.quests[k] = { stage: 0, n: 0, done: true }; for (const r of (Q.if ?? '').split('&')) if (r.startsWith('q:')) s.quests[r.slice(2) as QuestId] = { stage: 0, n: 0, done: true }; else if (r && r[0] !== '!') s.marks.push(r);
       for (const k of keys(QUESTS)) if ((Q.need || Q.branches) && k !== id) s.quests[k] = { stage: 0, n: 0, done: true };
-      g.rng.chance = () => luck; run(g, id, c.label); expect(s.marks, `${id} ${luck}`).toContain(luck ? c.mark : c.fail!.mark); n++;
+      const k = c.check!; s.skills[k.skill] = k.need - 1; expect(g.quests.pick([c], () => {})[0]!.disabled, id).toBe(true); s.skills[k.skill] = k.need; expect(g.quests.pick([c], () => {})[0]!.disabled, id).toBe(false); run(g, id, c.label); expect(s.marks, id).toContain(c.mark); n++;
     }
-    expect(n).toBeGreaterThan(23);
+    expect(n).toBe(12);
   }, 60000);
   it('каждый открытый контракт можно взять в разговоре, и только в нём', () => {
     for (let d = 1; d < 13; d++) { const s = newGame(1921); s.level = 1 + (d % 5); s.day = d; const g = new Game(RAPIER, s, d);
