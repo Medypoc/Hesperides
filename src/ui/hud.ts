@@ -121,6 +121,11 @@ export class Hud {
     } else {
       // Радар: дорога, города и цели, а из машин только те, кого видно или с кем идёт бой.
       const near = (a: { x: number; z: number }) => { const [u, v, out] = edge(a); return out || Math.hypot(u - W / 2, v - W / 2) > W / 2 - 8 ? null : ([u, v] as const); };
+      // Куда смотрит камера: светлый сектор под дорогой и метками. В виде сверху его нет.
+      const eye = this.view.eye(); if (eye.half < 3) {
+        const a = Math.PI / 2 - eye.yaw, r = W / 2, glow = x.createRadialGradient(r, r, 10, r, r, r); glow.addColorStop(0, 'rgba(255,255,255,.62)'); glow.addColorStop(1, 'rgba(255,255,255,.26)');
+        x.beginPath(); x.moveTo(r, r); x.arc(r, r, r, a - eye.half, a + eye.half); x.closePath(); x.fillStyle = glow; x.fill(); x.lineWidth = 1.5; x.strokeStyle = 'rgba(255,255,255,.5)'; x.stroke();
+      }
       trail(5);
       for (const id of T.towns) { const at = near(TOWNS[id]); if (at) town(...at, 0.85, lord(id)); } // Домик только рядом: дорогу к городу показывает цель.
       for (const q of T.gates) if (near(q)) dot(q, '#2b2318', 7);
