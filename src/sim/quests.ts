@@ -18,7 +18,7 @@ const pts0 = (r: Road, end: 0 | 1) => r.pts[end ? r.pts.length - 1 : 0]!;
 export const HEROES: CharId[] = ['doe', 'marta', 'osip', 'ruth'];
 
 /** Тип задания: так его подписывают в разговоре и в журнале. */
-export const KIND = { story: 'Основной сюжет', branch: 'Доп. задание', place: 'Доп. задание', side: 'Доп. задание' } as const;
+export const KIND = { lesson: 'Обучение', story: 'Основной сюжет', branch: 'Доп. задание', place: 'Доп. задание', side: 'Доп. задание' } as const;
 /** Строка разговора: тип, название и что сейчас произойдёт. */
 const title = (kind: string, name: string, act: string) => `${kind}: ${name} — ${act}`;
 
@@ -28,7 +28,7 @@ export class Quests {
   told(t: Told | undefined): string { return !t ? '' : typeof t === 'string' ? t : t.find((l) => holds(this.s, l.if))?.text ?? ''; }
   name(w: Who) { return isPlace(w) ? POIS[w].who : CHARS[w].name; }
   home(w: Who): { x: number; z: number } { return isPlace(w) ? POIS[w] : TOWNS[CHARS[w].town]; }
-  doneCount(kind?: string) { return keys(this.s.quests).filter((k) => this.s.quests[k]!.done && (!kind || QUESTS[k].kind === kind)).length; }
+  doneCount(kind?: string) { return keys(this.s.quests).filter((k) => this.s.quests[k]!.done && k !== 'lesson' && (!kind || QUESTS[k].kind === kind)).length; }
 
   status(id: QuestId): 'locked' | 'available' | 'active' | 'done' {
     const q = this.s.quests[id], Q = QUESTS[id];
@@ -43,7 +43,7 @@ export class Quests {
   private awaited(c: CharId, t = CHARS[c].town) { return this.active().some(([, , st]) => st.who === c && st.type !== 'goto') || this.s.contracts.some((k) => k.giver === c && ready(this.s, t, k)); }
   /** Знаком ли вам этот человек. Трое в каждом городе сидят с начала, остальные приходят с репутацией у их фракции или с уровнем и больше не уходят. */
   familiar(c: CharId): boolean {
-    const w = CHARS[c].come, s = this.s; return !w || s.marks.includes(`met:${c}`) || s.rep[CHARS[c].faction] >= w.rep || s.level >= w.level || keys(s.quests).some((k) => QUESTS[k].giver === c);
+    const w = CHARS[c].come, s = this.s; return !w || s.marks.includes(`met:${c}`) || (!!w.if && holds(s, w.if)) || s.rep[CHARS[c].faction] >= w.rep || s.level >= w.level || keys(s.quests).some((k) => QUESTS[k].giver === c);
   }
   /** Кто впервые пришёл в бар с прошлого раза. */
   arrive(t: TownId) {
@@ -51,7 +51,7 @@ export class Quests {
   }
   /** Кого в этом городе ещё нет: каждая фракция и репутация, с которой придёт следующий. */
   waiting(t: TownId): { faction: FactionId; rep: number; level: number }[] {
-    const out = new Map<FactionId, { faction: FactionId; rep: number; level: number }>(); for (const c of keys(CHARS)) { const C = CHARS[c]; if (C.town !== t || !C.come || this.absent(c) || this.familiar(c) || this.awaited(c)) continue; const o = out.get(C.faction); if (!o || o.rep > C.come.rep) out.set(C.faction, { faction: C.faction, ...C.come }); } return [...out.values()];
+    const out = new Map<FactionId, { faction: FactionId; rep: number; level: number }>(); for (const c of keys(CHARS)) { const C = CHARS[c]; if (C.town !== t || !C.come || C.come.if || this.absent(c) || this.familiar(c) || this.awaited(c)) continue; const o = out.get(C.faction); if (!o || o.rep > C.come.rep) out.set(C.faction, { faction: C.faction, ...C.come }); } return [...out.values()];
   }
   /** Знает ли герой об этом месте. */
   known(id: PoiId) { return holds(this.s, POIS[id].if); }
@@ -59,7 +59,7 @@ export class Quests {
   coming(): QuestId | null { const id = keys(QUESTS).find((k) => QUESTS[k].lvl && !this.s.quests[k]); return id && (!QUESTS[id].after || this.s.quests[QUESTS[id].after!]?.done) ? id : null; }
   /** Главная история идёт сама: следующая глава начинается, как только закончена прошлая. Дела тех, кто уехал, закрываются. */
   chain() {
-    if (this.g.prologue.on) return;
+    if (this.g.prologue.on || (this.s.quests.lesson && !this.s.quests.lesson.done)) return;
     for (const [id, q, st] of this.active()) { if (!st.who || !this.absent(st.who)) continue; if (QUESTS[id].lvl) { q.stage--; this.next(id); } else { delete this.s.quests[id]; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); this.g.note(`${QUESTS[id].title}: ${this.name(st.who)} больше здесь не бывает`, 'bad'); } }
     const id = keys(QUESTS).find((k) => QUESTS[k].lvl && this.status(k) === 'available'); if (!id) return;
     const track = this.s.track; this.accept(id); if (track) this.s.track = track; this.g.reveal(); this.g.note(`Глава: «${QUESTS[id].title}». ${QUESTS[id].stages[0]!.goal}`, 'good'); this.g.emit({ type: 'sound', name: 'quest' }); this.g.emit({ type: 'save' });
@@ -258,7 +258,7 @@ export class Quests {
     g.levelUp(r.ups); g.refreshOffers(); g.refit(); g.emit({ type: 'sound', name: 'coin' }); g.emit({ type: 'save' }); return d;
   }
   private finish(id: QuestId) {
-    const was = this.open(), Q = QUESTS[id]; this.s.quests[id]!.done = true; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); delete this.s.quests[id]!.ask; if (this.s.track === `q:${id}`) this.s.track = null; this.s.stats.trips++;
+    const was = this.open(), Q = QUESTS[id]; this.s.quests[id]!.done = true; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); delete this.s.quests[id]!.ask; if (this.s.track === `q:${id}`) this.s.track = null; if (id !== 'lesson') this.s.stats.trips++;
     this.g.gainXp(Q.xp); this.g.refit(); this.g.emit({ type: 'save' }); if (Q.ending) { this.s.ending = this.s.marks.filter((m) => m.startsWith('act2:')).at(-1) ?? null; }
     this.g.reveal(); this.chain();
     for (const k of this.open()) if (!was.includes(k) && QUESTS[k].kind !== 'place') this.g.note(`Новое дело: ${this.name(QUESTS[k].giver)}${isPlace(QUESTS[k].giver) ? '' : `, бар в ${TOWNS[CHARS[QUESTS[k].giver as CharId].town].name}`}`, 'good');
@@ -322,7 +322,7 @@ export class Quests {
       return [{ label: 'Взяться', hint: no ? 'Не хватает места в багажнике' : Q.stages[0]!.goal, disabled: no, run: () => { this.accept(id); bar.offer = undefined; say(Q.kind === 'side' || Q.kind === 'place' ? '«Договорились. Буду ждать».' : `Записано в журнал: ${this.goalText(id).toLowerCase()}.`); } }, { label: 'Не сейчас', hint: '', run: () => { bar.offer = undefined; say(this.greet(c, false)); } }];
     }
     for (const [id, q, st] of this.active()) {
-      if (st.who !== c || st.type === 'goto') continue; if (st.talk) { out.unshift({ label: title(KIND[QUESTS[id].kind], QUESTS[id].title, !q.stage ? 'взять' : this.ends(id) ? 'завершить' : 'продолжить'), hint: '', run: () => this.converse(id) }); continue; } const Q = QUESTS[id], last = q.stage >= Q.stages.length - 1, picks = last ? Q.choices : st.choices, text = last ? Q.outro : st.text;
+      if (st.who !== c || st.type === 'goto') continue; if (st.talk) { out.unshift({ label: title(KIND[QUESTS[id].kind], QUESTS[id].title, !q.stage && id !== 'lesson' ? 'взять' : this.ends(id) ? 'завершить' : 'продолжить'), hint: '', run: () => this.converse(id) }); continue; } const Q = QUESTS[id], last = q.stage >= Q.stages.length - 1, picks = last ? Q.choices : st.choices, text = last ? Q.outro : st.text;
       if (q.ask) return this.pick(picks!, (_, text) => { delete q.ask; if (last) this.finish(id); else this.advance(id); say(text); });
       const lack = st.type === 'bring' && this.have() < st.n!;
       out.push({ label: title(KIND[Q.kind], Q.title, last ? 'завершить' : 'продолжить'), hint: lack ? this.goalText(id) : '', disabled: lack, run: () => {
@@ -333,7 +333,7 @@ export class Quests {
       } });
     }
     for (const id of keys(QUESTS)) if (QUESTS[id].giver === c && !QUESTS[id].lvl && this.status(id) === 'available') { const Q = QUESTS[id];
-      out.push({ label: title(KIND[Q.kind], Q.title, 'взять'), hint: '', run: () => { bar.offer = id; say(this.told(Q.intro)); } }); }
+      out.push({ label: title(KIND[Q.kind], Q.title, 'взять'), hint: '', run: () => { /* Длинный разговор сам и есть предложение. */ if (Q.stages[0]!.talk && Q.stages[0]!.who === c) { this.accept(id); this.converse(id); return; } bar.offer = id; say(this.told(Q.intro)); } }); }
     return out;
   }
   /** Сколько запчастей при себе: для подсказок. */

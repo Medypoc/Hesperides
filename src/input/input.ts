@@ -5,8 +5,8 @@ import type { Controls } from '../sim/vehicle';
 export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk' | 'lights' | 'bribe';
 const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk', KeyL: 'lights', KeyB: 'bribe' };
 export class Input {
-  nx = 0; ny = 0; /** Где курсор был при прошлом повороте взгляда. */ private old: number | null = null; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; /** Захватить курсор, когда отпустят Esc. */ private later = false; private hush = 0; pad = false; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 }; private look = { x: 0, y: 0 };
-  constructor(private canvas: HTMLElement, private act: (a: Action) => void, private lost: () => void) {
+  nx = 0; ny = 0; /** Где курсор был при прошлом повороте взгляда. */ private old: number | null = null; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; /** Захвата ждём: его снял браузер или ещё нажат Esc. Вернём чуть позже или со следующей клавишей. */ private later = false; private hush = 0; pad = false; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 }; private look = { x: 0, y: 0 };
+  constructor(private canvas: HTMLElement, private act: (a: Action) => void, private lost: () => void, /** Захватить курсор снова, если игра идёт. */ private back: () => void) {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       this.pad = false;
@@ -14,15 +14,16 @@ export class Input {
       // Tab в дороге показывает все таблички, в меню работает как обычно.
       if (e.code === 'Tab' && document.body.classList.contains('driving')) { e.preventDefault(); this.info = true; }
       if (!e.repeat) { const a = KEYS[e.code]; if (e.code === 'Escape') this.down.add(e.code); if (a) act(a); const d = /^(?:Digit|Numpad)([1-6])$/.exec(e.code); if (d) act(`opt${d[1]}` as Action); }
-      this.down.add(e.code);
+      this.down.add(e.code); if (this.later && e.code !== 'Escape' && !e.repeat) this.back();
     });
-    addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === 'Tab') this.info = false; if (e.code === 'Escape' && this.later) { this.later = false; this.lock(); } });
+    canvas.addEventListener('pointerdown', () => { if (this.later) this.back(); });
+    addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === 'Tab') this.info = false; if (e.code === 'Escape' && this.later) setTimeout(() => { if (this.later) this.back(); }, 450); });
     addEventListener('blur', () => this.clear());
     addEventListener('pointermove', (e) => { this.pad = false; if (performance.now() > this.hush) { this.turnX += e.movementX; this.turnY += e.movementY; } this.nx = (e.clientX / innerWidth) * 2 - 1; this.ny = -(e.clientY / innerHeight) * 2 + 1; });
     canvas.addEventListener('pointerdown', (e) => { this.mouse.add(e.button); }); addEventListener('pointerup', (e) => this.mouse.delete(e.button));
     document.addEventListener('pointerlockchange', () => {
-      const now = document.pointerLockElement === canvas, was = this.locked; this.locked = now; this.settle();
-      if (was && !now && this.asked) { this.asked = false; this.lost(); }
+      const now = document.pointerLockElement === canvas, was = this.locked; this.locked = now; this.settle(); if (now) this.later = false;
+      if (was && !now && this.asked) { this.asked = false; this.later = true; this.lost(); }
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += Math.sign(e.deltaY); }, { passive: false });

@@ -70,7 +70,7 @@ export type TownId = keyof typeof towns;
 export type PoiId = keyof typeof pois;
 
 export interface Spec {
-  name: string; class: string; price: number; about: string;
+  name: string; class: string; price: number; about: string; /** Изъян, который пропадает после ремонта по заданию. */ flaw?: string;
   size: number[]; wheelRadius: number; track: number; wheelbase: number;
   mass: number; accel: number; vmax: number; steer: number;
   hp: number; /** Одна броня на всю машину. */ armor: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number;
@@ -143,7 +143,7 @@ export type FactionId = keyof typeof factions;
 export type CharId = keyof typeof characters;
 export type QuestId = keyof typeof quests;
 export type JobType = 'delivery' | 'hunt' | 'salvage' | 'courier' | 'smuggle' | 'raid';
-export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; says?: Line[]; /** С какой репутацией у своей фракции или с какого уровня приходит в бар. Без поля сидит там с начала. */ come?: { rep: number; level: number }; /** Условие, после которого человека в баре больше нет. */ gone?: string }
+export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; says?: Line[]; /** С какой репутацией у своей фракции или с какого уровня приходит в бар. Без поля сидит там с начала. */ come?: { rep: number; level: number; /** Приходит по отметке, а не по репутации. */ if?: string }; /** Условие, после которого человека в баре больше нет. */ gone?: string }
 export interface Reward { money?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string;
   xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
 /** Проверка навыка: шанс виден заранее, провал ведёт к своей сцене. */
@@ -163,7 +163,7 @@ export interface Stage {
   enemies?: VehicleKind[]; names?: string[]; guns?: GunId[]; side?: FactionId; tough?: number; allies?: { if: string; kind: VehicleKind; name: string; gun: GunId }[];
   n?: number; time?: number; points?: number[][]; to?: TownId;
 }
-export type QuestKind = 'story' | 'branch' | 'place' | 'side';
+export type QuestKind = 'lesson' | 'story' | 'branch' | 'place' | 'side';
 export interface Quest {
   title: string; kind: QuestKind; giver: Who; after: QuestId | null; /** Сколько дел нужно закончить, чтобы это появилось. */ need?: number; /** Сколько глав в ветвях героев. */ branches?: number;
   if?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; xp: number; ending?: boolean; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
@@ -174,7 +174,7 @@ export interface Echo { id: string; if: string; title: string; text: string; tow
 export const ECHOES = echoesRaw as unknown as Echo[];
 export const CHARS = characters as unknown as Record<CharId, Character>;
 export const QUESTS = quests as unknown as Record<QuestId, Quest>;
-export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; after?: TaleId; wait?: number; if?: string; look: 'people' | 'cart' | 'barrier' | 'crate' | 'bear' | 'camp'; label: string; notice: string; title: string; speaker: string; face?: string[]; text: Told; choices: Choice[] }
+export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; after?: TaleId; wait?: number; if?: string; look: 'people' | 'cart' | 'barrier' | 'crate' | 'camp'; label: string; notice: string; title: string; speaker: string; face?: string[]; text: Told; choices: Choice[] }
 export const TALES = tales.tales as unknown as Record<TaleId, Tale>;
 export const RIDERS = tales.riders as unknown as Record<RiderId, Reward & { name: string; line: string; arrive: string }>;
 export const WILDS = wilds;

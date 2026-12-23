@@ -27,8 +27,8 @@ describe('погода и ночь', () => {
   });
 });
 describe('истории в дороге', () => {
-  it('шесть коротких событий и три цепочки по три части', () => {
-    const all = keys(TALES).map((k) => TALES[k]); expect(all.filter((t) => t.kind === 'event')).toHaveLength(6); const chains = new Set(all.filter((t) => t.chain).map((t) => t.chain)); expect(chains.size).toBe(3); expect(all.filter((t) => t.chain)).toHaveLength(9);
+  it('шесть коротких событий и одна цепочка из трёх частей, без медведя и почты', () => {
+    const all = keys(TALES).map((k) => TALES[k]); expect(all.filter((t) => t.kind === 'event')).toHaveLength(6); const chains = new Set(all.filter((t) => t.chain).map((t) => t.chain)); expect(chains.size).toBe(1); expect(all.filter((t) => t.chain)).toHaveLength(3); expect(keys(TALES).some((k) => /bear|post/.test(k))).toBe(false);
   });
   it('каждый путь цепочки проходится до конца, выбор есть всегда', () => {
     for (const chain of new Set(keys(TALES).map((k) => TALES[k].chain).filter(Boolean))) {

@@ -19,6 +19,8 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'saguaro' | 'pear' | 'barrelcactus' | 'agave' | 'acacia' | 'baobab' | 'palm' | 'straw' | 'drybush' | 'termite' | 'hoodoo' | 'skull'
   | 'terrace' | 'clocktower' | 'cargo' | 'boat' | 'falsefront' | 'pumpjack' | 'cottage' | 'barrack' | 'rampart' | 'bastion' | 'cannon' | 'adobe' | 'smelter' | 'slag' | 'trolley' | 'villa' | 'hedge' | 'topiary' | 'gazebo' | 'glasshouse';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
+/** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
+export interface Find { x: number; z: number; yaw: number; by: PropKind }
 export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number }
 
 /** Лагерь бандитов: развалины, самодельная база или крепость далеко от дороги. */
@@ -55,12 +57,35 @@ function spline(ctrl: number[][], step: number): P2[] {
   return out;
 }
 
+/** Сколько находок в локации, как далеко от больших дорог и друг от друга, метры. */
+export const FIND = { count: 24, near: 55, far: 130, apart: 170 };
+type Piece = [kind: PropKind, x: number, z: number, rot: number, r: number, s?: number];
+/** Сценки: у каждой есть высокая примета, которую видно с дороги. Последняя ось смотрит на дорогу. */
+const FINDS: Record<LandId, { by: PropKind; box: [number, number]; set: Piece[] }[]> = {
+  home: [
+    { by: 'shell', box: [0.5, 4.5], set: [['shell', 0, -3, 0, 4.4], ['windpump', 8.5, -4, 0, 1.4], ['ruin', -8.5, 1, 1.2, 3], ['deadtree', -7, -8, 0, 0.6], ['barrels', 6, 2, 0.4, 1]] },
+    { by: 'steamtank', box: [-4.5, 2], set: [['steamtank', 0, -2, 0.7, 3.4], ['flag', 3.6, 1.5, 0, 0.3], ['sandbags', 0, 5, 0, 1.5], ['bones', 5, -4, 1, 0], ['hulk', 8, -6, 2.1, 2]] },
+    { by: 'campfire', box: [2.6, -3], set: [['campfire', 0, 0, 0, 1], ['tent', -4.5, -3.5, 0.6, 1.8], ['tent', 5.5, -4.5, -0.6, 1.8], ['cart', -6, 4, 1.1, 1.6], ['lookout', 0, -9, 0, 2]] },
+    { by: 'traction', box: [4.2, 0], set: [['traction', 0, 0, 0.9, 2], ['log', -6, -3, 0.3, 2], ['log', -6, -6, 0.1, 2], ['derrick', 5, -9, 0, 2.6], ['barrels', 7, 3, 0, 1]] },
+    { by: 'ruin', box: [0, -1], set: [['ruin', -4, -3, 1.5, 3], ['ruin', 4, -4, 1.7, 3], ['mast', 0, -9, 0, 1.2], ['cairn', -7, 4, 0, 1], ['cross', 7, 3, 0.2, 0.4], ['cross', 9, 2, -0.1, 0.4]] },
+    { by: 'hulk', box: [-1, 3.4], set: [['hulk', -4, 0, 0.5, 2], ['hulk', 3.5, -1, 2.3, 2], ['billboard', 0, -8, 0, 2], ['barrels', 7.5, 2, 0, 1], ['bones', -8, 3, 0.7, 0]] },
+  ],
+  high: [
+    { by: 'shell', box: [0.5, 4.5], set: [['shell', 0, -3, 0, 4.4], ['windpump', 8.5, -4, 0, 1.4], ['ruin', -8.5, 1, 1.2, 3], ['skull', -6, 6, 0.4, 0.5], ['barrels', 6, 2, 0.4, 1]] },
+    { by: 'totem', box: [0, -2.6], set: [['totem', -4, 0, 0.6, 1], ['totem', 4, 0, -0.6, 1], ['totem', 0, -7, 0, 1], ['campfire', 0, 2, 0, 1], ['skull', 7, -5, -0.8, 0.5]] },
+    { by: 'steamtank', box: [-4.5, 2], set: [['steamtank', 0, -2, 0.7, 3.4], ['flag', 3.6, 1.5, 0, 0.3], ['sandbags', 0, 5, 0, 1.5], ['bones', 5, -4, 1, 0], ['hulk', 8, -6, 2.1, 2]] },
+    { by: 'hoodoo', box: [0, 1], set: [['hoodoo', -5.5, -3, 0, 2.8, 1.2], ['hoodoo', 5.5, -5, 1, 2.8, 1], ['cairn', 5, 4, 0, 1], ['bones', -4, 5, 0.6, 0]] },
+    { by: 'cart', box: [2.8, 0.5], set: [['cart', 0, 0, 0.8, 1.6], ['tent', -6, -4, 0.7, 1.8], ['lookout', 3, -9, 0, 2], ['skull', 7, 3, 0.4, 0.5], ['barrels', -5, 3, 0, 1]] },
+    { by: 'traction', box: [4.2, 0], set: [['traction', 0, 0, 0.9, 2], ['derrick', 5, -9, 0, 2.6], ['cairn', -6, 2, 0, 1], ['bones', -4, -6, 0.3, 0]] },
+  ],
+};
+
 export class Terrain {
   /** Клеток и точек по стороне, метров по стороне и до края. */ readonly cells: number; readonly n: number; readonly size: number; readonly half: number; /** Середина и северо-западный угол в общих координатах. */ readonly cx: number; readonly cz: number; readonly x0: number; readonly z0: number;
   readonly lay: Layout; gates: Gate[]; /** Города и приметные места этой локации. */ towns: TownId[]; places: PoiId[]; private spots: Record<string, P2>; private farmland: [number, number, number][];
   heights: Float32Array; /** Насколько земля мокрая, от 0 до 1. */ damp = 0;
   roads: Road[] = [];
-  props: Prop[] = []; fields: Field[] = []; river: RoadPoint[] = []; bridges: { x: number; z: number; y: number; yaw: number; width: number }[] = []; wires: number[][] = []; bases: Base[] = [];
+  props: Prop[] = []; fields: Field[] = []; river: RoadPoint[] = []; bridges: { x: number; z: number; y: number; yaw: number; width: number }[] = []; wires: number[][] = []; bases: Base[] = []; finds: Find[] = [];
   readonly seed: number;
   private buckets = new Map<number, { road: Road; i: number }[]>(); private wet = new Map<number, RoadPoint[]>();
   /** Простор вокруг дорог, реки и жилья: хребты растут только вдали от них. */
@@ -90,6 +115,7 @@ export class Terrain {
     this.carveRiver(RIVER);
     this.plug();
     this.placeProps(new Rng(seed + 7));
+    this.scatterFinds(new Rng(seed + 71));
   }
 
   private hash(x: number, z: number): number {
@@ -323,6 +349,26 @@ export class Terrain {
     for (const r of this.roads) if (r.id !== 'dirt') for (let i = 24; i < r.pts.length - 20; i += 19) {
       const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), off = (rng.chance(0.5) ? 1 : -1) * (r.width / 2 + rng.range(6, 11)), x = p.x + Math.cos(yaw) * off, z = p.z - Math.sin(yaw) * off;
       if (!this.clear(x, z, 4, 40, 112) || this.steep(x, z) > 0.4 || !room(x, z, 4.6)) continue; keep(x, z); const k = signs[n++ % signs.length]!; this.add(k, x, z, rng.range(0, 6.28), 1, k === 'traction' ? 2 : 1, rng.next());
+    }
+  }
+
+  /** Находки: брошенные дворы, стоянки и машины вдали от больших дорог, но на виду. Они награда тому, кто свернул посмотреть. */
+  private scatterFinds(rng: Rng) {
+    const big = this.roads.filter((r) => r.id === 'main' || r.id === 'track'), from = (x: number, z: number, l: Road[]) => { let d = 1e9, at: RoadPoint = l[0]!.pts[0]!; for (const r of l) for (let i = 0; i < r.pts.length; i += 2) { const e = dist2(r.pts[i]!, { x, z }); if (e < d) { d = e; at = r.pts[i]!; } } return { d, at }; };
+    const tall = new Set<PropKind>(['fir', 'oak', 'pine', 'tree', 'acacia', 'baobab', 'saguaro', 'hoodoo', 'crag', 'palm']), sets = FINDS[this.land]; let n = rng.int(0, sets.length - 1);
+    for (let tries = 0; tries < 9000 && this.finds.length < FIND.count; tries++) {
+      const r = rng.pick(big), i = rng.int(10, r.pts.length - 11), p = r.pts[i]!, q = r.pts[i + 1]!, l = dist2(p, q) || 1, off = (rng.chance(0.5) ? 1 : -1) * rng.range(FIND.near, FIND.far), x = p.x + ((q.z - p.z) / l) * off, z = p.z - ((q.x - p.x) / l) * off;
+      if (!this.clear(x, z, 26, 75, 170) || this.finds.some((f) => dist2(f, { x, z }) < FIND.apart) || this.bases.some((b) => dist2(b, { x, z }) < yard(b) + 60) || x - this.shore(z) < 60) continue;
+      const y = this.height(x, z), road = from(x, z, big); if (road.d < FIND.near || y < 1) continue;
+      let rough = 0; for (let k = 0; k < 8; k++) rough = Math.max(rough, Math.abs(this.height(x + Math.cos(k * 0.785) * 9, z + Math.sin(k * 0.785) * 9) - y)); if (rough > 2.6) continue;
+      // С дороги находку должно быть видно: ни холма, ни густого леса на пути, и склон, по которому заедет любая машина.
+      const a = road.at, hides = (k: number) => this.height(lerp(a.x, x, k), lerp(a.z, z, k)) > lerp(a.y + 2.4, y + 4, k), slope = (k: number) => Math.abs(this.height(lerp(a.x, x, k + 0.06), lerp(a.z, z, k + 0.06)) - this.height(lerp(a.x, x, k), lerp(a.z, z, k))) / (road.d * 0.06); let ok = true;
+      for (let k = 0.1; k < 0.95 && ok; k += 0.06) if (hides(k) || slope(k) > 0.42 || this.riverDist(lerp(a.x, x, k), lerp(a.z, z, k)) < 14) ok = false; if (!ok) continue;
+      const trees = this.props.filter((t) => tall.has(t.kind) && Math.abs((t.x - a.x) * (z - a.z) - (t.z - a.z) * (x - a.x)) / road.d < 3 && (t.x - a.x) * (x - a.x) + (t.z - a.z) * (z - a.z) > 0 && dist2(t, a) < road.d); if (trees.length > 1) continue;
+      const set = sets[n++ % sets.length]!, yaw = Math.atan2(a.x - x, a.z - z), at = (dx: number, dz: number) => ({ x: x + Math.cos(yaw) * dx + Math.sin(yaw) * dz, z: z - Math.sin(yaw) * dx + Math.cos(yaw) * dz });
+      const keep = this.props.filter((t) => dist2(t, { x, z }) > 15); this.props.length = 0; for (const t of keep) this.props.push(t);
+      for (const [k, dx, dz, rot, rad, s = 1] of set.set) { const c = at(dx, dz); this.add(k, c.x, c.z, yaw + rot, s, rad, rng.next()); }
+      const c = at(...set.box); this.finds.push({ x: c.x, z: c.z, yaw: yaw + rng.range(-0.5, 0.5), by: set.by });
     }
   }
 

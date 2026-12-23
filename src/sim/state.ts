@@ -8,6 +8,8 @@ import type { NewsState, Order, Rarity } from './ledger';
 import { ITEMS, canStow, gather, mend, qty, stow, type Item, type ItemId, type Size } from './trunk';
 
 /** Поля и задания, которых больше нет: старое сохранение теряет их при загрузке. */
+/** Убранные истории в дороге: медведь и почта. */
+const HUSHED = ['bear1', 'bear2', 'bear3', 'post1', 'post2', 'post3'];
 const GONE = ['lease', 'lapsed', 'drinks', 'debt', 'overdue', 'missed', 'dueDays', 'loan'];
 export const SAVE_VERSION = 2;
 export interface Parts { engine: number; wheelL: number; wheelR: number; gun: number }
@@ -78,6 +80,7 @@ export function loadGame(raw: unknown): GameState | null {
   melt(s);
   // Грузовик в кредит убрали в 1.5.3: взятая машина остаётся у вас, остаток платежей списан.
   // Долг и заём убрали в 1.8, а главную историю переписали: прежние главы закрыты, новая начинается с первой.
+  for (const k of HUSHED) delete (s.tales as Record<string, unknown> | undefined)?.[k];
   for (const k of GONE) delete (s as unknown as Record<string, unknown>)[k]; s.traits = (s.traits ?? []).filter((t) => t in TRAITS);
   s.quests = Object.fromEntries(Object.entries(s.quests ?? {}).filter(([k, q]) => k in QUESTS && q && (q.done || q.stage < QUESTS[k as QuestId].stages.length))); s.trunk = s.trunk.filter((i) => !i.quest || s.quests[i.quest as QuestId]); if (s.ending && !(s.ending in EPILOGUE.endings)) s.ending = null;
   // Сохранение старше нового сюжета: история начинается сначала, и её прежние отметки убирают, иначе нужных людей не будет в городе.

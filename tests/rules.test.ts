@@ -86,16 +86,16 @@ describe('правки 0.3', () => {
 describe('правки 0.4', () => {
   beforeAll(async () => { await RAPIER.init(); });
   const shoot = (g: Game, n: Game['npcs'][0], dmg = 9999) => g.wound(n.v, dmg, 'rear', { x: 0, y: 0, z: -1 }, 1, g.player, n.v.pos);
-  it('убивать сдавшегося невыгодно: репутация падает, добычи и опыта нет', () => {
+  it('сдавшийся ждёт кнопки, а добивание не меняет репутацию ни у кого', () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const s = g.state, p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 9, p.z, 0, 'surrender', 1); n.v.surrendered = true; g.surrendered(n.v);
-    for (let i = 0; i < 100 && !g.dialog; i++) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, fire2: false, device: false, aim: g.aim });
-    expect(g.dialog?.title).toBe('Белый платок'); g.answer(0); while (g.tick - n.brain.truce! <= 91) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, fire2: false, device: false, aim: g.aim });
+    for (let i = 0; i < 60; i++) g.step({ throttle: 0, steer: 0, handbrake: true, boost: false, fire: false, fire2: false, device: false, aim: g.aim });
+    expect(g.dialog).toBeNull(); expect(g.captive).toBe(n); g.interact(); expect(g.dialog?.title).toBe('Белый платок'); g.answer(0);
     const rep = { ...s.rep }, xp = s.xp, kills = s.stats.kills, things = g.things.length; shoot(g, n);
-    expect(n.v.dead).toBe(true); expect(s.rep.bandits).toBe(rep.bandits - 25); for (const f of ['company', 'british', 'prospectors'] as const) expect(s.rep[f]).toBe(rep[f] - 10);
+    expect(n.v.dead).toBe(true); expect(s.rep).toEqual(rep);
     expect(s.xp).toBe(xp); expect(s.stats.kills).toBe(kills); expect(g.things.length).toBe(things);
   });
-  it('пули, выпущенные до белого флага, предательством не считаются', () => {
-    const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 40, p.z, 0, 'surrender', 1); n.v.surrendered = true; g.surrendered(n.v); const r = g.state.rep.company; shoot(g, n); expect(g.state.rep.company).toBe(r + 1);
+  it('добить сдавшегося до разговора: репутация та же, добыча обычная', () => {
+    const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 40, p.z, 0, 'surrender', 1); n.v.surrendered = true; g.surrendered(n.v); const rep = { ...g.state.rep }, k = g.state.stats.kills; shoot(g, n); expect(g.state.rep).toEqual(rep); expect(g.state.stats.kills).toBe(k + 1); expect(g.things.some((t) => t.kind === 'wreck')).toBe(true); expect(g.state.deeds.betray).toBeUndefined();
   });
   it('пост Компании бывает только на мосту', () => {
     const g = new Game(RAPIER, newGame(5), 5), T = g.terrain; let posts = 0, none = 0;

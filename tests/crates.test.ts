@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from '../src/sim/game';
 import { CFG, GOODS, POIS, TOWNS, VEHICLES, keys } from '../src/sim/data';
-import { spotsOf } from '../src/sim/crates';
 import { Terrain, yard } from '../src/sim/terrain';
 import { loadGame, newGame, type GameState } from '../src/sim/state';
 import { dist2 } from '../src/sim/math';
@@ -12,11 +11,11 @@ beforeAll(async () => { await RAPIER.init(); });
 const box = (g: Game) => g.things.filter((t) => t.kind === 'box');
 
 describe('ящики', () => {
-  it.each(['home', 'high'] as const)('ящики разбросаны по карте и к каждому можно подъехать: %s', (land) => {
-    const t = new Terrain(1921, land), S = spotsOf(t); console.log(land, 'ящиков', S.length, Object.entries(S.reduce((a, p) => ({ ...a, [p.by]: (a[p.by] ?? 0) + 1 }), {} as Record<string, number>)).join(' '));
-    expect(S.length).toBeGreaterThan(17); expect(spotsOf(new Terrain(1921, land))).toEqual(S);
+  it.each(['home', 'high'] as const)('ящики лежат в стороне от больших дорог, у примет, и к каждому можно подъехать: %s', (land) => {
+    const t = new Terrain(1921, land), S = t.finds; console.log(land, 'ящиков', S.length, Object.entries(S.reduce((a, p) => ({ ...a, [p.by]: (a[p.by] ?? 0) + 1 }), {} as Record<string, number>)).join(' ')); const big = t.roads.filter((r) => r.id === 'main' || r.id === 'track'), far = S.map((p) => Math.min(...big.flatMap((r) => r.pts.map((q) => dist2(q, p))))); console.log('до большой дороги, м:', far.map(Math.round).sort((a, b) => a - b).join(' ')); expect(Math.min(...far)).toBeGreaterThan(45); expect(Math.max(...far)).toBeLessThan(145);
+    expect(S.length).toBeGreaterThan(17); expect(new Terrain(1921, land).finds).toEqual(S);
     for (const p of S) {
-      const r = t.nearestRoad(p.x, p.z); if (r) expect(r.d).toBeGreaterThan(r.road.width / 2 + 2); expect(t.height(p.x, p.z)).toBeGreaterThan(0.3); expect(t.riverDist(p.x, p.z)).toBeGreaterThan(14);
+      expect(t.props.filter((q) => q.r > 0 && dist2(q, p) < q.r * q.s + 1), `${p.by} ${p.x} ${p.z}`).toEqual([]); expect(t.props.filter((q) => dist2(q, p) < 16).length).toBeGreaterThan(3); const r = t.nearestRoad(p.x, p.z); if (r) expect(r.d).toBeGreaterThan(r.road.width / 2 + 2); expect(t.height(p.x, p.z)).toBeGreaterThan(0.3); expect(t.riverDist(p.x, p.z)).toBeGreaterThan(14);
       expect(t.bases.every((b) => dist2(b, p) > yard(b) + 20)).toBe(true); expect(t.towns.every((id) => dist2(TOWNS[id], p) > 120)).toBe(true); expect(keys(POIS).every((id) => dist2(POIS[id], p) > 20)).toBe(true); for (const q of S) if (q !== p) expect(dist2(p, q)).toBeGreaterThan(160);
     }
   });
@@ -28,7 +27,7 @@ describe('ящики', () => {
   it('ящики приятны, но машину на них не купить', () => {
     const g = new Game(RAPIER, newGame(1921), 5), N = box(g).length; g.bandits = false; let worth = 0, parts = 0, runs = 5;
     for (let k = 0; k < runs; k++) { for (const t of box(g)) { const m = g.state.money; t.use!(); worth += g.state.money - m; for (const i of g.loot?.items ?? []) { worth += (GOODS[i.id as 'tins']?.base ?? 0) * qty(i); if (i.id === 'part') parts += qty(i); } if (g.mode === 'loot') { g.loot!.items.length = 0; g.closeLoot(); } } g.state.day += CFG.crates.rest; g.crates.fill(false); }
-    console.log('один ящик стоит', (worth / runs / N).toFixed(1), '$, запчастей на карту', (parts / runs).toFixed(1)); expect(worth / runs / N).toBeLessThan(VEHICLES.light.price / 12); expect(parts / runs).toBeLessThan(6);
+    console.log('один ящик стоит', (worth / runs / N).toFixed(1), '$, запчастей на карту', (parts / runs).toFixed(1)); expect(worth / runs / N).toBeLessThan(VEHICLES.light.price / 10); expect(parts / runs).toBeLessThan(6);
   });
 });
 

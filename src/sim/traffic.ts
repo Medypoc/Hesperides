@@ -37,7 +37,7 @@ export class Traffic {
   private line(n: Npc): string {
     const g = this.g, s = g.state, f = n.v.faction as keyof typeof CHATTER.names, extra: string[] = [], fresh = (l: string[]) => { const k = l.filter((x) => !this.recent.includes(x)); return k.length ? k : l; };
     if (f !== 'bandits') {
-      if (g.isNight()) extra.push(...CHATTER.night); if (g.player.state.hp < g.player.spec.hp * 0.45) extra.push(...CHATTER.hurt); if (count(s, 'whiskey')) extra.push(...CHATTER.whiskey); if (s.stats.kills >= 5) extra.push(...CHATTER.fame);
+      if (g.isNight()) extra.push(...CHATTER.night); if (g.player.state.hp < g.player.spec.hp * 0.45) extra.push(...CHATTER.hurt); if (count(s, 'whiskey')) extra.push(...CHATTER.whiskey); if (s.stats.kills >= 5) extra.push(...CHATTER.fame, CHATTER.floor[holds(s, 'q:floor') ? 1 : 0]!);
       // О ваших делах говорят чаще, чем о погоде.
       const deeds = CHATTER.deeds.filter((l) => (!('who' in l) || l.who === f) && holds(s, l.if)).map((l) => l.text); if (deeds.length && g.rng.chance(0.45)) return g.rng.pick(fresh(deeds));
       if (keys(TOWNS).every((t) => dist2(TOWNS[t], n.v.pos) > 550)) extra.push(...CHATTER.wild);

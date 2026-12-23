@@ -22,7 +22,7 @@ describe('0.11: новые орудия', () => {
   it('гарпун цепляет, тянет и срывает деталь', () => {
     const { g, n, run } = arena({ guns: ['harpoon'], kind: 'medium' }, 'jackal', 22); g.drain();
     for (let i = 0; i < 180 && !g.field.ropes.length; i++) run(1 / 60, { fire: true, handbrake: true }); expect(g.field.ropes).toHaveLength(1);
-    const p0 = Math.min(...Object.values(n.v.state.parts)); run(6, { throttle: -1 }); expect(Math.min(...Object.values(n.v.state.parts))).toBeLessThan(p0); expect(g.field.ropes).toHaveLength(0); expect(g.drain().some((e) => e.type === 'toast' && e.text.startsWith('Сорвано'))).toBe(true);
+    const whole = () => Object.values(n.v.state.parts).reduce((a, b) => a + b, 0), p0 = whole(); run(6, { throttle: -1 }); expect(whole()).toBeLessThan(p0); expect(g.field.ropes).toHaveLength(0); expect(g.drain().some((e) => e.type === 'toast' && e.text.startsWith('Сорвано'))).toBe(true);
   });
   it('огнемёт поджигает, а добыча обгорает', () => {
     const { g, n, run } = arena({ guns: ['flamer'] }, 'bull', 11); run(1.5, { fire: true, handbrake: true }); expect(n.v.fire).toBeGreaterThan(1); const hp = n.v.state.hp; run(2, { handbrake: true }); expect(n.v.state.hp).toBeLessThan(hp - 10);

@@ -1,37 +1,21 @@
-/** Ящики с добычей у развалин и брошенных вещей. На карте их нет: они награда тому, кто смотрит по сторонам. */
+/** Ящики с добычей. Лежат у находок в стороне от больших дорог (Terrain.finds). На карте их нет: они награда тому, кто свернул посмотреть. */
 import type { Game, Thing } from './game';
 import { AMMO, CFG, WEAPONS, type GunId, type ItemId } from './data';
 import { rollArm, type Trim } from './gear';
 import { active } from './state';
-import { dist2 } from './math';
-import { Rng } from './rng';
-import { yard, type PropKind, type Terrain } from './terrain';
+import type { Find, PropKind } from './terrain';
 
 /** Возле чего люди оставляют вещи и что вы прочитаете, открыв ящик. */
 const NEAR: Partial<Record<PropKind, string>> = {
   ruin: 'Ящик стоял под обвалившейся стеной. Хозяева дома уехали налегке.', shell: 'Стены обгорели, а ящик в углу уцелел.', hulk: 'Ящик выпал из кузова, когда машину бросили.', cart: 'Повозка сломалась, и груз оставили рядом с ней.',
   traction: 'Тягач заглох, а ящик с ним не увезли.', steamtank: 'Экипаж ушёл пешком и лишнего не взял.', campfire: 'Здесь ночевали и уехали в спешке.', cairn: 'Ящик спрятали за камнями, но не слишком старались.', hoodoo: 'Ящик убрали в тень скалы и не вернулись за ним.', baobab: 'Ящик спрятали между корнями.', totem: 'Племена обходят это место, поэтому ящик не тронули.', deadtree: 'Ящик привязали к сухому дереву, верёвка давно сгнила.',
 };
-export interface Spot { x: number; z: number; yaw: number; by: PropKind }
-
-/** Места ящиков зависят только от карты. Сначала развалины и обломки, потом приметы у обочин. */
-export function spotsOf(t: Terrain): Spot[] {
-  const rng = new Rng(t.seed + 71), C = CFG.crates, rank = (k: PropKind) => (['shell', 'ruin', 'hulk', 'steamtank', 'cart', 'traction'].includes(k) ? 0 : 0.15) + rng.next(), out: Spot[] = [];
-  for (const [p] of t.props.filter((p) => p.kind in NEAR).map((p) => [p, rank(p.kind)] as const).sort((a, b) => a[1] - b[1])) {
-    if (out.length >= C.count) break; if (out.some((o) => dist2(o, p) < C.apart) || t.bases.some((b) => dist2(b, p) < yard(b) + 25)) continue;
-    for (let n = 0; n < 8; n++) {
-      const a = rng.range(0, 6.28), r = p.kind === 'shell' ? 7.5 : p.kind === 'hoodoo' || p.kind === 'baobab' ? 5 : 4.5, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
-      if (!t.clear(x, z, 2.5, 25, 125) || t.props.some((q) => q.r > 0 && dist2(q, { x, z }) < q.r * q.s + 1.4)) continue; out.push({ x, z, yaw: rng.range(0, 6.28), by: p.kind }); break;
-    }
-  }
-  return out;
-}
 
 export class Crates {
-  private spots: Spot[] = []; private made = new Map<number, Thing>();
+  private spots: Find[] = []; private made = new Map<number, Thing>();
   constructor(private g: Game) {}
   /** Новая земля: ставим все ящики, которые ещё не открыты. */
-  plant() { this.spots = spotsOf(this.g.terrain); this.made.clear(); this.fill(false); }
+  plant() { this.spots = this.g.terrain.finds; this.made.clear(); this.fill(false); }
   /** Пустые ящики через несколько дней появляются снова, но не на глазах. */
   fill(careful = true) {
     const g = this.g, s = g.state; this.spots.forEach((p, i) => {

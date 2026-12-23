@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
-import { give, keep, newGame, specOf } from '../src/sim/state';
+import { give, holds, keep, newGame, specOf } from '../src/sim/state';
 import { CFG, CHARS, EPILOGUE, POIS, QUESTS, TOWNS, isPlace, keys, type QuestId, type Who } from '../src/sim/data';
 import { idle } from '../src/sim/vehicle';
 import { makeJob, openOffers, takeContract, takeJob, settle } from '../src/sim/economy';
@@ -39,7 +39,7 @@ function converse(g: Game, id: QuestId, what: string | number) {
 }
 /** Проходит задание целиком через те же разговоры, дороги и бои, что и человек. */
 function run(g: Game, id: QuestId, choice: string | number) {
-  const Q = QUESTS[id], s = g.state; s.trunk = s.trunk.filter((i) => i.quest || i.contract); if (Q.lvl) { s.level = Math.max(s.level, Q.lvl); g.quests.chain(); } else { approach(g, Q.giver); press(g, id, Q.title); press(g, id, 'Взяться'); } expect(g.quests.status(id), id).toBe('active');
+  const Q = QUESTS[id], s = g.state; s.trunk = s.trunk.filter((i) => i.quest || i.contract); if (Q.lvl) { s.level = Math.max(s.level, Q.lvl); g.quests.chain(); } else { if (id === 'lesson') s.quests.lesson = { stage: 0, n: 0 }; else { approach(g, Q.giver); press(g, id, Q.title); if (g.dialog?.log) { converse(g, id, choice); leave(g); } else press(g, id, 'Взяться'); } } expect(g.quests.status(id), id).toBe('active');
   for (let guard = 0; g.quests.status(id) === 'active' && guard < 14; guard++) {
     const at = s.quests[id]!.stage, st = Q.stages[at]!, last = at === Q.stages.length - 1, mine = () => g.npcs.filter((n) => n.brain.quest === id && !n.v.ally);
     if (st.type === 'talk' || st.type === 'bring') {
@@ -66,7 +66,7 @@ describe('задания', () => {
   it('вся история проходится до развязки при любом выборе', () => {
     const ends = new Set<string>(), all = new Set<string>();
     for (let ch = 0; ch < 5; ch++) {
-      const g = new Game(RAPIER, newGame(1921), 5); g.bandits = false; g.state.time = 0.4; g.state.money = 400; g.state.level = 6; let ended = false; const free = () => keys(QUESTS).filter((id) => g.quests.status(id) === 'available' || (QUESTS[id].lvl && g.quests.status(id) === 'active')).sort((a, b) => Number(!!QUESTS[a].ending) - Number(!!QUESTS[b].ending));
+      const g = new Game(RAPIER, newGame(1921), 5); g.bandits = false; g.state.time = 0.4; g.state.money = 400; g.state.level = 6; let ended = false; const free = () => keys(QUESTS).filter((id) => g.quests.status(id) === 'available' || (QUESTS[id].lvl && g.quests.status(id) === 'active')).sort((a, b) => Number(!!QUESTS[a].ending) - Number(!!QUESTS[b].ending) || Number(b === 'floor') - Number(a === 'floor')); run(g, 'lesson', ch); all.add('lesson');
       for (let id = free()[0]; id; id = free()[0]) { run(g, id, ch); all.add(id); ended ||= g.drain().some((e) => e.type === 'ending'); }
       expect(g.quests.active()).toHaveLength(0); expect(g.quests.doneCount('story'), `выбор ${ch}`).toBe(10); expect(g.state.ending).toBeTruthy(); expect(EPILOGUE.endings[g.state.ending!], g.state.ending!).toBeTruthy(); ends.add(g.state.ending!);
       expect(ended).toBe(true); expect(EPILOGUE.heroes.map((l) => g.quests.told(l)).filter(Boolean).length).toBeGreaterThan(4); console.log(ch, g.state.ending, g.quests.doneCount(), g.state.marks.join(' '));
@@ -144,4 +144,15 @@ describe('мирные машины', () => {
     console.log({ met, said, who: [...who], едут: +(moving / all).toFixed(2) });
     for (const m of met) { expect(m).toBeGreaterThanOrEqual(1); expect(m).toBeLessThanOrEqual(3); } expect(said).toBeGreaterThan(2); expect(moving / all).toBeGreaterThan(0.8);
   }, 60000);
+});
+describe('дыра в полу', () => {
+  it('Амос рассказывает о ней в баре, после ремонта у Осипа её больше никто не видит', () => {
+    const g = new Game(RAPIER, newGame(1921), 5), s = g.state; g.bandits = false; expect(g.quests.present('port')).not.toContain('amos'); s.quests.grave = { stage: 0, n: 0, done: true }; expect(g.quests.present('port')).toContain('amos');
+    run(g, 'floor', 'Взять деньги'); expect(s.marks).toContain('floor:fixed'); const seen = (id: QuestId, word: RegExp) => QUESTS[id].stages.flatMap((k) => k.talk?.lines ?? []).filter((l) => word.test(l[1]) && holds(s, l[2])).map((l) => l[1]);
+    expect(seen('deadwater', /дыр/)).toHaveLength(1); expect(seen('deadwater', /дыр/)[0]).toContain('новый лист'); expect(seen('passage', /[Дд]ыру в полу/)).toHaveLength(1); expect(seen('passage', /обещал рассказать/)).toHaveLength(1);
+  });
+  it('если Амос уже погиб в старом сохранении, задания нет, а сюжет говорит о дыре по-прежнему', () => {
+    const g = new Game(RAPIER, newGame(1921), 5), s = g.state; for (const k of ['grave', 'well', 'price', 'offer', 'shards', 'ledgerbook', 'passage'] as const) s.quests[k] = { stage: 0, n: 0, done: true }; s.marks.push('amos:dead');
+    expect(g.quests.present('port')).not.toContain('amos'); expect(g.quests.status('floor')).toBe('locked'); expect(QUESTS.deadwater.stages.flatMap((k) => k.talk?.lines ?? []).filter((l) => /дыру в полу/.test(l[1]) && holds(s, l[2]))).toHaveLength(1);
+  });
 });

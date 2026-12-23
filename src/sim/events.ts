@@ -77,7 +77,7 @@ export class Director {
   private roles(n: number): (Role | undefined)[] { if (n < 2) return []; const all: Role[] = ['ram', 'far', 'mine']; for (let i = 2; i > 0; i--) { const j = this.g.rng.int(0, i); [all[i], all[j]] = [all[j]!, all[i]!]; } return Array.from({ length: n }, (_, i) => all[i] ?? 'flank'); }
 
   private stalled() {
-    const g = this.g, s = this.spot(5.5); g.traffic.count();
+    const g = this.g, s = this.spot(8); g.traffic.count();
     const t = g.addThing({ kind: 'stalled', x: s.x, z: s.z, yaw: s.yaw + 0.3, r: 13, label: 'Заглохшая машина', event: true, life: 130 });
     g.emit({ type: 'toast', text: 'На дороге заглохшая машина' });
     t.use = () => g.ask({

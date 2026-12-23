@@ -73,7 +73,7 @@ export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
   director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); crates = new Crates(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port';
-  near: Thing | null = null; atTown: TownId | null = null; tick = 0;
+  near: Thing | null = null; /** Сдавшийся рядом: разговор начинает игрок, кнопкой. */ captive: Npc | null = null; atTown: TownId | null = null; tick = 0;
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
   private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Подсказали, что рывок ещё не изучен. */ private told = false; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
@@ -112,7 +112,7 @@ export class Game {
     const s = this.state, to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);
     this.world.free(); this.terrain = new Terrain(s.seed, g.to); this.world = this.newWorld(); this.brittle = new Brittle(this); this.camps = new Camps(this); this.giants = new Giants(this); this.buildStatics();
     s.pos = { x: to.x - Math.sin(to.yaw) * 46, z: to.z - Math.cos(to.yaw) * 46, yaw: to.yaw + Math.PI }; this.player = this.makePlayer(s.pos.x, s.pos.z, s.pos.yaw); this.bodyBed = `${active(s).bed}${active(s).wheels}`;
-    this.stuck = 0; this.near = null; this.atTown = null; this.eye = null; this.furnish(); this.refit(); this.traffic.leg(); this.director.toEvent = Math.max(this.director.toEvent, 25);
+    this.stuck = 0; this.near = this.captive = null; this.atTown = null; this.eye = null; this.furnish(); this.refit(); this.traffic.leg(); this.director.toEvent = Math.max(this.director.toEvent, 25);
     this.note(`${LANDS[g.to].name}. ${hot ? 'Погоня осталась за горой.' : LANDS[g.to].about}`, 'good'); this.emit({ type: 'save' });
   }
 
@@ -505,7 +505,6 @@ export class Game {
         } else if (n.brain.mood === 'surrender') { n.brain.mood = 'fight'; v.surrendered = false; }
       }
     }
-    if (by === this.player && v.state.hp > 0 && cause !== 'crash') { const n = this.npcs.find((x) => x.v === v); if (n && this.betrays(n) && !n.brain.warned) { n.brain.warned = true; this.note('Он сдался. Добьёте, и об этом узнают все.', 'bad'); } }
     if (v !== this.player && !v.dead) { const n = this.npcs.find((x) => x.v === v); if (n?.brain.fort !== undefined) this.forts.raise(n.brain.fort); if (n?.brain.rival && by === this.player) this.rivals.hurt(n); }
     if (v.state.hp <= 0 && v !== this.player) this.kill(v, by);
   }
@@ -550,8 +549,6 @@ export class Game {
     // Дерево на обочине наказывает, но не убивает с одного раза.
     this.wound(v, other ? (dv - 2.2) * 7.5 * soft : Math.min((dv - 2.2) * 4.4 * soft, v.spec.hp * 0.4), side, { x: push.x, y: 0.2, z: push.z }, part, other, v.pos, 'crash');
   }
-  /** Полторы секунды после белого флага не в счёт: пули уже летели. */
-  private betrays(n: Npc) { return n.brain.truce !== undefined && this.tick - n.brain.truce > 90; }
   private kill(v: Vehicle, by: Vehicle | null) {
     v.dead = true; const s = this.state, n = this.npcs.find((x) => x.v === v)!;
     this.npcs = this.npcs.filter((x) => x !== n);
@@ -559,16 +556,12 @@ export class Game {
     if (n.brain.tag === 'convoy' && v.faction === 'company') this.director.convoyLost();
     if (n.brain.fort !== undefined) this.forts.gone(n); this.camps.gone(n);
     if (v.rail && !v.segs) { if (by === this.player) this.gainXp(v.state.kind === 'turret' ? 25 : 15); v.free(); return; }
-    const extra: { id: ItemId; trim?: Trim }[] = []; if (n.brain.giant) { if (this.giants.fell(n)) extra.push(...this.spoils(`boss:${n.brain.giant}`), this.prize(this.model(this.rng.pick(['cannon', 'rocket', 'hmg'] as const), 3)), this.odd('gizmo')); } if (n.brain.rival && !this.betrays(n) && n.brain.tag !== 'friend') { this.rivals.close(n); extra.push(...this.rivals.trophy(n.brain.rival)); }
-    if (by === this.player && this.betrays(n)) {
-      // Ни добычи, ни опыта, ни зачёта охоты: убивать сдавшихся невыгодно.
-      for (const f of keys(FACTIONS)) changeRep(s, f, f === 'bandits' ? CFG.betrayBandits : CFG.betrayOthers);
-      this.note(`Вы убили сдавшегося. Братство ${CFG.betrayBandits}, остальные ${CFG.betrayOthers}. Брать с него нечего.`.replace(/-/g, '−'), 'bad'); this.deed('betray');
-      this.quests.beaten(n); v.free(); return;
-    }
+    const extra: { id: ItemId; trim?: Trim }[] = []; if (n.brain.giant) { if (this.giants.fell(n)) extra.push(...this.spoils(`boss:${n.brain.giant}`), this.prize(this.model(this.rng.pick(['cannon', 'rocket', 'hmg'] as const), 3)), this.odd('gizmo')); } if (n.brain.rival && !n.brain.ransomed && n.brain.tag !== 'friend') { this.rivals.close(n); extra.push(...this.rivals.trophy(n.brain.rival)); }
+    // С него уже взяли откуп: второй раз брать нечего. Репутации это не касается.
+    if (by === this.player && n.brain.ransomed) { this.quests.beaten(n); v.free(); return; }
     if (by === this.player) {
       if (v.fire > 0 && v.arson === this.player) this.deed('burn');
-      if (v.faction === 'bandits') { s.stats.kills++; if (v.state.kind === 'bull') this.deed('bulls'); this.director.mercy = Math.max(0, this.director.mercy - 1); this.huntDone(); changeRep(s, 'bandits', -3); changeRep(s, 'company', 1); this.gainXp((v.state.kind === 'bull' ? 60 : 38) * CFG.grade.xp[n.brain.tier ?? 0]!); }
+      if (v.faction === 'bandits') { s.stats.kills++; if (v.state.kind === 'bull') this.deed('bulls'); this.director.mercy = Math.max(0, this.director.mercy - 1); this.huntDone(); if (!n.brain.gaveUp) { changeRep(s, 'bandits', -3); changeRep(s, 'company', 1); } this.gainXp((v.state.kind === 'bull' ? 60 : 38) * CFG.grade.xp[n.brain.tier ?? 0]!); }
       else { if (!n.brain.quest) changeRep(s, v.faction === 'civil' ? 'company' : v.faction as 'company', -15); if (v.faction === 'company' && !n.brain.quest) { changeRep(s, 'bandits', 4); for (const c of s.contracts) if (c.type === 'raid' && c.progress! < c.need!) { c.progress!++; this.note('Компания получила привет. Награда ждёт в городе.', 'good'); break; } } }
     }
     this.quests.beaten(n);
@@ -603,8 +596,8 @@ export class Game {
   }
   private huntDone() { for (const c of this.state.contracts) if (c.type === 'hunt' && c.progress! < c.need!) { c.progress!++; this.note('Охота выполнена. Сдайте контракт в городе, в баре.', 'good'); break; } }
   surrendered(v: Vehicle) {
-    const n = this.npcs.find((x) => x.v === v); if (n) n.brain.truce = this.tick;
-    this.note(`${v.spec.name} бросает оружие. Подъедьте к нему.`, 'good');
+    const n = this.npcs.find((k) => k.v === v); if (n) n.brain.gaveUp = true;
+    this.note(`${v.spec.name} сдаётся. Подъедьте к нему и нажмите E, чтобы поговорить.`, 'good');
   }
   private parley(n: Npc) {
     if (n.brain.rival) return this.rivals.parley(n);
@@ -653,11 +646,12 @@ export class Game {
     this.near = null; let best = 1e9;
     for (const t of this.things) { const d = dist2(t, p.pos); if (d < t.r && d < best) { best = d; this.near = t; } }
     if (this.near?.auto && this.near.use && !this.pending) { const t = this.near; this.pending = true; p.body.setLinvel({ x: p.vel.x * 0.15, y: 0, z: p.vel.z * 0.15 }, true); p.grace = 0.3; t.auto = false; t.use!(); this.pending = false; }
-    for (const n of this.npcs) if (n.brain.mood === 'surrender' && !n.brain.ransomed && dist2(n.v.pos, p.pos) < 12 && Math.abs(p.speed) < 9) { this.parley(n); break; }
+    let near = 14; this.captive = null; for (const n of this.npcs) { const d = dist2(n.v.pos, p.pos); if (n.brain.mood === 'surrender' && !n.brain.ransomed && d < near) { near = d; this.captive = n; } }
   }
   interact() {
     if (this.mode !== 'drive') return;
     if (this.stuck > 3) return this.winch();
+    const n = this.captive; if (n) { if (Math.abs(this.player.speed) > 9) return this.note('Сначала остановитесь'); this.captive = null; return this.parley(n); }
     if (this.near?.use) this.near.use(); else if (this.atTown) this.enterTown(this.atTown);
   }
   /** Лебёдка: ставит застрявшую машину на ближайшую дорогу. */

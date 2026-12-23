@@ -4,7 +4,7 @@ import { AMMO, BEDS, CABS, CFG, EMBLEMS, ENGINES, FACTIONS, GOODS, NAMED, NEWS, 
 import { dps } from '../sim/combat';
 import * as E from '../sim/economy';
 import { gunText, itemName, quality, trimText, weaponOf, type Trim } from '../sim/gear';
-import { STASH, active, ammoMax, buildSpec, count, newVehicle, perks, specOf, stock, tied, trophies, type Kit, type VehicleState } from '../sim/state';
+import { STASH, active, ammoMax, buildSpec, count, holds, newVehicle, perks, specOf, stock, tied, trophies, type Kit, type VehicleState } from '../sim/state';
 import { ITEMS, fits, qty, repack, spin, turns, used, type Item, type ItemId, type Size } from '../sim/trunk';
 import { buyRare, fillOrder, running } from '../sim/ledger';
 import { buyTech, techOf } from '../sim/echo';
@@ -139,7 +139,7 @@ export class Bay {
       case 'up': ok = E.buyUpgrade(s, x as UpgradeId); g.refit(); return ok;
       case 'kit': ok = E.setKit(s, x as Kit); if (!ok) g.note('Не хватает денег, или груз не поместится', 'bad'); g.refit(); return ok;
       case 'cab': case 'bed': case 'wheels': case 'engine': case 'ram': case 'gadget': { const p = E.bodyPrice(s, cmd, x as E.PartId); if (active(s)[cmd] === x) return null; ok = E.setBody(s, cmd, x as E.PartId); if (!ok) g.note(s.money < p ? 'Не хватает денег' : 'Груз не поместится. Сначала освободите багажник', 'bad'); else if (!p) ok = null; g.refit(); return ok; }
-      case 'car': ok = E.buyVehicle(s, x as VehicleKind); g.refit(); g.note(ok ? `${VEHICLES[x as VehicleKind].name} теперь ваш. Отец бы не поверил.` : 'Не хватает денег', ok ? 'good' : 'bad'); return ok;
+      case 'car': ok = E.buyVehicle(s, x as VehicleKind); g.refit(); g.note(ok ? `${VEHICLES[x as VehicleKind].name} теперь ваш. Ваш отец бы не поверил.` : 'Не хватает денег', ok ? 'good' : 'bad'); return ok;
       case 'use': ok = E.switchVehicle(s, +x); if (!ok) g.note('Груз не поместится в эту машину', 'bad'); g.refit(); return ok;
       case 'tune': ok = E.tune(s, a.slice(5, a.lastIndexOf(':')) as E.TuneSpot, a.slice(a.lastIndexOf(':') + 1) as TuneId); if (!ok) g.note('Не хватает денег, запчастей или места под доработку', 'bad'); g.refit(); return ok;
       case 'paint': ok = E.setPaint(s, x as PaintId); g.refit(); return ok;
@@ -268,6 +268,8 @@ export class Bay {
     return `<p>${ITEMS[i.id].kind === 'gun' ? 'Стоит' : 'Здесь продают за'} ${ask} $, берут за <b>${E.bidPrice(s, t, i.id, i.trim)} $</b>${qty(i) > 1 ? ` за штуку, за всю стопку <b>${E.bidStack(s, t, i)} $</b>` : ''}${far}</p>`;
   }
   /** Верх правой половины: крупная картинка, слова и что с этим можно сделать. */
+  /** Описание машины. Дыра в полу пропадает после ремонта. */
+  private car(k: VehicleKind) { const V = VEHICLES[k]; return `${V.about}${V.flaw && !holds(this.h.g.state, 'q:floor') ? ` ${V.flaw}` : ''}`; }
   private about(): string {
     const s = this.h.g.state, t = this.h.g.town, h = this.sel, v = active(s), wrap = (pic: string, name: string, facts: string, text: string, b: string[], tone = '') => `<div class="look"><div class="pic">${pic}</div><div class="say2"><b class="${tone}">${name}</b>${facts ? `<p class="facts">${facts}</p>` : ''}<p>${text}</p></div><div class="acts">${b.join('')}</div></div>`;
     if (h) {
@@ -284,7 +286,7 @@ export class Bay {
       const [k, id] = this.pick.split(':') as [string, string], bad = this.why(this.pick), red = bad.map((x) => `<span class="bad">${x}</span>`).join('');
       if (k === 'car') {
         const C = id as VehicleKind, i = s.garage.findIndex((c) => c.kind === C), p = E.vehiclePrice(s, C), sp = buildSpec(s.garage[i] ?? newVehicle(C));
-        return wrap(this.picture('car', id, v), VEHICLES[C].name, `<span>${VEHICLES[C].class.toLowerCase()} класс</span><span>багажник ${sp.grid.join(' × ')}</span>${red}`, VEHICLES[C].about, [i === s.active ? '<span class="good">Вы за рулём</span>' : i >= 0 ? btn(`use:${i}`, 'Пересесть', false, 'main') : btn(`car:${C}`, `Купить за ${p} $`, s.money < p, 'main')]);
+        return wrap(this.picture('car', id, v), VEHICLES[C].name, `<span>${VEHICLES[C].class.toLowerCase()} класс</span><span>багажник ${sp.grid.join(' × ')}</span>${red}`, this.car(C), [i === s.active ? '<span class="good">Вы за рулём</span>' : i >= 0 ? btn(`use:${i}`, 'Пересесть', false, 'main') : btn(`car:${C}`, `Купить за ${p} $`, s.money < p, 'main')]);
       }
       const w = k as Shelf, on = v[w] === id, p = w === 'kit' ? E.kitCost(s, id as Kit) : E.bodyPrice(s, w, id as E.PartId), D = w === 'kit' ? { name: KITS[id as Kit][0], about: KITS[id as Kit][1] } : E.partDef(v.kind as OwnKind, w, id as E.PartId);
       return wrap(this.picture(w, id, v), D.name, this.partFacts(w, id) + red, D.about, [on ? '<span class="good">Стоит на машине</span>' : this.h.town ? btn(this.pick, p ? `Купить за ${p} $` : 'Поставить', bad.length > 0, 'main') : '']);
@@ -302,7 +304,7 @@ export class Bay {
     const s = this.h.g.state, it = el.closest<HTMLElement>('.it'), from = it?.closest<HTMLElement>('[data-grid]')?.dataset.grid, item = from && this.grid(from)?.list.find((i) => i.uid === +it!.dataset.uid!), red = (l: string[]) => l.map((r) => `<p class="bad">${r}</p>`).join('');
     if (item) return `<b class="${tint(item)}">${itemName(item)}${(ITEMS[item.id].stack ?? 1) > 1 && !tied(item) ? `, ${this.shop(from!) ? 'в стопке до' : `${qty(item)} из`} ${ITEMS[item.id].stack}` : ''}</b>${red(this.whyItem(from!, item))}<p class="facts">${ITEMS[item.id].kind === 'gun' ? this.gunFacts(item.id as GunId, item.trim) : this.trims(item.trim)}</p>${this.prices(item)}`;
     const key = el.closest<HTMLElement>('[data-part]')?.dataset.part ?? (() => { const k = el.closest<HTMLElement>('.slot[data-slot]')?.dataset.slot; return k && !k.includes(':') ? `${k}:${active(s)[k as E.Slot]}` : undefined; })();
-    if (!key) return ''; const [k, id] = key.split(':') as [string, string]; if (k === 'car') return `<b>${VEHICLES[id as VehicleKind].name}</b>${red(this.why(key))}<p>${VEHICLES[id as VehicleKind].about}</p>`;
+    if (!key) return ''; const [k, id] = key.split(':') as [string, string]; if (k === 'car') return `<b>${VEHICLES[id as VehicleKind].name}</b>${red(this.why(key))}<p>${this.car(id as VehicleKind)}</p>`;
     const v = active(s), name = k === 'kit' ? KITS[id as Kit][0] : E.partDef(v.kind as OwnKind, k as E.Slot, id as E.PartId).name, facts = this.partFacts(k as Shelf, id); return `<b>${name}</b>${red(this.why(key))}<p class="facts">${facts || '<span>как сейчас</span>'}</p>`;
   }
   hide() { this.tip.hidden = true; }

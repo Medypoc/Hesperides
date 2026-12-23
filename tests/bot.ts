@@ -49,7 +49,7 @@ head(t: TownId) {
       this.lost = true;
     } else {
       if (this.fight > 2) this.fights.push(this.fight); this.fight = 0;
-      if (g.stuck > 3 || (g.near?.use && g.near.kind === 'wreck')) g.interact();
+      if (g.stuck > 3 || g.captive || (g.near?.use && g.near.kind === 'wreck')) g.interact();
     }
     // Человек выехал бы из тупика задним ходом, бот четверть минуты топчется и зовёт лебёдку. В бою тоже: врага может заслонять дерево.
     // Если за пятнадцать секунд не продвинулись по пути ни на шаг, прокладываем путь заново: бот кружит вокруг пропущенной точки.

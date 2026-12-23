@@ -36,12 +36,14 @@ async function boot() {
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
   const grab = () => { if (view.chase && !screens.open && g.mode === 'drive') input.lock(); };
+  /** Когда Esc закрыл экран и когда снятый захват открыл паузу. */ let shut = -1e4, paused = -1e4;
   const act = (a: Action) => {
     if (a.startsWith('opt') && screens.open) return screens.key(+a[3]! - 1);
     if (a === 'interact' && screens.open === 'loot') return screens.key(0);
     if (a === 'mute') { toasts.add(sound.toggle() ? 'Звук выключен' : 'Звук включён'); return; }
     if (screens.open === 'title') return;
-    if (a === 'menu') return screens.escape();
+    // Один Esc делает одно дело: закрыл экран или открыл паузу, но не то и другое сразу.
+    if (a === 'menu') { if (performance.now() - paused < 300) return; if (screens.open) shut = performance.now(); return screens.escape(); }
     if (a === 'map') { if (screens.open === 'map') screens.escape(); else if (!screens.open) screens.show('map'); return; }
     if (a === 'skills') { if (screens.open === 'skills') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('skills'); return; }
     if (a === 'journal') { if (screens.open === 'journal') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('journal'); return; }
@@ -49,7 +51,7 @@ async function boot() {
     if (screens.open) return;
     if (a === 'lights') g.weather.toggle(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
   };
-  const input = new Input(canvas, act, () => { if (!screens.open && g.mode === 'drive') screens.show('menu'); });
+  const input = new Input(canvas, act, () => { if (screens.open || g.mode !== 'drive' || performance.now() - shut < 1500) return; paused = performance.now(); screens.show('menu'); }, () => grab());
   view.chase = storage.pref('cam') !== 'top'; canvas.addEventListener('pointerdown', grab);
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
