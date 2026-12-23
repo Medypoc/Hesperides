@@ -1,7 +1,8 @@
 /** Деньги сверх обычного: новости и цены и особые сделки. */
-import { CFG, GOODS, GUNS, NAMED, NEWS, TOWNS, WEAPONS, keys, type GoodId, type TownId } from './data';
+import { CFG, GOODS, GUNS, NAMED, NEWS, TOWNS, WEAPONS, keys, stepOf, type GoodId, type GunId, type TownId } from './data';
 import { rollArm, rollGizmo, trimWorth, type Trim } from './gear';
 import type { Rng } from './rng';
+import { stepAt } from './lands';
 import { count, deed, has, keep, take, within, type GameState } from './state';
 import { ITEMS, type ItemId } from './trunk';
 import { askPrice, midPrice } from './economy';
@@ -27,13 +28,13 @@ export function turnPage(s: GameState, rng: Rng) {
   for (const t of keys(TOWNS)) {
     const o = s.orders[t]; if (o && o.until < s.day) delete s.orders[t];
     if (!s.orders[t] && has(s, 'orders') && rng.chance(0.75)) { const good = rng.pick(keys(GOODS)), n = rng.int(3, 5); s.orders[t] = { good, n, pay: Math.round(midPrice(s, t, good) * n * CFG.order.pay), until: s.day + CFG.order.days }; }
-    s.rare[t] = has(s, 'rare') ? oddity(s, rng) : undefined;
+    s.rare[t] = has(s, 'rare') ? oddity(s, t, rng) : undefined;
   }
   s.arms = {};
 }
-function oddity(s: GameState, rng: Rng): Rarity {
-  const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && !s.found.includes(k)), name = left.length && rng.chance(0.2) ? rng.pick(left) : null;
-  const gun = GUNS.filter((g) => WEAPONS[g].lvl <= s.level + 2), it = name ? { id: NAMED[name].item, trim: { named: name } } : rng.chance(0.25) ? { id: 'gizmo' as ItemId, trim: rollGizmo(rng) } : rollArm(rng.pick(gun), rng, [0, 0, 1, 0], s.found), id = it.id, trim: Trim = it.trim!;
+function oddity(s: GameState, t: TownId, rng: Rng): Rarity {
+  const cap = stepAt(TOWNS[t]), left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && (ITEMS[NAMED[k].item].kind !== 'gun' || stepOf(NAMED[k].item as GunId) <= cap) && !s.found.includes(k)), name = left.length && rng.chance(0.2) ? rng.pick(left) : null;
+  const gun = GUNS.filter((g) => WEAPONS[g].lvl <= s.level + 2 && stepOf(g) <= cap), it = name ? { id: NAMED[name].item, trim: { named: name } } : rng.chance(0.25) ? { id: 'gizmo' as ItemId, trim: rollGizmo(rng) } : rollArm(rng.pick(gun), rng, [0, 0, 1, 0], s.found), id = it.id, trim: Trim = it.trim!;
   return { id, trim, price: Math.round((ITEMS[id].kind === 'gear' ? 75 : askPrice(s, 'port', id) * trimWorth(trim)) * (name ? 1.25 : 1)) };
 }
 export function fillOrder(s: GameState, t: TownId): boolean {

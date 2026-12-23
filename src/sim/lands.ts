@@ -4,14 +4,14 @@ export type Line = number[][];
 /** Выезд в соседнюю локацию: устье тоннеля у края карты. yaw смотрит наружу. */
 export interface Gate { id: 'north' | 'south'; name: string; x: number; z: number; yaw: number; to: LandId }
 export interface Layout {
-  name: string; about: string; /** Сдвиг середины карты и число клеток по стороне. */ x: number; z: number; cells: number;
+  name: string; about: string; /** Какой ступени орудия здесь продают и находят. */ step: number; /** Сдвиг середины карты и число клеток по стороне. */ x: number; z: number; cells: number;
   main: Line; /** Вторая дорога, не из первой точки. */ track: Line; /** Просёлки: первая точка лежит на большой дороге. */ spurs: Line[]; tracks: Line[]; /** Большие дороги, кроме первой. */ mains: Line[];
   river: Line; farms: [number, number, number][]; scenery: Record<string, { x: number; z: number }>; gates: Omit<Gate, 'x' | 'z'>[]; at: Record<Gate['id'], [number, number]>;
   /** С какого номера идут крепости и сколько их. */ forts: [from: number, count: number]; /** От этого места крепости считают путь. */ start: [number, number]; sea: boolean;
 }
 export const LANDS: Record<LandId, Layout> = {
   home: {
-    name: 'Побережье', about: 'Порт, промысел и форт. Отсюда все начинают.', x: 0, z: 0, cells: 480, sea: true, forts: [0, 5], start: [-860, 660],
+    step: 1, name: 'Побережье', about: 'Порт, промысел и форт. Отсюда все начинают.', x: 0, z: 0, cells: 480, sea: true, forts: [0, 5], start: [-860, 660],
     main: [[-860, 660], [-690, 850], [-550, 925], [-380, 956], [-200, 890], [-40, 840], [90, 730], [190, 600], [215, 440], [180, 280], [165, 160], [140, 60], [220, -50], [340, -110], [500, -95], [660, -140], [800, -210], [910, -320], [985, -440], [970, -580], [860, -760]],
     track: [[-860, 660], [-880, 540], [-850, 430], [-740, 300], [-640, 160], [-510, 90], [-380, 0], [-270, -110], [-190, -260], [-130, -420], [-40, -540], [90, -620], [240, -680], [400, -700], [540, -670], [700, -720], [860, -760]],
     spurs: [
@@ -37,7 +37,7 @@ export const LANDS: Record<LandId, Layout> = {
     gates: [{ id: 'north', name: 'Тоннель Святой Варвары', yaw: Math.PI / 2, to: 'high' }, { id: 'south', name: 'Чайный тоннель', yaw: Math.PI / 2, to: 'high' }], at: { north: [1506, -930], south: [1506, 1090] },
   },
   high: {
-    name: 'Красное нагорье', about: 'Красная земля за горами: медь на севере, саванна на юге. На картах Компании здесь пустое место.', x: 9000, z: 0, cells: 600, sea: false, forts: [5, 3], start: [-1786, 0],
+    step: 2, name: 'Красное нагорье', about: 'Красная земля за горами: медь на севере, саванна на юге. На картах Компании здесь пустое место.', x: 9000, z: 0, cells: 600, sea: false, forts: [5, 3], start: [-1786, 0],
     main: [[-1892, -986], [-1846, -986], [-1714, -957], [-1536, -879], [-1343, -921], [-1157, -1050], [-929, -1107], [-714, -1036], [-500, -950], [-214, -1000]],
     track: [[-214, -1000], [36, -1086], [321, -1057], [607, -964], [893, -821], [1143, -607], [1286, -321], [1321, 0], [1214, 321], [1036, 571], [821, 786], [571, 964]],
     tracks: [
@@ -65,6 +65,8 @@ export const LANDS: Record<LandId, Layout> = {
 };
 /** В какой локации лежит точка. */
 export const landAt = (x: number, z: number): LandId => (['home', 'high'] as const).find((k) => { const L = LANDS[k], h = L.cells * 3.2 + 60; return Math.abs(x - L.x) < h && Math.abs(z - L.z) < h; }) ?? 'home';
+/** Ступень орудий в локации, где лежит точка. */
+export const stepAt = (p: { x: number; z: number }) => LANDS[landAt(p.x, p.z)].step;
 /** Где стоит въезд с этим именем, в общих координатах. */
 export const gateOf = (land: LandId, id: Gate['id']) => ({ x: LANDS[land].x + LANDS[land].at[id][0], z: LANDS[land].z + LANDS[land].at[id][1], yaw: LANDS[land].gates.find((g) => g.id === id)!.yaw });
 /** Длина пути между точками по прямой, а между локациями через ближайший тоннель. */

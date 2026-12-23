@@ -76,7 +76,7 @@ export interface Spec {
   mass: number; accel: number; vmax: number; steer: number;
   hp: number; /** Одна броня на всю машину. */ armor: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number;
 }
-export interface Weapon {
+export interface Weapon { /** В какой по счёту локации орудие продают: 1 побережье, 2 нагорье, 3 следующая. */ step?: number;
   name: string; /** Семейство: повадки, звук и заряды у моделей общие. */ fam: Fam; type: string; fem: boolean; /** С какого уровня попадается. */ lvl: number; about: string; price: number; power: number; interval: number; speed: number; range: number;
   spread: number; heat: number; partMul: number; ammo: AmmoId; blast: number; /** Сила того же орудия в чужих руках, если она другая. */ foe?: number; /** Доля бесплатных выстрелов, сила троса и огня. */ save?: number; tear?: number; fire?: number;
   /** Снарядов за выстрел, отдача, и насколько башня должна довернуться до выстрела (0: не ждёт). */
@@ -112,6 +112,7 @@ export const BEDS = beds as unknown as Record<OwnKind, Record<BedId, Bed>>;
 export const WEAPONS = weapons as unknown as Record<WeaponId, Weapon>;
 export const GUNS = Object.keys(weapons).filter((k) => k !== 'mine') as GunId[];
 export const famOf = (g: WeaponId): Fam => WEAPONS[g].fam;
+export const stepOf = (g: WeaponId) => WEAPONS[g].step ?? 1;
 /** Модели одного семейства от простой к лучшей. */
 export const models = (f: Fam) => GUNS.filter((k) => WEAPONS[k].fam === f).sort((a, b) => WEAPONS[a].lvl - WEAPONS[b].lvl);
 export const AMMO = ammo;

@@ -49,11 +49,11 @@ export function art(id: ItemId, rot = 0): string {
 }
 /** Рамка редкости. */
 export const shade = (i: Item) => (ITEMS[i.id].kind === 'gun' ? ` r${quality(i.trim)}` : i.trim?.named ? ' rare' : '');
-export interface Mark { price?: string; off?: boolean }
+export interface Mark { price?: string; off?: boolean; /** Сколько очков репутации не хватает. */ lock?: number }
 const at = (i: { x: number; y: number }, [w, h]: Size) => `left:calc(var(--c)*${i.x});top:calc(var(--c)*${i.y});width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
 /** Сетка с предметами. name говорит, чья она: trunk, goods, guns, stash или loot. */
 export function grid(name: string, list: Item[], size: Size, chosen: number | null, note: (i: Item) => Mark = () => ({})): string {
-  return `<div class="cells" data-grid="${name}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${own ? ' tied' : ''}${shade(i)}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${itemName(i)}${qty(i) > 1 ? `, ${qty(i)} шт.` : ''}">${art(i.id, i.rot)}${qty(i) > 1 ? `<b class="pile">${qty(i)}</b>` : ''}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
+  return `<div class="cells" data-grid="${name}" style="--w:${size[0]};--h:${size[1]}">${list.map((i) => { const m = note(i), b = box(i.id, i.rot), tag = cells(i.id, i.rot).reduce((a, c) => (c[1] > a[1] || (c[1] === a[1] && c[0] > a[0]) ? c : a), [0, 0]), own = i.contract !== undefined || i.quest !== undefined; return `<button class="it${chosen === i.uid ? ' sel' : ''}${m.off ? ' poor' : ''}${m.lock ? ' shut' : ''}${own ? ' tied' : ''}${shade(i)}" data-uid="${i.uid}" style="${at(i, b)}" aria-label="${itemName(i)}${qty(i) > 1 ? `, ${qty(i)} шт.` : ''}">${art(i.id, i.rot)}${qty(i) > 1 ? `<b class="pile">${qty(i)}</b>` : ''}${m.lock ? `<i class="lock"><svg viewBox="0 0 16 16"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z" fill="currentColor"/></svg>ещё ${m.lock}</i>` : ''}${m.price ? `<em style="right:calc(var(--c)*${b[0] - 1 - tag[0]} + 3px);bottom:calc(var(--c)*${b[1] - 1 - tag[1]} + 3px)">${m.price}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 
 export interface Held { from: string; item: Item }

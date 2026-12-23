@@ -1,6 +1,6 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { BOSSES, CFG, famOf, models, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, SKILLS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
+import { BOSSES, CFG, famOf, models, stepOf, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, SKILLS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
@@ -201,11 +201,14 @@ export class Game {
   /** Объявляет редкую находку. */
   praise(i: { id: ItemId; trim?: Trim }) { const q = quality(i.trim); if (q > 1) this.note(ITEMS[i.id].kind === 'gun' ? `${CFG.arms.names[q]} орудие: ${itemName(i)}` : `Именная вещь: ${itemName(i)}`, 'good'); }
   /** Вещь со случайным свойством, орудие не хуже необычного. */
-  odd(id: ItemId): { id: ItemId; trim?: Trim } { return ITEMS[id].kind === 'gun' ? rollArm(id as GunId, this.rng, CFG.arms.gift, this.state.found) : { id, trim: rollGizmo(this.rng) }; }
+  odd(id: ItemId): { id: ItemId; trim?: Trim } { return ITEMS[id].kind === 'gun' ? rollArm(id as GunId, this.rng, CFG.arms.gift, this.state.found, 0, this.rank) : { id, trim: rollGizmo(this.rng) }; }
   /** Трофей с громадины, соперника или крепости: редкое, а если повезёт, легендарное. */
-  prize(id: GunId) { return rollArm(id, this.rng, CFG.arms.boss, this.state.found); }
-  /** Модель того же семейства под стать выучке. Слишком хорошие до поры не попадаются. */
-  model(f: Fam, tier: number): GunId { const M = models(f), C = CFG.arms.model[tier]!, r = this.rng.next(), i = r < C[1]! ? 2 : r < C[1]! + C[0]! ? 1 : 0; let k = Math.min(i, M.length - 1); while (k && WEAPONS[M[k]!].lvl > this.state.level + 1) k--; return M[k]!; }
+  prize(id: GunId) { return rollArm(id, this.rng, CFG.arms.boss, this.state.found, 0, Math.max(this.rank, stepOf(id))); }
+  /** Ступень орудий в этой локации. */ private get rank() { return LANDS[this.terrain.land].step; }
+  /** Орудие следующей ступени: его дают только громадины побережья и последняя крепость нагорья. */
+  best(f: Fam): GunId { return models(f).filter((k) => stepOf(k) <= this.rank + 1).at(-1)!; }
+  /** Модель того же семейства под стать выучке и локации. Слишком хорошие до поры не попадаются, а ракет на побережье нет вовсе. */
+  model(f: Fam, tier: number): GunId { const M = models(models(f).some((k) => stepOf(k) <= this.rank) ? f : 'cannon').filter((k) => stepOf(k) <= this.rank), C = CFG.arms.model[tier]!, r = this.rng.next(), i = r < C[1]! ? 2 : r < C[1]! + C[0]! ? 1 : 0; let k = Math.min(i, M.length - 1); while (k && WEAPONS[M[k]!].lvl > this.state.level + 1) k--; return M[k]!; }
   /** Именная вещь: каждая встречается один раз. Второй раз вместо неё лежит вещь попроще. */
   unique(id: NamedId): { id: ItemId; trim?: Trim } { const s = this.state, N = NAMED[id]; if (s.found.includes(id)) return N.item === 'charm' ? this.odd('gizmo') : this.prize(N.item as GunId); s.found.push(id); return { id: N.item, trim: { named: id } }; }
   /** Все именные вещи одного хозяина: соперника, базы или громадины. */
@@ -567,7 +570,7 @@ export class Game {
     if (n.brain.tag === 'convoy' && v.faction === 'company') this.director.convoyLost();
     if (n.brain.fort !== undefined) this.forts.gone(n); this.camps.gone(n);
     if (v.rail && !v.segs) { if (by === this.player) this.gainXp(v.state.kind === 'turret' ? 25 : 15); v.free(); return; }
-    const extra: { id: ItemId; trim?: Trim }[] = []; if (n.brain.giant) { if (this.giants.fell(n)) extra.push(...this.spoils(`boss:${n.brain.giant}`), this.prize(this.model(this.rng.pick(['cannon', 'rocket', 'hmg'] as const), 3)), this.odd('gizmo')); } if (n.brain.rival && !n.brain.ransomed && n.brain.tag !== 'friend') { this.rivals.close(n); extra.push(...this.rivals.trophy(n.brain.rival)); }
+    const extra: { id: ItemId; trim?: Trim }[] = []; if (n.brain.giant) { if (this.giants.fell(n)) extra.push(...this.spoils(`boss:${n.brain.giant}`), this.prize(this.best(this.rng.pick(['cannon', 'rocket', 'hmg'] as const))), this.odd('gizmo')); } if (n.brain.rival && !n.brain.ransomed && n.brain.tag !== 'friend') { this.rivals.close(n); extra.push(...this.rivals.trophy(n.brain.rival)); }
     // С него уже взяли откуп: второй раз брать нечего. Репутации это не касается.
     if (by === this.player && n.brain.ransomed) { this.quests.beaten(n); v.free(); return; }
     if (by === this.player) {
@@ -588,9 +591,9 @@ export class Game {
   private wreck(v: Vehicle, tier: number, money: number, extra: { id: ItemId; trim?: Trim }[] = []) {
     const rng = this.rng, k = CFG.grade.loot[tier]!, gun = v.state.guns[0], ids: (ItemId | { id: ItemId; trim?: Trim })[] = [], L = CFG.loot;
     if (this.partLuck()) ids.push('part');
-    const A = CFG.arms; if (gun && v.state.parts.gun > 0.45 && rng.chance(A.chance + tier * A.tier)) ids.push(rollArm(gun, rng, A.loot[tier]!, this.state.found, A.flaw));
+    const A = CFG.arms; if (gun && stepOf(gun) <= this.rank && v.state.parts.gun > 0.45 && rng.chance(A.chance + tier * A.tier)) ids.push(rollArm(gun, rng, A.loot[tier]!, this.state.found, A.flaw, this.rank));
     if (rng.chance(0.07 + tier * 0.05)) ids.push(this.odd('gizmo'));
-    if (tier >= 2 && rng.chance(0.05)) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && !this.state.found.includes(k)); if (left.length) ids.push(this.unique(rng.pick(left))); }
+    if (tier >= 2 && rng.chance(0.05)) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && (ITEMS[NAMED[k].item].kind !== 'gun' || stepOf(NAMED[k].item as GunId) <= this.rank) && !this.state.found.includes(k)); if (left.length) ids.push(this.unique(rng.pick(left))); }
     if (v.state.kind === 'hauler') for (let i = rng.int(L.hauler[0]!, L.hauler[1]!); i > 0; i--) ids.push(this.swag());
     else { if (rng.chance(L.tools)) ids.push('tools'); if (rng.chance(L.goods + tier * L.tier)) ids.push(rng.pick(PLAIN)); }
     // Огонь не разбирает, где враг, а где добыча.

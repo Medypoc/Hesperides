@@ -25,8 +25,12 @@ export function favor(s: GameState, who: FactionId, n: number, spare: string[] =
 }
 
 // ---------- техника фракций ----------
-/** Что друзья продают в этом городе с репутацией «Свой». */
-export const techOf = (s: GameState, t: TownId): NamedId[] => keys(NAMED).filter((k) => { const f = NAMED[k].from; if (!f.startsWith('tech:')) return false; const who = f.slice(5) as FactionId; return FACTIONS[who].shop === t && s.rep[who] >= CFG.feud.tech && !s.found.includes(k); });
+/** Чья это техника. */
+export const makerOf = (id: NamedId) => NAMED[id].from.slice(5) as FactionId;
+/** Вся техника фракций, которая стоит в этом городе. Купить её можно с репутацией «Свой». */
+export const techAt = (s: GameState, t: TownId): NamedId[] => keys(NAMED).filter((k) => NAMED[k].from.startsWith('tech:') && FACTIONS[makerOf(k)].shop === t && !s.found.includes(k));
+/** Что из неё вам уже продадут. */
+export const techOf = (s: GameState, t: TownId): NamedId[] => techAt(s, t).filter((k) => s.rep[makerOf(k)] >= CFG.feud.tech);
 export function buyTech(s: GameState, t: TownId, id: NamedId): boolean {
   const N = NAMED[id], p = N.price ?? 0; if (!techOf(s, t).includes(id) || s.money < p || !keep(s, N.item, { named: id })) return false;
   s.money -= p; s.found.push(id); return true;

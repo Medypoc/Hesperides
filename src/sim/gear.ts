@@ -1,5 +1,5 @@
 /** Свойства вещей: приставки и окончания орудий, именные вещи и доработки. Всё, что делает одну находку непохожей на другую. */
-import { AFFIXES, CFG, NAMED, TUNES, WEAPONS, famOf, keys, type AffixId, type GunId, type NamedId, type TuneId, type Weapon } from './data';
+import { AFFIXES, CFG, NAMED, TUNES, WEAPONS, famOf, keys, stepOf, type AffixId, type GunId, type NamedId, type TuneId, type Weapon } from './data';
 import { ITEMS, type ItemId } from './trunk';
 import type { Rng } from './rng';
 
@@ -34,9 +34,9 @@ export function rollMods(gun: GunId, q: Quality, rng: Rng): Trim | undefined {
   const a = rng.pick(fit(gun, 'pre')), main = Object.keys(AFFIXES[a].fx)[0]; return { mods: [[a, r()], [rng.pick(fit(gun, 'suf').filter((k) => Object.keys(AFFIXES[k].fx)[0] !== main)), r()]] };
 }
 /** Бросает редкость орудия. Легендарное берётся из ещё не найденных именных и может оказаться другой моделью. Кончились именные: выпадет редкое. */
-export function rollArm(gun: GunId, rng: Rng, odds: Odds, found: NamedId[], flaw = 0): { id: ItemId; trim?: Trim } {
+export function rollArm(gun: GunId, rng: Rng, odds: Odds, found: NamedId[], flaw = 0, cap = 3): { id: ItemId; trim?: Trim } {
   let r = rng.next(), q = 0; while (q < 3 && (r -= odds[q]!) >= 0) q++;
-  if (q === 3) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && ITEMS[NAMED[k].item].kind === 'gun' && !found.includes(k)), own = left.filter((k) => famOf(NAMED[k].item as GunId) === famOf(gun)), k = left.length ? rng.pick(own.length ? own : left) : null; if (k) { found.push(k); return { id: NAMED[k].item, trim: { named: k } }; } q = 2; }
+  if (q === 3) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && ITEMS[NAMED[k].item].kind === 'gun' && stepOf(NAMED[k].item as GunId) <= cap && !found.includes(k)), own = left.filter((k) => famOf(NAMED[k].item as GunId) === famOf(gun)), k = left.length ? rng.pick(own.length ? own : left) : null; if (k) { found.push(k); return { id: NAMED[k].item, trim: { named: k } }; } q = 2; }
   const trim = !q && rng.chance(flaw) ? { mods: [[rng.pick(fit(gun, 'pre', true)), round(rng.next())]] as [AffixId, number][] } : rollMods(gun, q as Quality, rng); return trim ? { id: gun, trim } : { id: gun };
 }
 /** Свойство прибора. */

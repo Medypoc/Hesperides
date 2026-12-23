@@ -7,7 +7,7 @@ import { gunText, itemName, quality, trimText, weaponOf, type Trim } from '../si
 import { STASH, active, ammoMax, buildSpec, count, holds, newVehicle, perks, specOf, stock, tied, trophies, within, type Kit, type VehicleState } from '../sim/state';
 import { ITEMS, fits, qty, repack, spin, turns, used, type Item, type ItemId, type Size } from '../sim/trunk';
 import { buyRare, fillOrder, running } from '../sim/ledger';
-import { buyTech, techOf } from '../sim/echo';
+import { buyTech, makerOf, techAt } from '../sim/echo';
 import { art, grid, shade, type Held, type Mark } from './cells';
 import { esc } from './hud';
 import type { Focus, Podium } from '../render/podium';
@@ -94,7 +94,7 @@ export class Bay {
     if (to.startsWith('slot:')) {
       const slot = to.slice(5), n = +slot.split(':')[1]!; if (h.from === to) return this.h.render(); if (!this.suits(id, slot)) { g.note(ITEMS[id].kind === 'gun' ? 'Орудие ставится на крышу или на площадку кузова' : ITEMS[id].kind === 'gear' ? 'Приборы ставятся в розетки' : 'Это не ставится на машину', 'bad'); return done(); }
       if (h.from.startsWith('slot:')) return this.h.render();
-      if (h.from === 'guns') { ok = coin = E.buyArm(s, t, uid, n); if (!ok) g.note('Не хватает денег', 'bad'); }
+      if (h.from === 'guns') { ok = coin = E.buyArm(s, t, uid, n); if (!ok) g.note(this.shut(h.item) ?? 'Не хватает денег', 'bad'); }
       else { const lists = road ? [s.trunk, ...(g.loot ? [g.loot.items] : [])] : [s.trunk, s.stash], where = road ? 'trunk' : 'any', spare = h.from === 'loot' && g.loot ? { list: g.loot.items, size: g.loot.size } : undefined; if (ITEMS[id].kind === 'gun') ok = E.mountItem(s, n, uid, lists, where, spare); else { if (active(s).dash?.[n]) E.dropDash(s, n, where, undefined, spare); ok = E.setDash(s, uid, lists); } if (!ok) g.note(road ? 'Снятое не помещается в багажник' : 'Снятое некуда положить', 'bad'); }
       if (ok) { const now = this.inSlot(slot); this.sel = now ? { from: to, item: now } : null; g.refit(); } return done();
     }
@@ -104,7 +104,7 @@ export class Bay {
     }
     const a = this.grid(h.from), b = this.grid(to); if (!a || !b) return;
     if (h.from === to) ok = !!place && E.moveItem(a.list, b.list, b.size, uid, place);
-    else if (this.shop(h.from)) { ok = to === 'trunk' && both((p) => (h.from === 'guns' ? E.buyArm(s, t, uid, 'trunk', p) : E.buyItem(s, t, id, p))); coin = ok; if (!ok) g.note(s.money < E.askPrice(s, t, id, h.item.trim) ? 'Не хватает денег' : 'Не хватает места в багажнике', 'bad'); }
+    else if (this.shop(h.from)) { ok = to === 'trunk' && both((p) => (h.from === 'guns' ? E.buyArm(s, t, uid, 'trunk', p) : E.buyItem(s, t, id, p))); coin = ok; if (!ok) g.note(h.from === 'guns' && this.shut(h.item) ? this.shut(h.item)! : s.money < E.askPrice(s, t, id, h.item.trim) ? 'Не хватает денег' : 'Не хватает места в багажнике', 'bad'); }
     else if (to !== 'trunk' && tied(h.item)) g.note(h.item.quest ? 'Это нужно по заданию' : 'Чужой груз не продают и не выкладывают', 'bad');
     else if (this.shop(to)) { if (h.from === 'trunk') ok = coin = E.sellItem(s, t, uid); }
     else if (h.from === 'loot') { ok = both((p) => g.lootTake(uid, p)); if (!ok) g.note('Не помещается. Выложите лишнее или поверните предметы', 'bad'); }
@@ -181,10 +181,13 @@ export class Bay {
     return `<div class="yard">${this.left()}<section class="right"><div class="swap pages">${PAGES.map(([p, n]) => btn(`page:${p}`, p === 'stash' && this.h.g.state.stash.length ? `${n} (${this.h.g.state.stash.length})` : n, false, this.page === p ? 'on' : '')).join('')}</div>${this.page === 'work' ? '' : this.about()}<div class="shelf">${this[this.page](t)}</div></section></div>`;
   }
   private goods(t: TownId) { return this.fit(GOODS_SIZE, grid('goods', WARES, GOODS_SIZE, this.sel?.item.uid ?? null, this.ask(t))) + this.deals(t); }
-  private guns(t: TownId) { return this.fit(E.RACK, grid('guns', E.rack(this.h.g.state, t), E.RACK, this.sel?.item.uid ?? null, this.ask(t))) + `<p class="note">Завтра здесь будут другие орудия. ${CFG.arms.names.map((n, q) => `<b class="q${q}">${n.toLowerCase()}</b>`).join(', ')}: чем реже, тем больше у орудия хороших свойств. Перетащите его на крышу или площадку кузова.</p>`; }
+  private guns(t: TownId) { return this.fit(E.RACK, grid('guns', E.rack(this.h.g.state, t), E.RACK, this.sel?.item.uid ?? null, this.ask(t))) + `<p class="note">Завтра здесь будут другие орудия. ${CFG.arms.names.map((n, q) => `<b class="q${q}">${n.toLowerCase()}</b>`).join(', ')}: чем реже, тем больше у орудия хороших свойств. Редкие продают, когда у хозяев города ваша репутация не ниже ${CFG.arms.trust}. Перетащите его на крышу или площадку кузова.</p>`; }
   private stash() { return this.fit(STASH, grid('stash', this.h.g.state.stash, STASH, this.sel?.item.uid ?? null)) + '<p class="note">Склад общий для всех городов. В дороге до него не дотянуться.</p>'; }
   private fit([w, h]: Size, html: string) { return `<div class="fit" data-w="${w}" data-h="${h}">${html}</div>`; }
-  private ask(t: TownId) { const s = this.h.g.state; return (i: Item): Mark => { const p = E.askPrice(s, t, i.id, i.trim); return { price: `${p} $`, off: s.money < p }; }; }
+  private ask(t: TownId) { const s = this.h.g.state; return (i: Item): Mark => { const p = E.askPrice(s, t, i.id, i.trim), L = E.lock(s, t, i); return { price: `${p} $`, off: s.money < p, lock: L?.left }; }; }
+  /** Почему орудие не продадут: не хватает репутации у хозяина города. */
+  private shut(i: Item): string | null { const s = this.h.g.state, L = this.h.town ? E.lock(s, this.h.g.town, i) : null; return L && this.needs(L.who, L.need); }
+  private needs(who: FactionId, need: number) { const has = this.h.g.state.rep[who]; return `Продают только своим. ${FACTIONS[who].short}: репутация ${Math.floor(has)} из ${need}, не хватает ${Math.ceil(need - has)}`; }
   private parts() {
     const s = this.h.g.state, v = active(s), K = v.kind as OwnKind, w = this.shelf, chips = `<div class="chips">${SHELVES.map(([k, n]) => btn(`shelf:${k}`, n, false, w === k ? 'on' : '')).join('')}</div>`;
     const list: [string, string, number, boolean, boolean][] = w === 'kit' ? keys(KITS).map((k) => [k, KITS[k][0], E.kitCost(s, k), v.kit === k, false]) : E.partList(K, w).map((id) => [id, E.partDef(K, w, id).name, E.bodyPrice(s, w, id), v[w] === id, E.ownsBody(s, w, id)]);
@@ -200,7 +203,7 @@ export class Bay {
     const s = this.h.g.state, o = s.orders[t], r = s.rare[t], cards: string[] = [], news: string[] = [];
     for (const n of running(s)) { const N = NEWS[n.id]!; news.push(`<p>${esc(N.text)} <span>${TOWNS[N.town].name}, до дня ${n.until}: ${keys(N.shift).map((g) => `${GOODS[g].name.toLowerCase()} <b class="${N.shift[g]! > 0 ? 'good' : 'bad'}">${N.shift[g]! > 0 ? '+' : '−'}${Math.abs(Math.round(N.shift[g]! * 100))} %</b>`).join(', ')}</span></p>`); }
     if (o) { const n = Math.min(o.n, count(s, o.good)); cards.push(`<div class="card"><div class="pic">${art(o.good)}</div><div><small>Особый заказ, до дня ${o.until}</small><b>${GOODS[o.good].name}, ${o.n} шт.</b><p>В багажнике ${n} из ${o.n}</p></div>${btn('order', `Сдать за ${o.pay} $`, n < o.n, 'main')}</div>`); }
-    for (const id of techOf(s, t)) { const N = NAMED[id], f = N.from.slice(5) as FactionId; cards.push(`<div class="card named"><div class="pic">${art(N.item)}</div><div><small><i class="sw" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].short}: только для своих</small><b>${N.name}</b><p class="facts"><span class="good">${N.text}</span></p><p>${esc(N.story)}</p></div>${btn(`tech:${id}`, `Купить за ${N.price} $`, s.money < N.price!, 'main')}</div>`); }
+    for (const id of techAt(s, t)) { const N = NAMED[id], f = makerOf(id), shut = s.rep[f] < CFG.feud.tech; cards.push(`<div class="card named"><div class="pic">${art(N.item)}</div><div><small><i class="sw" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].short}: только для своих</small><b>${N.name}</b><p class="facts"><span class="good">${N.text}</span></p><p>${esc(N.story)}</p>${shut ? `<p class="bad">${this.needs(f, CFG.feud.tech)}</p>` : ''}</div>${btn(`tech:${id}`, `Купить за ${N.price} $`, shut || s.money < N.price!, 'main')}</div>`); }
     if (r) cards.push(`<div class="card named"><div class="pic">${art(r.id)}</div><div><small>Редкость дня</small><b>${itemName(r)}</b><p class="facts">${ITEMS[r.id].kind === 'gun' ? this.gunFacts(r.id as GunId, r.trim) : this.trims(r.trim)}</p></div>${btn('rare', `Купить за ${r.price} $`, s.money < r.price, 'main')}</div>`);
     return `${news.length ? `<div class="news">${news.join('')}</div>` : ''}${cards.length ? `<div class="deals">${cards.join('')}</div>` : ''}`;
   }
@@ -261,7 +264,7 @@ export class Bay {
     if (v[k as E.Slot] === id) return out; const p = k === 'kit' ? E.kitCost(s, id as Kit) : E.bodyPrice(s, k as E.Slot, id as E.PartId); if (s.money < p) out.push(`Не хватает ${p - s.money} $`); if (!E.partFits(s, { [k]: id })) out.push('Груз из багажника не поместится'); return out;
   }
   private whyItem(from: string, i: Item): string[] {
-    const s = this.h.g.state, out: string[] = []; if (this.shop(from)) { const p = E.askPrice(s, this.h.g.town, i.id, i.trim); if (s.money < p) out.push(`Не хватает ${p - s.money} $`); }
+    const s = this.h.g.state, out: string[] = []; if (this.shop(from)) { const p = E.askPrice(s, this.h.g.town, i.id, i.trim), no = this.shut(i); if (no) out.push(no); if (s.money < p) out.push(`Не хватает ${p - s.money} $`); }
     if (tied(i)) out.push(i.quest ? 'Нужно по заданию, продать нельзя' : 'Чужой груз, продать нельзя'); return out;
   }
   private itemText(i: Item): string {
@@ -279,14 +282,14 @@ export class Bay {
   private about(): string {
     const s = this.h.g.state, t = this.h.g.town, h = this.sel, v = active(s), wrap = (pic: string, name: string, facts: string, text: string, b: string[], tone = '') => `<div class="look"><div class="pic">${pic}</div><div class="say2"><b class="${tone}">${name}</b>${facts ? `<p class="facts">${facts}</p>` : ''}<p>${text}</p></div><div class="acts">${b.join('')}</div></div>`;
     if (h) {
-      const i = this.shop(h.from) ? h.item : this.grid(h.from)?.list.find((k) => k.uid === h.item.uid) ?? h.item, id = i.id, many = qty(i), d = ITEMS[id], b: string[] = [], ask = E.askPrice(s, t, id, i.trim), n = count(s, id), fixed = h.from.startsWith('slot:'), sp = specOf(s);
+      const i = this.shop(h.from) ? h.item : this.grid(h.from)?.list.find((k) => k.uid === h.item.uid) ?? h.item, id = i.id, many = qty(i), d = ITEMS[id], b: string[] = [], ask = E.askPrice(s, t, id, i.trim), no = this.shop(h.from) ? this.shut(i) : null, n = count(s, id), fixed = h.from.startsWith('slot:'), sp = specOf(s);
       if (fixed) { b.push(btn('put:trunk', 'Снять в багажник', false, 'main')); if (this.h.town) b.push(btn('put:stash', 'На склад')); }
       else {
-        if (d.kind === 'gun' && !tied(i)) for (let k = 0; k < sp.guns; k++) b.push(btn(`put:gun:${k}`, `${this.shop(h.from) ? `Купить за ${ask} $, ` : ''}${sp.guns > 1 ? (k ? 'на площадку' : 'на крышу') : 'на машину'}`, this.shop(h.from) && s.money < ask, k ? '' : 'main')); if (d.kind === 'gear') b.push(btn(`put:dash:${Math.min(E.DASH - 1, v.dash?.length ?? 0)}`, 'Поставить', false, 'main'));
-        if (this.shop(h.from)) b.push(btn('put:trunk', d.kind === 'gun' ? 'В багажник' : `Купить за ${ask} $`, s.money < ask, d.kind === 'gun' ? '' : 'main'), d.kind === 'good' ? btn('fill', 'Сколько влезет', s.money < ask) : '');
+        if (d.kind === 'gun' && !tied(i)) for (let k = 0; k < sp.guns; k++) b.push(btn(`put:gun:${k}`, `${this.shop(h.from) ? `Купить за ${ask} $, ` : ''}${sp.guns > 1 ? (k ? 'на площадку' : 'на крышу') : 'на машину'}`, !!no || (this.shop(h.from) && s.money < ask), k ? '' : 'main')); if (d.kind === 'gear') b.push(btn(`put:dash:${Math.min(E.DASH - 1, v.dash?.length ?? 0)}`, 'Поставить', false, 'main'));
+        if (this.shop(h.from)) b.push(btn('put:trunk', d.kind === 'gun' ? 'В багажник' : `Купить за ${ask} $`, !!no || s.money < ask, d.kind === 'gun' ? '' : 'main'), d.kind === 'good' ? btn('fill', 'Сколько влезет', s.money < ask) : '');
         else { const to = this.across(h.from); if (to && !(tied(i) && to !== 'trunk')) b.push(btn(`put:${to}`, to === 'goods' ? many > 1 ? `Продать ${many} за ${E.bidStack(s, t, i)} $` : `Продать за ${E.bidPrice(s, t, id, i.trim)} $` : to === 'stash' ? 'На склад' : to === 'loot' ? 'Выложить' : 'В багажник', false, d.kind === 'gun' || d.kind === 'gear' ? '' : 'main')); if (to === 'goods' && many > 1) b.push(btn('one', 'Одну')); if (to === 'goods' && n > many) b.push(btn('dump', `Все ${n}`)); if (many > 1) b.push(btn('split', 'Разделить')); if (turns(id) > 1) b.push(btn('turn', 'Повернуть')); }
       }
-      return wrap(art(id), `${itemName(i)}${many > 1 ? `, ${many} шт.` : ''}`, d.kind === 'gun' ? this.gunFacts(id as GunId, i.trim) : this.trims(i.trim), `${esc(this.itemText(i))}${this.prices(i).replace(/<\/?p>/g, ' ')}`, b, tint(i));
+      return wrap(art(id), `${itemName(i)}${many > 1 ? `, ${many} шт.` : ''}`, d.kind === 'gun' ? this.gunFacts(id as GunId, i.trim) : this.trims(i.trim), `${no ? `<span class="bad">${no}.</span> ` : ''}${esc(this.itemText(i))}${this.prices(i).replace(/<\/?p>/g, ' ')}`, b, tint(i));
     }
     if (this.pick) {
       const [k, id] = this.pick.split(':') as [string, string], bad = this.why(this.pick), red = bad.map((x) => `<span class="bad">${x}</span>`).join('');
