@@ -160,6 +160,7 @@ export class Vehicle {
 
   /** Читает результат шага физики. Возвращает силу удара, если машина во что-то врезалась. */
   sync(dt: number): number {
+    if (this.gone) return 0;
     this.prevPos = this.pos; this.prevRot = this.rot;
     this.pos = { ...this.body.translation() }; this.rot = { ...this.body.rotation() };
     this.lastVel = this.vel; if (this.rail) { this.vel = { x: (this.pos.x - this.prevPos.x) / dt, y: 0, z: (this.pos.z - this.prevPos.z) / dt }; return 0; } this.vel = { ...this.body.linvel() };
@@ -185,5 +186,7 @@ export class Vehicle {
     const nz = p.z / this.half[2], nx = p.x / this.half[0];
     return { t: t0, side: Math.abs(nx) > Math.abs(nz) ? 'side' : nz > 0 ? 'front' : 'rear', l };
   }
-  free() { this.world.removeVehicleController(this.ctrl); this.world.removeRigidBody(this.body); }
+  /** Убирает машину из физики. После этого обращаться к её телу нельзя: физика падает и больше не работает. Поэтому `dead` ставим здесь, а второй вызов ничего не делает. */
+  private gone = false;
+  free() { this.dead = true; if (this.gone) return; this.gone = true; this.world.removeVehicleController(this.ctrl); this.world.removeRigidBody(this.body); }
 }

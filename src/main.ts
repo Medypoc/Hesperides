@@ -62,8 +62,15 @@ async function boot() {
     setTimeout(() => { g.cross(t); view.move(); hud.unfold(); view.render(1, 0); last = performance.now(); acc = 0; dark.hidden = true; hudEl.hidden = false; }, 60);
   };
   let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false, still = 0;
+  /** Ошибка в кадре: вместо застывшей картинки говорим, что случилось, и предлагаем вернуться к последнему сохранению. */
+  const crash = (e: unknown) => {
+    halted = stopped = true; input.halt(); console.error(e); const dark = document.getElementById('dark')!, why = e instanceof Error ? `${e.message} ${(e.stack ?? '').split('\n').slice(1, 4).join(' ').replace(/\s+/g, ' ')}` : String(e);
+    dark.innerHTML = '<b>Игра остановилась из-за ошибки</b><span>Последнее сохранение цело, оно сделано не больше 15 секунд назад.</span><button class="btn main">Продолжить с сохранения</button><small></small>'; dark.querySelector('small')!.textContent = `Если это повторится, пришлите эту строку: ${why.slice(0, 260)}`; dark.querySelector('button')!.onclick = () => location.reload(); dark.hidden = false;
+  };
   const frame = (now: number) => {
-    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; advance(dt); if (!halted) requestAnimationFrame(frame);
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
+    try { advance(dt); } catch (e) { crash(e); }
+    if (!halted) requestAnimationFrame(frame);
   };
   function advance(dt: number) {
     if (g.leaving) return;

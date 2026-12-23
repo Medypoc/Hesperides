@@ -7,7 +7,7 @@ import { ROLE_NAME } from '../sim/gang';
 import { count, opened, stock, xpFor } from '../sim/state';
 import { LANDS, type LandId } from '../sim/lands';
 import { used } from '../sim/trunk';
-import { dist2 } from '../sim/math';
+import { dist2, wrap } from '../sim/math';
 import { Route, length } from '../sim/route';
 import { SKY_NAME } from '../sim/weather';
 import type { View } from '../render/view';
@@ -36,6 +36,7 @@ const CAR = '<path id="aA" d="M20 15 Q45 5 70 15 Q78 20 78 32 V102 Q78 116 66 11
 export class Hud {
   /** Зажат Tab: показать все таблички. */
   all = false; private route = new Route(); private way: { x: number; z: number }[] = []; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = '';
+  /** Куда смотрит сектор на мини-карте, догоняет камеру. */ private gaze = 0;
   private map!: HTMLCanvasElement; private charts: Partial<Record<LandId, [HTMLCanvasElement, HTMLCanvasElement]>> = {}; private U = (v: number) => ((v - this.g.terrain.x0) / this.g.terrain.size) * PX; private V = (v: number) => ((v - this.g.terrain.z0) / this.g.terrain.size) * PX; /** Бумажная карта для большого экрана: рельеф, вода и дороги, ничего лишнего. */ private chart!: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); /** Кого и до какой секунды держим под прицелом, и кто сейчас не за холмом. */ private aimed = { id: -1, t: 0 }; private clear = new Map<number, boolean>(); private peek = 0; private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
   /** Сглаженная высота подписи над машиной, когда её последний раз было видно, и где подпись стоит на экране. */ private rest = new Map<number, { y: number; saw: number }>(); private spot = new WeakMap<HTMLElement, { x: number; y: number }>();
   constructor(private g: Game, private view: View) {
@@ -86,7 +87,7 @@ export class Hud {
   }
   /** Рисует карту: малую вокруг машины или большую целиком. */
   draw(cv: HTMLCanvasElement, span: number) {
-    const x = cv.getContext('2d')!, W = cv.width, g = this.g, p = g.player.pos, T = g.terrain, full = !span, cx = full ? T.cx : p.x, cz = full ? T.cz : p.z, k = W / (span || T.size), X = (v: number) => (v - cx) * k + W / 2, Z = (v: number) => (v - cz) * k + W / 2;
+    const x = cv.getContext('2d')!, W = cv.width, g = this.g, full = !span, p = full ? g.player.pos : this.view.at(g.player), T = g.terrain, cx = full ? T.cx : p.x, cz = full ? T.cz : p.z, k = W / (span || T.size), X = (v: number) => (v - cx) * k + W / 2, Z = (v: number) => (v - cz) * k + W / 2;
     x.fillStyle = T.lay.sea && p.x < 0 ? '#2f5b5f' : '#4a3a30'; x.fillRect(0, 0, W, W); x.imageSmoothingEnabled = true; x.drawImage(full ? this.chart : this.map, X(T.x0), Z(T.z0), T.size * k, T.size * k); if (full) x.drawImage(this.shroud(W), 0, 0);
     const edge = (a: { x: number; z: number }) => { let u = X(a.x), v = Z(a.z); const m = full ? 8 : 12, out = u < m || v < m || u > W - m || v > W - m; if (out) { const dx = u - W / 2, dy = v - W / 2, s = (W / 2 - m) / Math.max(Math.abs(dx), Math.abs(dy)); u = W / 2 + dx * s; v = W / 2 + dy * s; } return [u, v, out] as const; };
     const dot = (a: { x: number; z: number }, c: string, r: number) => { const [u, v] = edge(a); x.beginPath(); x.arc(u, v, r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
@@ -123,7 +124,7 @@ export class Hud {
       const near = (a: { x: number; z: number }) => { const [u, v, out] = edge(a); return out || Math.hypot(u - W / 2, v - W / 2) > W / 2 - 8 ? null : ([u, v] as const); };
       // Куда смотрит камера: светлый сектор под дорогой и метками. В виде сверху его нет.
       const eye = this.view.eye(); if (eye.half < 3) {
-        const a = Math.PI / 2 - eye.yaw, r = W / 2, glow = x.createRadialGradient(r, r, 10, r, r, r); glow.addColorStop(0, 'rgba(255,255,255,.62)'); glow.addColorStop(1, 'rgba(255,255,255,.26)');
+        const a = Math.PI / 2 - this.gaze, r = W / 2, glow = x.createRadialGradient(r, r, 10, r, r, r); glow.addColorStop(0, 'rgba(255,255,255,.62)'); glow.addColorStop(1, 'rgba(255,255,255,.26)');
         x.beginPath(); x.moveTo(r, r); x.arc(r, r, r, a - eye.half, a + eye.half); x.closePath(); x.fillStyle = glow; x.fill(); x.lineWidth = 1.5; x.strokeStyle = 'rgba(255,255,255,.5)'; x.stroke();
       }
       trail(5);
@@ -186,6 +187,8 @@ export class Hud {
     // В виде от третьего лица отдельная метка показывает, куда уже довернулась башня.
     const R = Math.max(12, dist2(g.aim, pl.pos)), yaw = pl.yaw + pl.turret, gp = this.view.project({ x: pl.pos.x + Math.sin(yaw) * R, y: g.aim.y, z: pl.pos.z + Math.cos(yaw) * R }); this.barrel.hidden = !this.view.chase || !gp.on || off < 0.03; this.barrel.style.transform = `translate(${gp.x}px,${gp.y}px)`;
     this.lead.hidden = !aimed; if (aimed) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? 'mg'].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
+    // Мини-карту рисуем каждый кадр: реже указатель взгляда и дорога под машиной дёргаются.
+    const eye = this.view.eye().yaw; this.gaze += wrap(eye - this.gaze) * (1 - Math.exp(-dt * 14)); this.draw($<HTMLCanvasElement>('mini'), 340);
     this.boss(mx, my); if ((this.slow -= dt) > 0) return; this.slow = 0.08; this.panel();
   }
 
@@ -224,7 +227,7 @@ export class Hud {
     // Срочная доставка держит табличку на виду: там идёт время.
     const rush = s.contracts.some((c) => c.type === 'express' && !c.lost); this.tag('tJobs', rush ? 'rush' : html, rush); if (!html) $('tJobs').classList.remove('on');
     const t = g.near; this.set('prompt', g.fixing !== null ? `<i class="fix" style="--k:${(1 - g.fixing / CFG.fix.sec).toFixed(2)}"></i>Чиним машину, не двигайтесь: ${Math.ceil(g.fixing)} с` : g.stuck > 3 ? '<kbd>E</kbd> Застряли: вытащить машину лебёдкой' : g.captive ? `<kbd>E</kbd> ${esc(g.captive.v.spec.name)} сдаётся: поговорить` : t && t.use ? `<kbd>E</kbd> ${esc(t.label)}` : g.atTown ? `<kbd>E</kbd> Въехать в ${esc(TOWNS[g.atTown].name)}` : v.fuel <= 0 ? 'Топливо кончилось' : v.hp < sp.hp * 0.35 && parts ? `<kbd>R</kbd> Остановитесь и почините машину: одна запчасть, ${CFG.fix.sec} секунды` : '');
-    this.hints(); this.draw($<HTMLCanvasElement>('mini'), 340);
+    this.hints();
   }
   /** Подсказки появляются по одному разу и только к месту. */
   private hints() {

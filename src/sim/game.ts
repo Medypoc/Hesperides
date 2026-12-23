@@ -370,6 +370,7 @@ export class Game {
     // Ускоритель не тратят впустую: на тормозе и на пустом баке он молчит.
     if (c.device && !(v.gadget === 'boost' && (c.throttle < 0 || c.handbrake || !powered))) this.field.use(p);
     for (const n of this.npcs) {
+      if (n.v.dead) continue;
       const k = n.brain.giant ? this.giants.think(n) : think(this, n.v, n.brain, DT);
       n.v.drive(k, DT, this.terrain, true);
       const o = n.v.aimAt(k.fire || n.v.state.guns.length ? k.aim : n.v.toWorld({ x: 0, y: 0, z: 9 }), DT);
@@ -378,7 +379,8 @@ export class Game {
     }
     this.giants.step(); this.brittle.step();
     this.world.step();
-    for (const w of [p, ...this.npcs.map((n) => n.v)]) this.impact(w, w.sync(DT));
+    // Удар одной машины может уничтожить другую из этого же списка: ворота, турель, громадину.
+    for (const w of [p, ...this.npcs.map((n) => n.v)]) if (!w.dead) this.impact(w, w.sync(DT));
     for (const w of this.vehicles()) this.smoulder(w);
     this.moveShots(); this.stepMines(); this.field.step();
     if (this.prologue.on) this.prologue.step(c, DT); else if (this.bandits) { this.traffic.step(DT); this.director.step(DT); this.forts.step(); this.camps.step(); this.rivals.step(DT); }
@@ -498,9 +500,10 @@ export class Game {
       b.prev = b.pos; b.pos = to; return (b.left -= DT) > 0;
     });
   }
+  /** Попадание. Детали бьются только у машин: у ворот, турелей и громадин их нет. */
   wound(v: Vehicle, power: number, side: Side, l: V3, partMul: number, by: Vehicle | null, pos: V3, cause: 'shot' | 'mine' | 'crash' = 'shot') {
     if (v.dead) return;
-    const raw = damage(power, v.spec.armor), dmg = v.segs ? this.giants.hit(v, raw, l, by, pos) : raw, part = v.segs ? null : hitPart(side, l.x, l.y, l.z, v.half, this.rng);
+    const raw = damage(power, v.spec.armor), dmg = v.segs ? this.giants.hit(v, raw, l, by, pos) : raw, part = v.segs || v.rail ? null : hitPart(side, l.x, l.y, l.z, v.half, this.rng);
     if (!v.segs) v.state.hp -= dmg;
     let broke: string | undefined;
     if (part) {

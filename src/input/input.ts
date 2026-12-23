@@ -38,6 +38,8 @@ export class Input {
   }
   /** Захват дёргает курсор: короткое время не считаем это поворотом. */
   private settle() { this.hush = performance.now() + 200; this.turnX = this.turnY = 0; }
+  /** Игра встала: курсор отпускаем, даже если захват ещё только обещан. */
+  halt() { this.unlock(); document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) document.exitPointerLock(); }); }
   unlock() { this.asked = this.later = false; if (document.pointerLockElement) document.exitPointerLock(); }
   /** Поворот взгляда в радианах, накопленный с прошлого кадра. Без захвата курсора взгляд привязан к его месту в окне: курсор стоит, и башня стоит. */
   turn(dt: number): { yaw: number; pitch: number } {
