@@ -82,8 +82,8 @@ export class Game {
     this.rng = new Rng(seed);
     this.terrain = new Terrain(state.seed, landAt(state.pos.x, state.pos.z)); this.world = this.newWorld();
     this.buildStatics();
-    // Нагорье в 1.14 стало вдвое меньше: машину из старого сохранения ставим на ближайшую дорогу.
-    if (state.lands < 2) { if (this.terrain.land === 'high') { let best = 1e9; const c = { ...state.pos }; for (const r of this.terrain.roads) for (let i = 4; i < r.pts.length - 4; i++) { const p = r.pts[i]!, q = r.pts[i + 1]!, d = dist2(p, c); if (d < best) { best = d; state.pos = { x: p.x, z: p.z, yaw: Math.atan2(q.x - p.x, q.z - p.z) }; } } } state.lands = 2; }
+    // Нагорье меняло размер: машину из старого сохранения ставим на ближайшую дорогу.
+    if (state.lands < 3) { if (this.terrain.land === 'high') { let best = 1e9; const c = { ...state.pos }; for (const r of this.terrain.roads) for (let i = 4; i < r.pts.length - 4; i++) { const p = r.pts[i]!, q = r.pts[i + 1]!, d = dist2(p, c); if (d < best) { best = d; state.pos = { x: p.x, z: p.z, yaw: Math.atan2(q.x - p.x, q.z - p.z) }; } } } state.lands = 3; }
     this.player = this.makePlayer(state.pos.x, state.pos.z, state.pos.yaw);
     this.weather = new Weather(this); this.director = new Director(this); this.quests = new Quests(this); this.traffic = new Traffic(this);
     this.furnish(); this.refit(); this.refreshOffers(); if (state.intro === 0) this.prologue.begin();

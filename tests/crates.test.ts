@@ -34,10 +34,13 @@ describe('ящики', () => {
 
 describe('нагорье уменьшили', () => {
   it('старое сохранение попадает на дорогу, груз и метка сдвигаются', () => {
-    const old = newGame(1921) as Partial<GameState>; delete old.lands; delete old.boxes; Object.assign(old, { pos: { x: 11400, z: 1900, yaw: 0 }, track: 'm:7000:-1200', pile: { x: 8000, z: 1000, hours: 9, items: [] } });
-    const s = loadGame(JSON.parse(JSON.stringify(old)))!; expect(s.track).toBe('m:8000:-600'); expect([s.pile!.x, s.pile!.z]).toEqual([8500, 500]);
-    const g = new Game(RAPIER, s, 5); expect(g.terrain.land).toBe('high'); expect(g.terrain.nearestRoad(s.pos.x, s.pos.z)!.d).toBeLessThan(3); expect(s.lands).toBe(2);
-    const again = loadGame(JSON.parse(JSON.stringify(s)))!; expect(again.track).toBe('m:8000:-600'); expect(again.pos.x).toBeCloseTo(s.pos.x);
+    const old = newGame(1921) as Partial<GameState>; delete old.lands; delete old.boxes; Object.assign(old, { pos: { x: 11100, z: 1400, yaw: 0 }, track: 'm:7600:-1400', pile: { x: 8300, z: 1400, hours: 9, items: [] } });
+    const s = loadGame(JSON.parse(JSON.stringify(old)))!; expect(s.track).toBe('m:8000:-1000'); expect([s.pile!.x, s.pile!.z].map(Math.round)).toEqual([8500, 1000]);
+    const g = new Game(RAPIER, s, 5); expect(g.terrain.land).toBe('high'); expect(g.terrain.nearestRoad(s.pos.x, s.pos.z)!.d).toBeLessThan(3); expect(s.lands).toBe(3);
+    const again = loadGame(JSON.parse(JSON.stringify(s)))!; expect(again.track).toBe('m:8000:-1000'); expect(again.pos.x).toBeCloseTo(s.pos.x);
+  });
+  it('сохранение из 1.14, где нагорье было ещё меньше, растягивается', () => {
+    const s = loadGame(JSON.parse(JSON.stringify({ ...newGame(1921), lands: 2, pos: { x: 9700, z: 700, yaw: 0 }, track: 'm:8300:-700' })))!; expect(s.track).toBe('m:8000:-1000'); expect(s.pos).toMatchObject({ x: 10000, z: 1000 });
   });
   it('на побережье сохранение не меняется', () => { const old = newGame(1921) as Partial<GameState>; delete old.lands; const s = loadGame(JSON.parse(JSON.stringify(old)))!; expect(s.pos).toEqual(newGame(1921).pos); });
 });

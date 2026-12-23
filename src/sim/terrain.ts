@@ -156,7 +156,7 @@ export class Terrain {
     const flat = spline(ctrl, step);
     let ys = flat.map((p) => this.height(p.x, p.z)); if (id === 'dirt') ys[ys.length - 1] = this.nearestRoad(flat.at(-1)!.x, flat.at(-1)!.z)?.y ?? ys.at(-1)!;
     // К тоннелю дорога поднимается полого: последние двести метров прорезают гору, а не лезут на неё.
-    for (const back of [false, true]) if (id !== 'dirt' && this.gates.some((g) => dist2(g, flat.at(back ? -1 : 0)!) < 60)) { const n = ys.length, at = (k: number) => (back ? n - 1 - k : k), y0 = ys[at(56)]!; for (let k = 0; k < 56; k++) ys[at(k)] = y0 + clamp(ys[at(k)]! - y0, -(56 - k) * step * 0.13, (56 - k) * step * 0.13); }
+    for (const back of [false, true]) if (id !== 'dirt' && this.gates.some((g) => dist2(g, flat.at(back ? -1 : 0)!) < 60)) { const n = ys.length, lift = step * (this.land === 'high' ? 0.09 : 0.13), at = (k: number) => (back ? n - 1 - k : k), y0 = ys[at(56)]!; for (let k = 0; k < 56; k++) ys[at(k)] = y0 + clamp(ys[at(k)]! - y0, -(56 - k) * lift, (56 - k) * lift); }
     for (let pass = 0; pass < 130; pass++) ys = ys.map((y, i) => (i === 0 || i === ys.length - 1 ? y : (ys[i - 1]! + y + ys[i + 1]!) / 3));
     // Слишком крутой подъём растягиваем на соседние точки. Концы стоят на месте.
     const steep = step * (id !== 'dirt' ? 0.27 : this.land === 'high' ? 0.18 : 0.23); for (let pass = 0; pass < 60; pass++) for (let i = 1; i < ys.length - 2; i++) { const d = ys[i + 1]! - ys[i]!, over = Math.abs(d) - steep; if (over > 0) { const k = (over / 2) * Math.sign(d); ys[i]! += k; ys[i + 1]! -= k; } }
@@ -281,7 +281,7 @@ export class Terrain {
     const reach = this.half - 20, dry = this.land === 'high'; for (let n = 0, all = Math.round(30000 * (this.size / 3072) ** 2); n < all; n++) {
       const x = this.cx + rng.range(-reach, reach), z = this.cz + rng.range(-reach, reach), d = x - this.shore(z);
       if (d < 45) continue;
-      const south = dry ? smooth(-220, 420, z) : 0, g = this.noise(x / 85 + 9, z / 85 + 3), coast = 1 - smooth(150, 420, d), wet = this.riverDist(x, z) < 42 ? 0.18 : 0;
+      const south = dry ? smooth(-310, 600, z) : 0, g = this.noise(x / 85 + 9, z / 85 + 3), coast = 1 - smooth(150, 420, d), wet = this.riverDist(x, z) < 42 ? 0.18 : 0;
       if (solid.has(tile(x, z))) continue;
       // Голые гребни: на крутом склоне остаются только камни.
       const y = this.height(x, z), steep = this.steep(x, z); if (steep > 0.55 || y > 52) { if (rng.chance(0.12) && this.clear(x, z, 8)) this.add('rock', x, z, rng.range(0, 6.28), rng.range(0.8, 2.6), 1, rng.next()); continue; }
@@ -308,7 +308,7 @@ export class Terrain {
     const room = (x: number, z: number, gap: number) => { for (const a of [-8, 0, 8]) for (const b of [-8, 0, 8]) if (seen.get(key(x + a, z + b))?.some((q) => Math.hypot(q.x - x, q.z - z) < gap)) return false; return true; }, keep = (x: number, z: number) => { const k = key(x, z), l = seen.get(k); if (l) l.push({ x, z }); else seen.set(k, [{ x, z }]); };
     for (const p of this.props) if (p.r > 0.9) keep(p.x, p.z);
     this.roads.forEach((r, n) => { if (r.id === 'dirt') return; for (let i = 12; i < r.pts.length - 12; i += 2) {
-      const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), wood = this.noise(i / 34 + n * 17.3, 5.5), south = dry ? smooth(-220, 420, p.z) : 1; if (wood < (dry ? 0.02 - south * 0.12 : -0.1)) continue;
+      const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), wood = this.noise(i / 34 + n * 17.3, 5.5), south = dry ? smooth(-310, 600, p.z) : 1; if (wood < (dry ? 0.02 - south * 0.12 : -0.1)) continue;
       const bare = dry && !rng.chance(south), firs = 0.75 - smooth(150, 700, p.x - this.shore(p.z)) * 0.5;
       for (const side of [-1, 1]) for (let row = 0; row < (dry ? 3 : 4); row++) {
         if (rng.chance(dry ? 0.5 + row * 0.08 : 0.22 + row * 0.08)) continue;
@@ -357,7 +357,7 @@ export class Terrain {
     };
     const rough = (x: number, z: number) => { let lo = 1e9, hi = -1e9; for (let k = 0; k < 25; k++) { const r = k ? [12, 24, 36][k % 3]! : 0, y = this.height(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo; };
     const ways = new Map<Base, number[][]>(); if (this.land === 'home') { const first: Base = { ...CAMP, yaw: 0, kind: 'den' }; const mid = big[1]!.pts[(big[1]!.pts.length * 0.55) | 0]!; ways.set(first, way(first) ?? [[CAMP.x, CAMP.z + 8], [mid.x, mid.z]]); this.bases.push(first); }
-    for (const r of big) for (let i = 45; i < r.pts.length - 45; i += 16) {
+    for (const r of big) for (let i = 45; i < r.pts.length - 45; i += this.land === 'home' ? 16 : 34) {
       let best = 11, spot: Base | null = null, lane: number[][] | null = null; const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z);
       for (let n = 0; n < 16; n++) {
         const off = (n % 2 ? 1 : -1) * rng.range(125, 205), x = p.x + Math.cos(yaw) * off, z = p.z - Math.sin(yaw) * off;
