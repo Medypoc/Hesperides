@@ -1,6 +1,7 @@
 /** Предметы мира. Каждый вид рисуется россыпью: рядом подробно, вдали проще или никак. */
 import * as THREE from 'three';
 import { Builder, flat, leafy } from './build';
+import { DESERT, DESERT_FAR } from './desert';
 import { HOUSES } from './houses';
 import { C } from './palette';
 import { WOODS, WOODS_FAR } from './woods';
@@ -8,7 +9,7 @@ import { type Prop, type PropKind, type Terrain } from '../sim/terrain';
 import { Scatter, type Style } from './scatter';
 
 const make: Partial<Record<PropKind, () => Builder>> = {
-  ...WOODS, ...HOUSES,
+  ...WOODS, ...DESERT, ...HOUSES,
   pine: () => new Builder().cyl(0.22, 0.34, 2, 0, 1, 0, 0x5d4636, 5).cone(1.9, 3, 0, 3, 0, 0x2f5a50, 6).cone(1.4, 2.6, 0.1, 4.9, 0, 0x376658, 6, 0, 0.5).cone(0.8, 2, 0, 6.6, 0, 0x437565, 6),
   tree: () => new Builder().cyl(0.2, 0.36, 2.6, 0, 1.3, 0, 0x65503c, 5).ball(1.9, 0, 3.8, 0, 0x8d8a3c, 1, 0.8, 1).ball(1.3, 1, 4.6, 0.5, 0xa39a45, 1, 0.8, 1).ball(1.1, -0.9, 4.4, -0.5, 0x7b7c38),
   bush: () => new Builder().ball(0.7, 0, 0.35, 0, 0x6f7a45, 1.2, 0.7, 1).ball(0.45, 0.6, 0.3, 0.3, 0x82874a, 1, 0.8, 1),
@@ -71,13 +72,13 @@ const make: Partial<Record<PropKind, () => Builder>> = {
   palisade: () => { const b = new Builder(), r = (i: number) => { const s = Math.sin(i * 77.7) * 43758.5; return s - Math.floor(s); }; for (let i = 0; i < 8; i++) b.box(0.86, 2.5 + r(i) * 1.1, 0.14, (i - 3.5) * 0.84, 1.2 + r(i) * 0.4, r(i + 9) * 0.16, [0x6a4a36, 0x8a5a42, 0x5a5550, 0x6f7a5c][Math.floor(r(i + 20) * 4)]!, 0, 0, (r(i + 30) - 0.5) * 0.16); return b.box(7, 0.18, 0.14, 0, 0.9, -0.16, C.wood).box(7, 0.18, 0.14, 0, 2, -0.16, C.wood).cone(0.1, 1.2, -2, 2.6, 0.6, C.bone, 4, 0.9).cone(0.1, 1.2, 1.4, 2.4, 0.6, C.bone, 4, 0.9).cyl(0.5, 0.5, 0.3, 2.6, 0.5, 0.35, C.tyre, 8, Math.PI / 2); },
   lookout: () => { const b = new Builder(); for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) b.cyl(0.13, 0.17, 7.4, x * 1.15, 3.5, z * 1.15, 0x5d4636, 4, -z * 0.06, 0, x * 0.06); return b.box(3.2, 0.2, 3.2, 0, 6.2, 0, C.wood).box(3.2, 0.9, 0.12, 0, 6.8, 1.55, 0x8a5a42).box(3.2, 0.9, 0.12, 0, 6.8, -1.55, 0x6a4a36).box(0.12, 0.9, 3.2, 1.55, 6.8, 0, 0x5a5550).box(3.8, 0.16, 3.8, 0, 8.8, 0, 0x7c4632, 0.1, 0, 0.06).cyl(0.07, 0.07, 2.6, 1.4, 7.6, 1.4, C.wood, 4).cyl(0.07, 0.07, 2.6, -1.4, 7.6, -1.4, C.wood, 4).box(0.14, 0.14, 3, 0, 2.6, 1.3, C.wood, 0.8).box(0.05, 0.9, 1.5, 1.5, 9.8, 0.7, 0xb3402a).cyl(0.05, 0.05, 2, 1.5, 9.5, 0, C.wood, 4); },
 };
-const LEAFY = new Set<PropKind>(['fir', 'oak', 'pine', 'tree']);
-const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring', 'campfire', 'stump']);
+const LEAFY = new Set<PropKind>(['fir', 'oak', 'pine', 'tree', 'acacia', 'baobab', 'palm']);
+const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring', 'campfire', 'stump', 'pear', 'barrelcactus', 'agave', 'straw', 'drybush', 'skull']);
 /** Мелочь вдали не разглядеть: дальше этих расстояний её нет. */
-const RANGE: Partial<Record<PropKind, number>> = { bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, barrels: 260, crates: 280, cross: 220, bones: 160, sign: 260, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520, stump: 200, log: 300, campfire: 170, cairn: 330, boat: 300, cargo: 420, cannon: 260, trolley: 300, topiary: 260, hedge: 420, traction: 380 };
+const RANGE: Partial<Record<PropKind, number>> = { pear: 230, barrelcactus: 170, agave: 190, straw: 130, drybush: 170, skull: 220, termite: 420, bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, barrels: 260, crates: 280, cross: 220, bones: 160, sign: 260, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520, stump: 200, log: 300, campfire: 170, cairn: 330, boat: 300, cargo: 420, cannon: 260, trolley: 300, topiary: 260, hedge: 420, traction: 380 };
 /** Издалека дерево это ствол и два объёма. */
 const FAR: Partial<Record<PropKind, () => Builder>> = {
-  ...WOODS_FAR,
+  ...WOODS_FAR, ...DESERT_FAR,
   pine: () => new Builder().cone(1.9, 4.6, 0, 3.4, 0, 0x2f5a50, 4).cone(1.2, 3.4, 0, 6, 0, 0x3c6e5e, 4),
   tree: () => new Builder().cyl(0.24, 0.3, 2.6, 0, 1.3, 0, 0x65503c, 3).cone(1.9, 2, 0, 5, 0, 0x99924a, 5).cone(1.9, 1.6, 0, 3.3, 0, 0x86833c, 5, Math.PI),
   rock: () => new Builder().cone(1.5, 1.7, 0, 0.6, 0, 0x7a807b, 5),
@@ -91,7 +92,7 @@ export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; hi
       const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Посевы двух видов, дома чуть отличаются краской.
-      if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else if (kind === 'terrace') c.setHSL([0.04, 0.08, 0.02, 0.1][Math.floor(p.tint * 3.99)]!, 0.3, 0.72 + (p.tint * 7 % 1) * 0.2); else if (kind === 'falsefront') c.setHSL([0.09, 0.03, 0.12, 0.45][Math.floor(p.tint * 3.99)]!, 0.28, 0.8); else if (kind === 'villa') c.setHSL([0.12, 0.55, 0.02, 0.14][Math.floor(p.tint * 3.99)]!, 0.35, 0.92); else if (kind === 'fir' || kind === 'oak') c.setHSL(0.12 + p.tint * 0.12, 0.16, 0.66 + (p.tint * 5 % 1) * 0.3); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
+      if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else if (kind === 'terrace') c.setHSL([0.04, 0.08, 0.02, 0.1][Math.floor(p.tint * 3.99)]!, 0.3, 0.72 + (p.tint * 7 % 1) * 0.2); else if (kind === 'falsefront') c.setHSL([0.09, 0.03, 0.12, 0.45][Math.floor(p.tint * 3.99)]!, 0.28, 0.8); else if (kind === 'villa') c.setHSL([0.12, 0.55, 0.02, 0.14][Math.floor(p.tint * 3.99)]!, 0.35, 0.92); else if (kind === 'fir' || kind === 'oak') c.setHSL(0.12 + p.tint * 0.12, 0.16, 0.66 + (p.tint * 5 % 1) * 0.3); else if (kind === 'rock' && t.land === 'high') c.setRGB(1.5, 0.8, 0.5).multiplyScalar(0.7 + p.tint * 0.3); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);
     }, style); out.push(one); by.set(kind, one);
   }
   // Телеграфные провода между столбами.

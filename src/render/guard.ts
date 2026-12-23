@@ -11,7 +11,7 @@ function torso(): THREE.Mesh {
   for (let i = 0; i < 5; i++) b.cyl(0.22, 0.34, 7.4, (i - 2) * 1.5, 5, 2.62, ROOT, 5, 0.06, 0, (i - 2) * 0.09); for (const s of [-1, 1]) b.ball(1.9, s * 5, 8.4, 0, ROCK, 1, 0.9, 1).box(1.3, 0.9, 6, s * 3, 3.4, 0.2, BRONZE);
   // Голова низко посажена, на темени растут сосны.
   b.box(3.6, 3.2, 3.6, 0, 11.6, 1.6, ROCK).box(4.1, 0.9, 4, 0, 13.3, 1.5, MOSSY).box(3, 0.5, 0.4, 0, 12.6, 3.5, DARK).cyl(1, 1, 0.4, 0, 11.7, 3.45, BRONZE, 9, Math.PI / 2);
-  for (const [x, z, h] of [[-3, -1, 3.4], [2.8, -1.6, 2.6], [0.4, -2.2, 4]] as const) b.cyl(0.16, 0.24, h, x, 10 + h / 2, z, ROOT, 5).cone(1.1, h * 0.8, x, 10.6 + h * 0.8, z, 0x43563a, 6); return b.mesh();
+  for (const [x, z, h] of [[-3, -1, 3.4], [2.8, -1.6, 2.6], [0.4, -2.2, 4]] as const) b.cyl(0.16, 0.24, h, x, 10 + h / 2, z, ROOT, 5).cone(1.1, h * 0.8, x, 10.6 + h * 0.8, z, 0x8f8038, 6); return b.mesh();
 }
 const leg = () => new Builder().box(2.3, 6.8, 2.6, 0, -3.2, 0.2, ROCK, -0.12).ball(1.5, 0, -6.6, 0.7, BRONZE).box(1.9, 6, 2.1, 0, -9.4, 0.3, DARK, 0.1).box(3.4, 1.4, 4.4, 0, -12.4, 0.8, ROCK).cyl(0.2, 0.3, 12, 1.1, -6, -0.6, ROOT, 5).mesh();
 const arm = () => new Builder().box(1.9, 6.4, 2, 0, -3, 0, ROCK).ball(1.2, 0, -6.3, 0, BRONZE).box(1.7, 6.6, 1.9, 0, -9.4, 0.5, DARK, -0.12).box(2.6, 1.8, 2.6, 0, -13.2, 0.9, ROCK).mesh();

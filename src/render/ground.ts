@@ -11,7 +11,7 @@ import { Scatter } from './scatter';
 const hex = (h: number) => new THREE.Color(h);
 const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAIN2 = hex(0xc9ad62), SAND = hex(0xcfc09a), MUD = hex(0x6a5238), ROCK = hex(0x7f8589), SNOW = hex(0xc9d2d4), DEEP = hex(0x4c6a69), BURNT = hex(0x5b4b40), BANK = hex(0x7f9150), SOIL = hex(0x7a5c3e);
 /** Нагорье: на севере красная глина и охра, на юге тёмная хвоя. */
-const CLAY = hex(0xa5583a), CLAY2 = hex(0xb96b43), OCHRE = hex(0xc08a50), MOSS = hex(0x5f7a4c), MOSS2 = hex(0x728a55), CLIFF = hex(0x8a5040);
+const CLAY = hex(0xa5583a), CLAY2 = hex(0xb96b43), OCHRE = hex(0xc08a50), DRY = hex(0xc0a058), DRY2 = hex(0xab8d48), CLIFF = hex(0x8a5040);
 
 /** Земля в городах: брусчатка порта, пыль и нефть промысла, серый щебень форта, красная глина, стриженый газон. */
 const STREET: Record<TownId, [THREE.Color, THREE.Color]> = { port: [hex(0x8d8b84), hex(0x7d7c78)], wells: [hex(0xa88a5c), hex(0x6f5a42)], crown: [hex(0xaaa796), hex(0x9a988a)], copper: [hex(0xa64f32), hex(0x7c4334)], evergreen: [hex(0x6f9c52), hex(0x7aa85a)] };
@@ -20,7 +20,7 @@ const OLD = { x: LANDS.high.x + LANDS.high.scenery.tree!.x, z: LANDS.high.z + LA
 export function groundColor(t: Terrain, x: number, z: number, slope: number, out: THREE.Color): THREE.Color {
   const h = t.height(x, z), d = x - t.shore(z), n = t.noise(x / 17, z / 17), m = t.noise(x / 70, z / 70);
   const high = t.land === 'high';
-  if (high) out.copy(n > 0 ? CLAY : CLAY2).lerp(OCHRE, smooth(-0.1, 0.8, m) * 0.6).lerp(n > 0.1 ? MOSS : MOSS2, smooth(-350, 750, z + m * 420)); else out.copy(n > 0 ? COAST : COAST2).lerp(n > 0.1 ? PLAIN : PLAIN2, smooth(180, 1100, d + m * 160));
+  if (high) out.copy(n > 0 ? CLAY : CLAY2).lerp(OCHRE, smooth(-0.1, 0.8, m) * 0.6).lerp(n > 0.1 ? DRY : DRY2, smooth(-220, 420, z + m * 260)); else out.copy(n > 0 ? COAST : COAST2).lerp(n > 0.1 ? PLAIN : PLAIN2, smooth(180, 1100, d + m * 160));
   out.multiplyScalar(0.95 + m * 0.09);
   if (d < 52) out.lerp(SAND, smooth(52, 26, d));
   if (h < 0) out.lerp(DEEP, smooth(0, -3, h));
@@ -115,7 +115,7 @@ function riverMesh(t: Terrain): THREE.Mesh {
 /** Мелкая трава: без неё на ровном поле не чувствуется скорость. */
 function tufts(t: Terrain, root: THREE.Group): Scatter {
   const rng = new Rng(77), g = new Builder().cone(0.16, 0.7, 0, 0.3, 0, 0xffffff, 3, 0.2).cone(0.13, 0.5, 0.25, 0.2, 0.1, 0xe8e8e8, 3, -0.2, 0, -0.3).geo(), list: { x: number; z: number }[] = [];
-  const sea = t.lay.sea, R = t.half - 116; for (let i = 0; i < (sea ? 64000 : 170000); i++) { const x = sea ? rng.range(-1080, 1440) : t.cx + rng.range(-R, R), z = t.cz + rng.range(-R, R), s = t.surface(x, z); if ((s === 'grass' || s === 'mud') && (sea || z > 100 || i % 3 === 0)) list.push({ x, z }); }
+  const sea = t.lay.sea, R = t.half - 116; for (let i = 0; i < (sea ? 64000 : 60000); i++) { const x = sea ? rng.range(-1080, 1440) : t.cx + rng.range(-R, R), z = t.cz + rng.range(-R, R), s = t.surface(x, z); if ((s === 'grass' || s === 'mud') && (sea || z > 60 || i % 3 === 0)) list.push({ x, z }); }
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   return new Scatter(root, g, flat, list, (i, m, c) => { const { x, z } = list[i]!, s = rng.range(0.7, 1.7); m.compose(new THREE.Vector3(x, t.height(x, z), z), q.setFromAxisAngle(up, rng.range(0, 6)), new THREE.Vector3(s, s, s)); groundColor(t, x, z, 0, c).multiplyScalar(rng.range(0.72, 1.18)); }, { range: 110, swap: 1e4, shadow: false });
 }

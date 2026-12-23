@@ -9,10 +9,11 @@ import type { V3 } from './math';
 
 /** Скорость в метрах в секунду, с которой предмет ломается, доля потерянного хода и радиус. */
 const FRAGILE: Partial<Record<PropKind, [need: number, lose: number, r: number]>> = {
+  pear: [2, 0.02, 0.8], barrelcactus: [2, 0.02, 0.7], agave: [2, 0.01, 0.6], straw: [2, 0, 0.5], drybush: [2, 0.01, 0.7], skull: [2, 0.02, 0.4], saguaro: [9, 0.2, 0.5],
   hedge: [2, 0.05, 1.4], topiary: [2, 0.03, 0.6], campfire: [2, 0.02, 0.8],
   fence: [2, 0.05, 1.4], bush: [2, 0.01, 0.7], scarecrow: [1, 0.02, 0.4], cross: [3, 0.03, 0.3], sign: [3, 0.05, 0.3], crates: [4, 0.12, 1.2], barrels: [4, 0.1, 1], lamp: [5, 0.1, 0.3], hay: [4, 0.16, 1.2], tent: [5, 0.12, 1.5], stall: [6, 0.2, 1.5], cart: [7, 0.22, 1.2], pole: [8, 0.22, 0.3], reeds: [2, 0.01, 0.5],
 };
-const WOODS: Partial<Record<PropKind, number>> = { fir: 0.8, oak: 1, deadtree: 0.5, stump: 0.8, log: 1.5, cairn: 0.8, totem: 0.6, tree: 0.6, pine: 0.6, rock: 1, hulk: 1.6, ruin: 2, billboard: 1.5, stone: 0.5, bones: 1 };
+const WOODS: Partial<Record<PropKind, number>> = { acacia: 0.7, palm: 0.6, termite: 1, fir: 0.8, oak: 1, deadtree: 0.5, stump: 0.8, log: 1.5, cairn: 0.8, totem: 0.6, tree: 0.6, pine: 0.6, rock: 1, hulk: 1.6, ruin: 2, billboard: 1.5, stone: 0.5, bones: 1 };
 const G = 12, key = (x: number, z: number) => Math.floor(x / G) * 4096 + Math.floor(z / G);
 
 export class Brittle {

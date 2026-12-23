@@ -16,6 +16,7 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'tower' | 'church' | 'saloon' | 'fountain' | 'stall' | 'crates' | 'barrels' | 'lamp' | 'pole' | 'hay' | 'windpump' | 'ruin' | 'cow' | 'sign' | 'billboard' | 'cart' | 'mill' | 'chapel' | 'sandbags' | 'hulk' | 'minehead'
   | 'face' | 'wreckship' | 'station' | 'circus' | 'wagon' | 'cabin' | 'mast' | 'steamtank' | 'stone' | 'crop' | 'person' | 'scarecrow' | 'bridge' | 'milestone' | 'reeds' | 'flag' | 'pipe' | 'cross' | 'flowers' | 'spring' | 'bones' | 'shell' | 'lair' | 'palisade' | 'lookout' | 'portal'
   | 'fir' | 'oak' | 'deadtree' | 'stump' | 'log' | 'crag' | 'campfire' | 'cairn' | 'totem' | 'traction'
+  | 'saguaro' | 'pear' | 'barrelcactus' | 'agave' | 'acacia' | 'baobab' | 'palm' | 'straw' | 'drybush' | 'termite' | 'hoodoo' | 'skull'
   | 'terrace' | 'clocktower' | 'cargo' | 'boat' | 'falsefront' | 'pumpjack' | 'cottage' | 'barrack' | 'rampart' | 'bastion' | 'cannon' | 'adobe' | 'smelter' | 'slag' | 'trolley' | 'villa' | 'hedge' | 'topiary' | 'gazebo' | 'glasshouse';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number }
@@ -60,7 +61,7 @@ export class Terrain {
   heights: Float32Array; /** Насколько земля мокрая, от 0 до 1. */ damp = 0;
   roads: Road[] = [];
   props: Prop[] = []; fields: Field[] = []; river: RoadPoint[] = []; bridges: { x: number; z: number; y: number; yaw: number; width: number }[] = []; wires: number[][] = []; bases: Base[] = [];
-  private seed: number;
+  readonly seed: number;
   private buckets = new Map<number, { road: Road; i: number }[]>(); private wet = new Map<number, RoadPoint[]>();
   /** Простор вокруг дорог, реки и жилья: хребты растут только вдали от них. */
   private open: Float32Array;
@@ -258,7 +259,7 @@ export class Terrain {
   outside(x: number, z: number, m = 0) { return Math.abs(x - this.cx) > this.half - m || Math.abs(z - this.cz) > this.half - m; }
 
   /** Свободно ли место: дороги, река, города, находки и поля не застраиваются. */
-  private clear(x: number, z: number, road: number, poi = 30, town = 100): boolean {
+  clear(x: number, z: number, road: number, poi = 30, town = 100): boolean {
     const r = this.nearestRoad(x, z);
     if (r && r.d < r.road.width / 2 + road) return false;
     if (this.outside(x, z, 25) || this.gates.some((g) => dist2(g, { x, z }) < 34) || this.height(x, z) < 0.3 || this.riverDist(x, z) < 15) return false;
@@ -280,36 +281,45 @@ export class Terrain {
     const reach = this.half - 20, dry = this.land === 'high'; for (let n = 0, all = Math.round(30000 * (this.size / 3072) ** 2); n < all; n++) {
       const x = this.cx + rng.range(-reach, reach), z = this.cz + rng.range(-reach, reach), d = x - this.shore(z);
       if (d < 45) continue;
-      // На севере нагорья почти пустыня, на юге густой бор.
-      const south = dry ? smooth(-500, 1300, z) : 0, g = this.noise(x / 85 + 9, z / 85 + 3), coast = dry ? south * 2.3 - 0.75 : 1 - smooth(150, 420, d), wet = this.riverDist(x, z) < 42 ? 0.18 : 0;
+      const south = dry ? smooth(-220, 420, z) : 0, g = this.noise(x / 85 + 9, z / 85 + 3), coast = 1 - smooth(150, 420, d), wet = this.riverDist(x, z) < 42 ? 0.18 : 0;
       if (solid.has(tile(x, z))) continue;
       // Голые гребни: на крутом склоне остаются только камни.
       const y = this.height(x, z), steep = this.steep(x, z); if (steep > 0.55 || y > 52) { if (rng.chance(0.12) && this.clear(x, z, 8)) this.add('rock', x, z, rng.range(0, 6.28), rng.range(0.8, 2.6), 1, rng.next()); continue; }
-      if (g > 0.27 - coast * 0.2 - wet && this.clear(x, z, 9) && rng.chance(0.7)) { const pine = rng.chance(dry ? 0.3 + south * 0.65 : 0.25 + coast * 0.6); if (g > 0.42 && (!dry || south > 0.25) && rng.chance(0.45) && this.clear(x, z, 9, 44, 112)) this.add(pine ? 'fir' : 'oak', x, z, rng.range(0, 6.28), rng.range(0.8, 1.35), 1, rng.next()); else this.add(pine ? 'pine' : 'tree', x, z, rng.range(0, 6.28), rng.range(0.75, 1.4), 0.5, rng.next()); }
-      else if (g < -0.25 && rng.chance(dry ? 0.28 - south * 0.2 : 0.1) && this.clear(x, z, 8)) this.add('rock', x, z, rng.range(0, 6.28), rng.range(0.6, 2.1), 1, rng.next());
-      else if (rng.chance(dry ? 0.08 + south * 0.16 : 0.22) && this.clear(x, z, 2)) this.add(rng.chance(0.3) ? 'flowers' : 'bush', x, z, rng.range(0, 6.28), rng.range(0.6, 1.3), 0, rng.next());
+      if (dry) { this.arid(rng, x, z, g + wet, rng.chance(south)); continue; }
+      if (g > 0.27 - coast * 0.2 - wet && this.clear(x, z, 9) && rng.chance(0.7)) { const pine = rng.chance(0.25 + coast * 0.6); if (g > 0.42 && rng.chance(0.45) && this.clear(x, z, 9, 44, 112)) this.add(pine ? 'fir' : 'oak', x, z, rng.range(0, 6.28), rng.range(0.8, 1.35), 1, rng.next()); else this.add(pine ? 'pine' : 'tree', x, z, rng.range(0, 6.28), rng.range(0.75, 1.4), 0.5, rng.next()); }
+      else if (g < -0.25 && rng.chance(0.1) && this.clear(x, z, 8)) this.add('rock', x, z, rng.range(0, 6.28), rng.range(0.6, 2.1), 1, rng.next());
+      else if (rng.chance(0.22) && this.clear(x, z, 2)) this.add(rng.chance(0.3) ? 'flowers' : 'bush', x, z, rng.range(0, 6.28), rng.range(0.6, 1.3), 0, rng.next());
     }
   }
 
+  /** Нагорье сухое: на севере пустыня с кактусами, на юге саванна с акациями и баобабами. Зелёных деревьев побережья здесь нет. */
+  private arid(rng: Rng, x: number, z: number, g: number, savanna: boolean) {
+    const put = (k: PropKind, gap: number, r: number, from: number, to: number) => { if (this.clear(x, z, gap)) this.add(k, x, z, rng.range(0, 6.28), rng.range(from, to), r, rng.next()); };
+    if (savanna) {
+      if (g > 0.3 && rng.chance(0.2)) put('acacia', 9, 1, 0.75, 1.25); else if (g > 0.12 && rng.chance(0.03)) put('baobab', 13, 2.4, 0.8, 1.3); else if (g < -0.2 && rng.chance(0.07)) put('termite', 8, 1, 0.6, 1.3);
+      else if (rng.chance(0.5)) put('straw', 2, 0, 0.8, 1.7); else if (rng.chance(0.14)) put('drybush', 2, 0, 0.8, 1.6); else if (rng.chance(0.03)) put('rock', 8, 1, 0.6, 1.8);
+    } else if (g > 0.25 && rng.chance(0.2)) put('saguaro', 8, 0.6, 0.65, 1.3); else if (g < -0.3 && rng.chance(0.05)) put('hoodoo', 14, 2.8, 0.7, 1.5); else if (g < -0.15 && rng.chance(0.16)) put('rock', 8, 1, 0.6, 2.1);
+    else if (rng.chance(0.24)) put(rng.pick(['pear', 'barrelcactus', 'agave', 'pear', 'drybush', 'drybush', 'straw'] as const), 2.4, 0, 0.7, 1.5);
+  }
   private steep(x: number, z: number) { const y = this.height(x, z); return Math.max(Math.abs(this.height(x + 6, z) - y), Math.abs(this.height(x, z + 6) - y)) / 6; }
-  /** Крупный лес стеной по обе стороны дороги: он ведёт взгляд и подсказывает, где ехать. Участки леса чередуются с простором. На сухом севере нагорья вместо леса стоят скалы и мёртвые деревья. */
+  /** Крупный лес стеной по обе стороны дороги: он ведёт взгляд и подсказывает, где ехать. Участки леса чередуются с простором. На нагорье вместо леса акации с баобабами, а на пустынном севере кактусы и скалы. */
   private forest(rng: Rng) {
     const dry = this.land === 'high', seen = new Map<number, P2[]>(), key = (x: number, z: number) => Math.floor(x / 8) * 8192 + Math.floor(z / 8);
     const room = (x: number, z: number, gap: number) => { for (const a of [-8, 0, 8]) for (const b of [-8, 0, 8]) if (seen.get(key(x + a, z + b))?.some((q) => Math.hypot(q.x - x, q.z - z) < gap)) return false; return true; }, keep = (x: number, z: number) => { const k = key(x, z), l = seen.get(k); if (l) l.push({ x, z }); else seen.set(k, [{ x, z }]); };
     for (const p of this.props) if (p.r > 0.9) keep(p.x, p.z);
     this.roads.forEach((r, n) => { if (r.id === 'dirt') return; for (let i = 12; i < r.pts.length - 12; i += 2) {
-      const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), wood = this.noise(i / 34 + n * 17.3, 5.5), south = dry ? smooth(-500, 900, p.z) : 1; if (wood < (dry ? 0.35 - south * 0.6 : -0.1)) continue;
-      const bare = dry && !rng.chance(south * 1.6), firs = dry ? 0.85 : 0.75 - smooth(150, 700, p.x - this.shore(p.z)) * 0.5;
-      for (const side of [-1, 1]) for (let row = 0; row < (bare ? 2 : 4); row++) {
-        if (rng.chance(bare ? 0.72 : 0.22 + row * 0.08)) continue;
-        const off = side * (r.width / 2 + 7 + row * 7 + rng.range(0, 4.5)), along = rng.range(-3, 3), x = p.x + Math.cos(yaw) * off + Math.sin(yaw) * along, z = p.z - Math.sin(yaw) * off + Math.cos(yaw) * along;
-        if (!this.clear(x, z, 6.5, 44, 112) || this.steep(x, z) > 0.6 || !room(x, z, bare ? 7 : 5.2)) continue; keep(x, z);
-        const k: PropKind = bare ? rng.pick(['crag', 'deadtree', 'deadtree', 'rock'] as const) : rng.chance(0.06) ? rng.pick(['stump', 'log', 'stump'] as const) : rng.chance(firs) ? 'fir' : 'oak';
-        this.add(k, x, z, rng.range(0, 6.28), k === 'crag' ? rng.range(0.6, 1.15) : rng.range(0.85, 1.35), 1, rng.next());
+      const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), wood = this.noise(i / 34 + n * 17.3, 5.5), south = dry ? smooth(-220, 420, p.z) : 1; if (wood < (dry ? 0.02 - south * 0.12 : -0.1)) continue;
+      const bare = dry && !rng.chance(south), firs = 0.75 - smooth(150, 700, p.x - this.shore(p.z)) * 0.5;
+      for (const side of [-1, 1]) for (let row = 0; row < (dry ? 3 : 4); row++) {
+        if (rng.chance(dry ? 0.5 + row * 0.08 : 0.22 + row * 0.08)) continue;
+        const off = side * (r.width / 2 + 7 + row * (dry ? 9 : 7) + rng.range(0, 4.5)), along = rng.range(-3, 3), x = p.x + Math.cos(yaw) * off + Math.sin(yaw) * along, z = p.z - Math.sin(yaw) * off + Math.cos(yaw) * along;
+        if (!this.clear(x, z, 6.5, 44, 112) || this.steep(x, z) > 0.6 || !room(x, z, dry ? 7 : 5.2)) continue; keep(x, z);
+        const k: PropKind = bare ? rng.pick(['saguaro', 'saguaro', 'saguaro', 'saguaro', 'pear', 'hoodoo', 'crag', 'deadtree'] as const) : dry ? rng.pick(['acacia', 'acacia', 'acacia', 'acacia', 'acacia', 'baobab', 'termite', 'palm'] as const) : rng.chance(0.06) ? rng.pick(['stump', 'log', 'stump'] as const) : rng.chance(firs) ? 'fir' : 'oak';
+        this.add(k, x, z, rng.range(0, 6.28), k === 'crag' || k === 'hoodoo' ? rng.range(0.6, 1) : rng.range(0.85, 1.35), 1, rng.next());
       }
     } });
     // Приметы у опушек: кострища, туры, брошенные паровые тягачи и столбы племён.
-    const signs: PropKind[] = ['campfire', 'cairn', 'traction', 'log', 'cairn', dry ? 'totem' : 'traction', 'deadtree', dry ? 'totem' : 'campfire']; let n = 0;
+    const signs: PropKind[] = dry ? ['skull', 'cairn', 'traction', 'bones', 'totem', 'campfire', 'termite', 'skull', 'totem', 'deadtree'] : ['campfire', 'cairn', 'traction', 'log', 'cairn', 'traction', 'deadtree', 'campfire']; let n = 0;
     for (const r of this.roads) if (r.id !== 'dirt') for (let i = 24; i < r.pts.length - 20; i += 19) {
       const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), off = (rng.chance(0.5) ? 1 : -1) * (r.width / 2 + rng.range(6, 11)), x = p.x + Math.cos(yaw) * off, z = p.z - Math.sin(yaw) * off;
       if (!this.clear(x, z, 4, 40, 112) || this.steep(x, z) > 0.4 || !room(x, z, 4.6)) continue; keep(x, z); const k = signs[n++ % signs.length]!; this.add(k, x, z, rng.range(0, 6.28), 1, k === 'traction' ? 2 : 1, rng.next());
@@ -347,7 +357,7 @@ export class Terrain {
     };
     const rough = (x: number, z: number) => { let lo = 1e9, hi = -1e9; for (let k = 0; k < 25; k++) { const r = k ? [12, 24, 36][k % 3]! : 0, y = this.height(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo; };
     const ways = new Map<Base, number[][]>(); if (this.land === 'home') { const first: Base = { ...CAMP, yaw: 0, kind: 'den' }; const mid = big[1]!.pts[(big[1]!.pts.length * 0.55) | 0]!; ways.set(first, way(first) ?? [[CAMP.x, CAMP.z + 8], [mid.x, mid.z]]); this.bases.push(first); }
-    for (const r of big) for (let i = 45; i < r.pts.length - 45; i += this.land === 'home' ? 16 : 34) {
+    for (const r of big) for (let i = 45; i < r.pts.length - 45; i += 16) {
       let best = 11, spot: Base | null = null, lane: number[][] | null = null; const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z);
       for (let n = 0; n < 16; n++) {
         const off = (n % 2 ? 1 : -1) * rng.range(125, 205), x = p.x + Math.cos(yaw) * off, z = p.z - Math.sin(yaw) * off;

@@ -65,12 +65,12 @@ export function layTown(T: Terrain, id: TownId, rng: Rng, add: Add) {
     stalls(7); crowd(['cart', 'barrels', 'lamp', 'crates', 'trolley', 'tent', 'barrels'], 60);
     for (let n = 0; n < 6; n++) { const a = 0.6 + (n - 2.5) * 0.28; add('pipe', t.x + Math.cos(a) * 68, t.z + Math.sin(a) * 68, -a); }
   } else {
-    // Город для одного жителя: ровные круги белых домов, живая изгородь, дубы снаружи.
+    // Город для одного жителя: ровные круги белых домов, живая изгородь, пальмы снаружи.
     square('gazebo', 18); mark('church', 5.6, 38); mark('saloon', 0.6, 34); mark('glasshouse', 2.4, 40); mark('fountain', 4, 30);
     for (const [R, n, turn] of [[40, 14, 0], [68, 22, Math.PI], [86, 28, 0]] as const) for (let k = 0; k < n; k++) arc('villa', (k / n) * TAU, R, turn, 1, 1.2);
     for (const [R, n] of [[53, 48], [99, 92]] as const) for (let k = 0; k < n; k++) if (R > 90 || k % 6) arc('hedge', (k / n) * TAU, R, 0, 1, 0);
     for (let k = 0; k < 36; k++) arc(k % 2 ? 'lamp' : 'topiary', (k / 36) * TAU, 27.5); for (let k = 0; k < 40; k++) arc(k % 2 ? 'topiary' : 'lamp', (k / 40) * TAU, 58, 0, 1, 0.2);
-    for (let k = 0; k < 46; k++) arc('oak', (k / 46) * TAU, 110, 0, rng.range(0.9, 1.15)); crowd(['flowers'], 90, 20, 92);
+    for (let k = 0; k < 46; k++) arc('palm', (k / 46) * TAU, 110, 0, rng.range(0.9, 1.15)); crowd(['flowers'], 90, 20, 92);
   }
   const folk = id === 'evergreen' ? 12 : 34; for (let n = 0; n < folk; n++) { const a = rng.range(0, TAU), R = rng.range(18, 66), x = Math.cos(a) * R, z = Math.sin(a) * R; const q = T.nearestRoad(t.x + x, t.z + z); if ((q && q.d < q.road.width / 2 + 2.6) || free.some((f) => Math.hypot(f[0] - t.x - x, f[1] - t.z - z) < f[2] + 1)) continue; add('person', t.x + x, t.z + z, rng.range(0, 6), rng.range(0.9, 1.1), 0.5, rng.next()); }
 }

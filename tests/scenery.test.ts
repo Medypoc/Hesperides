@@ -14,10 +14,16 @@ describe('облик мира', () => {
     expect(here.filter((p) => p.kind === OWN[id][0]).length).toBeGreaterThan(24);
   });
   it.each(['home', 'high'] as const)('крупный лес идёт вдоль дорог, но между лесами есть простор: %s', (land) => {
-    const t = LAND[land], big = t.props.filter((p) => p.kind === 'fir' || p.kind === 'oak'); let wood = 0, all = 0;
+    const t = LAND[land], tall: PropKind[] = land === 'home' ? ['fir', 'oak'] : ['saguaro', 'acacia', 'baobab', 'palm', 'hoodoo'], big = t.props.filter((p) => tall.includes(p.kind) && t.towns.every((id) => dist2(p, TOWNS[id]) > 125)); let wood = 0, all = 0;
     for (const r of t.roads) if (r.id !== 'dirt') for (let i = 12; i < r.pts.length - 12; i += 6) { all++; if (big.filter((p) => dist2(p, r.pts[i]!) < 32).length >= 4) wood++; }
     console.log(land, 'лес у дороги', Math.round((wood / all) * 100), '%, деревьев', big.length); expect(wood / all).toBeGreaterThan(0.25); expect(wood / all).toBeLessThan(0.75);
     for (const p of big) { const r = t.nearestRoad(p.x, p.z); if (r) expect(r.d).toBeGreaterThan(r.road.width / 2 + 5); }
+  });
+  it('на нагорье нет зелёных деревьев побережья, а на побережье кактусов', () => {
+    const coast: PropKind[] = ['pine', 'tree', 'fir', 'oak', 'bush'], dry: PropKind[] = ['saguaro', 'pear', 'acacia', 'baobab', 'palm', 'termite', 'hoodoo'], has = (l: PropKind[], t: Terrain) => l.filter((k) => t.props.some((p) => p.kind === k));
+    expect(has(coast, LAND.high)).toEqual([]); expect(has(dry, LAND.high)).toEqual(dry); expect(has(dry, LAND.home)).toEqual([]);
+    // Пустыня на севере, саванна на юге.
+    const mid = (k: PropKind) => { const l = LAND.high.props.filter((p) => p.kind === k); return l.reduce((a, p) => a + p.z, 0) / l.length; }; expect(mid('saguaro')).toBeLessThan(-300); expect(mid('acacia')).toBeGreaterThan(300);
   });
   it('в стене форта есть проезд для каждой дороги', () => {
     const t = LAND.home, wall = t.props.filter((p) => p.kind === 'rampart'); expect(wall.length).toBeGreaterThan(24);

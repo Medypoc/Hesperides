@@ -1,0 +1,43 @@
+/** Ящики у развалин и перенос старых сохранений на уменьшенное нагорье. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Game } from '../src/sim/game';
+import { CFG, GOODS, POIS, TOWNS, VEHICLES, keys } from '../src/sim/data';
+import { spotsOf } from '../src/sim/crates';
+import { Terrain, yard } from '../src/sim/terrain';
+import { loadGame, newGame, type GameState } from '../src/sim/state';
+import { dist2 } from '../src/sim/math';
+import { qty } from '../src/sim/trunk';
+beforeAll(async () => { await RAPIER.init(); });
+const box = (g: Game) => g.things.filter((t) => t.kind === 'box');
+
+describe('ящики', () => {
+  it.each(['home', 'high'] as const)('ящики разбросаны по карте и к каждому можно подъехать: %s', (land) => {
+    const t = new Terrain(1921, land), S = spotsOf(t); console.log(land, 'ящиков', S.length, Object.entries(S.reduce((a, p) => ({ ...a, [p.by]: (a[p.by] ?? 0) + 1 }), {} as Record<string, number>)).join(' '));
+    expect(S.length).toBeGreaterThan(17); expect(spotsOf(new Terrain(1921, land))).toEqual(S);
+    for (const p of S) {
+      const r = t.nearestRoad(p.x, p.z); if (r) expect(r.d).toBeGreaterThan(r.road.width / 2 + 2); expect(t.height(p.x, p.z)).toBeGreaterThan(0.3); expect(t.riverDist(p.x, p.z)).toBeGreaterThan(14);
+      expect(t.bases.every((b) => dist2(b, p) > yard(b) + 20)).toBe(true); expect(t.towns.every((id) => dist2(TOWNS[id], p) > 120)).toBe(true); expect(keys(POIS).every((id) => dist2(POIS[id], p) > 20)).toBe(true); for (const q of S) if (q !== p) expect(dist2(p, q)).toBeGreaterThan(160);
+    }
+  });
+  it('ящик открывают один раз, через несколько дней он появляется снова', () => {
+    const g = new Game(RAPIER, newGame(1921), 5), n = box(g).length, t = box(g)[0]!; g.bandits = false; const cash = g.state.money; t.use!(); expect(g.state.money).toBeGreaterThan(cash); if (g.mode === 'loot') { g.lootAll(); g.closeLoot(); }
+    expect(box(g).length).toBe(n - 1); const s = loadGame(JSON.parse(JSON.stringify(g.state)))!, h = new Game(RAPIER, s, 6); expect(box(h).length).toBe(n - 1);
+    s.day += CFG.crates.rest; h.crates.fill(false); expect(box(h).length).toBe(n); expect(Object.keys(s.boxes)).toEqual([]);
+  });
+  it('ящики приятны, но машину на них не купить', () => {
+    const g = new Game(RAPIER, newGame(1921), 5), N = box(g).length; g.bandits = false; let worth = 0, parts = 0, runs = 5;
+    for (let k = 0; k < runs; k++) { for (const t of box(g)) { const m = g.state.money; t.use!(); worth += g.state.money - m; for (const i of g.loot?.items ?? []) { worth += (GOODS[i.id as 'tins']?.base ?? 0) * qty(i); if (i.id === 'part') parts += qty(i); } if (g.mode === 'loot') { g.loot!.items.length = 0; g.closeLoot(); } } g.state.day += CFG.crates.rest; g.crates.fill(false); }
+    console.log('один ящик стоит', (worth / runs / N).toFixed(1), '$, запчастей на карту', (parts / runs).toFixed(1)); expect(worth / runs / N).toBeLessThan(VEHICLES.light.price / 12); expect(parts / runs).toBeLessThan(6);
+  });
+});
+
+describe('нагорье уменьшили', () => {
+  it('старое сохранение попадает на дорогу, груз и метка сдвигаются', () => {
+    const old = newGame(1921) as Partial<GameState>; delete old.lands; delete old.boxes; Object.assign(old, { pos: { x: 11400, z: 1900, yaw: 0 }, track: 'm:7000:-1200', pile: { x: 8000, z: 1000, hours: 9, items: [] } });
+    const s = loadGame(JSON.parse(JSON.stringify(old)))!; expect(s.track).toBe('m:8000:-600'); expect([s.pile!.x, s.pile!.z]).toEqual([8500, 500]);
+    const g = new Game(RAPIER, s, 5); expect(g.terrain.land).toBe('high'); expect(g.terrain.nearestRoad(s.pos.x, s.pos.z)!.d).toBeLessThan(3); expect(s.lands).toBe(2);
+    const again = loadGame(JSON.parse(JSON.stringify(s)))!; expect(again.track).toBe('m:8000:-600'); expect(again.pos.x).toBeCloseTo(s.pos.x);
+  });
+  it('на побережье сохранение не меняется', () => { const old = newGame(1921) as Partial<GameState>; delete old.lands; const s = loadGame(JSON.parse(JSON.stringify(old)))!; expect(s.pos).toEqual(newGame(1921).pos); });
+});

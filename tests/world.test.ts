@@ -17,8 +17,8 @@ describe('карта', () => {
   });
 });
 describe('переход', () => {
-  it('площадь выросла вчетверо, тоннели ведут друг в друга, к каждому есть дорога', () => {
-    const area = (k: 'home' | 'high') => LAND[k].size ** 2; expect((area('home') + area('high')) / area('home')).toBeGreaterThan(4);
+  it('нагорье чуть меньше побережья, тоннели ведут друг в друга, к каждому есть дорога', () => {
+    const area = (k: 'home' | 'high') => LAND[k].size ** 2; expect(area('high') / area('home')).toBeGreaterThan(0.7); expect(area('high') / area('home')).toBeLessThan(0.85);
     for (const k of ['home', 'high'] as const) for (const g of LAND[k].gates) { expect(LANDS[g.to].gates.some((o) => o.id === g.id && o.to === k)).toBe(true); expect(landAt(gateOf(g.to, g.id).x, gateOf(g.to, g.id).z)).toBe(g.to); expect(LAND[k].nearestRoad(g.x, g.z)?.d ?? 99, `${k} ${g.id}`).toBeLessThan(6); }
   });
   it('между любыми городами есть две разные дороги', () => {
