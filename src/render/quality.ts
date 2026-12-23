@@ -33,6 +33,8 @@ export class Quality {
   constructor(public mode: Mode, readonly soft: boolean, saved: number | null, private keep: (i: number) => void) { this.index = this.start(saved); }
   private start(saved: number | null) { return this.mode !== 'auto' ? FIXED[this.mode] : Math.min(LEVELS.length - 1, Math.max(0, saved ?? (this.soft ? 4 : 0))); }
   get level(): Level { return LEVELS[this.index]!; }
+  /** До какого расстояния дома показаны со всеми мелочами. На «Красиво» город подробен ещё с подъезда, «Авто» и остальные ступени это не утяжеляет. */
+  get homes() { return this.mode === 'high' ? 280 : 30; }
   set(mode: Mode) { this.mode = mode; this.index = this.start(null); this.floor = this.vain = 0; this.locked = false; this.rest(); this.onChange(); }
   /** После паузы, загрузки или смены ступени первые кадры не показательны. */
   rest() { this.skip = 1.5; this.times = []; this.slow = 0; this.calm = 0; }

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain';
 
-const STEP = 64, MOST = 84;
+const STEP = 64, MOST = 84, /** Ближе этого тень видна, даже если сам предмет за спиной. */ CLOSE = 110;
 /** Сетка клеток для той локации, которую сейчас строят и показывают. */
 let SIDE = 48, X0 = 0, Z0 = 0;
 export const frame = (t: Terrain) => { SIDE = Math.ceil(t.size / STEP); X0 = t.x0; Z0 = t.z0; };
@@ -27,7 +27,7 @@ export class Eyes {
 export interface Style { /** Видно не дальше, метры. */ range?: number; /** Простая модель для дальних. */ far?: THREE.BufferGeometry; /** С какого расстояния она включается. */ swap?: number; shadow?: boolean }
 
 export class Scatter {
-  range: number; /** Доля показанных. */ thin = 1; private swap: number; private shadow: boolean;
+  range: number; /** Доля показанных. */ thin = 1; swap: number; private shadow: boolean;
   private cells: [cell: number, from: number, count: number][] = []; private mats: Float32Array; private cols: Float32Array; private near: THREE.InstancedMesh; private far: THREE.InstancedMesh; private keys = [NaN, NaN]; private at: Int32Array;
   constructor(root: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material, list: Spot[], put: (i: number, m: THREE.Matrix4, c: THREE.Color) => void, o: Style = {}) {
     const n = list.length, order = list.map((p, i) => [Eyes.cell(p.x, p.z), i] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]), m = new THREE.Matrix4(), c = new THREE.Color();
@@ -44,7 +44,7 @@ export class Scatter {
     const all = e.shadows && this.shadow, reach = Math.min(this.range, e.sight), pick = [NEAR, FAR]; let a = 0, b = 0, ha = 0, hb = 0;
     for (let k = 0; k < this.cells.length; k++) {
       const c = this.cells[k]![0], d = e.dist[c]!; if (d > reach) continue;
-      if (d < this.swap) { if (all || e.seen[c]) { NEAR[a++] = k; ha = (ha * 31 + k + 1) | 0; } } else if (e.seen[c]) { FAR[b++] = k; hb = (hb * 31 + k + 1) | 0; }
+      if (d < this.swap) { if ((all && d < CLOSE) || e.seen[c]) { NEAR[a++] = k; ha = (ha * 31 + k + 1) | 0; } } else if (e.seen[c]) { FAR[b++] = k; hb = (hb * 31 + k + 1) | 0; }
     }
     const t = Math.round(this.thin * 100); ha = ha * 101 + t; hb = hb * 101 + t;
     if (ha !== this.keys[0]) { this.keys[0] = ha; this.fill(this.near, pick[0]!, a); }

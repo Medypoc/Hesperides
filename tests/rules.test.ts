@@ -20,7 +20,7 @@ describe('бой', () => {
   it('борт бьёт по колёсам', () => { const r = new Rng(3); const c = Array.from({ length: 60 }, () => hitPart('side', 1, -0.4, 1.5, [1, 1, 2], r)); expect(c.filter((x) => x === 'wheelL').length).toBeGreaterThan(25); });
 });
 describe('прокачка', () => {
-  it('XP(N) = 128·N^1,3', () => { expect(xpFor(1)).toBe(128); expect(xpFor(4)).toBe(776); });
+  it('XP(N) = 256·N^1,3, вдвое дольше прежнего', () => { expect(xpFor(1)).toBe(256); expect(xpFor(4)).toBe(1552); });
   it('машины, кабины и кузова стоят как многие рейсы', () => { expect(VEHICLES.medium.price).toBeGreaterThan(650); expect(VEHICLES.buggy.price).toBeGreaterThan(500); for (const k of ['light', 'medium', 'buggy'] as const) for (const p of [...Object.values(CABS[k]), ...Object.values(BEDS[k])]) if (p.price) expect(p.price).toBeGreaterThan(200); });
   it('уровень даёт очко навыка', () => { const s = newGame(1); expect(addXp(s, xpFor(1) + xpFor(2) + 5)).toBe(2); expect(s.level).toBe(3); expect(s.points).toBe(2); expect(s.xp).toBe(5); });
   it('пороги репутации', () => { expect([-60, -20, 0, 30, 70].map((r) => repTier(r).name)).toEqual(['Враг', 'Подозрение', 'Нейтралитет', 'Союзник', 'Свой']); });

@@ -1,22 +1,22 @@
-/** Звук синтезируется на месте: двигатель, выстрелы, удары, ветер. Файлов нет. */
+/** Звук синтезируется на месте: двигатель, выстрелы, удары, дождь. Файлов нет. */
 import { famOf } from '../sim/data';
 import type { Game, Out } from '../sim/game';
 import { clamp, dist2, type V3 } from '../sim/math';
 export class Sound {
-  muted = false; private ctx: AudioContext | null = null; private out!: GainNode; private eng!: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode }; private wind!: GainNode; private rain!: GainNode; private noise!: AudioBuffer; private lastShot = 0;
+  muted = false; private ctx: AudioContext | null = null; private out!: GainNode; private eng!: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode }; private rain!: GainNode; private noise!: AudioBuffer; private lastShot = 0;
   start() {
     if (this.ctx) { void this.ctx.resume(); return; }
     try {
       const c = (this.ctx = new AudioContext()); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.5; this.out.connect(c.destination);
       this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const g = c.createGain(), f = c.createBiquadFilter(), a = c.createOscillator(), b = c.createOscillator(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 260; a.type = 'sawtooth'; b.type = 'square'; a.connect(f); b.connect(f); f.connect(g).connect(this.out); a.start(); b.start(); this.eng = { a, b, f, g };
-      const n = c.createBufferSource(), wf = c.createBiquadFilter(); n.buffer = this.noise; n.loop = true; wf.type = 'bandpass'; wf.frequency.value = 420; wf.Q.value = 0.5; this.wind = c.createGain(); this.wind.gain.value = 0; n.connect(wf).connect(this.wind).connect(this.out); n.start(); const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2400; this.rain = c.createGain(); this.rain.gain.value = 0; n.connect(hp).connect(this.rain).connect(this.out);
+      const n = c.createBufferSource(); n.buffer = this.noise; n.loop = true; n.start(); const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2400; this.rain = c.createGain(); this.rain.gain.value = 0; n.connect(hp).connect(this.rain).connect(this.out);
     } catch { this.ctx = null; }
   }
   toggle() { this.muted = !this.muted; if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.05); return this.muted; }
   step(g: Game, throttle: number) {
     if (!this.ctx) return; this.rain.gain.setTargetAtTime(g.mode === 'drive' ? g.weather.rain * 0.16 : 0, this.ctx.currentTime, 0.4); const t = this.ctx.currentTime, v = g.player, k = clamp(Math.abs(v.speed) / (v.spec.vmax / 3.6), 0, 1), on = g.mode === 'drive' && v.state.fuel > 0, gear = (k * 3.2) % 1, big = v.state.kind === 'medium' ? 0.68 : 1;
-    const hz = (34 + k * 34 + gear * 26 + Math.abs(throttle) * 9) * big; this.eng.a.frequency.setTargetAtTime(hz, t, 0.06); this.eng.b.frequency.setTargetAtTime(hz * 0.5, t, 0.06); this.eng.f.frequency.setTargetAtTime(220 + k * 480 + Math.abs(throttle) * 260, t, 0.08); this.eng.g.gain.setTargetAtTime(on ? 0.1 + Math.abs(throttle) * 0.07 : 0, t, 0.1); this.wind.gain.setTargetAtTime(g.mode === 'drive' ? 0.03 + k * 0.12 : 0.02, t, 0.3);
+    const hz = (34 + k * 34 + gear * 26 + Math.abs(throttle) * 9) * big; this.eng.a.frequency.setTargetAtTime(hz, t, 0.06); this.eng.b.frequency.setTargetAtTime(hz * 0.5, t, 0.06); this.eng.f.frequency.setTargetAtTime(220 + k * 480 + Math.abs(throttle) * 260, t, 0.08); this.eng.g.gain.setTargetAtTime(on ? 0.1 + Math.abs(throttle) * 0.07 : 0, t, 0.1);
   }
   private hiss(vol: number, len: number, freq: number, type: BiquadFilterType = 'lowpass', to = freq * 0.3) {
     const c = this.ctx!; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.noise; f.type = type; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + len);

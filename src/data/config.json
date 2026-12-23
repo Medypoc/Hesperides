@@ -58,7 +58,7 @@
  "rival": { "gap": [2300, 4300] },
  "banditMin": 60,
  "banditMax": 100,
- "maxLevel": 16, "xpBase": 128, "xpSlow": 0.02,
+ "maxLevel": 16, "xpBase": 256, "xpSlow": 0.02,
  "grade": {
   "high": { "share": [0.2, 0.35, 0.3, 0.15], "hp": 1.25, "power": 1.15 },
   "share": [0.5, 0.3, 0.15, 0.05], "green": 3,

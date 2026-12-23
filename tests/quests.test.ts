@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
-import { give, holds, keep, newGame, specOf } from '../src/sim/state';
+import { give, holds, keep, newGame, specOf, xpFor } from '../src/sim/state';
 import { CFG, CHARS, EPILOGUE, POIS, QUESTS, TOWNS, isPlace, keys, type QuestId, type Who } from '../src/sim/data';
 import { idle } from '../src/sim/vehicle';
 import { makeJob, openOffers, takeContract, takeJob, settle } from '../src/sim/economy';
@@ -76,6 +76,11 @@ describe('задания', () => {
   it('в каждом сюжетном разговоре не меньше пяти реплик, а у каждой главы есть выбор', () => {
     for (const id of keys(QUESTS)) { const Q = QUESTS[id]; if (Q.kind !== 'story') continue; expect(Q.stages.some((s) => (s.choices?.length ?? 0) > 1), id).toBe(true); for (const s of Q.stages) if (s.talk) { expect([...s.talk.lines, ...(s.talk.more ?? [])].length, `${id}: ${s.talk.title}`).toBeGreaterThanOrEqual(4); if (s.type === 'talk') expect(s.talk.lines.filter((l) => l[0]).length, `${id}: ${s.talk.title}`).toBeGreaterThan(5); for (const c of s.choices ?? []) expect(c.mark || c.money || c.text, id).toBeTruthy(); } }
   });
+  it('между главами нет долгой пустой прокачки', () => {
+    // Опыт только за главы: остаток до следующей не больше двенадцати обычных контрактов.
+    const story = keys(QUESTS).filter((k) => QUESTS[k].lvl); let xp = 0; for (const id of story) { let need = 0; for (let l = 1; l < QUESTS[id].lvl!; l++) need += xpFor(l); const gap = Math.max(0, need - xp); expect(gap, id).toBeLessThan(65 * 12); xp += gap + QUESTS[id].xp; }
+  });
+  it('Председатель не занимается мелочами и сам ничего не подписывает', () => { const all = JSON.stringify(QUESTS); expect(all).not.toMatch(/подпись Председателя/); expect(JSON.stringify(QUESTS.ink)).not.toContain('Председател'); expect(JSON.stringify(QUESTS.ink.choices)).toContain('Пайк'); expect(JSON.stringify(QUESTS.price)).toContain('канцелярия'); });
   it('глава начинается сама с нужного уровня, а скрытый город появляется на карте в последней', () => {
     const g = new Game(RAPIER, newGame(1921), 5), s = g.state; g.quests.chain(); expect(g.quests.active().map(([id]) => id)).toEqual(['grave']); expect(g.quests.known('gorge')).toBe(false);
     for (const id of ['grave', 'well'] as const) s.quests[id] = { stage: 0, n: 0, done: true }; g.quests.chain(); expect(g.quests.status('price')).toBe('locked'); expect(g.quests.coming()).toBe('price'); s.level = 2; g.quests.chain(); expect(g.quests.status('price')).toBe('active');

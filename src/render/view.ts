@@ -32,7 +32,7 @@ export class View {
   zoom = 64; chase = true; camYaw = 0; camPitch = -0.13; private dist = 12; private beams: THREE.Mesh[] = []; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
   private water = new Water(); private storm = new Rain(); private cars = new Map<Vehicle, VehicleView | GiantView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
   private look = new THREE.Vector3(); private focus = new THREE.Vector3(); private time = 0; private rings: THREE.Mesh[] = []; private first = true; private ray = new THREE.Raycaster();
-  private aimLine: THREE.Line; private land!: Ground; private props: Scatter[] = []; /** Прячет сломанный предмет. */ smash: (i: number) => void = () => {}; private eyes!: Eyes; private folk!: Folk; private world: THREE.Object3D[] = []; private count = 0;
+  private aimLine: THREE.Line; private land!: Ground; private props: Scatter[] = []; private homes: Scatter[] = []; /** Прячет сломанный предмет. */ smash: (i: number) => void = () => {}; private eyes!: Eyes; private folk!: Folk; private world: THREE.Object3D[] = []; private count = 0;
 
   constructor(canvas: HTMLCanvasElement, private g: Game, private q: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.soft, stencil: true, powerPreference: 'high-performance' });
@@ -49,7 +49,7 @@ export class View {
   /** Строит землю той локации, в которой стоит игрок, а прежнюю убирает. */
   settle() {
     const g = this.g; for (const o of this.world) { o.removeFromParent(); o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); } for (const p of this.props) p.dispose(); this.folk?.dispose(); this.land?.grass.dispose(); this.world = []; this.rings = []; this.flags = [];
-    frame(g.terrain); this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z)); this.folk = new Folk(g); this.world.push(this.land.root, props.root, this.folk.root); this.scene.add(this.land.root, props.root, this.folk.root);
+    frame(g.terrain); this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.homes = props.homes; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z)); this.folk = new Folk(g); this.world.push(this.land.root, props.root, this.folk.root); this.scene.add(this.land.root, props.root, this.folk.root);
     for (const id of g.terrain.towns) {
       const t = TOWNS[id], r = new THREE.Mesh(new THREE.RingGeometry(25.4, 26.4, 48), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));
       r.rotation.x = -Math.PI / 2; r.position.set(t.x, g.terrain.height(t.x, t.z) + 0.3, t.z); this.scene.add(r); this.rings.push(r); this.world.push(r);
@@ -64,7 +64,7 @@ export class View {
   /** Применяет ступень качества: размер картинки, дальность, тени и густоту мелочи. */
   private tune() {
     const l = this.q.level, S = this.sun.shadow; this.sun.castShadow = l.shadow > 0; if (l.shadow && S.mapSize.x !== l.shadow) { S.mapSize.set(l.shadow, l.shadow); S.map?.dispose(); S.map = null; }
-    this.eyes.sight = l.sight; this.eyes.shadows = l.shadow > 0; for (const p of this.props) p.thin = p.range < 200 ? Math.max(0.3, l.thin) : 1; this.land.grass.range = l.grass; this.land.grass.thin = l.thin; this.count = 0; this.resize();
+    this.eyes.sight = l.sight; this.eyes.shadows = l.shadow > 0; for (const p of this.props) p.thin = p.range < 200 ? Math.max(0.3, l.thin) : 1; for (const p of this.homes) p.swap = this.q.homes; this.land.grass.range = l.grass; this.land.grass.thin = l.thin; this.count = 0; this.resize();
   }
   /** Угол обзора по горизонтали, половина. Симуляции нужно знать, что игрок сейчас видит. */
   eye() { return this.chase ? { yaw: this.camYaw, half: Math.atan(Math.tan((58 * Math.PI) / 360) * this.cam.aspect), far: this.q.level.sight } : { yaw: this.camYaw, half: Math.PI, far: this.zoom + 60 }; }
