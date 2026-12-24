@@ -2,14 +2,16 @@
 import { clamp } from '../sim/math';
 import type { V3 } from '../sim/math';
 import type { Controls } from '../sim/vehicle';
+import { device } from '../ui/keys';
+import { Pad } from './pad';
 export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk' | 'lights' | 'bribe';
 const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk', KeyL: 'lights', KeyB: 'bribe' };
 export class Input {
-  nx = 0; ny = 0; /** Где курсор был при прошлом повороте взгляда. */ private old: number | null = null; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; /** Захвата ждём: его снял браузер или ещё нажат Esc. Вернём чуть позже или со следующей клавишей. */ private later = false; private hush = 0; pad = false; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private prev: boolean[] = []; private stick = { x: 0, y: -0.4 }; private look = { x: 0, y: 0 };
-  constructor(private canvas: HTMLElement, private act: (a: Action) => void, private lost: () => void, /** Захватить курсор снова, если игра идёт. */ private back: () => void) {
+  nx = 0; ny = 0; /** Где курсор был при прошлом повороте взгляда. */ private old: number | null = null; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; /** Захвата ждём: его снял браузер или ещё нажат Esc. Вернём чуть позже или со следующей клавишей. */ private later = false; private hush = 0; /** Состояние геймпада. */ readonly gp = new Pad(); /** Игрок сменил клавиатуру на геймпад или обратно. */ flip = () => {}; private nudge = 0; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private stick = { x: 0, y: -0.4 };
+  constructor(private canvas: HTMLElement, act: (a: Action) => void, private lost: () => void, /** Захватить курсор снова, если игра идёт. */ private back: () => void) {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      this.pad = false;
+      this.use(false);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !(e.target instanceof HTMLButtonElement)) e.preventDefault();
       // Tab в дороге показывает все таблички, в меню работает как обычно.
       if (e.code === 'Tab' && document.body.classList.contains('driving')) { e.preventDefault(); this.info = true; }
@@ -19,7 +21,7 @@ export class Input {
     canvas.addEventListener('pointerdown', () => { if (this.later) this.back(); });
     addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === 'Tab') this.info = false; if (e.code === 'Escape' && this.later) setTimeout(() => { if (this.later) this.back(); }, 450); });
     addEventListener('blur', () => this.clear());
-    addEventListener('pointermove', (e) => { this.pad = false; if (performance.now() > this.hush) { this.turnX += e.movementX; this.turnY += e.movementY; } this.nx = (e.clientX / innerWidth) * 2 - 1; this.ny = -(e.clientY / innerHeight) * 2 + 1; });
+    addEventListener('pointermove', (e) => { if (e.isTrusted && this.pad) { this.nudge += Math.abs(e.movementX) + Math.abs(e.movementY); if (this.nudge > 24) this.use(false); return; } if (performance.now() > this.hush) { this.turnX += e.movementX; this.turnY += e.movementY; } this.nx = (e.clientX / innerWidth) * 2 - 1; this.ny = -(e.clientY / innerHeight) * 2 + 1; });
     canvas.addEventListener('pointerdown', (e) => { this.mouse.add(e.button); }); addEventListener('pointerup', (e) => this.mouse.delete(e.button));
     document.addEventListener('pointerlockchange', () => {
       const now = document.pointerLockElement === canvas, was = this.locked; this.locked = now; this.settle(); if (now) this.later = false;
@@ -44,25 +46,26 @@ export class Input {
   /** Поворот взгляда в радианах, накопленный с прошлого кадра. Без захвата курсора взгляд привязан к его месту в окне: курсор стоит, и башня стоит. */
   turn(dt: number): { yaw: number; pitch: number } {
     const k = 0.0023, out = { yaw: -this.turnX * k, pitch: -this.turnY * k }; this.turnX = this.turnY = 0;
-    if (this.pad) return { yaw: -this.look.x * dt * 2.6, pitch: -this.look.y * dt * 1.5 };
+    if (this.pad) { this.old = null; const { x, y } = this.gp.right, k = Math.hypot(x, y) ** 0.8; return { yaw: -x * k * dt * 2.9, pitch: -y * k * dt * 1.6 }; }
     // Полтора оборота на ширину окна: так за спину можно посмотреть, не доводя курсор до края.
     if (!this.locked) { out.yaw = this.old === null ? 0 : -(this.nx - this.old) * 4.7; this.old = this.nx; } else this.old = null;
     return out;
   }
+  get pad() { return device.pad; }
+  private use(v: boolean) { this.nudge = 0; if (device.pad === v) return; device.pad = v; this.old = null; document.body.classList.toggle('pad', v); this.flip(); }
+  /** Раз в кадр читает геймпад. Правда, если игрок только что за него взялся: первое нажатие лишь переключает подсказки. */
+  poll(): boolean { const busy = this.gp.poll(), was = device.pad; if (busy) { this.nudge = 0; this.use(true); } return !was && device.pad; }
+  /** Геймпад отключили. */
+  drop() { this.use(false); }
   clear() { this.info = false; this.down.clear(); this.mouse.clear(); }
   private k(...c: string[]) { return c.some((x) => this.down.has(x)); }
   read(aim: (nx: number, ny: number) => V3): Controls {
-    let throttle = (this.k('KeyW', 'ArrowUp') ? 1 : 0) - (this.k('KeyS', 'ArrowDown') ? 1 : 0), steer = (this.k('KeyA', 'ArrowLeft') ? 1 : 0) - (this.k('KeyD', 'ArrowRight') ? 1 : 0), hand = this.k('Space'), fire = this.mouse.has(0), fire2 = this.mouse.has(2), device = this.k('ShiftLeft', 'ShiftRight');
-    const p = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === 'standard');
-    if (p) {
-      const b = p.buttons.map((x) => x.pressed), dz = (v: number) => (Math.abs(v) < 0.24 ? 0 : v), edge = (i: number) => b[i] && !this.prev[i];
-      const lt = p.buttons[6]?.value ?? 0, rt = p.buttons[7]?.value ?? 0, sx = dz(p.axes[0] ?? 0), rx = dz(p.axes[2] ?? 0), ry = dz(p.axes[3] ?? 0);
-      if (lt || rt || sx || rx || ry || b.some(Boolean)) this.pad = true;
-      throttle = clamp(throttle + rt - lt, -1, 1); steer = clamp(steer - sx, -1, 1); hand ||= !!b[0]; fire ||= !!b[5]; fire2 ||= !!b[4]; device ||= !!b[12] || !!b[1];
-      this.look = { x: rx, y: ry }; if (rx || ry) this.stick = { x: rx, y: ry }; if (this.pad) { this.nx = this.stick.x * 0.6; this.ny = -this.stick.y * 0.75; }
-      if (edge(2)) this.act('interact'); if (edge(11)) this.act('view'); if (edge(8)) this.act('map'); if (edge(9)) this.act('menu'); if (edge(3)) this.act('repair');
-      [12, 15, 13, 14].forEach((n, i) => { if (edge(n)) this.act(`opt${i + 1}` as Action); }); this.prev = b;
+    let throttle = (this.k('KeyW', 'ArrowUp') ? 1 : 0) - (this.k('KeyS', 'ArrowDown') ? 1 : 0), steer = (this.k('KeyA', 'ArrowLeft') ? 1 : 0) - (this.k('KeyD', 'ArrowRight') ? 1 : 0), hand = this.k('Space'), fire = this.mouse.has(0), fire2 = this.mouse.has(2), tool = this.k('ShiftLeft', 'ShiftRight');
+    if (this.pad) {
+      const p = this.gp, sx = Math.sign(p.left.x) * Math.abs(p.left.x) ** 1.35; throttle = clamp(throttle + p.rt - p.lt, -1, 1); steer = clamp(steer - sx, -1, 1); hand ||= p.held('A'); fire ||= p.held('RB'); fire2 ||= p.held('LB'); tool ||= p.held('B');
+      // Вид сверху: прицел стоит там, куда отклонили стик, и остаётся там, когда его отпустили.
+      if (Math.hypot(p.right.x, p.right.y) > 0.45) this.stick = { x: p.right.x, y: p.right.y }; this.nx = this.stick.x * 0.6; this.ny = -this.stick.y * 0.75;
     }
-    return { throttle, steer, handbrake: hand, fire, fire2, device, aim: aim(this.nx, this.ny) };
+    return { throttle, steer, handbrake: hand, fire, fire2, device: tool, aim: aim(this.nx, this.ny) };
   }
 }

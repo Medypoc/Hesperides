@@ -22,6 +22,8 @@ export class Podium {
     this.canvas.addEventListener('dblclick', () => { this.yaw = YAW; this.pitch = PITCH; this.dirty = true; });
     for (const n of ['pointerup', 'pointercancel']) this.canvas.addEventListener(n, () => { this.drag = false; });
   }
+  /** Поворот правым стиком. */
+  spin(a: number) { this.yaw += a; this.dirty = true; }
   /** Контекст WebGL создаём при первом входе в гараж, чтобы не занимать память в дороге. */
   private start() {
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.soft, powerPreference: 'high-performance', preserveDrawingBuffer: true }); r.shadowMap.enabled = !this.soft; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; this.renderer = r;

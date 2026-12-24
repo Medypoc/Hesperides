@@ -462,7 +462,7 @@ export class Game {
       const gun = v.state.guns[i], mine = v === this.player; if (!gun) continue; const fam = famOf(gun);
       const w = weaponOf(gun, v.state.trims?.[i]), slow = w.wait > 0, P = (id: string) => mine && has(this.state, id);
       if (!(mine && i ? c.fire2 : c.fire) || v.cool[i]! > 0) continue; // У водителей под управлением ИИ один спуск на все орудия.
-      if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: остановитесь и нажмите R, или гараж в городе.', 'bad'); continue; }
+      if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: остановитесь и нажмите [R], или гараж в городе.', 'bad'); continue; }
       if (v.jammed[i]! > 0) continue;
       if (v.state.ammo[w.ammo] <= 0) { if (mine) { v.cool[i] = 0.6; this.emit({ type: 'sound', name: 'empty' }); } continue; }
       if (fam === 'harpoon' && this.field.release(v)) { v.cool[i] = 1.2; continue; }
@@ -637,7 +637,7 @@ export class Game {
   private huntDone() { for (const c of this.state.contracts) if (c.type === 'hunt' && c.progress! < c.need!) { c.progress!++; this.note('Охота выполнена. Сдайте контракт в городе, в баре.', 'good'); break; } }
   surrendered(v: Vehicle) {
     const n = this.npcs.find((k) => k.v === v); if (n) n.brain.gaveUp = true;
-    this.note(`${v.spec.name} сдаётся. Подъедьте к нему и нажмите E, чтобы поговорить.`, 'good');
+    this.note(`${v.spec.name} сдаётся. Подъедьте к нему и нажмите [E], чтобы поговорить.`, 'good');
   }
   private parley(n: Npc) {
     if (n.brain.rival) return this.rivals.parley(n);
@@ -652,7 +652,7 @@ export class Game {
 
   // ---------- игрок ----------
   gainXp(n: number) { this.levelUp(addXp(this.state, n)); }
-  levelUp(ups: number) { if (ups > 0) { this.emit({ type: 'level', level: this.state.level }); this.note(`Уровень ${this.state.level}. Есть очко навыка: клавиша K.`, 'good'); } }
+  levelUp(ups: number) { if (ups > 0) { this.emit({ type: 'level', level: this.state.level }); this.note(`Уровень ${this.state.level}. Есть очко навыка: кнопка [K]`, 'good'); } }
   fieldRepair() {
     const s = this.state, v = this.player.state, sp = this.player.spec, p = v.parts;
     if (this.mode !== 'drive') return;

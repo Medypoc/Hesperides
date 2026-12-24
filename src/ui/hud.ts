@@ -17,6 +17,7 @@ import { groundColor } from '../render/ground';
 import * as THREE from 'three';
 import { DEFS, angle, gauge } from './dials';
 import { art } from './cells';
+import { caps, device, pad } from './keys';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -66,7 +67,7 @@ export class Hud {
     for (let i = 0; i < 14; i++) { const e = document.createElement('div'); e.className = 'seg'; e.innerHTML = '<i></i><span></span>'; e.hidden = true; this.labels.append(e); this.segs.push(e); }
     this.reticle = document.createElement('div'); this.reticle.className = 'ret'; this.lead = document.createElement('div'); this.lead.className = 'lead'; this.barrel = document.createElement('div'); this.barrel.className = 'barrel'; this.labels.append(this.reticle, this.lead, this.barrel);
   }
-  private set(id: string, v: string) { const e = $(id); if (e.dataset.v !== v) { e.dataset.v = v; e.innerHTML = v; return true; } return false; }
+  private set(id: string, v: string) { v = caps(v); const e = $(id); if (e.dataset.v !== v) { e.dataset.v = v; e.innerHTML = v; return true; } return false; }
   /** Табличка появляется, когда меняется её смысл (key), и сама прячется. */
   private tag(id: string, key: string, pin = false) { const e = $(id), old = e.dataset.key; if (old !== key) { e.dataset.key = key; if (old !== undefined) this.until[id] = this.clock + HOLD; } e.classList.toggle('on', pin || this.all || (this.until[id] ?? 0) > this.clock); }
   private needle(id: string, k: number) { $(`${id}N`).style.transform = `rotate(${angle(k).toFixed(1)}deg)`; }
@@ -177,8 +178,8 @@ export class Hud {
   /** Реплика встречного: облачко над машиной и строка в ленте слева. */
   say(e: Extract<Out, { type: 'say' }>) {
     const color = e.faction === 'civil' || e.faction === 'player' ? '#e6dfcc' : FACTIONS[e.faction as FactionId].color, who = e.faction === 'player' ? '' : e.faction === 'civil' ? 'Мирный' : FACTIONS[e.faction as FactionId].short;
-    let b = this.talk.get(e.id); if (e.faction !== 'player') { if (!b) { b = { el: document.createElement('div'), t: 0 }; b.el.className = 'bubble'; b.el.append(document.createElement('p')); this.labels.append(b.el); this.talk.set(e.id, b); } const p = b.el.firstElementChild as HTMLElement; p.textContent = e.text; p.style.borderColor = color; b.el.hidden = false; p.style.left = `${-Math.round(p.offsetWidth / 2)}px`; b.t = 3 + e.text.length * 0.045; }
-    const line = document.createElement('p'), n = document.createElement('b'), box = $('chat'); n.textContent = `${e.name}${who && `, ${who}`}: `; n.style.color = color; line.append(n, e.text); box.append(line); while (box.children.length > 5) box.firstChild!.remove(); setTimeout(() => line.classList.add('old'), 14000);
+    let b = this.talk.get(e.id); if (e.faction !== 'player') { if (!b) { b = { el: document.createElement('div'), t: 0 }; b.el.className = 'bubble'; b.el.append(document.createElement('p')); this.labels.append(b.el); this.talk.set(e.id, b); } const p = b.el.firstElementChild as HTMLElement; p.innerHTML = caps(esc(e.text)); p.style.borderColor = color; b.el.hidden = false; p.style.left = `${-Math.round(p.offsetWidth / 2)}px`; b.t = 3 + e.text.length * 0.045; }
+    const line = document.createElement('p'), n = document.createElement('b'), box = $('chat'); n.textContent = `${e.name}${who && `, ${who}`}: `; n.style.color = color; { const t = document.createElement('span'); t.innerHTML = caps(esc(e.text)); line.append(n, t); } box.append(line); while (box.children.length > 5) box.firstChild!.remove(); setTimeout(() => line.classList.add('old'), 14000);
   }
 
   /** Ставит подпись ровно на пиксель экрана: между пикселями буквы плывут. Сдвиг меньше пикселя не замечает, поэтому подпись не дрожит. */
@@ -265,9 +266,9 @@ export class Hud {
   /** Подсказки появляются по одному разу и только к месту. */
   private hints() {
     const g = this.g, s = g.state; let h = '';
-    const L = g.prologue.step_; if (L) { this.set('hint', `${L.goal}<small>Урок ${s.intro + 1} из ${PROLOGUE.steps.length}. Пропустить можно в паузе, <kbd>Esc</kbd></small>`); return; }
-    if (s.hint < 1) { h = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем, <kbd>Пробел</kbd> ручник. Основной сюжет начинается на кладбище над Порт-Мёрси. Город: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>'; if (g.atTown || g.state.quests.grave?.done) s.hint = 1; }
-    else if (g.hostiles().length && !this.seen.has('fight')) { h = 'Мышь крутит камеру и наводит орудия: <kbd>ЛКМ</kbd> огонь из первого, <kbd>ПКМ</kbd> из второго. Цельтесь в кружок впереди врага, а толстую броню берите пушкой или крупным калибром'; if (s.stats.kills) this.seen.add('fight'); }
+    const L = g.prologue.step_; if (L) { this.set('hint', `${device.pad && 'pad' in L ? L.pad : L.goal}<small>Урок ${s.intro + 1} из ${PROLOGUE.steps.length}. Пропустить можно в паузе, <kbd>Esc</kbd></small>`); return; }
+    if (s.hint < 1) { h = `${device.pad ? `${pad('RT')} газ, ${pad('LT')} тормоз, ${pad('LS')} руль` : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем'}, <kbd>Пробел</kbd> ручник. Основной сюжет начинается на кладбище над Порт-Мёрси. Город: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>`; if (g.atTown || g.state.quests.grave?.done) s.hint = 1; }
+    else if (g.hostiles().length && !this.seen.has('fight')) { h = `${device.pad ? pad('RS') : 'Мышь'} крутит камеру и наводит орудия: <kbd>ЛКМ</kbd> огонь из первого, <kbd>ПКМ</kbd> из второго. Цельтесь в кружок впереди врага, а толстую броню берите пушкой или крупным калибром`; if (s.stats.kills) this.seen.add('fight'); }
     else if (s.contracts.length && s.stats.trips === 0) h = 'Синяя линия на карте показывает лучший путь до цели. Жёлтые метки: основной сюжет, фиолетовые: дополнительные задания и контракты';
     else if (!Object.keys(s.quests).length && s.stats.trips < 4) h = 'За портом, на кладбище, вас ждёт мистер Пайк. Там стоит доска с именем вашего отца, мистера Хейла. Журнал заданий: <kbd>J</kbd>, багажник: <kbd>I</kbd>, деньги: <kbd>Tab</kbd>';
     this.set('hint', h);
@@ -275,5 +276,5 @@ export class Hud {
 }
 export class Toasts {
   private box = $('toasts');
-  add(text: string, tn = 'plain') { const e = document.createElement('div'); e.className = `toast ${tn}`; e.textContent = text; this.box.append(e); while (this.box.children.length > 4) this.box.firstChild!.remove(); setTimeout(() => e.classList.add('out'), 5200); setTimeout(() => e.remove(), 5800); }
+  add(text: string, tn = 'plain') { const e = document.createElement('div'); e.className = `toast ${tn}`; e.innerHTML = caps(esc(text)); this.box.append(e); while (this.box.children.length > 4) this.box.firstChild!.remove(); setTimeout(() => e.classList.add('out'), 5200); setTimeout(() => e.remove(), 5800); }
 }

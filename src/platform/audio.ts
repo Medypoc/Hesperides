@@ -4,6 +4,8 @@ import type { Game, Out } from '../sim/game';
 import { clamp, dist2, type V3 } from '../sim/math';
 export class Sound {
   muted = false; private ctx: AudioContext | null = null; private out!: GainNode; private eng!: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode }; private rain!: GainNode; private noise!: AudioBuffer; private lastShot = 0;
+  /** Браузер мог усыпить звук, если игру начали с геймпада: будим при каждом нажатии. */
+  wake() { if (this.ctx?.state === 'suspended') void this.ctx.resume(); }
   start() {
     if (this.ctx) { void this.ctx.resume(); return; }
     try {

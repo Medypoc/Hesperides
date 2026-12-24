@@ -11,6 +11,7 @@ import { Sound } from './platform/audio';
 import * as storage from './platform/storage';
 import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
+import { PadNav } from './ui/padnav';
 import { idle } from './sim/vehicle';
 import { famOf } from './sim/data';
 import { LANDS, type Gate } from './sim/lands';
@@ -35,7 +36,7 @@ async function boot() {
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
-  const grab = () => { if (view.chase && !screens.open && g.mode === 'drive') input.lock(); };
+  const grab = () => { if (view.chase && !input.pad && !screens.open && g.mode === 'drive') input.lock(); };
   /** Когда Esc закрыл экран и когда снятый захват открыл паузу. */ let shut = -1e4, paused = -1e4;
   const act = (a: Action) => {
     if (a.startsWith('opt') && screens.open) return screens.key(+a[3]! - 1);
@@ -52,6 +53,22 @@ async function boot() {
     if (a === 'lights') g.weather.toggle(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
   };
   const input = new Input(canvas, act, () => { if (screens.open || g.mode !== 'drive' || performance.now() - shut < 1500) return; paused = performance.now(); screens.show('menu'); }, () => grab());
+  const pad = input.gp, nav = new PadNav(pad, screens, g, (a) => podium.spin(a)); let hold = 0, face: string | null = 'title';
+  input.flip = () => { nav.rest(); screens.flip(); };
+  addEventListener('gamepadconnected', () => { if (!input.pad) toasts.add('Геймпад подключён. Нажмите на нём любую кнопку', 'good'); });
+  addEventListener('gamepaddisconnected', () => { if (!input.pad || pad.poll() || pad.live) return; input.drop(); toasts.add('Геймпад отключён', 'bad'); if (!screens.open && g.mode === 'drive') screens.show('menu'); });
+  /** Экран открылся или закрылся: зажатые кнопки остаются прежнему экрану. */
+  const turnover = () => { if (screens.open === face) return; face = screens.open; pad.swallow(); hold = 0; };
+  /** Камера с геймпада ходит по кругу: ближе, дальше, сверху. */
+  const orbit = () => { if (view.chase && view.zoom < 90) { view.zoom = 110; return; } act('view'); view.zoom = 64; };
+  /** Кнопки геймпада в дороге. Газ, руль и огонь читает Input. */
+  const padDrive = (dt: number) => {
+    if (pad.hit('X')) act('interact'); else if (pad.hit('Y')) act('repair'); else if (pad.hit('View')) act('map'); else if (pad.hit('Menu')) act('menu'); else if (pad.hit('Up')) act('lights'); else if (pad.hit('Right')) act('trunk'); else if (pad.hit('Left')) act('journal'); else if (pad.hit('Down')) act('skills'); else if (pad.hit('R3')) orbit();
+    // Подкуп стоит денег, поэтому кнопку надо подержать.
+    const was = hold; hold = pad.held('X') ? hold + dt : 0; if (was < 0.6 && hold >= 0.6) act('bribe');
+  };
+  /** Прицел на враге: камера с геймпада поворачивается медленнее, чтобы его не проскочить. */
+  const sticky = () => (g.hostiles().some((n) => { const q = view.project(n.v.pos); return q.on && Math.hypot(q.x - innerWidth / 2, q.y - innerHeight / 2) < innerHeight * 0.07; }) ? 0.5 : 1);
   view.chase = storage.pref('cam') !== 'top'; canvas.addEventListener('pointerdown', grab);
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
@@ -89,9 +106,10 @@ async function boot() {
     if (!halted) requestAnimationFrame(frame);
   };
   function advance(dt: number) {
-    if (g.leaving || veil) return;
+    const fresh = input.poll(); if (g.leaving || veil) { pad.swallow(); return; }
+    turnover(); if (input.pad) { if (pad.any) sound.wake(); if (fresh && screens.open) pad.swallow(); if (screens.open) nav.step(dt); else if (g.mode === 'drive') padDrive(dt); if (!screens.open) nav.rest(); turnover(); }
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
-    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (running && view.chase) view.turn(look.yaw, look.pitch);
+    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (running && view.chase) { const k = input.pad && (look.yaw || look.pitch) ? sticky() : 1; view.turn(look.yaw * k, look.pitch * k); }
     controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };
     if (running) { controls.eye = view.eye(); quality.frame(dt); acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
     for (const e of g.drain()) {
@@ -121,11 +139,11 @@ async function boot() {
       }
     }
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'loot') { input.clear(); screens.show('loot'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
-    hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running && !input.pad);
+    hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running);
     sound.step(g, controls.throttle); 
     // Город и заставка закрывают дорогу целиком, а под остальными окнами она стоит: хватает пары кадров в секунду.
     podium.step(dt); if (screens.open === 'town') { /* город закрывает дорогу целиком */ } else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open !== 'title' && (still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
-    hud.all = input.info;
+    hud.all = input.info || (running && pad.held('L3'));
     if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
   }
   view.compile(); view.render(1, 0); screens.show('title');

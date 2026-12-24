@@ -10,6 +10,7 @@ import { buyRare, fillOrder, running } from '../sim/ledger';
 import { holder, buyTech, makerOf, techAt } from '../sim/echo';
 import { PADLOCK, art, grid, shade, type Held, type Mark } from './cells';
 import { esc } from './hud';
+import { caps, device, pad } from './keys';
 import type { Focus, Podium } from '../render/podium';
 
 /** Цвет названия: редкость у орудий, золото у именных приборов. */
@@ -85,6 +86,12 @@ export class Bay {
   }
   /** Правая кнопка: орудие и прибор сразу встают на машину, снятое ложится в багажник, товар покупается или перекладывается. */
   use(h: Held) { const k = ITEMS[h.item.id].kind; this.move(h, (k === 'gun' || k === 'gear') && !tied(h.item) && !h.from.startsWith('slot:') ? 'car' : undefined); }
+
+  /** Как назвать быструю кнопку для этой вещи. */
+  useName(h: Held): string {
+    const k = ITEMS[h.item.id].kind, rig = (k === 'gun' || k === 'gear') && !tied(h.item); if (h.from.startsWith('slot:')) return 'снять'; if (this.shop(h.from)) return rig ? 'купить и поставить' : 'купить'; if (rig) return 'поставить';
+    const to = this.across(h.from); return !to || (tied(h.item) && to !== 'trunk') ? '' : to === 'goods' ? 'продать' : to === 'loot' ? 'выложить' : to === 'stash' ? 'на склад' : 'забрать';
+  }
 
   /** Любое перемещение: покупка, продажа, склад, добыча, установка на машину и снятие. */
   move(h: Held, to = this.across(h.from), at?: E.Place) {
@@ -185,7 +192,7 @@ export class Bay {
     return `<div class="yard">${this.left()}<section class="right"><div class="swap pages">${this.pages().map(([p, n]) => btn(`page:${p}`, p === 'stash' && this.h.g.state.stash.length ? `${n} (${this.h.g.state.stash.length})` : n, false, this.page === p ? 'on' : '')).join('')}</div>${this.page === 'work' ? '' : this.about()}<div class="shelf">${this[this.page](t)}</div></section></div>`;
   }
   private goods(t: TownId) { return this.fit(GOODS_SIZE, grid('goods', WARES, GOODS_SIZE, this.sel?.item.uid ?? null, this.ask(t))) + this.deals(t); }
-  private guns(t: TownId) { return this.fit(E.RACK, grid('guns', E.rack(this.h.g.state, t), E.RACK, this.sel?.item.uid ?? null, this.ask(t))) + `<p class="note">Завтра здесь будут другие орудия. ${CFG.arms.names.map((n, q) => `<b class="q${q}">${n.toLowerCase()}</b>`).join(', ')}: чем реже, тем больше у орудия хороших свойств. Редкие продают, когда у хозяев города ваша репутация не ниже ${CFG.arms.trust}. Перетащите его на крышу или площадку кузова.</p>`; }
+  private guns(t: TownId) { return this.fit(E.RACK, grid('guns', E.rack(this.h.g.state, t), E.RACK, this.sel?.item.uid ?? null, this.ask(t))) + `<p class="note">Завтра здесь будут другие орудия. ${CFG.arms.names.map((n, q) => `<b class="q${q}">${n.toLowerCase()}</b>`).join(', ')}: чем реже, тем больше у орудия хороших свойств. Редкие продают, когда у хозяев города ваша репутация не ниже ${CFG.arms.trust}. ${device.pad ? `${pad('X')} сразу покупает орудие и ставит на машину.` : 'Перетащите его на крышу или площадку кузова.'}</p>`; }
   private stash() { return this.fit(STASH, grid('stash', this.h.g.state.stash, STASH, this.sel?.item.uid ?? null)) + '<p class="note">Склад общий для всех городов. В дороге до него не дотянуться.</p>'; }
   private fit([w, h]: Size, html: string) { return `<div class="fit" data-w="${w}" data-h="${h}">${html}</div>`; }
   private ask(t: TownId) { const s = this.h.g.state; return (i: Item): Mark => { const p = E.askPrice(s, t, i.id, i.trim), L = E.lock(s, t, i); return { price: `${p} $`, off: s.money < p, lock: L?.left }; }; }
@@ -195,7 +202,7 @@ export class Bay {
   private parts() {
     const s = this.h.g.state, v = active(s), K = v.kind, w = this.shelf, chips = `<div class="chips">${SHELVES.map(([k, n]) => btn(`shelf:${k}`, n, false, w === k ? 'on' : '')).join('')}</div>`;
     const list: [string, string, number, boolean, boolean][] = w === 'kit' ? keys(KITS).map((k) => [k, KITS[k][0], E.kitCost(s, k), v.kit === k, false]) : E.partList(K, w).map((id) => [id, E.partDef(K, w, id).name, E.bodyPrice(s, w, id), v[w] === id, E.ownsBody(s, w, id)]);
-    return `${chips}<div class="tiles">${list.map(([id, name, p, on, own]) => this.tile(`${w}:${id}`, this.picture(w, id, v), name, on ? 'стоит' : own || !p ? 'ваше' : `${p} $`, on, !on && s.money < p)).join('')}</div><p class="note">${{ ram: 'Удар зависит от скорости и от того, кто тяжелее. Бейте носом в борт.', gadget: 'Включается клавишей Shift, помещается что-то одно. Запас пополняют в мастерской, ускорителю запас не нужен.', kit: 'Помещается что-то одно.' }[w as 'ram'] ?? 'Перетащите деталь на машину. Купленное остаётся вашим, менять его можно бесплатно.'}</p>`;
+    return `${chips}<div class="tiles">${list.map(([id, name, p, on, own]) => this.tile(`${w}:${id}`, this.picture(w, id, v), name, on ? 'стоит' : own || !p ? 'ваше' : `${p} $`, on, !on && s.money < p)).join('')}</div><p class="note">${{ ram: 'Удар зависит от скорости и от того, кто тяжелее. Бейте носом в борт.', gadget: 'Включается кнопкой [Shift], помещается что-то одно. Запас пополняют в мастерской, ускорителю запас не нужен.', kit: 'Помещается что-то одно.' }[w as 'ram'] ?? `${device.pad ? `${pad('X')} сразу ставит деталь.` : 'Перетащите деталь на машину.'} Купленное остаётся вашим, менять его можно бесплатно.`}</p>`;
   }
   private tile(key: string, pic: string, name: string, tag: string, on: boolean, poor: boolean, lock = '') { return `<button class="tile${lock ? ' shut' : ''}${on ? ' here' : ''}${poor ? ' poor' : ''}${this.pick === key ? ' on' : ''}" data-act="pick:${key}" data-part="${key}" data-try="${key}"><span class="pic">${pic}</span><b>${name}</b><em>${tag}</em>${lock ? `<i class="lock">${PADLOCK}${lock}</i>` : ''}</button>`; }
   private cars(t: TownId) {
@@ -254,7 +261,7 @@ export class Bay {
   /** Багажник в дороге: справа запасы машины. */
   trunk(): string {
     const s = this.h.g.state, v = active(s), sp = specOf(s), row = (n: string, a: number, b: number, u = '') => `<div class="stock"><span>${n}</span><i class="bar"><i style="width:${Math.min(100, (a / b) * 100)}%"></i></i><b>${Math.round(a)} из ${b}${u}</b></div>`, P = v.parts, pc = (x: number) => x * 100;
-    return `<div class="sheet yardbox"><header><h2>Машина и багажник</h2><p>День ${s.day}. ${s.money} $</p>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel"><div class="yard">${this.left()}<section class="right">${this.about()}<div class="shelf"><h3>Состояние</h3>${row('Прочность', v.hp, sp.hp)}${row('Топливо', v.fuel, sp.tank, ' л')}${row('Двигатель', pc(P.engine), 100, ' %')}${row('Колёса', pc(Math.min(P.wheelL, P.wheelR)), 100, ' %')}${row('Орудия', pc(P.gun), 100, ' %')}<h3>Запасы</h3>${keys(AMMO).filter((k) => E.usesAmmo(v, k)).map((k) => row(AMMO[k].name, v.ammo[k], ammoMax(k))).join('') || '<p class="note">Стрелять не из чего, патроны не нужны.</p>'}<p class="note">Запчасти: ${count(s, 'part')} в багажнике, всего ${stock(s, 'part')}. Чтобы починить машину в дороге, остановитесь и нажмите R: уйдёт одна запчасть и ${CFG.fix.sec} секунды.</p><p class="note">Орудия и приборы из багажника можно переставить прямо здесь. Кабины, кузова и колёса меняют только в городе.</p></div></section></div></div></div>`;
+    return `<div class="sheet yardbox"><header><h2>Машина и багажник</h2><p>День ${s.day}. ${s.money} $</p>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel"><div class="yard">${this.left()}<section class="right">${this.about()}<div class="shelf"><h3>Состояние</h3>${row('Прочность', v.hp, sp.hp)}${row('Топливо', v.fuel, sp.tank, ' л')}${row('Двигатель', pc(P.engine), 100, ' %')}${row('Колёса', pc(Math.min(P.wheelL, P.wheelR)), 100, ' %')}${row('Орудия', pc(P.gun), 100, ' %')}<h3>Запасы</h3>${keys(AMMO).filter((k) => E.usesAmmo(v, k)).map((k) => row(AMMO[k].name, v.ammo[k], ammoMax(k))).join('') || '<p class="note">Стрелять не из чего, патроны не нужны.</p>'}<p class="note">Запчасти: ${count(s, 'part')} в багажнике, всего ${stock(s, 'part')}. Чтобы починить машину в дороге, остановитесь и нажмите [R]: уйдёт одна запчасть и ${CFG.fix.sec} секунды.</p><p class="note">Орудия и приборы из багажника можно переставить прямо здесь. Кабины, кузова и колёса меняют только в городе.</p></div></section></div></div></div>`;
   }
 
   // ---------- карточка выбранного ----------
@@ -313,14 +320,15 @@ export class Bay {
       const w = k as Shelf, on = v[w] === id, p = w === 'kit' ? E.kitCost(s, id as Kit) : E.bodyPrice(s, w, id as E.PartId), D = w === 'kit' ? { name: KITS[id as Kit][0], about: KITS[id as Kit][1] } : E.partDef(v.kind, w, id as E.PartId);
       return wrap(this.picture(w, id, v), D.name, this.partFacts(w, id) + red, D.about, [on ? '<span class="good">Стоит на машине</span>' : this.h.town ? btn(this.pick, p ? `Купить за ${p} $` : 'Поставить', bad.length > 0, 'main') : '']);
     }
+    if (device.pad) return `<div class="look idle"><p>${pad('A')} выбирает вещь и показывает, что с ней можно сделать. ${pad('X')} сразу ставит, покупает или перекладывает. ${pad('Y')} берёт вещь в руку: несите её стиком, ${pad('X')} повернёт, ${pad('A')} положит. ${pad('RS')} крутит машину и листает список. Одинаковые вещи складываются в стопку.</p></div>`;
     return `<div class="look idle"><p>Перетаскивайте вещи мышью: на машину, в багажник и обратно. Щёлкните по слоту, чтобы увидеть, что в него ставится. Правая кнопка сразу ставит орудие или прибор на машину, а в магазине покупает. Двойной щелчок перекладывает вещь. Пока вещь в руке, её поворачивают R и колесо. Одинаковые вещи складываются в стопку.</p></div>`;
   }
 
   // ---------- наведение ----------
   /** Подсказка у курсора: название, причины отказа, характеристики и цена. */
-  hover(el: HTMLElement | null, x: number, y: number) {
-    const main = el && this.words(el), worn = main ? this.worn(el) : [], html = main && (worn.length ? `<div class="cards"><div><small>Под курсором</small>${main}</div>${worn.join('')}</div>` : main); this.tip.classList.toggle('wide', worn.length > 0); if (!html) { this.tip.hidden = true; return; } if (this.tip.innerHTML !== html) this.tip.innerHTML = html; this.tip.hidden = false;
-    const w = this.tip.offsetWidth, h = this.tip.offsetHeight; this.tip.style.transform = `translate(${Math.max(6, x + 18 + w > innerWidth ? x - w - 14 : x + 18)}px,${Math.max(6, Math.min(innerHeight - h - 6, y + 16))}px)`;
+  hover(el: HTMLElement | null, x: number, y: number, /** Левый край вещи: с геймпада подсказка не должна её закрывать. */ left = x) {
+    const main = el && caps(this.words(el)), worn = main ? this.worn(el) : [], html = main && (worn.length ? `<div class="cards"><div><small>${device.pad ? 'Выбрано' : 'Под курсором'}</small>${main}</div>${worn.join('')}</div>` : main); this.tip.classList.toggle('wide', worn.length > 0); if (!html) { this.tip.hidden = true; return; } if (this.tip.innerHTML !== html) this.tip.innerHTML = html; this.tip.hidden = false;
+    const w = this.tip.offsetWidth, h = this.tip.offsetHeight; this.tip.style.transform = `translate(${Math.max(6, x + 18 + w > innerWidth ? left - w - 14 : x + 18)}px,${Math.max(6, Math.min(innerHeight - h - 6, y + 16))}px)`;
   }
   /** Карточки орудий, которые стоят на машине: рядом с карточкой того, на что смотрят. */
   private worn(el: HTMLElement): string[] {
