@@ -1,11 +1,10 @@
 /** Мастерская на экране машины: машину можно осмотреть со всех сторон, а слоты стоят по краям. Ещё здесь снимки деталей для карточек. */
 import * as THREE from 'three';
-import { VEHICLES } from '../sim/data';
 import type { VehicleState } from '../sim/state';
 import { Builder } from './build';
 import { C } from './palette';
 import type { Faction } from '../sim/vehicle';
-import { VehicleView, frameOf, lookOf } from './vehicles';
+import { VehicleView, frameOf, lookOf, shapeOf } from './vehicles';
 
 /** Что снимаем на карточку. */
 export type Focus = 'car' | 'cab' | 'bed' | 'wheels' | 'ram';
@@ -58,7 +57,7 @@ export class Podium {
     if (!url && !this.queue.some((q) => q.key === key)) this.queue.push({ key, v: structuredClone(bare), what }); return { key, url };
   }
   private snap({ key, v, what }: { key: string; v: VehicleState; what: Focus }) {
-    const r = this.renderer!, look = lookOf(v, 'player'), car = new VehicleView(null, look), s = VEHICLES[frameOf(look)], [W, H, L] = s.size as [number, number, number], old = this.scene.background, w = Math.min(176, this.w), h = Math.round(w * 0.7);
+    const r = this.renderer!, look = lookOf(v, 'player'), car = new VehicleView(null, look), s = shapeOf(look), [W, H, L] = s.size as [number, number, number], old = this.scene.background, w = Math.min(176, this.w), h = Math.round(w * 0.7);
     // Камера смотрит туда, где деталь: на нос, на корму или на колесо сбоку.
     const A = { car: [0, 0.2, 0, 0.75, 0.34, L * 1.42], cab: [0, H * 0.35, L * 0.2, 0.7, 0.36, L * 0.86], bed: [0, H * 0.2, -L * 0.24, 2.35, 0.62, L * 0.92], wheels: [W * 0.5, -H * 0.55, -s.wheelbase * 0.72, 1.25, 0.12, s.wheelRadius * 7.4], ram: [0, -H * 0.2, L * 0.46, 0.62, 0.26, L * 0.66] }[what] as [number, number, number, number, number, number];
     this.table.visible = false; this.scene.background = new THREE.Color(0xb9a980); this.scene.fog = null; this.scene.add(car.root); this.cam.aspect = w / h; this.cam.clearViewOffset();
@@ -75,7 +74,7 @@ export class Podium {
     const q = this.queue.shift(); if (q) this.snap(q);
     // Кадр рисуется, только когда что-то поменялось: машина стоит, пока её не тронут.
     if (!this.dirty && !this.drop) return; this.dirty = false; this.drop = Math.max(0, this.drop - dt * 1.8); this.table.rotation.y = this.yaw; if (!this.car) return;
-    const s = VEHICLES[frameOf(this.car.look)], [W, H, L] = s.size as [number, number, number], tv = Math.tan((this.cam.fov * Math.PI) / 360), th = (tv * w) / h, base = 0.43 + s.wheelRadius + 0.1, mid = base + H * 0.62; this.car.root.position.y = base + H / 2 + this.drop * this.drop * 3;
+    const s = shapeOf(this.car.look), [W, H, L] = s.size as [number, number, number], tv = Math.tan((this.cam.fov * Math.PI) / 360), th = (tv * w) / h, base = 0.43 + s.wheelRadius + 0.1, mid = base + H * 0.62; this.car.root.position.y = base + H / 2 + this.drop * this.drop * 3;
     // Отдаляемся ровно настолько, чтобы машина с орудием влезла в окно при любом повороте: тогда она не прыгает в размере, пока её крутят.
     const sin = Math.sin(this.pitch), cos = Math.cos(this.pitch), round = Math.hypot(W, L) / 2, tall = H * 0.62 + 0.75, far = Math.max(round / th + round * cos * 0.6, (tall * cos + round * sin) / tv + (round * cos + tall * sin) * 0.6) * 1.04;
     // Бочки между камерой и машиной прячем, чтобы не заслоняли.

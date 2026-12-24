@@ -2,6 +2,7 @@
 import { C } from './palette';
 import { CREAM, GLASS, LEATHER, OAK, PINE, LIT, PITCH, PLATE, SOOT, STEEL, X, boiler, bolts, lamp, seat, stack, tube, window3, type Part } from './fittings';
 import type { MakeId } from '../sim/data';
+import { HEAVIES } from './heavies';
 
 const RED = 0x9c3327, KHAKI = 0x5f5a38;
 /** Опора под орудие на крыше: кольцо и погон. */
@@ -103,4 +104,4 @@ const viper: Part = (b, r) => {
   b.ball(0.17, 0, Y(0.76), hd * 0.72, C.bone, 1, 0.9, 1.15, 1).box(0.08, 0.07, 0.05, 0.075, Y(0.78), hd * 0.72 + 0.17, PITCH).box(0.08, 0.07, 0.05, -0.075, Y(0.78), hd * 0.72 + 0.17, PITCH).box(0.16, 0.07, 0.12, 0, Y(0.66), hd * 0.72 + 0.12, C.bone);
 };
 
-export const BODIES: Record<MakeId, Part> = { inspector, uhlan, adit, viper };
+export const BODIES: Record<MakeId, Part> = { inspector, uhlan, adit, viper, ...HEAVIES };

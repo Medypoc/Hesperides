@@ -10,6 +10,8 @@ import { mountAt, type Faction, type Vehicle } from '../sim/vehicle';
 export interface Look { kind: VehicleKind; wheels: VehicleState['wheels']; engine: VehicleState['engine']; ram: VehicleState['ram']; gadget: VehicleState['gadget']; paint?: VehicleState['paint']; emblem?: VehicleState['emblem']; trophy?: VehicleState['trophy']; frame?: OwnKind; cab: VehicleState['cab']; bed: VehicleState['bed']; upgrades: VehicleState['upgrades']; kit: VehicleState['kit']; guns: (GunId | null)[]; cargo: string[]; faction: Faction }
 /** Рама: своя у машин игрока и у сборных бандитов, иначе машина цельная. */
 export const frameOf = (l: { kind: VehicleKind; frame?: OwnKind }): VehicleKind => l.frame ?? baseOf(l.kind);
+/** Размеры машины, которую рисуем: у тяжёлых машин фракций они свои. */
+export const shapeOf = (l: { kind: VehicleKind; frame?: OwnKind }) => VEHICLES[VEHICLES[l.kind].maker ? l.kind : frameOf(l)];
 export const lookOf = (v: VehicleState, faction: Faction, cargo: string[] = []): Look => ({ kind: v.kind, frame: v.frame, wheels: v.wheels, engine: v.engine, ram: v.ram, gadget: v.gadget, paint: v.paint, emblem: v.emblem, trophy: v.trophy, cab: v.cab, bed: v.bed, upgrades: { ...v.upgrades }, kit: v.kit, guns: [...v.guns], cargo, faction });
 const paintOf = (l: Look): [number, number] => { const p = l.paint && PAINTS[l.paint]; return p ? [parseInt(p.main.slice(1), 16), parseInt(p.dark.slice(1), 16)] : PAINT[l.faction]; };
 const LIGHT = new Set<VehicleKind>(['light', 'buggy', 'jackal', 'miner', 'farmer', 'digger']);
@@ -183,7 +185,7 @@ export class VehicleView {
   private bodyMesh: THREE.Mesh; /** Ленты гусениц и их кадры. */ private belts: THREE.Mesh[] = []; private reel: THREE.BufferGeometry[] = []; /** Пятно под машиной, когда настоящих теней нет. */ blob: THREE.Mesh;
   constructor(public v: Vehicle | null, public look: Look) {
     this.bodyMesh = body(look); this.root.add(this.bodyMesh);
-    const F = frameOf(look), s = VEHICLES[F], light = LIGHT.has(F), wide = light ? 0.26 : 0.4, track = look.wheels === 'track', geos = track ? [wheelGeo(s.wheelRadius, wide, 0), trackGeo(s.wheelRadius, wide)] : [0, 1, 2].map((k) => wheelGeo(s.wheelRadius, wide, k, look.wheels));
+    const F = frameOf(look), s = shapeOf(look), light = LIGHT.has(F), wide = light ? 0.26 : s.wheelRadius > 0.75 ? 0.52 : 0.4, track = look.wheels === 'track', geos = track ? [wheelGeo(s.wheelRadius, wide, 0), trackGeo(s.wheelRadius, wide)] : [0, 1, 2].map((k) => wheelGeo(s.wheelRadius, wide, k, look.wheels));
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[track ? (i < 2 ? 0 : 1) : [0, 1, 2, 0][(i + look.kind.length) % 4]!]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
     if (track) { this.reel = treads(s.wheelRadius, wide); for (const i of [2, 3]) { const m = new THREE.Mesh(this.reel[0]!, this.bodyMesh.material); m.castShadow = true; this.wheels[i]!.add(m); this.belts.push(m); } }
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(1, 14), blobMat); this.blob.rotation.x = -Math.PI / 2; this.blob.scale.set(s.size[0]! * 0.72, s.size[2]! * 0.62, 1); this.blob.position.y = -s.size[1]! / 2 - 0.3 - s.wheelRadius + 0.1; this.blob.visible = false; this.root.add(this.blob);

@@ -72,7 +72,7 @@ export type PoiId = keyof typeof pois;
 
 export interface Spec {
   name: string; class: string; price: number; about: string; /** Изъян, который пропадает после ремонта по заданию. */ flaw?: string;
-  /** Машина фракции: рама обычной машины, хозяин, краска и детали с завода. */ base?: OwnKind; maker?: FactionId; paint?: PaintId; wheels?: WheelId; engine?: EngineId;
+  /** Машина фракции: рама обычной машины, хозяин, краска и детали с завода. */ base?: OwnKind; maker?: FactionId; paint?: PaintId; wheels?: WheelId; engine?: EngineId; ram?: RamId;
   size: number[]; wheelRadius: number; track: number; wheelbase: number;
   mass: number; accel: number; vmax: number; steer: number;
   hp: number; /** Одна броня на всю машину. */ armor: number; /** Предел брони этой машины и сколько набралось бы без него. */ cap?: number; plates?: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number;
@@ -94,7 +94,7 @@ export const VEHICLES = Object.fromEntries(Object.entries(vehicles).map(([k, v])
 export type OwnKind = 'light' | 'medium' | 'buggy';
 export const OWN: OwnKind[] = ['light', 'buggy', 'medium'];
 /** Машины фракций: кузов цельный, рама и цены деталей от обычной машины (`base`). */
-export type MakeId = 'viper' | 'uhlan' | 'adit' | 'inspector';
+export type MakeId = 'viper' | 'uhlan' | 'adit' | 'inspector' | 'juggernaut' | 'mammoth' | 'dreadnought' | 'magistrate';
 export const MAKES = (Object.keys(VEHICLES) as VehicleKind[]).filter((k) => VEHICLES[k].maker) as MakeId[];
 /** На какой раме стоит машина. */
 export const baseOf = (k: VehicleKind) => (VEHICLES[k].base ?? k) as OwnKind;

@@ -176,7 +176,7 @@ export class View {
     this.focus.set(x + this.look.x, y, z + this.look.z); this.shake = Math.max(0, this.shake - dt * 2.4); const s = this.shake * this.shake, r = () => (Math.random() - 0.5) * s;
     if (this.chase) {
       // Камера крутится мышью вокруг машины. Стены и холмы придвигают её ближе.
-      const d = this.gaze(), [, tall, long] = v.spec.size as [number, number, number], py = y + 1.55 + tall * 0.55, want = 3 + this.zoom * 0.06 + long * 0.52, w = this.g.world, big = (c: { halfExtents(): { x: number; z: number } | null }) => { const e = c.halfExtents(); return !e || Math.max(e.x, e.z) > 1.7; };
+      const d = this.gaze(), [, tall, long] = v.spec.size as [number, number, number], py = y + 1.55 + tall * 0.55, want = 3 + this.zoom * 0.06 + long * 0.52 + Math.max(0, long - 6) * 1.1, w = this.g.world, big = (c: { halfExtents(): { x: number; z: number } | null }) => { const e = c.halfExtents(); return !e || Math.max(e.x, e.z) > 1.7; };
       const h = w.castRay(this.g.ray({ x, y: py, z }, { x: -d.x, y: -d.y, z: -d.z }), want + 0.6, true, this.g.fixedOnly, undefined, undefined, undefined, big as never), free = h ? Math.max(2.6, h.timeOfImpact - 0.6) : want;
       this.dist = this.first || free < this.dist ? free : lerp(this.dist, free, 1 - Math.exp(-dt * 3)); const cx = x - d.x * this.dist, cz = z - d.z * this.dist, cy = Math.max(py - d.y * this.dist, this.g.terrain.height(cx, cz) + 0.9);
       this.rush = lerp(this.rush, v.boost > 0 ? 1 : 0, 1 - Math.exp(-dt * (v.boost > 0 ? 7 : 2.5))); this.cam.fov = 58 + this.rush * 12; this.cam.position.set(cx + r(), cy + r(), cz); this.cam.lookAt(cx + d.x * 50, cy + d.y * 50, cz + d.z * 50);

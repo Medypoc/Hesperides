@@ -4,7 +4,8 @@ import { C } from './palette';
 import { EMBLEMS, VEHICLES, type MakeId, type OwnKind } from '../sim/data';
 import { CREAM, GLASS, LEATHER, OAK, PINE, PITCH, PLATE, SOOT, STEEL, X, boiler, bolts, lamp, seat, stack, tube, window3, type Part, type Rig } from './fittings';
 import { BODIES } from './makes';
-import type { Look } from './vehicles';
+import { HEAVIES, heavyFrame } from './heavies';
+import { shapeOf, type Look } from './vehicles';
 
 
 
@@ -195,8 +196,8 @@ const engineBits = (b: Builder, r: Rig, F: OwnKind) => {
 
 /** Собирает машину игрока. Грузы видны в открытых кузовах. */
 export function rig(look: Look, F: OwnKind, main: number, dark: number): Builder {
-  const big = F === 'medium', tiny = F === 'buggy', [w, h, d] = VEHICLES[F].size as [number, number, number], b = new Builder(), hh = h / 2, r: Rig = { w, h, d, hw: w / 2, hd: d / 2, Y: (y) => y - hh, main, dark, look }, { hw, hd, Y } = r;
-  (big ? mediumFrame : tiny ? buggyFrame : lightFrame)(b, r); const own = (BODIES as Partial<typeof BODIES>)[look.kind as MakeId]; if (own) own(b, r); else { (big ? mediumCabs : tiny ? buggyCabs : lightCabs)[look.cab]!(b, r); (big ? mediumBeds : tiny ? buggyBeds : lightBeds)[look.bed]!(b, r); } engineBits(b, r, F);
+  const big = F === 'medium', tiny = F === 'buggy', [w, h, d] = shapeOf(look).size as [number, number, number], b = new Builder(), hh = h / 2, r: Rig = { w, h, d, hw: w / 2, hd: d / 2, Y: (y) => y - hh, main, dark, look }, { hw, hd, Y } = r;
+  (look.kind in HEAVIES ? heavyFrame : big ? mediumFrame : tiny ? buggyFrame : lightFrame)(b, r); const own = (BODIES as Partial<typeof BODIES>)[look.kind as MakeId]; if (own) own(b, r); else { (big ? mediumCabs : tiny ? buggyCabs : lightCabs)[look.cab]!(b, r); (big ? mediumBeds : tiny ? buggyBeds : lightBeds)[look.bed]!(b, r); } engineBits(b, r, F);
   // Броневые листы: юбки по бортам, потом нос, потом шипы.
   const a = look.upgrades.armor, side = tiny ? 0.68 : hw * (big ? 1.1 : 1.02) + 0.14; if (a) for (const s of [-1, 1]) { b.box(0.06 + a * 0.02, big ? 0.6 : 0.42, big ? 1.5 : 1.25, s * side, Y(big ? 0.34 : 0.32), 0, STEEL, 0, 0, s * 0.06); bolts(b, s * (side + 0.05), Y(big ? 0.56 : 0.46), 0, 6, big ? 0.24 : 0.2, true); }
   if (a > 1) { b.box(w * 0.92, 0.42, 0.1, 0, Y(0.2), hd + (big ? 0.34 : 0.24), PLATE, 0.25); bolts(b, 0, Y(0.32), hd + (big ? 0.42 : 0.31), 7, w * 0.13, false); }
@@ -211,7 +212,7 @@ export function rig(look: Look, F: OwnKind, main: number, dark: number): Builder
   if (look.gadget === 'oil') b.cyl(0.2, 0.2, w * 0.56, 0, Y(0.36), -hd - 0.26, 0x23201d, 10, 0, 0, X).cyl(0.22, 0.22, 0.07, w * 0.14, Y(0.36), -hd - 0.26, 0xb98d3e, 10, 0, 0, X).cyl(0.22, 0.22, 0.07, -w * 0.14, Y(0.36), -hd - 0.26, 0xb98d3e, 10, 0, 0, X).cyl(0.05, 0.05, 0.26, 0, Y(0.12), -hd - 0.32, C.copper, 6);
   if (look.gadget === 'patch') b.box(0.62, 0.34, 0.3, 0, Y(0.4), -hd - 0.24, 0xd8cba4).box(0.3, 0.09, 0.03, 0, Y(0.4), -hd - 0.4, 0xb3402a).box(0.09, 0.26, 0.03, 0, Y(0.4), -hd - 0.4, 0xb3402a).cyl(0.03, 0.03, 0.7, 0.36, Y(0.5), -hd - 0.2, C.wood, 5, 0, 0, 1.1);
   if (look.gadget === 'mines') for (let i = -1; i <= 1; i++) b.cyl(big ? 0.27 : 0.21, big ? 0.27 : 0.21, 0.16, i * (big ? 0.62 : 0.46), Y(0.3), -hd - 0.24, PITCH, 10, X + 0.3).cyl(0.07, 0.07, 0.2, i * (big ? 0.62 : 0.46), Y(0.3), -hd - 0.27, 0xff5a3c, 6, X + 0.3).box(big ? 0.62 : 0.46, 0.05, 0.3, i * (big ? 0.62 : 0.46), Y(0.12), -hd - 0.2, C.iron);
-  if (own ? look.kind === 'adit' : look.bed !== 'van') { const q = big ? 0.5 : tiny ? 0.28 : 0.34, y0 = big ? 0.8 : tiny ? 1.14 : 0.52, z0 = big ? -0.62 : tiny ? -hd * 0.78 : -hd * 0.42, half = look.bed === 'war'; look.cargo.slice(0, tiny ? 6 : half ? 6 : big ? 18 : 9).forEach((c, i) => { const row = Math.floor(i / 3) % (half ? 1 : big ? 3 : 2), lay = Math.floor(i / (half ? 3 : big ? 9 : 6)); b.box(q, q * 0.8, q, ((i % 3) - 1) * q * 1.12, Y(y0 + lay * q * 0.84), z0 - row * q * 1.12, parseInt(c.slice(1), 16), 0, Math.sin(i * 7.3) * 0.12); }); }
+  if (own ? look.kind === 'adit' || look.kind === 'mammoth' : look.bed !== 'van') { const q = big ? 0.5 : tiny ? 0.28 : 0.34, y0 = big ? 0.8 : tiny ? 1.14 : 0.52, z0 = big ? -0.62 : tiny ? -hd * 0.78 : -hd * 0.42, half = look.bed === 'war'; look.cargo.slice(0, tiny ? 6 : half ? 6 : big ? 18 : 9).forEach((c, i) => { const row = Math.floor(i / 3) % (half ? 1 : big ? 3 : 2), lay = Math.floor(i / (half ? 3 : big ? 9 : 6)); b.box(q, q * 0.8, q, ((i % 3) - 1) * q * 1.12, Y(y0 + lay * q * 0.84), z0 - row * q * 1.12, parseInt(c.slice(1), 16), 0, Math.sin(i * 7.3) * 0.12); }); }
   b.weather(-hh, h, 0.36);
   // Флаг и трофей чистые: ими гордятся и протирают.
   const E = EMBLEMS[look.emblem ?? 'none']; if (E.map.length) { const cl = parseInt(E.cloth.slice(1), 16), ink = parseInt(E.color.slice(1), 16), q = big ? 0.13 : 0.1, px = -hw * 0.86, top = Y(h) + (big ? 1.5 : 1.0), pz = -hd * 0.72; b.cyl(0.03, 0.03, top - Y(0.4), px, (top + Y(0.4)) / 2, pz, C.wood, 5).box(0.03, q * 7, q * 7, px, top - q * 3.5, pz - q * 3.6, cl); E.map.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'X') b.box(0.05, q, q, px, top - q * (y + 1.5), pz - q * (x + 1.6), ink); })); }

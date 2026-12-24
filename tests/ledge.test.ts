@@ -28,7 +28,7 @@ describe('горная дорога', () => {
     expect(deep).toBeGreaterThan(20); for (const p of T.props) if (p.r > 0) { const r = T.nearestRoad(p.x, p.z); if (r?.road.id === 'ledge') expect(r.d, p.kind).toBeGreaterThan(3 + p.r * 0.5); } expect(T.nearestRoad(L.rows[70]!.x, L.rows[70]!.z, true)?.road.id).not.toBe('ledge'); g.world.free();
   });
   it('по ней проезжают все машины в обе стороны', () => {
-    for (const k of ['light', 'medium', 'inspector'] as OwnKind[]) for (const back of [false, true]) { const g = make(start(k)), r = ride(g, 11, back); console.log(k, back ? 'обратно' : 'туда', r.done, r.sec.toFixed(0), 'с, сорвалась', r.falls); expect(r.done).toBe(true); expect(r.falls).toBe(0); g.world.free(); }
+    for (const k of ['light', 'medium', 'inspector', 'mammoth', 'juggernaut'] as OwnKind[]) for (const back of [false, true]) { const g = make(start(k)), r = ride(g, 11, back); console.log(k, back ? 'обратно' : 'туда', r.done, r.sec.toFixed(0), 'с, сорвалась', r.falls); expect(r.done).toBe(true); expect(r.falls).toBe(0); g.world.free(); }
   }, 120000);
   it('сорвавшаяся машина не гибнет: лебёдка возвращает её на дорогу с повреждениями', () => {
     for (const hp of [200, 20]) {

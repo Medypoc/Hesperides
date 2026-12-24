@@ -45,7 +45,7 @@ export interface GameState {
 export const noAmmo = () => Object.fromEntries(keys(AMMO).map((k) => [k, 0])) as Record<AmmoId, number>;
 export function newVehicle(kind: VehicleKind, guns: (GunId | null)[] = ['mg']): VehicleState {
   const s = VEHICLES[kind];
-  return { kind, hp: s.hp, parts: { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }, fuel: s.tank, guns: guns.slice(0, s.guns), cab: 'stock', bed: 'stock', ...(STOCK[kind as OwnKind] ?? { wheels: s.wheels ?? 'road', engine: s.engine ?? 'steam' }), ...(s.paint ? { paint: s.paint } : {}), ram: 'none', gadget: 'none', ammo: noAmmo(), upgrades: { engine: 0, armor: 0 }, kit: 'none' };
+  return { kind, hp: s.hp, parts: { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }, fuel: s.tank, guns: guns.slice(0, s.guns), cab: 'stock', bed: 'stock', ...(STOCK[kind as OwnKind] ?? { wheels: s.wheels ?? 'road', engine: s.engine ?? 'steam' }), ...(s.paint ? { paint: s.paint } : {}), ram: s.ram ?? 'none', gadget: 'none', ammo: noAmmo(), upgrades: { engine: 0, armor: 0 }, kit: 'none' };
 }
 export function newGame(seed: number): GameState {
   const car = newVehicle('light');
