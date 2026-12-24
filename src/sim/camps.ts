@@ -40,8 +40,8 @@ export class Camps {
   /** День, когда лагерь опустел. */ private empty = new Map<Base, number>();
   constructor(private g: Game) {}
   list() { return this.g.terrain.bases.filter((b) => b.kind !== 'fort'); }
-  /** Где сегодня кто-то живёт: каждый день примерно треть лагерей, остальные пустуют. Лагерь за тропой обитаем всегда. */
-  live() { const day = this.g.state.day, seed = this.g.state.seed; return this.list().filter((b, i) => dist2(b, CAMP) < 1 || (Math.abs(Math.sin((i + 1) * 12.9898 + (day + seed) * 78.233) * 43758.5453) % 1) < CFG.camp.live); }
+  /** Где сегодня кто-то живёт: доля лагерей своя у каждой локации (`live`), остальные пустуют. Лагерь за тропой обитаем всегда. */
+  live() { const day = this.g.state.day, seed = this.g.state.seed; return this.list().filter((b, i) => dist2(b, CAMP) < 1 || (Math.abs(Math.sin((i + 1) * 12.9898 + (day + seed) * 78.233) * 43758.5453) % 1) < this.g.harsh.live); }
   crew(b: Base): Npc[] { return this.g.npcs.filter((n) => n.brain.camp === b && n.brain.fort === undefined && ['parked', 'fight'].includes(n.brain.mood)); }
   step() {
     const g = this.g, p = g.player.pos; if (g.tick % 20 || g.state.rep.bandits >= 25) return; const C = CFG.camp;
@@ -53,7 +53,7 @@ export class Camps {
     }
   }
   private fill(b: Base) {
-    const g = this.g, n = g.state.level < CFG.camp.crew ? 1 : 2, tier = g.grade(b);
+    const g = this.g, n = g.state.level - g.harsh.band < CFG.camp.crew ? 1 : 2, tier = g.grade(b);
     for (let i = 0; i < n; i++) { const s = g.hide(b.x, b.z, 9, 17); if (!s) return; const c = g.spawnNpc(i ? 'miner' : 'jackal', 'bandits', s.x, s.z, b.yaw, 'parked', i ? -1 : 1, { tier }); Object.assign(c.brain, { camp: b, beat: i ? 'yard' : 'lane' }); }
   }
   /** Все, кто в лагере, выезжают. */

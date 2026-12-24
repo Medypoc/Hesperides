@@ -28,7 +28,7 @@ export class Director {
       }
       if (this.toEvent <= 0) { this.toEvent = g.rng.range(CFG.eventMin, CFG.eventMax); this.fire(); }
       else if (this.toBandit <= 0 && g.rng.chance(trait(g.state, 'spot') * dt * 4)) { this.toBandit = 45; this.lurk = 0; g.note('«Засада за поворотом. Берите левее», — говорит сержант Сингх. Объехали.', 'good'); }
-      else if (this.toBandit <= 0 && (this.look -= dt) <= 0) { this.look = 0.5; this.lurk += 0.5; if (this.raid()) { this.lurk = 0; this.toBandit = g.rng.range(CFG.banditMin, CFG.banditMax); } }
+      else if (this.toBandit <= 0 && (this.look -= dt) <= 0) { this.look = 0.5; this.lurk += 0.5; if (this.raid()) { this.lurk = 0; this.toBandit = g.rng.range(CFG.banditMin, CFG.banditMax) * this.gap(); } }
     }
     this.watchConvoy();
   }
@@ -53,6 +53,9 @@ export class Director {
     return this.lurk > CFG.lurk && this.ambush(undefined, { x: p.x, z: p.z, r0: 110, r1: 230 });
   }
 
+  /** На нагорье бандиты встречаются реже. Кто взял охоту, тот ищет их сам и ждёт как обычно. */
+  private gap() { const s = this.g.state; return s.contracts.some((c) => c.type === 'hunt' && c.progress! < c.need!) ? 1 : this.g.harsh.gap; }
+
   /** Передышка после поражения: дорога даёт хотя бы один спокойный рейс. */
   relief() { this.mercy = Math.min(4, this.mercy + 2); this.toBandit = 150; this.toEvent = Math.max(this.toEvent, 45); }
 
@@ -60,7 +63,7 @@ export class Director {
   ambush(n?: number, at: { x: number; z: number; r0: number; r1: number; from?: string; camp?: Base } = { x: this.g.player.pos.x, z: this.g.player.pos.z, r0: 65, r1: 170 }): boolean {
     const g = this.g; if (g.state.rep.bandits >= 25) return true;
     const spot = () => g.hide(at.x, at.z, at.r0, at.r1), first = spot(); if (!first) return false;
-    const tier = g.grade(g.player.pos), power = g.state.level + (heavy(g.player.state.kind) ? 1 : 0) - tier - this.mercy, hurt = g.player.state.hp < g.player.spec.hp * 0.6;
+    const tier = g.grade(g.player.pos), power = g.state.level + (heavy(g.player.state.kind) ? 1 : 0) - tier - this.mercy - g.harsh.band, hurt = g.player.state.hp < g.player.spec.hp * 0.6;
     const count = n ?? (hurt || power < 5 ? 1 : power < 10 ? g.rng.int(1, 2) : power < 14 ? 2 : g.rng.int(2, 3));
     const pool: VehicleKind[] = power <= 1 ? ['jackal'] : tier === 0 ? ['jackal', 'jackal', 'miner'] : tier === 1 ? ['jackal', 'miner', 'jackal', ...(power >= 4 ? ['bull' as const] : [])] : ['jackal', 'miner', 'bull', 'bull'];
     let came = 0; const band: string[] = [], roles = this.roles(count);

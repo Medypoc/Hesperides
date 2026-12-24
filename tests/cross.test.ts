@@ -2,7 +2,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
-import { CFG, NEWS, POIS, TOWNS, keys } from '../src/sim/data';
+import { CFG, NEWS, POIS, TOWNS, WEAPONS, keys } from '../src/sim/data';
+import { damage } from '../src/sim/combat';
 import { landAt } from '../src/sim/lands';
 import { makeOffers } from '../src/sim/economy';
 import { turnPage } from '../src/sim/ledger';
@@ -47,9 +48,15 @@ describe('въезд на нагорье по сюжету', () => {
     const old = (f: (s: GameState) => void) => { const s = JSON.parse(JSON.stringify(newGame(1921))); delete s.high; f(s); return loadGame(s)!.high; };
     expect(old(() => {})).toBe(false); expect(old((s) => { s.pos = { x: TOWNS.copper.x, z: TOWNS.copper.z, yaw: 0 }; })).toBe(true); expect(old((s) => { s.trail = ['port', 'copper', 'port']; })).toBe(true); expect(old((s) => { s.quests.strike = { stage: 0, n: 0 }; })).toBe(true); expect(old((s) => { s.pois = ['hotel']; })).toBe(true); expect(old((s) => { s.trail = ['port', 'wells']; s.pois = ['mine']; })).toBe(false);
   });
+  it('на нагорье бандит держит три-четыре выстрела «Биг-Бена», а засады и лагеря встречаются реже', () => {
+    const s = free(); s.level = 7; const g = make(s), ben = WEAPONS.cannon.power * 1.37, p = g.player.pos, L = CFG.grade.land;
+    const shots = (kind: 'jackal' | 'bull') => { let n = 0; for (let i = 0; i < 80; i++) { const e = g.spawnNpc(kind, 'bandits', p.x + 30, p.z, 0, 'fight', 1); n += Math.ceil(e.v.spec.hp / damage(ben, e.v.spec.armor)); g.drop(e); } return n / 80; }, days = () => { let n = 0; for (let d = 1; d <= 40; d++) { s.day = d; n += g.camps.live().length / g.camps.list().length; } return n / 40; };
+    const coast = [shots('jackal'), shots('bull'), days()]; g.cross(g.terrain.gates[0]!); const high = [shots('jackal'), shots('bull'), days()]; console.log('выстрелов «Биг-Бена» и доля живых лагерей', coast, high);
+    expect(high[0]!).toBeGreaterThan(3); expect(high[0]!).toBeLessThan(5); expect(high[0]! / coast[0]!).toBeGreaterThan(1.9); expect(high[1]!).toBeLessThan(10); expect(high[2]!).toBeLessThan(coast[2]! * 0.8); expect(L.high.gap).toBeGreaterThanOrEqual(1.5); g.world.free();
+  });
   it('на нагорье бандиты сильнее, а внутри локации место ничего не решает', () => {
     const s = free(); s.level = 6; const g = make(s), mean = (x: number, z: number) => { let n = 0; for (let i = 0; i < 4000; i++) n += g.grade({ x, z }); return n / 4000; }, coast = mean(-800, 700), hp = () => { const p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 30, p.z, 0, 'fight', 1, { tier: 1, role: 'flank' }), h = n.v.spec.hp; g.drop(n); return h; }, some = () => { let n = 0; for (let i = 0; i < 80; i++) n += hp(); return n; }, soft = some();
-    g.cross(g.terrain.gates[0]!); expect(mean(8800, -900)).toBeGreaterThan(coast + 0.4); expect(Math.abs(mean(8800, -900) - mean(10400, 1400))).toBeLessThan(0.1); expect(Math.abs(some() / soft - CFG.grade.high.hp)).toBeLessThan(0.06);
+    g.cross(g.terrain.gates[0]!); expect(mean(8800, -900)).toBeGreaterThan(coast + 0.4); expect(Math.abs(mean(8800, -900) - mean(10400, 1400))).toBeLessThan(0.1); expect(Math.abs(some() / soft - CFG.grade.land.high.hp)).toBeLessThan(0.15);
   });
 });
 describe('тоннели', () => {

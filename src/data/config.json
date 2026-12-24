@@ -51,7 +51,7 @@
  "order": { "pay": 1.5, "days": 3 }, "bribe": { "base": 14, "tier": 9, "reach": 95 },
 
  "weather": { "clear": [170, 330], "rain": [90, 170], "fog": [80, 140], "wet": { "road": 0.14, "track": 0.26, "grass": 0.24, "sand": 0.04, "mud": 0.42, "water": 0 } },
- "camp": { "live": 0.25, "crew": 5, "wake": 230, "gate": 45, "spot": 48, "chase": 380, "raid": 330, "fort": 85 },
+ "camp": { "crew": 5, "wake": 230, "gate": 45, "spot": 48, "chase": 380, "raid": 330, "fort": 85 },
  "sight": { "day": 260, "dark": 95, "lit": 235, "shot": 170, "fog": 0.62, "rain": 0.2 },
 
  "slots": { "level": [1, 2, 2, 3], "job": 3, "rep": 25 }, "classLevel": 4, "far": 620, "calm": 480,
@@ -62,8 +62,11 @@
  "bite": 0.3,
  "fall": {"depth": 6, "wait": 5, "harm": 0.25, "least": 0.15, "wheel": 0.2},
  "grade": {
-  "high": { "share": [0.2, 0.35, 0.3, 0.15], "hp": 1.25, "power": 1.15 },
-  "share": [0.5, 0.3, 0.15, 0.05], "green": 3,
+  "land": {
+   "home": { "share": [0.5, 0.3, 0.15, 0.05], "hp": 1, "power": 1, "armor": 0, "xp": 1, "loot": 1, "gap": 1, "live": 0.25, "band": 0, "post": 1 },
+   "high": { "share": [0.2, 0.35, 0.3, 0.15], "hp": 2.7, "power": 1.8, "armor": 1, "xp": 2, "loot": 1.6, "gap": 1.6, "live": 0.17, "band": 4, "post": 1.6 }
+  },
+  "green": 3,
   "names": ["рядовой", "бывалый", "отборный", "головорез"], "many": ["Рядовые", "Бывалые", "Отборные", "Головорезы"],
   "hp": [
    1,

@@ -13,6 +13,8 @@ export class Rivals {
   constructor(private g: Game) {}
   of(id: RivalId): RivalState { return (this.g.state.rivals[id] ??= { met: 0, beat: 0, lost: 0, day: 0 }); }
   done(id: RivalId) { return this.g.state.marks.includes(`rival:${id}`); }
+  /** На нагорье соперники и друзья крепче и злее, иначе они слабее обычного бандита. */
+  private build(id: RivalId) { const b = assembleAs(RIVALS[id], this.g.state.level); b.spec.hp = Math.round(b.spec.hp * this.g.harsh.post); return b; }
   car(): Npc | undefined { return this.g.npcs.find((n) => n.brain.rival); }
   /** Кто сегодня может встретиться. */
   ready(): RivalId[] { const s = this.g.state; return keys(RIVALS).filter((id) => s.level >= RIVALS[id].level && !this.done(id) && this.of(id).day <= s.day); }
@@ -23,8 +25,8 @@ export class Rivals {
   }
   /** Выезжает навстречу из-за поворота. */
   ride(id: RivalId, at: { x: number; z: number; yaw: number; dir: number; i: number; road: import('./terrain').Road } | null = this.g.roadAhead(230, 620)): Npc | null {
-    if (!at) return null; const g = this.g, R = RIVALS[id], lvl = g.state.level, build = assembleAs(R, lvl), n = g.addNpc(R.kind, 'bandits', at.x, at.z, at.yaw + Math.PI, 'travel', build);
-    n.v.power = 0.85 + lvl * 0.035; Object.assign(n.brain, { rival: id, tag: 'rival', name: R.name, decided: true, role: R.role, tier: Math.min(3, Math.floor(lvl / 4)), road: at.road, roadI: at.i - at.dir * 2, roadDir: -at.dir, cruise: 11, mines: 5 }); return n;
+    if (!at) return null; const g = this.g, R = RIVALS[id], lvl = g.state.level, build = this.build(id), n = g.addNpc(R.kind, 'bandits', at.x, at.z, at.yaw + Math.PI, 'travel', build);
+    n.v.power = (0.85 + lvl * 0.035) * g.harsh.post; Object.assign(n.brain, { rival: id, tag: 'rival', name: R.name, decided: true, role: R.role, tier: Math.min(3, Math.floor(lvl / 4)), road: at.road, roadI: at.i - at.dir * 2, roadDir: -at.dir, cruise: 11, mines: 5 }); return n;
   }
   private look(id: RivalId) { return { title: RIVALS[id].name, speaker: this.of(id).met ? 'Старый знакомый' : 'Незнакомец на дороге', face: 'none' as const, look: RIVALS[id].look }; }
   private meet(n: Npc) {
@@ -60,6 +62,6 @@ export class Rivals {
   /** Прощённые соперники приезжают на штурм крепости или громадины. */
   help() {
     const g = this.g, list = keys(RIVALS).filter((id) => g.state.marks.includes(`friend:${id}`)); if (!list.length || g.npcs.some((n) => n.brain.tag === 'friend') || g.state.friendDay >= g.state.day) return;
-    const p = g.player.pos, at = g.hide(p.x, p.z, 55, 130); if (!at) return; g.state.friendDay = g.state.day; const id = g.rng.pick(list), R = RIVALS[id], n = g.addNpc(R.kind, 'prospectors', at.x, at.z, at.yaw, 'fight', assembleAs(R, g.state.level)); n.v.ally = true; Object.assign(n.brain, { tag: 'friend', name: R.name, decided: true, role: R.role === 'ram' ? 'flank' : R.role, tier: 1 }); g.traffic.say(n, '«Я случайно проезжал мимо. Третий круг подряд».'); g.note(`${R.name} приходит на помощь`, 'good');
+    const p = g.player.pos, at = g.hide(p.x, p.z, 55, 130); if (!at) return; g.state.friendDay = g.state.day; const id = g.rng.pick(list), R = RIVALS[id], n = g.addNpc(R.kind, 'prospectors', at.x, at.z, at.yaw, 'fight', this.build(id)); n.v.power = g.harsh.post; n.v.ally = true; Object.assign(n.brain, { tag: 'friend', name: R.name, decided: true, role: R.role === 'ram' ? 'flank' : R.role, tier: 1 }); g.traffic.say(n, '«Я случайно проезжал мимо. Третий круг подряд».'); g.note(`${R.name} приходит на помощь`, 'good');
   }
 }

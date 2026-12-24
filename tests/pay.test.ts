@@ -31,6 +31,11 @@ describe('доход', () => {
       expect(loot, `уровень ${level}`).toBeGreaterThan(5); if (level > 1) expect(pay('hunt')).toBeGreaterThan(loot * 1.3); expect(pay('delivery')).toBeGreaterThan(loot * 1.5); expect(side).toBeGreaterThan(loot * 2.5);
     }
   }, 120000);
+  it('на нагорье добыча богаче, но контракт всё равно выгоднее', () => {
+    const s0 = newGame(1921); s0.high = true; const g = new Game(RAPIER, s0, 5); g.bandits = false; g.cross(g.terrain.gates[0]!);
+    for (const level of [5, 9]) { const s = at(level); s.high = true; s.rep.company = 30; const all = Array.from({ length: 40 }, (_, i) => makeOffers(s, 'copper', new Rng(i + 1))).flat(), pay = (t: string) => mean(all.filter((c) => c.type === t && !c.cls).map((c) => c.pay)), loot = spoils(g, 'jackal', level); console.log(`нагорье, уровень ${level}: добыча ${loot.toFixed(0)}, охота ${pay('hunt').toFixed(0)}, доставка ${pay('delivery').toFixed(0)}`); expect(pay('hunt')).toBeGreaterThan(loot * 1.3); expect(pay('delivery')).toBeGreaterThan(loot * 1.5); }
+    g.world.free();
+  }, 120000);
   it('дополнительное задание платит не меньше двух обычных доставок своего уровня, а запчасти оплачены отдельно', () => {
     for (const level of [1, 5, 11, 16]) for (const id of keys(QUESTS)) {
       const Q = QUESTS[id], s = at(level), fee = questFee(s, id); if (Q.kind === 'story' || Q.kind === 'lesson' || Q.fee === 0) { expect(fee, id).toBe(Q.reward?.money ?? 0); continue; }

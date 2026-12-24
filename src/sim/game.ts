@@ -318,9 +318,11 @@ export class Game {
     }
     return { x, z, yaw, dir };
   }
+  /** Насколько суровы бандиты этой локации: прочность, урон, броня, награда и как часто они встречаются. */
+  get harsh() { return CFG.grade.land[this.terrain.land]; }
   /** Выучка бандитов от 0 до 3. Одинакова по всей карте и зависит от жребия: новичка не трогают, у взятой крепости народ пожиже. */
   grade(at: { x: number; z: number }): number {
-    const G = CFG.grade; if (this.state.level < G.green) return 0; const share = this.terrain.land === 'high' ? G.high.share : G.share; let r = this.rng.next(), k = 0; while (k < 3 && (r -= share[k]!) >= 0) k++;
+    const G = CFG.grade; if (this.state.level < G.green) return 0; const { share } = this.harsh; let r = this.rng.next(), k = 0; while (k < 3 && (r -= share[k]!) >= 0) k++;
     return Math.max(0, k - (this.forts.calm(at) ? 1 : 0));
   }
   /** Орудие под стать машине и выучке. */
@@ -333,7 +335,7 @@ export class Game {
   }
   spawnNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, orbit: number, o: { gun?: GunId; tough?: number; tier?: number; role?: Role } = {}): Npc {
     const war = faction === 'bandits' || mood === 'fight', tier = o.tier ?? (war ? this.grade({ x, z }) : 0), D = CFG.grade, role = o.role ?? (kind === 'jackal' && war && this.rng.chance(0.25) ? 'ram' : ROLE[kind] ?? 'flank'), { st, spec } = assemble(kind, faction, tier, o.gun ?? this.model(role === 'far' ? (tier > 1 ? this.rng.pick(['hmg', 'rocket'] as const) : 'mg') : this.armOf(kind, tier), tier), this.rng, role);
-    const up = this.terrain.land === 'high' ? D.high : { hp: 1, power: 1 }; if (war) spec.hp = Math.round(spec.hp * D.hp[tier]! * up.hp * (o.tough ?? 1)); if (tier >= 3) spec.armor++;
+    const up = this.harsh; if (war) { spec.hp = Math.round(spec.hp * D.hp[tier]! * up.hp * (o.tough ?? 1)); spec.armor += up.armor; } else spec.hp = Math.round(spec.hp * up.power); /* Мирные держатся под усиленным огнём столько же. */ if (tier >= 3) spec.armor++;
     const n = this.addNpc(kind, faction, x, z, yaw, mood, { st, spec }); n.brain.orbit = orbit;
     n.v.power = war ? D.power[tier]! * up.power : 1; n.brain.tier = tier; n.brain.role = role; if (st.gadget === 'smoke') n.brain.mines = 1; return n;
   }
@@ -591,7 +593,7 @@ export class Game {
     if (by === this.player && n.brain.ransomed) { this.quests.beaten(n); v.free(); return; }
     if (by === this.player) {
       if (v.fire > 0 && v.arson === this.player) this.deed('burn');
-      if (v.faction === 'bandits') { s.stats.kills++; if (v.state.kind === 'bull') this.deed('bulls'); this.director.mercy = Math.max(0, this.director.mercy - 1); this.huntDone(); if (!n.brain.gaveUp) { changeRep(s, 'bandits', -3); changeRep(s, 'company', 1); } this.gainXp((v.state.kind === 'bull' ? 60 : 38) * CFG.grade.xp[n.brain.tier ?? 0]!); }
+      if (v.faction === 'bandits') { s.stats.kills++; if (v.state.kind === 'bull') this.deed('bulls'); this.director.mercy = Math.max(0, this.director.mercy - 1); this.huntDone(); if (!n.brain.gaveUp) { changeRep(s, 'bandits', -3); changeRep(s, 'company', 1); } this.gainXp((v.state.kind === 'bull' ? 60 : 38) * CFG.grade.xp[n.brain.tier ?? 0]! * this.harsh.xp); }
       else { if (!n.brain.quest) changeRep(s, v.faction === 'civil' ? 'company' : v.faction as 'company', -15); if (v.faction === 'company' && !n.brain.quest) { changeRep(s, 'bandits', 4); for (const c of s.contracts) if (c.type === 'raid' && c.progress! < c.need!) { c.progress!++; this.note('Компания получила привет. Награда ждёт в городе.', 'good'); break; } } }
     }
     this.quests.beaten(n);
@@ -605,9 +607,9 @@ export class Game {
   /** Случайный товар из находки. Инструменты попадаются реже всего остального. */
   swag(): GoodId { return this.rng.chance(CFG.loot.tools) ? 'tools' : this.rng.pick(PLAIN); }
   private wreck(v: Vehicle, tier: number, money: number, extra: { id: ItemId; trim?: Trim }[] = []) {
-    const rng = this.rng, k = CFG.grade.loot[tier]!, gun = v.state.guns[0], ids: (ItemId | { id: ItemId; trim?: Trim })[] = [], L = CFG.loot;
+    const rng = this.rng, up = v.faction === 'bandits' ? this.harsh.loot : 1, k = CFG.grade.loot[tier]! * up, gun = v.state.guns[0], ids: (ItemId | { id: ItemId; trim?: Trim })[] = [], L = CFG.loot;
     if (this.partLuck()) ids.push('part');
-    const A = CFG.arms; if (gun && stepOf(gun) <= this.rank && v.state.parts.gun > 0.45 && rng.chance(A.chance + tier * A.tier)) ids.push(rollArm(gun, rng, A.loot[tier]!, this.state.found, A.flaw, this.rank));
+    const A = CFG.arms; if (gun && stepOf(gun) <= this.rank && v.state.parts.gun > 0.45 && rng.chance((A.chance + tier * A.tier) * up)) ids.push(rollArm(gun, rng, A.loot[tier]!, this.state.found, A.flaw, this.rank));
     if (rng.chance(0.07 + tier * 0.05)) ids.push(this.odd('gizmo'));
     if (tier >= 2 && rng.chance(0.05)) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && (ITEMS[NAMED[k].item].kind !== 'gun' || stepOf(NAMED[k].item as GunId) <= this.rank) && !this.state.found.includes(k)); if (left.length) ids.push(this.unique(rng.pick(left))); }
     if (v.state.kind === 'hauler') for (let i = rng.int(L.hauler[0]!, L.hauler[1]!); i > 0; i--) ids.push(this.swag());
@@ -631,11 +633,11 @@ export class Game {
   }
   private parley(n: Npc) {
     if (n.brain.rival) return this.rivals.parley(n);
-    const s = this.state, cash = Math.round(this.rng.int(16, 30) * CFG.grade.loot[n.brain.tier ?? 0]! * (1 + trait(s, 'ransom')) * (has(s, 'tongue') ? 1.5 : 1)); n.brain.ransomed = true; this.quests.beaten(n);
+    const s = this.state, cash = Math.round(this.rng.int(16, 30) * CFG.grade.loot[n.brain.tier ?? 0]! * this.harsh.loot * (1 + trait(s, 'ransom')) * (has(s, 'tongue') ? 1.5 : 1)); n.brain.ransomed = true; this.quests.beaten(n);
     const leave = () => { n.brain.mood = 'flee'; n.v.surrendered = false; };
     this.ask({ title: 'Белый платок', speaker: `Водитель, ${n.v.spec.name}`, face: 'bandit', text: '«Начальник, давай без нервов. У меня мать, у матери огород, в огороде деньги. Часть с собой».', options: [
-      { label: 'Взять откуп', hint: `+${cash} $`, run: () => { s.money += cash; this.gainXp(30); this.huntDone(); s.stats.kills++; leave(); } },
-      { label: 'Снять детали и отпустить', hint: 'Запчасть +1', run: () => { keep(s, 'part'); this.refit(); this.gainXp(30); this.huntDone(); s.stats.kills++; leave(); n.v.state.parts.gun = 0; } },
+      { label: 'Взять откуп', hint: `+${cash} $`, run: () => { s.money += cash; this.gainXp(30 * this.harsh.xp); this.huntDone(); s.stats.kills++; leave(); } },
+      { label: 'Снять детали и отпустить', hint: 'Запчасть +1', run: () => { keep(s, 'part'); this.refit(); this.gainXp(30 * this.harsh.xp); this.huntDone(); s.stats.kills++; leave(); n.v.state.parts.gun = 0; } },
       { label: 'Просто отпустить', hint: 'Братство запомнит: репутация +8', run: () => { this.deed('mercy'); changeRep(s, 'bandits', 8); this.gainXp(35); this.huntDone(); s.stats.kills++; leave(); } },
     ] });
   }
