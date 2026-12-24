@@ -13,7 +13,7 @@ import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
 import { PadNav } from './ui/padnav';
 import { idle } from './sim/vehicle';
-import { famOf } from './sim/data';
+import { CFG, famOf } from './sim/data';
 import { LANDS, type Gate } from './sim/lands';
 
 const say = (t: string) => { const e = document.getElementById('loadline'); if (e) e.textContent = t; };
@@ -58,12 +58,22 @@ async function boot() {
   addEventListener('gamepadconnected', () => { if (!input.pad) toasts.add('Геймпад подключён. Нажмите на нём любую кнопку', 'good'); });
   addEventListener('gamepaddisconnected', () => { if (!input.pad || pad.poll() || pad.live) return; input.drop(); toasts.add('Геймпад отключён', 'bad'); if (!screens.open && g.mode === 'drive') screens.show('menu'); });
   /** Экран открылся или закрылся: зажатые кнопки остаются прежнему экрану. */
-  const turnover = () => { if (screens.open === face) return; face = screens.open; pad.swallow(); hold = 0; };
+  const turnover = () => { if (screens.open === face) return; face = screens.open; pad.swallow(); hold = press = 0; };
   /** Камера с геймпада ходит по кругу: ближе, дальше, сверху. */
   const orbit = () => { if (view.chase && view.zoom < 90) { view.zoom = 110; return; } act('view'); view.zoom = 64; };
+  /** Захват врага правым стиком: камера и орудие держатся на нём, пока он жив и рядом. */
+  let press = 0, flick = false; const grip = () => { const had = !!g.sight.lock, on = g.sight.toggle(view.chase ? view.camYaw : Math.atan2(g.aim.x - g.player.pos.x, g.aim.z - g.player.pos.z)); flick = true; if (had || on) sound.ui('click'); };
+  /** Без захвата камера только слегка доводит прицел до врага рядом с ним: пока игрок стреляет или сам ведёт прицел. */
+  const guide = (dt: number, look: { yaw: number; pitch: number }) => {
+    const L = g.sight.point, P = CFG.lock.pull; if (L) { view.follow(L, dt, 7); return true; } const fire = pad.held('RB') || pad.held('LB'), moved = !!(look.yaw || look.pitch); if (!fire && !moved) return false;
+    const m = g.sight.near(view.camYaw, P.cone); if (m) view.follow(m.seg ? m.v.toWorld(m.seg.at) : m.v.pos, dt, (fire ? P.fire : P.look) * (1 - 0.7 * Math.hypot(pad.right.x, pad.right.y)), fire); return false;
+  };
   /** Кнопки геймпада в дороге. Газ, руль и огонь читает Input. */
   const padDrive = (dt: number) => {
-    if (pad.hit('X')) act('interact'); else if (pad.hit('Y')) act('repair'); else if (pad.hit('View')) act('map'); else if (pad.hit('Menu')) act('menu'); else if (pad.hit('Up')) act('lights'); else if (pad.hit('Right')) act('trunk'); else if (pad.hit('Left')) act('journal'); else if (pad.hit('Down')) act('skills'); else if (pad.hit('R3')) orbit();
+    if (pad.hit('X')) act('interact'); else if (pad.hit('Y')) act('repair'); else if (pad.hit('View')) act('map'); else if (pad.hit('Menu')) act('menu'); else if (pad.hit('Up')) act('lights'); else if (pad.hit('Right')) act('trunk'); else if (pad.hit('Left')) act('journal'); else if (pad.hit('Down')) act('skills');
+    // Правый стик: нажал и отпустил, враг в захвате. Держишь, камера ходит по кругу.
+    if (pad.held('R3')) { const was = press; press += dt; if (was < 0.5 && press >= 0.5) orbit(); } else { if (press > 0 && press < 0.5) grip(); press = 0; }
+    if (g.sight.lock) { const x = pad.right.x; if (Math.abs(x) > 0.7 && !flick) { flick = true; g.sight.next(-Math.sign(x)); } else if (Math.abs(x) < 0.3) flick = false; }
     // Подкуп стоит денег, поэтому кнопку надо подержать.
     const was = hold; hold = pad.held('X') ? hold + dt : 0; if (was < 0.6 && hold >= 0.6) act('bribe');
   };
@@ -109,7 +119,7 @@ async function boot() {
     const fresh = input.poll(); if (g.leaving || veil) { pad.swallow(); return; }
     turnover(); if (input.pad) { if (pad.any) sound.wake(); if (fresh && screens.open) pad.swallow(); if (screens.open) nav.step(dt); else if (g.mode === 'drive') padDrive(dt); if (!screens.open) nav.rest(); turnover(); }
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
-    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (running && view.chase) { const k = input.pad && (look.yaw || look.pitch) ? sticky() : 1; view.turn(look.yaw * k, look.pitch * k); }
+    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (!input.pad) g.sight.lock = null; if (running && view.chase) { const k = input.pad && (look.yaw || look.pitch) ? sticky() : 1; if (!(input.pad && guide(dt, look))) view.turn(look.yaw * k, look.pitch * k); }
     controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };
     if (running) { controls.eye = view.eye(); quality.frame(dt); acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
     for (const e of g.drain()) {
@@ -144,7 +154,7 @@ async function boot() {
     // Город и заставка закрывают дорогу целиком, а под остальными окнами она стоит: хватает пары кадров в секунду.
     podium.step(dt); if (screens.open === 'town') { /* город закрывает дорогу целиком */ } else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open !== 'title' && (still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
     hud.all = input.info || (running && pad.held('L3'));
-    if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
+    const on = g.sight.point, spot = on && view.project(on); if (spot?.on) hud.frame(dt, spot.x, spot.y); else if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
   }
   view.compile(); view.render(1, 0); screens.show('title');
   // Доступ из консоли для проверки и настройки баланса.

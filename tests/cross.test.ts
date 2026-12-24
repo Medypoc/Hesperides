@@ -30,7 +30,9 @@ describe('въезд на нагорье по сюжету', () => {
   });
   it('к шлагбауму подъезжают и упираются в него', () => {
     const g = shut(), gate = g.terrain.gates.find((k) => k.id === 'north')!, r = g.terrain.nearestRoad(gate.x, gate.z)!, k = r.road.pts.length - 40, a = r.road.pts[k]!, b = r.road.pts[k + 1]!, brain = newBrain('travel'); g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); Object.assign(brain, { road: r.road, roadI: k + 2, roadDir: 1 });
-    for (let i = 0; i < 40 / DT; i++) g.step(followRoad(g, g.player, brain, 16, DT)); const d = dist2(g.player.pos, gate); expect(d).toBeGreaterThan(20); expect(d).toBeLessThan(45); expect(g.drain().filter((e) => e.type === 'toast' && e.text.includes('закрыт'))).toHaveLength(1);
+    const go = (sec: number) => { for (let i = 0; i < sec / DT; i++) g.step(followRoad(g, g.player, brain, 16, DT)); }; go(14); const d = dist2(g.player.pos, gate); expect(d).toBeGreaterThan(20); expect(d).toBeLessThan(45);
+    // Объехать шлагбаум по обочине можно, но закрытый тоннель всё равно не пустит.
+    go(30); expect(g.leaving).toBeNull(); expect(g.terrain.land).toBe('home'); expect(g.drain().filter((e) => e.type === 'toast' && e.text.includes('закрыт'))).toHaveLength(1);
   });
   it('разговор с Амосом открывает оба тоннеля', () => {
     const g = shut(), s = g.state; s.quests.passage = { stage: 1, n: 0 }; expect(opened(s)).toBe(false); s.quests.passage.stage = 2; expect(opened(s)).toBe(true); for (let i = 0; i < 40; i++) g.step(idle()); expect(g.things.some((t) => t.kind === 'bar')).toBe(false); drive(g, 'south'); expect(g.terrain.land).toBe('high');

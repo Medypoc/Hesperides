@@ -51,7 +51,7 @@ export class Camps {
   constructor(private g: Game) {}
   list() { return this.g.terrain.bases.filter((b) => b.kind !== 'fort'); }
   /** Где сегодня кто-то живёт: доля лагерей своя у каждой локации (`live`), остальные пустуют. Лагерь за тропой обитаем всегда. */
-  live() { const day = this.g.state.day, seed = this.g.state.seed; return this.list().filter((b, i) => dist2(b, CAMP) < 1 || (Math.abs(Math.sin((i + 1) * 12.9898 + (day + seed) * 78.233) * 43758.5453) % 1) < this.g.harsh.live); }
+  live() { const day = this.g.state.day, seed = this.g.state.seed; return this.list().filter((b, i) => dist2(b, CAMP) < 1 || (Math.abs(Math.sin((i + 1) * 12.9898 + (day + seed) * 78.233) * 43758.5453) % 1) < this.g.harsh.live * (this.g.early ? CFG.early.live : 1)); }
   crew(b: Base): Npc[] { return this.g.npcs.filter((n) => n.brain.camp === b && n.brain.fort === undefined && ['parked', 'fight'].includes(n.brain.mood)); }
   step() {
     const g = this.g, p = g.player.pos; if (g.tick % 20 || g.state.rep.bandits >= 25) return; const C = CFG.camp;

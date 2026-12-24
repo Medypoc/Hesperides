@@ -54,7 +54,7 @@ export class Director {
   }
 
   /** На нагорье бандиты встречаются реже. Кто взял охоту, тот ищет их сам и ждёт как обычно. */
-  private gap() { const s = this.g.state; return s.contracts.some((c) => c.type === 'hunt' && c.progress! < c.need!) ? 1 : this.g.harsh.gap; }
+  private gap() { const s = this.g.state; return s.contracts.some((c) => c.type === 'hunt' && c.progress! < c.need!) ? 1 : this.g.harsh.gap * (this.g.early ? CFG.early.gap : 1); }
 
   /** Передышка после поражения: дорога даёт хотя бы один спокойный рейс. */
   relief() { this.mercy = Math.min(4, this.mercy + 2); this.toBandit = 150; this.toEvent = Math.max(this.toEvent, 45); }

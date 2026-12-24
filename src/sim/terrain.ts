@@ -583,7 +583,7 @@ export class Terrain {
     for (let i = 0; i < 15; i++) at('graveyard', 'hulk', -16 + (i % 5) * 8, 14 + Math.floor(i / 5) * 9, 1.57, 2); at('graveyard', 'person', 3, 8, 2.8, 0);
     at('mine', 'minehead', 0, 14, 0, 4); at('mine', 'person', 6, 7, 3, 0); at('mine', 'shed', 14, -6, -0.4, 3.4); at('mine', 'crates', -9, -4, 0.7, 1.4); at('mine', 'rock', -14, 12, 0, 2, 2.2); at('mine', 'rock', 9, 19, 1, 2, 2.6);
     ring('stones', 'face', 12, 17, 1, 1.2, -1.57); at('stones', 'flowers', 0, 0, 0, 0, 1.6);
-    at('wreckship', 'wreckship', -16, 8, 0.5, 9); at('wreckship', 'crates', 6, -6, 0.3, 1.4); at('wreckship', 'barrels', 9, 3, 0.3, 1); at('wreckship', 'bones', 2, 10, 0.3, 0);
+    at('wreckship', 'wreckship', -16, 8, 0.5, 9); at('wreckship', 'crates', 6, -6, 0.3, 1.4); at('wreckship', 'barrels', 9, 3, 0.3, 1); at('wreckship', 'bones', 2, 10, 0.3, 0); at('wreckship', 'campfire', -4, -9, 0, 0); at('wreckship', 'log', -7, -12, 0.8, 0);
     at('weather', 'station', 0, -10, 0, 3); at('weather', 'mast', 8, -9, 0, 1, 0.5); at('weather', 'fence', 0, -16, 0, 0);
     at('circus', 'circus', 0, -18, 0, 8); at('circus', 'person', 4, -8, 0.2, 0); at('circus', 'wagon', 17, -4, 0.8, 5, 0.6); at('circus', 'stall', -13, -4, 0.5, 1.6); at('circus', 'flag', -8, 2, 0, 0.3);
     at('wagon', 'wagon', 0, -9, 1.4, 6); at('wagon', 'sign', 9, -5, 0.4, 0.4); at('wagon', 'bones', -7, 4, 0, 0);

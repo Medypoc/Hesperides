@@ -4,15 +4,16 @@ export interface Level {
   /** Как далеко видно, в метрах. */ sight: number;
   /** Сторона карты теней, 0 без теней. */ shadow: number;
   /** Тени обновляются раз в столько кадров. */ every: number;
+  /** До какого расстояния дома города показаны со всеми мелочами. */ homes: number;
   /** Дальность травы и доля кустиков от полного числа. */ grass: number; thin: number;
 }
 export const LEVELS: Level[] = [
-  { ratio: 1.5, sight: 780, shadow: 2048, every: 1, grass: 120, thin: 1 },
-  { ratio: 1, sight: 700, shadow: 2048, every: 1, grass: 110, thin: 1 },
-  { ratio: 0.85, sight: 560, shadow: 1024, every: 2, grass: 85, thin: 0.7 },
-  { ratio: 0.8, sight: 440, shadow: 0, every: 1, grass: 70, thin: 0.5 },
-  { ratio: 0.6, sight: 360, shadow: 0, every: 1, grass: 55, thin: 0.35 },
-  { ratio: 0.45, sight: 300, shadow: 0, every: 1, grass: 0, thin: 0 },
+  { ratio: 1.5, sight: 780, homes: 320, shadow: 2048, every: 1, grass: 120, thin: 1 },
+  { ratio: 1, sight: 700, homes: 280, shadow: 2048, every: 1, grass: 110, thin: 1 },
+  { ratio: 0.85, sight: 560, homes: 220, shadow: 1024, every: 2, grass: 85, thin: 0.7 },
+  { ratio: 0.8, sight: 440, homes: 170, shadow: 0, every: 1, grass: 70, thin: 0.5 },
+  { ratio: 0.6, sight: 360, homes: 130, shadow: 0, every: 1, grass: 55, thin: 0.35 },
+  { ratio: 0.45, sight: 300, homes: 90, shadow: 0, every: 1, grass: 0, thin: 0 },
 ];
 export const MODES = { auto: 'Авто', high: 'Красиво', mid: 'Средне', low: 'Быстро' } as const;
 export type Mode = keyof typeof MODES;
@@ -33,8 +34,6 @@ export class Quality {
   constructor(public mode: Mode, readonly soft: boolean, saved: number | null, private keep: (i: number) => void) { this.index = this.start(saved); }
   private start(saved: number | null) { return this.mode !== 'auto' ? FIXED[this.mode] : Math.min(LEVELS.length - 1, Math.max(0, saved ?? (this.soft ? 4 : 0))); }
   get level(): Level { return LEVELS[this.index]!; }
-  /** До какого расстояния дома показаны со всеми мелочами. На «Красиво» город подробен ещё с подъезда, «Авто» и остальные ступени это не утяжеляет. */
-  get homes() { return this.mode === 'high' ? 280 : 30; }
   set(mode: Mode) { this.mode = mode; this.index = this.start(null); this.floor = this.vain = 0; this.locked = false; this.rest(); this.onChange(); }
   /** После паузы, загрузки или смены ступени первые кадры не показательны. */
   rest() { this.skip = 1.5; this.times = []; this.slow = 0; this.calm = 0; }

@@ -10,7 +10,7 @@ export type R = typeof RAPIER;
 export type Faction = 'player' | 'civil' | FactionId;
 /** Куда смотрит камера: направление, половина угла обзора и дальность. */
 export interface Eye { yaw: number; half: number; far: number }
-export interface Controls { throttle: number; steer: number; handbrake: boolean; aim: V3; /** Первое орудие. */ fire: boolean; /** Второе орудие. */ fire2: boolean; device: boolean; eye?: Eye }
+export interface Controls { throttle: number; steer: number; handbrake: boolean; aim: V3; /** Первое орудие. */ fire: boolean; /** Второе орудие. */ fire2: boolean; device: boolean; eye?: Eye; /** Играют на геймпаде: стрельбе немного помогаем с упреждением. */ pad?: boolean }
 export const idle = (): Controls => ({ throttle: 0, steer: 0, handbrake: false, aim: { x: 0, y: 0, z: 0 }, fire: false, fire2: false, device: false });
 
 const GRIP: Record<Surface, number> = { road: 1, track: 0.86, grass: 0.74, sand: 0.6, mud: 0.42, water: 0.4 };
@@ -31,7 +31,7 @@ export class Vehicle {
   prevPos: V3; prevRot: Q4; pos: V3; rot: Q4;
   vel: V3 = { x: 0, y: 0, z: 0 }; lastVel: V3 = { x: 0, y: 0, z: 0 };
   speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat: number[] = [0, 0]; jammed: number[] = [0, 0]; mineCool = 0; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Какую долю брони цели пробивают его снаряды без потерь. */ pierce = 0; /** Воюет на стороне игрока. */ ally = false;
-  /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null; /** Насколько больнее жжёт огонь того, кто поджёг. */ burnMul = 1; /** Множители из навыков и доработок: сцепление и предел скорости на дороге и вне её, живучесть колёс и деталей. */ gripMul = 1; tops: [number, number] = [1, 1]; wheelTough = 1; partTough = 1; boostTime = 1.6; feel = false; /** Сколько секунд скользить по маслу. */ slick = 0;
+  /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null; /** Насколько больнее жжёт огонь того, кто поджёг. */ burnMul = 1; /** Множители из навыков и доработок: сцепление и предел скорости на дороге и вне её, живучесть колёс и деталей. */ gripMul = 1; tops: [number, number] = [1, 1]; wheelTough = 1; partTough = 1; boostTime = 1.6; feel = false; /** За рулём игрок: на малом ходу машина вертится охотнее. */ agile = false; /** Сколько секунд скользить по маслу. */ slick = 0;
   boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 30; dead = false; surrendered = false;
   half: [number, number, number];
   /** Стоит или едет по сценарию: ворота, турели, громадины. */ rail = false; /** Свои места для башен. */ mounts: V3[] | null = null; /** Части громадины, которые отрывают по одной. */ segs: Seg[] | null = null;
@@ -112,10 +112,12 @@ export class Vehicle {
     const F = force * engine * s.mass * Math.pow(empty, E.load) * (0.3 + 0.7 * this.steam);
 
     const vk = clamp(Math.abs(v) / (s.vmax / 3.6), 0, 1);
-    const maxSteer = lerp(s.steer, 0.085, Math.pow(vk, 0.7));
+    // У игрока на малом ходу колёса выворачиваются сильнее и быстрее: так проще развернуться на месте или выбраться.
+    const V = CFG.pivot, low = this.agile ? clamp(1 - Math.abs(v) / V.below, 0, 1) : 0;
+    const maxSteer = lerp(s.steer, 0.085, Math.pow(vk, 0.7)) * lerp(1, V.steer, low);
     const pull = (p.wheelL < 0.4 ? 0.045 : 0) - (p.wheelR < 0.4 ? 0.045 : 0);
     const want = clamp(c.steer, -1, 1) * maxSteer + pull * Math.min(1, Math.abs(v) / 6);
-    this.steer += clamp(want - this.steer, -dt * 2.6, dt * 2.6);
+    this.steer += clamp(want - this.steer, -dt * lerp(2.6, V.rate, low), dt * lerp(2.6, V.rate, low));
     let contacts = 0;
     for (let i = 0; i < 4; i++) {
       const left = i % 2 === 0, frontW = i < 2, wear = left ? p.wheelL : p.wheelR;
@@ -130,6 +132,8 @@ export class Vehicle {
     }
     // Ускоритель толкает саму машину: на грязи колёса сорвались бы, и его никто не заметил бы.
     if (rush && contacts > 1 && c.throttle > 0 && v < top) { const k = B.push * (0.5 + 0.5 * p.engine) * this.mass * dt; this.body.applyImpulse({ x: f.x * k, y: 0, z: f.z * k }, true); }
+    // Доворот корпуса: помогает только с газом и рулём, пока машина едва катится.
+    if (low > 0 && contacts > 2 && t && Math.abs(this.body.angvel().y) < V.max) { const way = Math.sign(Math.abs(v) > 0.4 ? v : t); this.body.applyTorqueImpulse({ x: 0, y: clamp(c.steer, -1, 1) * way * Math.abs(t) * low * V.yaw * this.mass * s.steer * dt, z: 0 }, true); }
     if (contacts && DRAG[this.surface]) {
       const k = DRAG[this.surface] * (1 + terrain.damp * (land === 2 ? 0.45 : 0)) * W.drag * this.mass * dt;
       this.body.applyImpulse({ x: -this.vel.x * k, y: 0, z: -this.vel.z * k }, true);

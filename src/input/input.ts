@@ -66,6 +66,6 @@ export class Input {
       // Вид сверху: прицел стоит там, куда отклонили стик, и остаётся там, когда его отпустили.
       if (Math.hypot(p.right.x, p.right.y) > 0.45) this.stick = { x: p.right.x, y: p.right.y }; this.nx = this.stick.x * 0.6; this.ny = -this.stick.y * 0.75;
     }
-    return { throttle, steer, handbrake: hand, fire, fire2, device: tool, aim: aim(this.nx, this.ny) };
+    return { throttle, steer, handbrake: hand, fire, fire2, device: tool, aim: aim(this.nx, this.ny), pad: this.pad };
   }
 }

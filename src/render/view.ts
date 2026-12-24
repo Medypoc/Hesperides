@@ -5,7 +5,7 @@ import { FACTIONS, TOWNS, keys, type TownId } from '../sim/data';
 import { owner } from '../sim/echo';
 import { active, newVehicle } from '../sim/state';
 import { ITEMS, area } from '../sim/trunk';
-import { clamp, dist2, lerp, smooth, type V3 } from '../sim/math';
+import { clamp, wrap, dist2, lerp, smooth, type V3 } from '../sim/math';
 import type { Vehicle } from '../sim/vehicle';
 import { buildGround, Water, type Ground } from './ground';
 import { buildProps } from './props';
@@ -66,12 +66,17 @@ export class View {
   /** Применяет ступень качества: размер картинки, дальность, тени и густоту мелочи. */
   private tune() {
     const l = this.q.level, S = this.sun.shadow; this.sun.castShadow = l.shadow > 0; if (l.shadow && S.mapSize.x !== l.shadow) { S.mapSize.set(l.shadow, l.shadow); S.map?.dispose(); S.map = null; }
-    this.eyes.sight = l.sight; this.eyes.shadows = l.shadow > 0; for (const p of this.props) p.thin = p.range < 200 ? Math.max(0.3, l.thin) : 1; for (const p of this.homes) p.swap = this.q.homes; this.land.grass.range = l.grass; this.land.grass.thin = l.thin; this.count = 0; this.resize();
+    this.eyes.sight = l.sight; this.eyes.shadows = l.shadow > 0; for (const p of this.props) p.thin = p.range < 200 ? Math.max(0.3, l.thin) : 1; for (const p of this.homes) p.swap = l.homes; this.land.grass.range = l.grass; this.land.grass.thin = l.thin; this.count = 0; this.resize();
   }
   /** Угол обзора по горизонтали, половина. Симуляции нужно знать, что игрок сейчас видит. */
   eye() { return this.chase ? { yaw: this.camYaw, half: Math.atan(Math.tan((58 * Math.PI) / 360) * this.cam.aspect), far: this.q.level.sight } : { yaw: this.camYaw, half: Math.PI, far: this.zoom + 60 }; }
   /** Ставит взгляд за корму: после города и при смене вида. */
   faceCar() { this.camYaw = this.g.player.yaw; this.camPitch = -0.13; }
+  /** Плавно поворачивает взгляд на точку: `k` это скорость, доля пути за секунду растёт вместе с ней. */
+  follow(p: V3, dt: number, k: number, tilt = true) {
+    const v = this.g.player, o = this.at(v), y = o.y + 1.55 + v.spec.size[1]! * 0.55, w = 1 - Math.exp(-dt * k), d = Math.hypot(p.x - o.x, p.z - o.z); if (d < 2) return;
+    this.camYaw += wrap(Math.atan2(p.x - o.x, p.z - o.z) - this.camYaw) * w; if (tilt) this.camPitch += (clamp(Math.atan2(p.y - y, d), -0.62, 0.3) - this.camPitch) * w;
+  }
   turn(yaw: number, pitch: number) { this.camYaw += yaw; this.camPitch = clamp(this.camPitch + pitch, -0.62, 0.3); }
   private gaze() { const c = Math.cos(this.camPitch); return { x: Math.sin(this.camYaw) * c, y: Math.sin(this.camPitch), z: Math.cos(this.camYaw) * c }; }
   /** Столбы света над целями заданий и вешками гонки. */
@@ -173,6 +178,11 @@ export class View {
   project(p: V3): { x: number; y: number; on: boolean } { const v = new THREE.Vector3(p.x, p.y, p.z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 }; }
 
   /** Насколько камера растянута рывком. */ private rush = 0;
+  /** Костёр Амоса ночью: по огню его видно издалека. */
+  private hearth(dt: number) {
+    const b = this.g.quests.blaze; if (!b) return; for (let i = 0; i < 2; i++) if (Math.random() < dt * 26) { const a = Math.random() * 6.28, d = Math.random() * 0.6; this.fx.add(b.x + Math.cos(a) * d, b.y + 0.3, b.z + Math.sin(a) * d, { color: Math.random() < 0.5 ? 0xffb03a : 0xe0561c, hot: true, vy: 1.8 + Math.random() * 2, size: 0.6 + Math.random() * 0.6, life: 0.6, grow: -0.6 }); }
+    if (Math.random() < dt * 3) this.fx.smoke(b.x, b.y + 1.6, b.z, false, 0.6);
+  }
   private camera(a: number, dt: number) {
     const v = this.g.player, x = lerp(v.prevPos.x, v.pos.x, a), y = lerp(v.prevPos.y, v.pos.y, a), z = lerp(v.prevPos.z, v.pos.z, a), k = this.first ? 1 : 1 - Math.exp(-dt * 2.6);
     const lead = this.chase ? 0 : 0.55; this.look.lerp(new THREE.Vector3(v.vel.x * lead, 0, v.vel.z * lead), k);
@@ -202,7 +212,7 @@ export class View {
   render(alpha: number, dt: number) {
     this.part = alpha;
     this.time += dt; const driving = this.g.mode === 'drive';
-    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncGuard(alpha, dt); this.folk.step(dt, at); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
+    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.eyes); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncGuard(alpha, dt); this.hearth(dt); this.folk.step(dt, at); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
     this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;

@@ -41,7 +41,7 @@ describe('последствия', () => {
 });
 describe('проверки в разговорах', () => {
   it('требование видно заранее, растёт по сюжету и не выше шести, а рядом есть обычный выбор', () => {
-    let n = 0, last = 0; for (const id of keys(QUESTS)) for (const list of [QUESTS[id].choices ?? [], ...QUESTS[id].stages.map((x) => x.choices ?? [])]) for (const c of list) if (c.check) {
+    let n = 0, last = 0; for (const id of keys(QUESTS)) for (const list of [QUESTS[id].choices ?? [], ...QUESTS[id].stages.flatMap((x) => x.people ?? [x]).map((x) => x.choices ?? [])]) for (const c of list) if (c.check) {
       n++; const { need, skill } = c.check, Q = QUESTS[id]; expect(need, id).toBeGreaterThanOrEqual(1); expect(need, id).toBeLessThanOrEqual(6); expect(list.some((o) => !o.check && !o.if && !o.trust && !o.cost && (o.money ?? 0) >= 0), `${id}: нет обычного выбора`).toBe(true);
       // Глава открывается с уровня lvl, к этому времени есть lvl - 1 очков.
       if (Q.lvl) { expect(need, id).toBeLessThanOrEqual(Q.lvl - 1); expect(need, id).toBeGreaterThanOrEqual(last); last = need; }

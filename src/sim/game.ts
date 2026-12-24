@@ -1,6 +1,6 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { BOSSES, CFG, famOf, models, stepOf, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type TraitId, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
+import { FIRST, BOSSES, CFG, famOf, models, stepOf, type Fam, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type TraitId, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
@@ -18,6 +18,7 @@ import { Giants } from './giants';
 import { Forts } from './forts';
 import { Cliff } from './cliff';
 import { Camps } from './camps';
+import { Sight } from './aim';
 import { Rivals } from './rivals';
 import { Crew } from './crew';
 import { Brittle } from './brittle';
@@ -82,7 +83,7 @@ const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> 
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); cliff = new Cliff(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); crates = new Crates(this); ruins = new Ruins(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; /** Туман на карте. */ fog!: Fog; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Речь о мире за деньги. */ peace?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port';
+  sight = new Sight(this); director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); cliff = new Cliff(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); crates = new Crates(this); ruins = new Ruins(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; /** Туман на карте. */ fog!: Fog; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Речь о мире за деньги. */ peace?: boolean; /** Контракт, о котором идёт речь. */ deal?: number } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port';
   near: Thing | null = null; /** Сдавшийся рядом: разговор начинает игрок, кнопкой. */ captive: Npc | null = null; atTown: TownId | null = null; tick = 0;
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
@@ -132,7 +133,7 @@ export class Game {
   /** Въезжает в соседнюю локацию: старый мир разбирают, новый собирают, машина выезжает из того же тоннеля с другой стороны. */
   cross(g: Gate) {
     const s = this.state; if (g.to === 'high' && !s.marks.includes('high:in')) s.marks.push('high:in'); const to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);
-    this.world.free(); this.terrain = new Terrain(s.seed, g.to); this.world = this.newWorld(); this.brittle = new Brittle(this); this.camps = new Camps(this); this.giants = new Giants(this); this.cliff = new Cliff(this); this.buildStatics();
+    this.world.free(); this.terrain = new Terrain(s.seed, g.to); this.world = this.newWorld(); this.brittle = new Brittle(this); this.camps = new Camps(this); this.giants = new Giants(this); this.sight.lock = null; this.cliff = new Cliff(this); this.buildStatics();
     s.pos = { x: to.x - Math.sin(to.yaw) * 46, z: to.z - Math.cos(to.yaw) * 46, yaw: to.yaw + Math.PI }; this.player = this.makePlayer(s.pos.x, s.pos.z, s.pos.yaw); this.bodyBed = `${active(s).bed}${active(s).wheels}`;
     this.stuck = 0; this.near = this.captive = null; this.atTown = null; this.eye = null; this.fog = new Fog(this); this.furnish(); this.refit(); this.traffic.leg(); this.director.toEvent = Math.max(this.director.toEvent, 25);
     this.note(`${LANDS[g.to].name}. ${hot ? 'Погоня осталась за горой.' : LANDS[g.to].about}`, 'good'); this.emit({ type: 'save' });
@@ -177,7 +178,7 @@ export class Game {
       this.bodyBed = `${v.bed}${v.wheels}`; const o = this.player, yaw = o.yaw; o.free(); this.player = this.makePlayer(o.pos.x, o.pos.z, yaw);
     }
     this.player.spec = sp; const P = this.player;
-    P.gripBonus = p('drift') ? 1.35 : 1; P.gripMul = 1 + (f.grip ?? 0); P.wheelTough = 1 + (f.tough ?? 0); P.partTough = p('tough') ? 1.67 : 1; P.boostWait = CFG.boost.gap[p('wind') ? 1 : 0]! * (p('stocky') ? 0.67 : 1); P.boostTime = CFG.boost.sec[p('wind') ? 1 : 0]!; P.feel = p('feel'); P.tops = [p('asphalt') ? 1.1 : 1, p('mudder') ? 1.2 : 1];
+    P.gripBonus = p('drift') ? 1.35 : 1; P.gripMul = 1 + (f.grip ?? 0); P.wheelTough = 1 + (f.tough ?? 0); P.partTough = p('tough') ? 1.67 : 1; P.boostWait = CFG.boost.gap[p('wind') ? 1 : 0]! * (p('stocky') ? 0.67 : 1); P.boostTime = CFG.boost.sec[p('wind') ? 1 : 0]!; P.feel = p('feel'); P.agile = true; P.tops = [p('asphalt') ? 1.1 : 1, p('mudder') ? 1.2 : 1];
     this.player.setLoad(heft(s.trunk, CFG.stackWeight) * this.player.spec.cargoMass + v.fuel * 0.8); this.player.setMass();
     v.hp = Math.min(v.hp, this.player.spec.hp); v.fuel = Math.min(v.fuel, this.player.spec.tank);
     this.emit({ type: 'model' });
@@ -327,6 +328,8 @@ export class Game {
     return { x, z, yaw, dir };
   }
   /** Насколько суровы бандиты этой локации: прочность, урон, броня, награда и как часто они встречаются. */
+  /** Первые уровни: врагов в дороге меньше, пока игрок осваивается. */
+  get early() { return this.state.level <= CFG.early.level && this.terrain.land === 'home'; }
   get harsh() { return CFG.grade.land[this.terrain.land]; }
   /** Выучка бандитов от 0 до 3. Одинакова по всей карте и зависит от жребия: новичка не трогают, у взятой крепости народ пожиже. */
   grade(at: { x: number; z: number }): number {
@@ -383,6 +386,7 @@ export class Game {
     if (has(s, 'nurse') && p.fire <= 0 && v.hp < p.spec.hp * 0.6 && this.tick % 30 === 0 && !this.hostiles().length) v.hp = Math.min(p.spec.hp * 0.6, v.hp + p.spec.hp * 0.004);
     p.drive(c, DT, this.terrain, powered);
     this.burnFuel(c, powered);
+    this.sight.step(DT); const held = this.sight.lock; if (held) c = { ...c, aim: this.sight.lead(held, p.pos, WEAPONS[p.state.guns.find(Boolean) ?? FIRST].speed) }; else if (c.pad) c = { ...c, aim: this.sight.ease(c.aim) };
     this.aim = c.aim; this.eye = c.eye ?? null;
     const off = p.aimAt(c.aim, DT);
     this.guns_(p, c, off);
@@ -469,8 +473,8 @@ export class Game {
       if (slow && mine && off > w.wait) continue; // Тяжёлое орудие ждёт, пока башня довернётся.
       if (!this.rng.chance((w.save ?? 0) + (P('frugal') ? 0.2 : 0))) v.state.ammo[w.ammo]--; v.cool[i] = (w.interval * (P('cool') ? 0.92 : 1) * (P('volley') && v.state.guns.filter(Boolean).length > 1 ? 0.85 : 1)) / (0.5 + 0.5 * v.state.parts.gun) / (mine ? 1 + trait(this.state, 'reload') : 1);
       if (w.heat && mine) { v.heat[i]! += w.heat * (P('cool') ? 0.75 : 1); if (v.heat[i]! >= 1) { v.jammed[i] = CFG.heat.jam; this.emit({ type: 'sound', name: 'jam' }); } }
-      const pos = v.muzzle(i), m = v.gunMount(i), f = v.mounts ? c.aim : v.toWorld({ x: m.x + Math.sin(v.turret) * 30, y: m.y, z: m.z + Math.cos(v.turret) * 30 });
-      const flat = Math.max(3, dist2(pos, c.aim)), dy = clamp((c.aim.y - pos.y) / flat, -0.6, 0.4), wide = w.spread * (mine ? 1.2 : w.pellets > 1 ? 1.4 : slow ? 2.5 : 3);
+      const pos = v.muzzle(i), m = v.gunMount(i), sure = mine && off < 0.2 && fam !== 'flamer' ? this.sight.shot(pos, w) : null, f = sure ?? (v.mounts ? c.aim : v.toWorld({ x: m.x + Math.sin(v.turret) * 30, y: m.y, z: m.z + Math.cos(v.turret) * 30 }));
+      const to = sure ?? c.aim, flat = Math.max(3, dist2(pos, to)), dy = clamp((to.y - pos.y) / flat, -0.6, 0.4), wide = w.spread * (sure && w.pellets < 2 ? CFG.lock.spread : 1) * (mine ? 1.2 : w.pellets > 1 ? 1.4 : slow ? 2.5 : 3);
       let first: V3 | null = null;
       for (let n = 0; n < w.pellets; n++) {
         const yaw = Math.atan2(f.x - pos.x, f.z - pos.z) + (this.rng.next() + this.rng.next() - 1) * wide, up = dy + (w.pellets > 1 ? (this.rng.next() - 0.5) * w.spread * 0.7 : 0), k = 1 / Math.hypot(1, up), dir = { x: Math.sin(yaw) * k, y: up * k, z: Math.cos(yaw) * k };
@@ -586,7 +590,8 @@ export class Game {
     }
     // Ворота и громадины сами не вздрагивают: удар по ним считаем от того, кто бьёт.
     if (other?.rail && other.faction !== v.faction) this.wound(other, (dv - 2.2) * 8 * RAMS[v.state.ram].deal * Math.sqrt(v.mass / 1500) * (v === this.player && has(this.state, 'ramming') ? 1.45 : 1), 'front', other.toLocal(v.pos), 1, v, v.pos, 'crash');
-    // Дерево на обочине наказывает, но не убивает с одного раза.
+    // Дерево на обочине наказывает игрока мягко, а до 40 км/ч почти не наказывает.
+    if (v === this.player && !other) { const B = CFG.bump; this.wound(v, Math.min(((Math.min(dv, B.easy) - 2.2) * B.mild + Math.max(0, dv - B.easy) * B.hard) * soft, v.spec.hp * B.cap), side, { x: push.x, y: 0.2, z: push.z }, B.part[dv > B.easy ? 1 : 0]!, null, v.pos, 'crash'); return; }
     this.wound(v, other ? (dv - 2.2) * 7.5 * soft : Math.min((dv - 2.2) * 4.4 * soft, v.spec.hp * 0.4), side, { x: push.x, y: 0.2, z: push.z }, part, other, v.pos, 'crash');
   }
   private kill(v: Vehicle, by: Vehicle | null) {

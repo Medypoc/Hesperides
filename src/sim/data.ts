@@ -179,17 +179,18 @@ export type Who = CharId | PoiId;
 /** Текст задания: строка или варианты по поступкам, первый подходящий побеждает. */
 export type Told = string | Line[];
 export interface Stage {
-  type: 'talk' | 'goto' | 'kill' | 'bring' | 'race' | 'chase' | 'escort' | 'escape' | 'boss' | 'shots'; goal: string; who?: Who; cargo?: ItemId; x?: number; z?: number; title?: string; text?: Told; speaker?: string;
+  type: 'talk' | 'goto' | 'kill' | 'bring' | 'race' | 'chase' | 'escort' | 'escape' | 'boss' | 'shots' | 'people'; goal: string; who?: Who; cargo?: ItemId; x?: number; z?: number; title?: string; text?: Told; speaker?: string;
   /** Этап пропускают, если условие не выполнено. */
   if?: string; choices?: Choice[]; /** Разговор по ролям вместо одного абзаца. */ talk?: Script; /** Погода, которая встречает у этого места. */ sky?: 'rain' | 'fog'; /** Куда уходить от стража. */ exit?: [number, number]; /** Кого нужно победить на арене. */ boss?: BossId;
   enemies?: VehicleKind[]; names?: string[]; guns?: GunId[]; side?: FactionId; tough?: number; allies?: { if: string; kind: VehicleKind; name: string; gun: GunId }[];
   /** Сразу после прошлого разговора игрока увозит через этот тоннель, а сцена начинается на той стороне. */ gate?: 'north' | 'south'; /** Надписи в темноте вместо названия тоннеля: переезд начинается со взрыва. */ dark?: string[];
   n?: number; time?: number; points?: number[][]; to?: TownId; /** Точки, которые объезжают в любом порядке. */ spots?: { name: string; x: number; z: number; text: string }[];
+  /** С кем поговорить в любом порядке: у каждого свой разговор, свой выбор и своё условие. */ people?: (Stage & { who: Who; name: string })[]; /** Разговор только в темноте: днём на этом месте никого нет. */ night?: boolean;
 }
 export type QuestKind = 'lesson' | 'story' | 'branch' | 'place' | 'side';
 export interface Quest {
   title: string; kind: QuestKind; giver: Who; after: QuestId | null; /** Сколько дел нужно закончить, чтобы это появилось. */ need?: number; /** Сколько глав в ветвях героев. */ branches?: number;
-  if?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; /** Сколько обычных доставок стоит задание. Без поля действует общее правило из `pay.quest`, 0 значит без платы сверх `reward`. */ fee?: number; xp: number; ending?: boolean; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
+  if?: string; /** С этой отметкой взятое задание закрывается: возможность упущена. */ until?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; /** Сколько обычных доставок стоит задание. Без поля действует общее правило из `pay.quest`, 0 значит без платы сверх `reward`. */ fee?: number; xp: number; ending?: boolean; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
 }
 export const FACTIONS = factions as unknown as Record<FactionId, { name: string; short: string; color: string; perk: string; aid: string; tech: string; shop: TownId; foes: FactionId[]; /** Сюжетная ссора: при этой отметке деньгами её не уладить. */ feud?: { if: string; why: string } }>;
 /** След поступка: что изменилось и почему. */

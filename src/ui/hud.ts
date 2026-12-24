@@ -203,7 +203,7 @@ export class Hud {
     if ((this.peek -= dt) <= 0) { this.peek = 0.2; this.clear.clear(); for (const n of g.npcs) if (dist2(n.v.pos, g.player.pos) < REACH) this.clear.set(n.v.id, g.sees(n.v.pos)); }
     let over: (typeof g.npcs)[0] | null = null, close = 1e9;
     for (const n of g.npcs) { const d = dist2(n.v.pos, g.player.pos); if (!foe(n) || !this.clear.get(n.v.id)) continue; const c = this.view.project(n.v.pos), k = this.view.project({ x: n.v.pos.x, y: n.v.pos.y + n.v.half[2], z: n.v.pos.z }); if (!c.on) continue; const e = Math.hypot(c.x - mx, c.y - my), r = Math.max(26, Math.abs(k.y - c.y) * 1.25); if (e < r && d < close) { close = d; over = n; } }
-    if (over) this.aimed = { id: over.v.id, t: this.clock + 0.7 }; const lit = this.aimed.t > this.clock ? this.aimed.id : -1; this.view.mark = g.npcs.find((n) => n.v.id === lit)?.v ?? null;
+    if (over) this.aimed = { id: over.v.id, t: this.clock + 0.7 }; const held = g.sight.lock, lit = held ? held.v.id : this.aimed.t > this.clock ? this.aimed.id : -1; this.view.mark = g.npcs.find((n) => n.v.id === lit)?.v ?? null;
     for (const n of g.npcs) {
       // Подпись стоит там же, где нарисована машина, а не где её посчитала физика, и не подпрыгивает вместе с рессорами.
       const v = n.v, at = this.view.at(v), up = at.y + v.half[1] + 2, R = this.rest.get(v.id) ?? { y: up, saw: -9 }; R.y += (up - R.y) * (1 - Math.exp(-dt * 7)); R.y = Math.min(up + 0.4, Math.max(up - 0.4, R.y)); if (this.clear.get(v.id)) R.saw = this.clock; this.rest.set(v.id, R);
@@ -217,10 +217,10 @@ export class Hud {
     for (const [id, b] of this.talk) if (b.t <= 0 || !ids.has(id)) { b.el.remove(); this.talk.delete(id); }
     const pl = g.player, off = Math.abs(((Math.atan2(pl.toLocal(g.aim).x, pl.toLocal(g.aim).z) - pl.turret + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     this.reticle.style.transform = `translate(${mx}px,${my}px)`; const live = pl.state.guns.map((k, i) => (k ? i : -1)).filter((i) => i >= 0), hot = live.length > 0 && live.every((i) => (pl.jammed[i] ?? 0) > 0), heat = Math.max(0, ...live.map((i) => pl.heat[i] ?? 0));
-    this.reticle.className = `ret${hot ? ' hot' : off < 0.08 ? ' on' : ''}`; this.reticle.style.setProperty('--heat', String(hot ? 1 : Math.min(1, heat)));
+    this.reticle.className = `ret${held ? ' lock' : ''}${hot ? ' hot' : off < 0.08 ? ' on' : ''}`; this.reticle.style.setProperty('--heat', String(hot ? 1 : Math.min(1, heat)));
     // В виде от третьего лица отдельная метка показывает, куда уже довернулась башня.
     const R = Math.max(12, dist2(g.aim, pl.pos)), yaw = pl.yaw + pl.turret, gp = this.view.project({ x: pl.pos.x + Math.sin(yaw) * R, y: g.aim.y, z: pl.pos.z + Math.cos(yaw) * R }); this.barrel.hidden = !this.view.chase || !gp.on || off < 0.03; this.barrel.style.transform = `translate(${gp.x}px,${gp.y}px)`;
-    this.lead.hidden = !aimed; if (aimed) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
+    this.lead.hidden = !aimed || !!held; if (aimed && !held) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
     // Мини-карту рисуем каждый кадр: реже указатель взгляда и дорога под машиной дёргаются.
     const eye = this.view.eye().yaw; this.gaze += wrap(eye - this.gaze) * (1 - Math.exp(-dt * 14)); this.draw($<HTMLCanvasElement>('mini'), 340);
     this.boss(mx, my); if ((this.slow -= dt) > 0) return; this.slow = 0.08; this.panel();

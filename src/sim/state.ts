@@ -19,7 +19,7 @@ export interface VehicleState {
   ammo: Record<AmmoId, number>; upgrades: Record<UpgradeId, number>; kit: Kit;
 }
 export type ContractType = 'delivery' | 'express' | 'hunt' | 'salvage' | 'duty' | 'smuggle' | 'raid';
-export interface QuestState { stage: number; n: number; ask?: boolean; done?: boolean; timer?: number; /** Какие точки этапа `shots` уже сняты. */ shot?: number[] }
+export interface QuestState { stage: number; n: number; ask?: boolean; done?: boolean; timer?: number; /** Какие точки этапа `shots` уже сняты. */ shot?: number[]; /** С кем уже поговорили на этапе `people`. */ met?: string[] }
 export interface Contract {
   id: number; type: ContractType; from: TownId; to: TownId; title: string; text: string;
   /** Ящик, который едет в багажнике. Без него работа груза не требует. */ item?: ItemId; pay: number; xp: number; timeLeft?: number; need?: number; progress?: number; lost?: boolean; giver?: CharId; faction?: FactionId; /** На какой машине берут. */ cls?: 'light' | 'heavy'; /** Куда заехать по дороге. Без отметки груз не примут. */ via?: PoiId; seen?: boolean;
@@ -85,6 +85,10 @@ export function loadGame(raw: unknown): GameState | null {
   // Долг и заём убрали в 1.8, а главную историю переписали: прежние главы закрыты, новая начинается с первой.
   for (const k of HUSHED) delete (s.tales as Record<string, unknown> | undefined)?.[k];
   for (const k of GONE) delete (s as unknown as Record<string, unknown>)[k]; s.traits = (s.traits ?? []).filter((t) => t in TRAITS);
+  // До 0.25 ночлег с Амосом был вторым этапом «Предложения Пайка», а свидетелей расспрашивали по очереди.
+  const O = s.quests?.offer, V = s.quests?.shards, night = ['amos:bread', 'amos:song', 'amos:sleep'].some((m) => s.marks?.includes(m));
+  if (O && !O.done && O.stage > 0) { O.stage = 0; O.done = true; addXp(s, QUESTS.offer.xp); } if (night && O?.done && !s.quests.vigil) s.quests.vigil = { stage: 0, n: 0, done: true };
+  if (V && !V.done && !V.met) { V.met = ['hargreave', 'moritz', 'doe'].slice(0, V.stage); V.stage = 0; }
   s.quests = Object.fromEntries(Object.entries(s.quests ?? {}).filter(([k, q]) => k in QUESTS && q && (q.done || k === 'photos' || q.stage < QUESTS[k as QuestId].stages.length))); s.trunk = s.trunk.filter((i) => !i.quest || s.quests[i.quest as QuestId]); if (s.ending && !(s.ending in EPILOGUE.endings)) s.ending = null;
   // Сохранение старше нового сюжета: история начинается сначала, и её прежние отметки убирают, иначе нужных людей не будет в городе.
   if (!s.quests.grave) { const old = new Set(['doe:gone', 'grist:shut', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).flatMap((c) => [c.mark, c.also])]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }

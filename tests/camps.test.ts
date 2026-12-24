@@ -37,7 +37,7 @@ describe('1.4: лагеря', () => {
 });
 describe('1.5: врагов меньше, зон нет', () => {
   it('обитаема примерно четверть лагерей, каждый день свои', () => {
-    const g = new Game(RAPIER, newGame(1921), 7), all = g.camps.list().length, seen = new Set<unknown>(); let sum = 0;
+    const g = new Game(RAPIER, newGame(1921), 7), all = g.camps.list().length, seen = new Set<unknown>(); let sum = 0; g.state.level = 4;
     for (let d = 1; d <= 30; d++) { g.state.day = d; const l = g.camps.live(); sum += l.length; l.forEach((b) => seen.add(b)); expect(l.some((b) => dist2(b, CAMP) < 1)).toBe(true); }
     expect(sum / 30).toBeGreaterThan(2); expect(sum / 30).toBeLessThan(all * 0.45); expect(seen.size).toBe(all);
   });
