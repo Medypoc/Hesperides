@@ -13,6 +13,8 @@ export class Sound {
       const n = c.createBufferSource(); n.buffer = this.noise; n.loop = true; n.start(); const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2400; this.rain = c.createGain(); this.rain.gain.value = 0; n.connect(hp).connect(this.rain).connect(this.out);
     } catch { this.ctx = null; }
   }
+  /** Тишина после взрыва: звук уходит за секунду и возвращается, когда снова видно дорогу. */
+  hush(on: boolean) { if (this.ctx) this.out.gain.setTargetAtTime(on || this.muted ? 0 : 0.5, this.ctx.currentTime + (on ? 0.7 : 0), on ? 0.3 : 0.6); }
   toggle() { this.muted = !this.muted; if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.05); return this.muted; }
   step(g: Game, throttle: number) {
     if (!this.ctx) return; this.rain.gain.setTargetAtTime(g.mode === 'drive' ? g.weather.rain * 0.16 : 0, this.ctx.currentTime, 0.4); const t = this.ctx.currentTime, v = g.player, k = clamp(Math.abs(v.speed) / (v.spec.vmax / 3.6), 0, 1), on = g.mode === 'drive' && v.state.fuel > 0, gear = (k * 3.2) % 1, big = v.state.kind === 'medium' ? 0.68 : 1;

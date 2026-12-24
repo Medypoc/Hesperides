@@ -125,6 +125,9 @@ body:has(#screen:is(.loot,.trunk):not([hidden])) #toasts{left:50%;bottom:14px;tr
 #dark { position: fixed; inset: 0; z-index: 60; background: #0d0b0a; color: #e6dfcc; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 22px; transition: opacity .45s linear; }
 #dark[hidden] { display: none; }
 #dark small { max-width: 720px; padding: 0 20px; text-align: center; font-size: 14px; color: #a79d85; user-select: text; }
+#dark.blast { background: #000; }
+#dark i { font-style: normal; font-size: 30px; opacity: 0; transition: opacity .8s linear; }
+#dark i.on { opacity: 1; }
 #dark b { font-size: 44px; font-weight: 700; color: #f3cf4a; }
 /* Длинный разговор по ролям */
 .talk.long{width:min(980px,calc(100vw - 32px));height:min(640px,calc(100vh - 48px));position:relative;grid-template-columns:260px 1fr}.talk.long .face{display:flex;flex-direction:column;background:var(--steel)}.talk.long .face svg{flex:1;min-height:0}.talk.long .face b{padding:10px 14px;font:400 22px/1.15 Oranienbaum,Georgia,serif;color:#efe4c6;text-align:center}

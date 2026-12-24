@@ -183,6 +183,15 @@ describe('«Три свидетеля»', () => {
     for (const id of ['grave', 'well', 'price', 'offer', 'shards', 'ledgerbook', 'passage'] as const) expect(JSON.stringify(QUESTS[id]), id).not.toMatch(/Страж|яблок|продлева|древн[а-я]+ машин/);
     expect(JSON.stringify(QUESTS.shards)).not.toMatch(/Председател/);
   });
+  it('герой на войне не был, отца зовут Джозеф, а по имени героя на побережье зовёт только Амос', () => {
+    const coast = ['grave', 'well', 'price', 'offer', 'shards', 'ledgerbook', 'passage'] as const; expect(JSON.stringify(QUESTS)).not.toMatch(/Эдвард Хейл|на войне/i); expect(JSON.stringify(QUESTS.grave)).toContain('Джозеф Хейл');
+    for (const id of coast) for (const st of QUESTS[id].stages) for (const [who, text] of [...(st.talk?.lines ?? []), ...(st.talk?.ask ?? []).flatMap((q) => q.a), ...(st.choices ?? []).flatMap((c) => c.then ?? [])]) if (/Эдвард/.test(text)) expect(who, text).toBe('amos');
+  });
+  it('последние слова Амосу запоминаются, и старое сохранение без них загружается', () => {
+    const list = QUESTS.passage.stages[1]!.choices!; expect(list.map((c) => c.also)).toEqual(['amos:forgiven', 'amos:late', 'amos:silent']);
+    for (const c of list) { const s = newGame(1921), g = new Game(RAPIER, s, 5); g.quests.pick([c], () => {})[0]!.run(); expect(s.marks).toEqual(expect.arrayContaining(['amos:dead', c.also!])); expect(c.then!.filter((l) => l[0] === 'amos'), c.label).toHaveLength(1); g.world.free(); }
+    const old = newGame(1921); old.high = true; old.quests.grave = { stage: 0, n: 0, done: true }; old.quests.passage = { stage: 3, n: 0 }; old.marks.push('amos:dead', 'hat:seat'); const back = loadGame(JSON.parse(JSON.stringify(old)))!; expect(back.quests.passage!.stage).toBe(3); expect(back.marks).toContain('amos:dead');
+  });
   it('у каждого варианта в конце разговора с Харгрейвом есть и выгода, и цена', () => { for (const c of QUESTS.shards.stages[0]!.choices!) expect(c.hint).toMatch(/\+.*(−|не будет)/); });
 });
 describe('черты и сопровождение', () => {

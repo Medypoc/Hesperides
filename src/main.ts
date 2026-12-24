@@ -13,7 +13,7 @@ import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
 import { idle } from './sim/vehicle';
 import { famOf } from './sim/data';
-import { LANDS } from './sim/lands';
+import { LANDS, type Gate } from './sim/lands';
 
 const say = (t: string) => { const e = document.getElementById('loadline'); if (e) e.textContent = t; };
 const breathe = () => new Promise((r) => setTimeout(r, 20));
@@ -59,9 +59,21 @@ async function boot() {
   /** Тоннель: пока соседняя локация строится, экран закрыт. */
   const FADE = 450; let veil = false;
   const tunnel = () => {
-    const t = g.leaving; if (!t) return; input.clear(); hudEl.hidden = true; const dark = document.getElementById('dark')!; dark.innerHTML = `<b>${t.name}</b><span>${LANDS[t.to].name}</span>`; dark.hidden = false; dark.style.opacity = '0'; veil = true; void dark.offsetWidth; dark.style.opacity = '1';
+    const t = g.leaving; if (!t) return; if (g.dark) { blast(t, g.dark); return; } input.clear(); hudEl.hidden = true; const dark = document.getElementById('dark')!; dark.innerHTML = `<b>${t.name}</b><span>${LANDS[t.to].name}</span>`; dark.hidden = false; dark.style.opacity = '0'; veil = true; void dark.offsetWidth; dark.style.opacity = '1';
     // Сначала экран темнеет, потом строится земля: сборка занимает кадр надолго, и затемнение не должно застыть на середине.
     setTimeout(() => { try { g.cross(t); view.move(); hud.unfold(); view.render(1, 0); } catch (e) { dark.style.opacity = ''; crash(e); return; } dark.style.opacity = '0'; setTimeout(() => { dark.hidden = true; dark.style.opacity = ''; veil = false; last = performance.now(); acc = 0; hudEl.hidden = false; }, FADE); }, FADE + 60);
+  };
+  /** Взрыв в тоннеле: экран гаснет сразу, в темноте по одной появляются надписи, потом медленно проступает другая сторона. */
+  const blast = (t: Gate, words: string[]) => {
+    const STEP = 1700, WAKE = 2200, dark = document.getElementById('dark')!; input.clear(); hudEl.hidden = true; veil = true; sound.play({ type: 'boom', pos: g.player.pos, size: 2.4 }, g.player.pos); sound.hush(true);
+    dark.innerHTML = words.map(() => '<i></i>').join(''); dark.classList.add('blast'); dark.style.transition = 'none'; dark.style.opacity = '1'; dark.hidden = false;
+    const lines = [...dark.querySelectorAll('i')]; lines.forEach((l, i) => { l.textContent = words[i]!; setTimeout(() => l.classList.add('on'), 900 + i * STEP); });
+    const done = () => { dark.classList.remove('blast'); dark.style.opacity = ''; dark.style.transition = ''; };
+    setTimeout(() => {
+      try { g.cross(t); view.move(); hud.unfold(); view.render(1, 0); } catch (e) { done(); crash(e); return; }
+      sound.hush(false); void dark.offsetWidth; dark.style.transition = `opacity ${WAKE}ms ease-in`; dark.style.opacity = '0';
+      setTimeout(() => { dark.hidden = true; done(); veil = false; last = performance.now(); acc = 0; hudEl.hidden = false; }, WAKE);
+    }, 900 + words.length * STEP);
   };
   let last = performance.now(), acc = 0, controls = idle(), halted = false, was = false, left = false, still = 0;
   /** Ошибка в кадре: вместо застывшей картинки говорим, что случилось, и предлагаем вернуться к последнему сохранению. */

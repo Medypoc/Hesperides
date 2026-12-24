@@ -87,7 +87,7 @@ export function loadGame(raw: unknown): GameState | null {
   for (const k of GONE) delete (s as unknown as Record<string, unknown>)[k]; s.traits = (s.traits ?? []).filter((t) => t in TRAITS);
   s.quests = Object.fromEntries(Object.entries(s.quests ?? {}).filter(([k, q]) => k in QUESTS && q && (q.done || k === 'photos' || q.stage < QUESTS[k as QuestId].stages.length))); s.trunk = s.trunk.filter((i) => !i.quest || s.quests[i.quest as QuestId]); if (s.ending && !(s.ending in EPILOGUE.endings)) s.ending = null;
   // Сохранение старше нового сюжета: история начинается сначала, и её прежние отметки убирают, иначе нужных людей не будет в городе.
-  if (!s.quests.grave) { const old = new Set(['doe:gone', 'grist:shut', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).map((c) => c.mark)]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
+  if (!s.quests.grave) { const old = new Set(['doe:gone', 'grist:shut', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).flatMap((c) => [c.mark, c.also])]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
   // До 0.20.2 снимки для журнала делали по порядку, каждый своим этапом.
   const P = s.quests.photos; if (P && !P.done && !P.shot) { P.shot = [0, 1, 2].slice(0, P.stage); P.stage = P.stage > 2 ? 1 : 0; }
   if (!s.seen) { s.seen = {}; s.drove = visited({ ...base, ...s }) ? ['home', 'high'] : ['home']; }

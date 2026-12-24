@@ -122,7 +122,7 @@ export class Quests {
       const d = st.x === undefined ? 1e9 : dist2({ x: st.x, z: st.z! }, p.pos), mine = g.npcs.some((n) => n.brain.quest === id);
       if (st.gate) {
         // Кто отъехал далеко от тоннеля (или загрузил такое сохранение), доезжает до него сам.
-        if (g.terrain.land !== 'high') { const t = g.terrain.gates.find((k) => k.id === st.gate); if (t && dist2(t, p.pos) < 130) { g.travel(t); return; } } else { this.converse(id); return; }
+        if (g.terrain.land !== 'high') { const t = g.terrain.gates.find((k) => k.id === st.gate); if (t && dist2(t, p.pos) < 130) { g.travel(t, st.dark); return; } } else { this.converse(id); return; }
       }
       if (st.type === 'goto' && d < 15) { if (st.talk) this.converse(id); else this.scene(id, st); return; }
       if (st.spots) { const k = this.unshot(id)[0]!; if (dist2(st.spots[k]!, p.pos) < 15) { this.shoot(id, q, st, k); return; } continue; }
@@ -256,7 +256,7 @@ export class Quests {
     if (r.gun && keep(s, r.gun) === 'stash') this.g.note('Орудие отправлено на склад.');
     for (const f of keys(r.rep ?? {})) favor(s, f, r.rep![f]!, keys(r.rep!));
     if (r.engine) { const v = active(s); if (v.upgrades.engine < 3) v.upgrades.engine++; else s.money += 120; }
-    remember(s, r.mark); if (r.xp) this.g.gainXp(r.xp); if (r.deed) this.g.deed(r.deed); if (r.rider) this.g.tales.seat(r.rider); if (r.cost) take(s, r.cost);
+    remember(s, r.mark); remember(s, r.also); if (r.xp) this.g.gainXp(r.xp); if (r.deed) this.g.deed(r.deed); if (r.rider) this.g.tales.seat(r.rider); if (r.cost) take(s, r.cost);
     if (r.odd) { const o = this.g.odd(r.odd); this.g.note(`${itemName(o)}${keep(s, o.id, o.trim) === 'stash' ? ': отправлено на склад' : ''}`, 'good'); }
     if (r.ambush) this.g.director.ambush(r.ambush); if (r.hurt) active(s).hp = Math.max(8, active(s).hp - r.hurt);
   }

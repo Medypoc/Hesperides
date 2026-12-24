@@ -126,8 +126,9 @@ export class Game {
   away(p: { x: number; z: number }) { return this.terrain.outside(p.x, p.z, -60); }
   /** Тоннель, через который ближе всего до точки в другой локации. */
   wayOut(p: { x: number; z: number }): Gate { const len = (g: Gate) => dist2(g, this.player.pos) + dist2(gateOf(g.to, g.id), p); return [...this.terrain.gates].sort((a, b) => len(a) - len(b))[0]!; }
+  /** Надписи в темноте, если переезд начался со взрыва. */ dark: string[] | null = null;
   /** Начинает переезд: точка входа закрывает экран и зовёт `cross()`. */
-  travel(t: Gate) { this.leaving = t; this.emit({ type: 'gate' }); }
+  travel(t: Gate, dark?: string[]) { this.leaving = t; this.dark = dark ?? null; this.emit({ type: 'gate' }); }
   /** Въезжает в соседнюю локацию: старый мир разбирают, новый собирают, машина выезжает из того же тоннеля с другой стороны. */
   cross(g: Gate) {
     const s = this.state; if (g.to === 'high' && !s.marks.includes('high:in')) s.marks.push('high:in'); const to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);

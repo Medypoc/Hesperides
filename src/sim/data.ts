@@ -166,7 +166,7 @@ export type CharId = keyof typeof characters;
 export type QuestId = keyof typeof quests;
 export type JobType = 'delivery' | 'hunt' | 'salvage' | 'courier' | 'smuggle' | 'raid';
 export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; says?: Line[]; /** С какой репутацией у своей фракции или с какого уровня приходит в бар. Без поля сидит там с начала. */ come?: { rep: number; level: number; /** Приходит по отметке, а не по репутации. */ if?: string }; /** Условие, после которого человека в баре больше нет. */ gone?: string }
-export interface Reward { money?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string;
+export interface Reward { money?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string; /** Вторая отметка о том же поступке: какие слова были сказаны. */ also?: string;
   xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
 /** Проверка навыка: сколько очков нужно вложить в ветку, от 1 до 6. Случая в ней нет. */
 export interface Check { skill: SkillId; need: number }
@@ -183,7 +183,7 @@ export interface Stage {
   /** Этап пропускают, если условие не выполнено. */
   if?: string; choices?: Choice[]; /** Разговор по ролям вместо одного абзаца. */ talk?: Script; /** Погода, которая встречает у этого места. */ sky?: 'rain' | 'fog'; /** Куда уходить от стража. */ exit?: [number, number]; /** Кого нужно победить на арене. */ boss?: BossId;
   enemies?: VehicleKind[]; names?: string[]; guns?: GunId[]; side?: FactionId; tough?: number; allies?: { if: string; kind: VehicleKind; name: string; gun: GunId }[];
-  /** Сразу после прошлого разговора игрока увозит через этот тоннель, а сцена начинается на той стороне. */ gate?: 'north' | 'south';
+  /** Сразу после прошлого разговора игрока увозит через этот тоннель, а сцена начинается на той стороне. */ gate?: 'north' | 'south'; /** Надписи в темноте вместо названия тоннеля: переезд начинается со взрыва. */ dark?: string[];
   n?: number; time?: number; points?: number[][]; to?: TownId; /** Точки, которые объезжают в любом порядке. */ spots?: { name: string; x: number; z: number; text: string }[];
 }
 export type QuestKind = 'lesson' | 'story' | 'branch' | 'place' | 'side';
