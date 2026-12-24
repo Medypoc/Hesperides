@@ -51,6 +51,10 @@
  "order": { "pay": 1.5, "days": 3 }, "bribe": { "base": 14, "tier": 9, "reach": 95 },
 
  "weather": { "clear": [170, 330], "rain": [90, 170], "fog": [80, 140], "wet": { "road": 0.14, "track": 0.26, "grass": 0.24, "sand": 0.04, "mud": 0.42, "water": 0 } },
+ "raid": { "reach": 85, "see": 30, "wind": 8, "help": 45, "crew": 2, "siege": 130, "blast": [105, 12], "fall": 45, "join": 220, "will": 0.6, "watch": [92, 118], "hill": 9, "dive": { "far": 25, "close": 14, "rest": 3, "power": 1.35 } },
+ "hold": { "rep": 20, "foes": 0.5, "calm": 420, "near": 13,
+  "perk": { "company": { "fuel": 0.7, "goods": 0.92 }, "british": { "repair": 0.6, "armor": 0.85 }, "prospectors": { "part": 0.8, "engine": 0.85 }, "bandits": { "gun": 0.9 } },
+  "page": { "company": ["goods"], "british": ["goods", "parts"], "prospectors": ["goods", "parts"], "bandits": ["goods", "guns"] } },
  "camp": { "crew": 5, "wake": 230, "gate": 45, "spot": 48, "chase": 380, "raid": 330, "fort": 85 },
  "sight": { "day": 260, "dark": 95, "lit": 235, "shot": 170, "fog": 0.62, "rain": 0.2 },
 

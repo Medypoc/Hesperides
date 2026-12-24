@@ -5,6 +5,7 @@ import { newGame, newVehicle, trait, active } from '../src/sim/state';
 import { BOSSES, FORTS, GUNNERS, NAMED, RIVALS, keys, type BossId, type RivalId } from '../src/sim/data';
 import { idle, type Controls } from '../src/sim/vehicle';
 import { dist2 } from '../src/sim/math';
+import { planOf } from '../src/sim/terrain';
 import { makeOffers, settle, switchVehicle, takeContract } from '../src/sim/economy';
 import { Rng } from '../src/sim/rng';
 
@@ -20,7 +21,7 @@ describe('1.0: крепости', () => {
     const { g, s, run } = world(); if (land === 'high') g.cross(g.terrain.gates[0]!); expect(FORTS).toHaveLength(8); expect(g.forts.list()).toHaveLength(land === 'home' ? 5 : 3);
     for (const b of g.forts.list()) {
       const n = b.fort!, out = g.forts.at(b, 0, 120), c = g.clearSpot(out.x, out.z, b.yaw + Math.PI, 1); g.player.place(c.x, c.z, b.yaw + Math.PI, g.terrain); run(0.5);
-      const crew = g.forts.crew(n); expect(crew.filter((k) => k.v.rail).length, FORTS[n]!.name).toBe(1 + FORTS[n]!.turrets.length); expect(crew.some((k) => k.brain.name === FORTS[n]!.boss)).toBe(true);
+      const crew = g.forts.crew(n); expect(crew.filter((k) => k.v.rail).length, FORTS[n]!.name).toBe(1 + FORTS[n]!.turrets.length + (planOf(b)?.posts.length ?? 0)); expect(crew.some((k) => k.brain.name === FORTS[n]!.boss)).toBe(true);
       for (const k of crew) expect(g.terrain.props.some((p) => p.r > 1 && dist2(p, k.v.pos) < p.r * p.s * 0.8 + k.v.half[0] * 0.5 && p.kind !== 'palisade'), `${FORTS[n]!.name} ${k.brain.post}`).toBe(false);
       const near = g.forts.at(b, 0, 70); g.player.place(near.x, near.z, b.yaw + Math.PI, g.terrain); run(0.6); expect(g.forts.alarm).toBe(n); expect(crew.find((k) => k.brain.post === 'boss')!.brain.mood).toBe('parked');
       const store = g.things.find((t) => t.kind === 'store')!; store.use!(); expect(g.mode).toBe('drive');

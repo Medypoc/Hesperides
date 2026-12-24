@@ -10,7 +10,7 @@ import type { V3 } from './math';
 /** Скорость в метрах в секунду, с которой предмет ломается, доля потерянного хода и радиус. */
 const FRAGILE: Partial<Record<PropKind, [need: number, lose: number, r: number]>> = {
   pear: [2, 0.02, 0.8], barrelcactus: [2, 0.02, 0.7], agave: [2, 0.01, 0.6], straw: [2, 0, 0.5], drybush: [2, 0.01, 0.7], skull: [2, 0.02, 0.4], saguaro: [9, 0.2, 0.5],
-  bench: [3, 0.05, 0.9], laundry: [2, 0.03, 1.6], trough: [5, 0.12, 1.1], sentry: [6, 0.15, 0.8], picket: [2, 0.04, 1.4], planter: [4, 0.08, 0.7],
+  pen: [2, 0.04, 1.8], bench: [3, 0.05, 0.9], laundry: [2, 0.03, 1.6], trough: [5, 0.12, 1.1], sentry: [6, 0.15, 0.8], picket: [2, 0.04, 1.4], planter: [4, 0.08, 0.7],
   hedge: [2, 0.05, 1.4], topiary: [2, 0.03, 0.6], campfire: [2, 0.02, 0.8],
   fence: [2, 0.05, 1.4], bush: [2, 0.01, 0.7], scarecrow: [1, 0.02, 0.4], cross: [3, 0.03, 0.3], sign: [3, 0.05, 0.3], crates: [4, 0.12, 1.2], barrels: [4, 0.1, 1], lamp: [5, 0.1, 0.3], hay: [4, 0.16, 1.2], tent: [5, 0.12, 1.5], stall: [6, 0.2, 1.5], cart: [7, 0.22, 1.2], pole: [8, 0.22, 0.3], reeds: [2, 0.01, 0.5],
 };
@@ -20,7 +20,7 @@ const G = 12, key = (x: number, z: number) => Math.floor(x / G) * 4096 + Math.fl
 export class Brittle {
   broken = new Set<number>(); private cells = new Map<number, number[]>(); private body = new Map<number, RAPIER.Collider>(); private owner = new Map<number, number>();
   constructor(private g: Game) {}
-  add(i: number, p: Prop, c?: RAPIER.Collider) { if (!(p.kind in FRAGILE) && !(p.kind in WOODS)) return; const k = key(p.x, p.z), l = this.cells.get(k); if (l) l.push(i); else this.cells.set(k, [i]); if (c) { this.body.set(i, c); this.owner.set(c.handle, i); } }
+  add(i: number, p: Prop, c?: RAPIER.Collider) { if (!(p.kind in FRAGILE) && !(p.kind in WOODS)) { if (c) this.hard.set(i, c); return; } const k = key(p.x, p.z), l = this.cells.get(k); if (l) l.push(i); else this.cells.set(k, [i]); if (c) { this.body.set(i, c); this.owner.set(c.handle, i); } }
   /** Ломаем за миг до касания: машина теряет ход, но не встаёт как в стену. */
   step() { for (const v of this.g.vehicles()) if (!v.dead && (Math.abs(v.speed) > 2 || v.segs)) this.plow(v); }
   private plow(v: Vehicle) {
@@ -33,6 +33,9 @@ export class Brittle {
       if (v === this.g.player && (p.kind === 'crates' || p.kind === 'cart') && this.g.rng.chance(0.12) && give(this.g.state, 'part')) { this.g.refit(); this.g.note('Среди щепок нашлась запчасть', 'good'); }
     }
   }
+  /** Тихо убирает предметы этих видов: бандиты съехали, их вещи вынесли. */
+  clear(at: { x: number; z: number }, r: number, kinds: PropKind[]) { this.g.terrain.props.forEach((p, i) => { if (this.broken.has(i) || !kinds.includes(p.kind) || Math.hypot(p.x - at.x, p.z - at.z) > r) return; this.broken.add(i); const c = this.body.get(i) ?? this.hard.get(i); if (c) { this.owner.delete(c.handle); this.g.world.removeCollider(c, false); this.body.delete(i); this.hard.delete(i); } this.g.emit({ type: 'clear', i }); }); }
+  private hard = new Map<number, RAPIER.Collider>();
   /** Поступь стража валит всё, что не вкопано в скалу. */
   trample(at: V3, r: number) { const cx = Math.floor(at.x / G), cz = Math.floor(at.z / G); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of this.cells.get((cx + a) * 4096 + cz + b) ?? []) { const p = this.g.terrain.props[i]!; if (Math.hypot(p.x - at.x, p.z - at.z) < r) this.smash(i, { x: (p.x - at.x) * 1.5, y: 0, z: (p.z - at.z) * 1.5 }); } }
   smash(i: number, vel: V3) {

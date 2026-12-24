@@ -2,10 +2,11 @@
 import { Ledge, type LedgePlan } from './ledge';
 import { Rng } from './rng';
 import { clamp, dist2, lerp, smooth, wrap } from './math';
-import { TOWNS, POIS, WILDS, keys, type PoiId, type TownId } from './data';
+import { CFG, FORTS, TOWNS, POIS, WILDS, keys, type PoiId, type TownId } from './data';
 import { layTown } from './streets';
 import { RUINS, RUIN_R, layRuins } from './ruins';
 import { ARENAS, layArena } from './arenas';
+import { PLANS, type Plan } from './yards';
 import { LANDS, type Gate, type LandId, type Layout } from './lands';
 
 /** Сторона клетки земли, метры. */
@@ -22,7 +23,8 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'saguaro' | 'pear' | 'barrelcactus' | 'agave' | 'acacia' | 'baobab' | 'palm' | 'straw' | 'drybush' | 'termite' | 'hoodoo' | 'skull'
   | 'terrace' | 'clocktower' | 'cargo' | 'boat' | 'falsefront' | 'pumpjack' | 'cottage' | 'barrack' | 'rampart' | 'bastion' | 'cannon' | 'adobe' | 'smelter' | 'slag' | 'trolley' | 'villa' | 'hedge' | 'topiary' | 'gazebo' | 'glasshouse'
   | 'bench' | 'laundry' | 'trough' | 'sentry' | 'picket' | 'planter' | 'survey' | 'level'
-  | 'husk' | 'halfhouse' | 'crushed' | 'steeple' | 'cistern' | 'rubble' | 'vault' | 'stomp' | 'spoil' | 'blocks';
+  | 'husk' | 'halfhouse' | 'crushed' | 'steeple' | 'cistern' | 'rubble' | 'vault' | 'stomp' | 'spoil' | 'blocks'
+  | 'coop' | 'pen' | 'hens';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
 export interface Find { x: number; z: number; yaw: number; by: PropKind; /** Постоянный номер: по нему в сохранении помнят открытый ящик. */ n: number }
@@ -31,10 +33,12 @@ export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: nu
 export interface Way { town: TownId; w: number; pts: P2[]; walk?: boolean }
 
 /** Лагерь бандитов: развалины, самодельная база или крепость далеко от дороги. */
-export interface Base { /** Лагерь у дороги к тоннелю. Крепостью не становится, чтобы крепости в старых сохранениях остались на местах. */ late?: boolean; x: number; z: number; yaw: number; kind: 'ruins' | 'den' | 'fort'; /** Номер укреплённой базы, от ближней к порту до самой дальней. */ fort?: number; /** Просёлок: первая точка во дворе, последняя на большой дороге. */ lane?: Road }
+export interface Base { /** Точка обзора: пригорок, с которого виден двор. */ watch?: P2 & { yaw: number }; /** Лагерь у дороги к тоннелю. Крепостью не становится, чтобы крепости в старых сохранениях остались на местах. */ late?: boolean; x: number; z: number; yaw: number; kind: 'ruins' | 'den' | 'fort'; /** Номер укреплённой базы, от ближней к порту до самой дальней. */ fort?: number; /** Просёлок: первая точка во дворе, последняя на большой дороге. */ lane?: Road }
 export const CAMP = { x: 0, z: -390 };
 /** Радиус частокола крепости. */
 export const FORT_R = 34;
+/** План двора, если он у базы свой. */
+export const planOf = (b: Pick<Base, 'fort'>): Plan | null => { const id = b.fort === undefined ? undefined : FORTS[b.fort]?.plan; return id ? PLANS[id] : null; };
 /** Радиус двора любого лагеря. */
 export const yard = (b: { kind: Base['kind'] }) => (b.kind === 'fort' ? FORT_R : 27);
 function spline(ctrl: number[][], step: number): P2[] {
@@ -131,6 +135,7 @@ export class Terrain {
     // Арену расчищаем последней: остальной мир остаётся на прежних местах.
     for (const a of ARENAS) if (a.land === land) { const off = (p: P2) => dist2(p, a) > a.r + 2, keep = this.props.filter((p) => off(p) || p.kind === 'pole' || p.kind === 'milestone'); this.props.length = 0; for (const p of keep) this.props.push(p); this.finds = this.finds.filter(off); this.spots[a.place] = POIS[a.place]; layArena(this, a, new Rng(seed + 101), (k, x, z, rot, s, r, tint) => this.add(k, x, z, rot, s, r, tint)); }
     if (L.ledge) this.layLedge(L.ledge);
+    for (const b of this.bases) if (planOf(b)) this.layWatch(b);
   }
 
   /** Горная дорога по уступу. Её прокладывают после всего, чтобы остальной мир остался на прежних местах. */ ledge: Ledge | null = null;
@@ -150,6 +155,19 @@ export class Terrain {
     // Наверху площадка с видом: здесь можно разъехаться, и здесь же ящик для того, кто доехал.
     const top = L.rows[Math.round(plan.yard[0] * (n - 1))]!, at = (a: number, s: number) => ({ x: top.x + top.nx * s - top.nz * a, z: top.z + top.nz * s + top.nx * a }), c = at(4, 5.2), f = at(-4, 5.6), yaw = Math.atan2(-top.nx, -top.nz);
     this.add('cairn', f.x, f.z, 0, 1, 1); this.finds.push({ ...c, yaw, by: 'cairn', n: 900 });
+  }
+
+  /** Точка обзора у базы: пригорок сбоку или сзади, откуда виден двор. Насыпают после всего, чтобы остальной мир остался на местах. */
+  private layWatch(b: Base) {
+    const [r0, r1] = CFG.raid.watch as [number, number], y = this.height(b.x, b.z), R = 42, spot = (r: number, a: number) => ({ x: b.x + Math.sin(b.yaw + a) * r, z: b.z + Math.cos(b.yaw + a) * r }); let best = -1e9, at: P2 | null = null;
+    for (let r = r0; r <= r1; r += 6) for (let k = -20; k <= 20; k++) {
+      const a = k * 0.155; if (Math.abs(a) < 1.35) continue; const p = spot(r, a), road = this.nearestRoad(p.x, p.z); if (this.outside(p.x, p.z, 60) || (road && road.d < R + road.road.width / 2 + 3) || this.riverDist(p.x, p.z) < R + 12 || [...this.towns.map((t) => TOWNS[t]), ...this.places.map((t) => POIS[t])].some((q) => dist2(q, p) < 80) || this.finds.some((f) => dist2(f, p) < R + 8)) continue;
+      const s = this.height(p.x, p.z) - y - this.steep(p.x, p.z) * 12 - Math.abs(Math.abs(a) - 2) * 2; if (s > best) { best = s; at = p; }
+    }
+    if (!at) return; const w = at, top = Math.max(y + CFG.raid.hill, this.height(w.x, w.z) + 1.5);
+    this.eachNear(w.x, w.z, R, (k, d) => { this.heights[k] = Math.max(this.heights[k]!, lerp(top, this.heights[k]!, smooth(7, R, d))); });
+    const keep = this.props.filter((p) => dist2(p, w) > 17); this.props.length = 0; for (const p of keep) { if (dist2(p, w) < R + 4) p.y = this.height(p.x, p.z); this.props.push(p); }
+    const yaw = Math.atan2(b.x - w.x, b.z - w.z); b.watch = { ...w, yaw }; this.add('survey', w.x - Math.cos(yaw) * 8, w.z + Math.sin(yaw) * 8, yaw, 1, 1.2); this.add('cairn', w.x + Math.cos(yaw) * 5, w.z - Math.sin(yaw) * 5, yaw, 1, 1);
   }
 
   private hash(x: number, z: number): number {
@@ -464,7 +482,13 @@ export class Terrain {
       const c = Math.cos(b.yaw), s = Math.sin(b.yaw), R = yard(b), put = (k: PropKind, a: number, f: number, rot: number, r: number, size = 1) => this.add(k, b.x + a * c + f * s, b.z - a * s + f * c, b.yaw + rot, size, r, rng.next());
       // Забор кольцом: gap это половина проезда в радианах, holes пропускает звенья, чтобы стена не была сплошной.
       const wall = (gap: number, holes: number) => { const n = Math.floor((R * 6.283) / 7.1); for (let k = 0; k < n; k++) { const a = (k / n) * 6.283; if (Math.abs(wrap(a)) < gap || rng.chance(holes)) continue; put('palisade', Math.sin(a) * R, Math.cos(a) * R, a, 3.4); } };
-      if (b.kind === 'fort') {
+      const plan = planOf(b); if (plan) {
+        // Прежняя обстановка брала случайные числа: тратим столько же, иначе сдвинутся остальные лагеря.
+        for (let k = 0; k < 81; k++) rng.next();
+        const own = new Rng(this.seed + 313), set = (k: PropKind, a: number, f: number, rot: number, r: number, size = 1) => this.add(k, b.x + a * c + f * s, b.z - a * s + f * c, b.yaw + rot, size, r, own.next());
+        for (let k = 1; k < 30; k++) { const a = (k / 30) * 6.283; if (!plan.gaps.includes(k)) set('palisade', Math.sin(a) * R, Math.cos(a) * R, a, 3.4); }
+        for (const [k, a, f, rot, r, size] of plan.props) set(k, a, f, rot, r, size);
+      } else if (b.kind === 'fort') {
         // Сплошной частокол и ворота. Внутри дом вожака, мастерская, склад, палатки и вышки по углам.
         wall(0.17, 0); put('lair', -14, -20, 0.45, 5); put('lair', 15, -20, -0.5, 5); put('shed', 27, -5, -1.4, 3.4); put('tank', -26, -5, 0, 4); put('tent', 26, 5, -1.3, 1.8); put('tent', 25, 13, -1, 1.8); put('tent', -27, 5, 1.3, 1.8); put('tent', -25, 13, 1, 1.8); put('hulk', -4, -28, 1.4, 2); put('hulk', 5, -29, 1.8, 2); put('crates', 23, -13, 0.4, 1.4); put('barrels', -23, -13, 0.6, 1); put('crates', -27, -13, 0.8, 1.4); put('barrels', 28, -13, 0.2, 1);
         for (const e of [-1, 1]) { put('lookout', e * 15, 26, 0, 2); put('flag', e * 5.6, FORT_R + 1.5, 0, 0.3); put('sandbags', e * 13, FORT_R + 9, e * 0.3, 3); put('sandbags', e * 22, FORT_R + 4, e * 0.6, 3); } put('flag', 0, -24, 0, 0.3);

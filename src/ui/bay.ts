@@ -7,7 +7,7 @@ import { gunText, itemName, quality, trimText, weaponOf, type Trim } from '../si
 import { STASH, active, ammoMax, buildSpec, count, holds, newVehicle, perks, specOf, stock, tied, trophies, within, type Kit, type VehicleState } from '../sim/state';
 import { ITEMS, fits, qty, repack, spin, turns, used, type Item, type ItemId, type Size } from '../sim/trunk';
 import { buyRare, fillOrder, running } from '../sim/ledger';
-import { buyTech, makerOf, techAt } from '../sim/echo';
+import { holder, buyTech, makerOf, techAt } from '../sim/echo';
 import { PADLOCK, art, grid, shade, type Held, type Mark } from './cells';
 import { esc } from './hud';
 import type { Focus, Podium } from '../render/podium';
@@ -178,8 +178,11 @@ export class Bay {
   }
 
   // ---------- правая половина ----------
+  /** На посту фракции страниц меньше, чем в городе: машины продают только в городах. */
+  private pages() { const f = holder(this.h.g.state); return f ? PAGES.filter(([p]) => p === 'work' || p === 'stash' || (CFG.hold.page[f] as string[]).includes(p)) : PAGES; }
   market(t: TownId): string {
-    return `<div class="yard">${this.left()}<section class="right"><div class="swap pages">${PAGES.map(([p, n]) => btn(`page:${p}`, p === 'stash' && this.h.g.state.stash.length ? `${n} (${this.h.g.state.stash.length})` : n, false, this.page === p ? 'on' : '')).join('')}</div>${this.page === 'work' ? '' : this.about()}<div class="shelf">${this[this.page](t)}</div></section></div>`;
+    if (!this.pages().some(([p]) => p === this.page)) this.page = this.pages()[0]![0];
+    return `<div class="yard">${this.left()}<section class="right"><div class="swap pages">${this.pages().map(([p, n]) => btn(`page:${p}`, p === 'stash' && this.h.g.state.stash.length ? `${n} (${this.h.g.state.stash.length})` : n, false, this.page === p ? 'on' : '')).join('')}</div>${this.page === 'work' ? '' : this.about()}<div class="shelf">${this[this.page](t)}</div></section></div>`;
   }
   private goods(t: TownId) { return this.fit(GOODS_SIZE, grid('goods', WARES, GOODS_SIZE, this.sel?.item.uid ?? null, this.ask(t))) + this.deals(t); }
   private guns(t: TownId) { return this.fit(E.RACK, grid('guns', E.rack(this.h.g.state, t), E.RACK, this.sel?.item.uid ?? null, this.ask(t))) + `<p class="note">Завтра здесь будут другие орудия. ${CFG.arms.names.map((n, q) => `<b class="q${q}">${n.toLowerCase()}</b>`).join(', ')}: чем реже, тем больше у орудия хороших свойств. Редкие продают, когда у хозяев города ваша репутация не ниже ${CFG.arms.trust}. Перетащите его на крышу или площадку кузова.</p>`; }
@@ -205,6 +208,7 @@ export class Bay {
   private work(t: TownId) { return `<div class="chips">${JOBS.map(([k, n]) => btn(`job:${k}`, n, false, this.job === k ? 'on' : '')).join('')}</div>${this[this.job](t)}`; }
   /** Чем живёт рынок: новости, заказ и редкость дня. */
   private deals(t: TownId) {
+    if (holder(this.h.g.state)) return '<p class="note">Товар сюда привозят каждый день. Машины, редкости и особые заказы ищите в городах.</p>';
     const s = this.h.g.state, o = s.orders[t], r = s.rare[t], cards: string[] = [], news: string[] = [];
     for (const n of running(s)) { const N = NEWS[n.id]!; news.push(`<p>${esc(N.text)} <span>${TOWNS[N.town].name}, до дня ${n.until}: ${keys(N.shift).map((g) => `${GOODS[g].name.toLowerCase()} <b class="${N.shift[g]! > 0 ? 'good' : 'bad'}">${N.shift[g]! > 0 ? '+' : '−'}${Math.abs(Math.round(N.shift[g]! * 100))} %</b>`).join(', ')}</span></p>`); }
     if (o) { const n = Math.min(o.n, count(s, o.good)); cards.push(`<div class="card"><div class="pic">${art(o.good)}</div><div><small>Особый заказ, до дня ${o.until}</small><b>${GOODS[o.good].name}, ${o.n} шт.</b><p>В багажнике ${n} из ${o.n}</p></div>${btn('order', `Сдать за ${o.pay} $`, n < o.n, 'main')}</div>`); }

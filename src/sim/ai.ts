@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import { idle, type Controls, type Vehicle } from './vehicle';
 import { clamp, dist2, wrap } from './math';
-import { TOWNS, WEAPONS, famOf, keys, type BossId, type QuestId, type RivalId } from './data';
+import { CFG, TOWNS, WEAPONS, famOf, keys, type BossId, type QuestId, type RivalId } from './data';
 import { trait } from './state';
 import { ROLE, type Role } from './gang';
 import { patrol, sortie } from './camps';
@@ -13,10 +13,10 @@ export interface Brain {
   mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; /** Сколько раз подряд застрял. */ jam?: number; reverse: number; think: number;
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   /** Хозяин: громадина, соперник или крепость, и место в ней. */ giant?: BossId; rival?: RivalId; fort?: number; post?: string;
-  /** Лагерь, из которого машина, её дозор, место на просёлке и выехала ли она за ворота. */ camp?: Base; beat?: 'yard' | 'lane'; laneI?: number; laneDir?: number; out?: boolean;
+  /** Лагерь, из которого машина, её дозор, место на просёлке и выехала ли она за ворота. */ camp?: Base; /** Огневая точка без тока. */ off?: boolean; beat?: 'yard' | 'lane'; laneI?: number; laneDir?: number; out?: boolean;
   grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
-  /** Сдавался ли. Его судьба не меняет репутацию. */ gaveUp?: boolean; tier?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Видит врага прямо сейчас. */ sure?: boolean; /** Уже разъехался с игроком. */ met?: boolean;
+  /** Сдавался ли. Его судьба не меняет репутацию. */ gaveUp?: boolean; tier?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Видит врага прямо сейчас. */ sure?: boolean; /** Уже разъехался с игроком. */ met?: boolean; /** Проехал мимо штурма и решил, вступаться ли. */ passed?: boolean;
 }
 export const newBrain = (mood: Mood, orbit = 1): Brain => ({
   mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,
@@ -124,6 +124,10 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
     if (b.charge < -5 && d < 48) b.charge = 3.2;
     if (b.charge > 0) c = steerTo(g, v, b, foe.pos.x + foe.vel.x * 0.5, foe.pos.z + foe.vel.z * 0.5, 40, dt);
     else c = d > 42 ? steerTo(g, v, b, foe.pos.x, foe.pos.z, 13, dt) : steerTo(g, v, b, foe.pos.x, foe.pos.z, d < 20 ? 2.2 : 5, dt);
+  } else if (role === 'dive') {
+    // Рустер кружит на скорости вне боя, а потом пролетает вплотную и бьёт картечью в упор.
+    const D = CFG.raid.dive; b.charge -= dt; if (b.charge < -D.rest && d > D.close) b.charge = 4; if (b.charge > 0 && d < 6 && b.charge < 3.4) { b.charge = 0; b.orbit *= -1; }
+    const t = clamp(d / 28, 0.1, 0.9), s = 3.2 * b.orbit, p = b.charge > 0 ? { x: foe.pos.x + foe.vel.x * t + Math.cos(away) * s, z: foe.pos.z + foe.vel.z * t - Math.sin(away) * s } : flank(D.far, 0.8); c = steerTo(g, v, b, p.x, p.z, b.charge > 0 ? 40 : 26, dt);
   } else if (role === 'ram') {
     // Лёгкий таран разгоняется издалека, бьёт и уходит на новый круг.
     b.charge -= dt; if (b.charge < -3.4 && d > 14) b.charge = 4; if (b.charge > 0 && d < 5.5 && b.charge < 3.4) b.charge = 0;
@@ -153,7 +157,7 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   if (gun && v.state.parts.gun > 0.12) {
     const w = WEAPONS[gun], fam = w.fam, slow = w.wait > 0 && fam !== 'shotgun', aim = lead(v, foe, w.speed);
     c.aim = { x: aim.x, y: fam === 'rocket' ? foe.pos.y - 0.5 : foe.pos.y, z: aim.z };
-    const range = fam === 'flamer' ? 14 : Math.min(78, w.range * 0.64), off = Math.abs(wrap(Math.atan2(v.toLocal(c.aim).x, v.toLocal(c.aim).z) - v.turret));
+    const range = fam === 'flamer' ? 14 : role === 'dive' ? CFG.raid.dive.close : Math.min(78, w.range * 0.64), off = Math.abs(wrap(Math.atan2(v.toLocal(c.aim).x, v.toLocal(c.aim).z) - v.turret));
     if (slow) {
       // Перед выстрелом тяжёлое орудие замирает: это окно, чтобы уйти с линии.
       if (b.windup > 0) { b.windup -= dt; c.aim = b.aimLock ?? c.aim; if (b.windup <= 0) c.fire = true; }

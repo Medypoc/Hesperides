@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Builder } from './build';
 import { C } from './palette';
+import { WORKS } from './henley';
 import { gunMesh } from './vehicles';
 import type { Vehicle } from '../sim/vehicle';
 import type { Seg } from '../sim/giants';
@@ -19,6 +20,7 @@ const pipe = (b: Builder, x: number, y: number, z: number, h: number, q: number,
 const patches = (b: Builder, x: number, y: number, len: number, n: number, seed: number) => { for (let i = 0; i < n; i++) { const c = [PRIMER, PLATE, 0x8f918a, 0x6f7a5c, 0x3f4a4c][Math.floor(rnd(seed + i) * 5)]!; b.box(0.08, 0.6 + rnd(seed + i + 9) * 0.9, 0.8 + rnd(seed + i + 5) * 1.3, x, y + (rnd(seed + i + 2) - 0.5) * 1.6, (rnd(seed + i + 7) - 0.5) * len, c, (rnd(seed + i + 3) - 0.5) * 0.2); } };
 
 const base: Partial<Record<VehicleKind, () => Builder>> = {
+  ...WORKS,
   whale: () => {
     const b = new Builder(); b.hull([[5.6, -0.9, 1.7], [5.9, 0.1, 1.9], [5.0, 1.3, 1.9], [2.6, 1.9, 2.0], [-1.6, 2.0, 2.0], [-4.6, 1.4, 1.7], [-5.8, 0.5, 1.4], [-5.6, -0.9, 1.5]], 0, HIDE);
     for (const s of [-1, 1]) { belt(b, s * 2.35, -1.55, 10, 0.75, 0.9); b.box(0.9, 0.12, 10.4, s * 2.35, -0.5, 0, HULL, 0, 0, s * -0.12); patches(b, s * 2.02, 0.5, 8, 9, 10 + s); b.cyl(0.42, 0.42, 0.14, s * 1.75, 0.9, 4.9, C.brass, 10, X, 0, s * -0.9).ball(0.33, s * 1.82, 0.9, 5, LIT, 1, 1, 1, 1); for (let i = 0; i < 5; i++) b.box(0.18, 2.5, 0.28, s * 2.0, 0.5, 3.4 - i * 1.9, 0x3a4144, 0, 0, s * 0.08); b.box(0.12, 1.1, 2.6, s * 2.3, 0.3, -4.6, HULL, 0, s * 0.5, s * 0.5); }

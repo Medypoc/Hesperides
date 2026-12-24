@@ -104,6 +104,7 @@ async function boot() {
         case 'defeat': screens.lose(e.text); break;
         case 'ending': input.clear(); screens.show('ending'); break;
         case 'gate': tunnel(); break;
+        case 'clear': view.smash(e.i); break;
         case 'fall': blink(); view.faceCar(); break;
       }
     }

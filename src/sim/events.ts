@@ -24,7 +24,7 @@ export class Director {
       if (!this.busy()) {
         this.toEvent -= dt;
         // Груз и ночь привлекают внимание: бандиты появляются чаще.
-        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (g.forts.calm(p.pos) ? 0.5 : 1) * g.weather.lure * (1 + echo(g.state, 'lure')) * (1 + (count(g.state, 'whiskey') ? 0.25 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 250) ? 0.5 : 0));
+        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (g.forts.truce(p.pos) ? 0 : g.forts.calm(p.pos) ? 0.5 : 1) * g.weather.lure * (1 + echo(g.state, 'lure')) * (1 + (count(g.state, 'whiskey') ? 0.25 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 250) ? 0.5 : 0));
       }
       if (this.toEvent <= 0) { this.toEvent = g.rng.range(CFG.eventMin, CFG.eventMax); this.fire(); }
       else if (this.toBandit <= 0 && g.rng.chance(trait(g.state, 'spot') * dt * 4)) { this.toBandit = 45; this.lurk = 0; g.note('«Засада за поворотом. Берите левее», — говорит сержант Сингх. Объехали.', 'good'); }

@@ -27,6 +27,15 @@ function road(): string {
 export const portrait = (f: Face, look?: string[]): string => (look ? face(look) : f === 'none' ? road() : face(F[f]));
 const scenes = new Map<string, string>();
 type TownId = import('../sim/data').TownId;
+/** Пост фракции: забор, ворота и флаг хозяина. */
+export function postScene(color: string): string {
+  const key = `post:${color}`, old = scenes.get(key); if (old) return old; const p = (c: string, pts: string, o = 1) => `<polygon points="${pts}" fill="${c}" opacity="${o}"/>`;
+  let s = p('#7fa3a0', '0,0 1200,0 1200,600 0,600') + p('#b9cbbf', '0,150 400,60 900,120 1200,40 1200,330 0,340', 0.8) + p('#6f7f5e', '0,340 260,290 620,330 900,280 1200,320 1200,600 0,600') + p('#a08c6b', '0,450 1200,430 1200,600 0,600');
+  for (const [x, y] of [[90, 330], [330, 340], [800, 336], [1010, 326]] as const) s += p('#9a4034', `${x},${y} ${x + 170},${y} ${x + 170},${y + 90} ${x},${y + 90}`) + p('#8f9490', `${x - 12},${y + 4} ${x + 30},${y - 44} ${x + 142},${y - 44} ${x + 182},${y + 4}`) + p('#1d1a18', `${x + 20},${y + 26} ${x + 150},${y + 26} ${x + 150},${y + 44} ${x + 20},${y + 44}`);
+  for (let i = 0; i < 34; i++) if (i < 14 || i > 19) { const x = i * 36 - 8, h = 74 + ((i * 37) % 26); s += p(i % 3 ? '#6a4a36' : '#8a5a42', `${x},${500 - h} ${x + 16},${490 - h} ${x + 33},${500 - h} ${x + 33},510 ${x},510`); }
+  s += p('#5d4636', '488,300 520,300 520,512 488,512') + p('#5d4636', '700,300 732,300 732,512 700,512') + p(color, '480,280 740,280 740,326 480,326') + p('#e6dfcc', '520,294 700,294 700,312 520,312') + p('#e6dfcc', '606,60 614,60 614,280 606,280') + p(color, '614,66 730,82 724,140 614,130') + p('#c9a45c', '520,600 566,512 654,512 716,600');
+  const svg = `<svg class="pano" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`; scenes.set(key, svg); return svg;
+}
 export function panorama(t: TownId | 'title'): string {
   const old = scenes.get(t); if (old) return old;
   const p = facets(t);

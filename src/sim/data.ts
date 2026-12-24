@@ -27,6 +27,7 @@ import style from '../data/style.json';
 import paints from '../data/paints.json';
 import bosses from '../data/bosses.json';
 import forts from '../data/forts.json';
+import posts from '../data/posts.json';
 import rivals from '../data/rivals.json';
 import gunners from '../data/gunners.json';
 import tales from '../data/tales.json';
@@ -141,7 +142,11 @@ export const NAMED = named as unknown as Record<NamedId, { item: ItemId; name: s
 /** Громадина: одна или несколько машин, у каждой свои башни и части, которые отрывают по одной. */
 export interface Boss { name: string; level: number; money: number; xp: number; speed: number; range: number; home: number[] | null; track: boolean; /** Босс арены: в каком задании он появляется. */ quest?: QuestId; /** Сила его орудий. */ might?: number; /** Какую долю брони не замечают его снаряды. */ pierce?: number; /** Заводные осы: скорость, поворот, на сколько секунд завод, с какого расстояния взрываются, сила и радиус взрыва, перерыв, сколько за раз и всего. */ wasps?: { speed: number; turn: number; life: number; reach: number; power: number; blast: number; every: number; pack: number; most: number }; /** Сообщение, когда сорвана половина частей. */ rage?: string; rumor: string; wake: string; end: string; cars: { kind: VehicleKind; guns: string[]; mounts: number[][]; segs: { id: string; name: string; hp: number; at: number[]; r: number[]; role: string; gun?: number }[] }[] }
 export const BOSSES = bosses as unknown as Record<BossId, Boss>;
-export const FORTS = forts;
+/** Крепость. С полем `plan` у неё свой двор и свои правила штурма, см. yards.ts. */
+export interface FortDef { name: string; boss: string; hp: number; guns: string[]; turrets: string[]; guards: number; kind: string; bossGun: string; money: number; xp: number; about: string; plan?: 'coop' }
+export const FORTS = forts as FortDef[];
+/** Коменданты взятых баз: кто встречает, что говорит и какая от него польза. */
+export const POSTS = posts as unknown as Record<FactionId, { name: string; role: string; look: string[]; about: string; gain: string; greet: string; none: string }>;
 /** Именной соперник: своя сборка машины, своё ремесло и слова на каждую встречу. */
 export interface Rival { name: string; level: number; look: string[]; kind: VehicleKind; frame: OwnKind; cab: CabId; bed: BedId; wheels: WheelId; engine: EngineId; ram: RamId; gadget: GadgetId; gun: GunId; role: 'ram' | 'far' | 'mine' | 'flank'; paint: PaintId; hp: number; stake: number; twin?: string; hello: string; again: string; won: string; lost: string; fall: string; run: string; rumor: string }
 export const RIVALS = rivals as unknown as Record<RivalId, Rival>;

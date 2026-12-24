@@ -5,9 +5,9 @@ import type { Faction } from './vehicle';
 import type { Rng } from './rng';
 
 /** Ремесло в банде: один таранит, другой бьёт издалека, третий портит дорогу, остальные заходят с борта. */
-export type Role = 'ram' | 'far' | 'mine' | 'flank';
+export type Role = 'ram' | 'far' | 'mine' | 'flank' | 'dive';
 export const ROLE: Partial<Record<VehicleKind, Role>> = { bull: 'ram', miner: 'mine' };
-export const ROLE_NAME: Record<Role, string> = { ram: 'таран', far: 'стрелок', mine: 'минёр', flank: '' };
+export const ROLE_NAME: Record<Role, string> = { ram: 'таран', far: 'стрелок', mine: 'минёр', dive: '', flank: '' };
 interface Recipe { frame: OwnKind[]; cab: CabId[]; bed: BedId[]; wheels: WheelId[]; engine: EngineId[] }
 /** Чем дальше от порта, тем больше выбор: список длиннее на ступень земли. */
 const RECIPES: Partial<Record<VehicleKind, Recipe>> = {

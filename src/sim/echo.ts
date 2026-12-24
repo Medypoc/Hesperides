@@ -14,14 +14,17 @@ export const crowd = (s: GameState, who: string) => echoes(s).reduce((n, e) => n
 const HOME: Record<TownId, FactionId> = { port: 'company', wells: 'prospectors', crown: 'british', copper: 'company', evergreen: 'company' };
 /** Кто правит городом: меняется только в важных сценах. */
 export const owner = (s: GameState, t: TownId): FactionId => echoes(s).findLast((e) => e.town === t && e.owner)?.owner ?? HOME[t];
+/** Чья база, если вы стоите на посту фракции, и её скидка. */
+export const holder = (s: GameState): FactionId | null => (s.post === null ? null : s.holds[s.post] ?? null);
+export const bonus = (s: GameState, what: string): number => { const f = holder(s); return f ? (CFG.hold.perk[f] as Record<string, number>)[what] ?? 1 : 1; };
 /** Чья контора даёт работу. В форте контора всегда при Компании. */
 export const office = (s: GameState, t: TownId): FactionId => (t === 'crown' ? 'company' : owner(s, t));
 export const about = (s: GameState, t: TownId) => echoes(s).findLast((e) => e.town === t && e.about)?.about;
 
 /** Помощь одним портит отношения с их врагами. spare: о ком уже сказано отдельно. */
-export function favor(s: GameState, who: FactionId, n: number, spare: string[] = []) {
+export function favor(s: GameState, who: FactionId, n: number, spare: string[] = [], share = CFG.feud.share) {
   changeRep(s, who, n); if (n < 3) return;
-  for (const f of FACTIONS[who].foes) if (!spare.includes(f) && s.rep[f] > CFG.feud.floor) changeRep(s, f, -Math.min(s.rep[f] - CFG.feud.floor, Math.max(1, Math.round(n * CFG.feud.share))));
+  for (const f of FACTIONS[who].foes) if (!spare.includes(f) && s.rep[f] > CFG.feud.floor) changeRep(s, f, -Math.min(s.rep[f] - CFG.feud.floor, Math.max(1, Math.round(n * share))));
 }
 
 // ---------- техника фракций ----------

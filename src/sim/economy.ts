@@ -6,11 +6,11 @@ import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, unde
 import { quality, rollArm, trimWorth, type Trim } from './gear';
 import { clamp } from './math';
 import { running } from './ledger';
-import { echo, favor, fuelShift, goodShift, office, owner } from './echo';
+import { bonus, holder, echo, favor, fuelShift, goodShift, office, owner } from './echo';
 import { Rng } from './rng';
 
 /** Скидку даёт хозяин города, в котором вы стоите. */
-const discount = (s: GameState) => repTier(s.rep[owner(s, s.lastTown)]).price * (1 + trait(s, 'price'));
+const discount = (s: GameState) => repTier(s.rep[holder(s) ?? owner(s, s.lastTown)]).price * (1 + trait(s, 'price'));
 /** Множитель оплаты любой работы. */
 /** Насколько с уровнем дорожает работа. */
 export const growth = (s: GameState) => 1 + Math.min(s.level - 1, CFG.pay.cap) * CFG.pay.grow;
@@ -25,16 +25,18 @@ export function midPrice(s: GameState, t: TownId, g: GoodId): number {
   const good = GOODS[g];
   return good.base * good[t] * (1 + (s.market[t][g] ?? 0)) * (1 + goodShift(s, t, g)) * running(s).reduce((n, k) => n * (NEWS[k.id]!.town === t ? 1 + (NEWS[k.id]!.shift[g] ?? 0) : 1), 1);
 }
+/** На посту фракции товар дешевле, и берут его там тоже дешевле: заработать на перепродаже на месте нельзя. */
+const cheap = (s: GameState, g: GoodId) => bonus(s, 'goods') * (g === 'tools' ? bonus(s, 'part') : 1);
 export function buyPrice(s: GameState, t: TownId, g: GoodId): number {
-  return Math.max(1, Math.round(midPrice(s, t, g) * (1 + CFG.spread) * (has(s, 'haggle') ? 0.96 : 1) * Math.max(1, discount(s))));
+  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s, g) * (1 + CFG.spread) * (has(s, 'haggle') ? 0.96 : 1) * Math.max(1, discount(s))));
 }
 export function sellPrice(s: GameState, t: TownId, g: GoodId): number {
-  return Math.max(1, Math.round(midPrice(s, t, g) * (1 - CFG.spread) * (has(s, 'haggle') ? 1.04 : 1)));
+  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s, g) * (1 - CFG.spread) * (has(s, 'haggle') ? 1.04 : 1)));
 }
 /** Цена любого предмета в магазине: товары зависят от города, детали и орудия нет. */
 export function askPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
   const d = ITEMS[id]; if (d.kind === 'good') return buyPrice(s, t, id as GoodId);
-  return Math.round((d.kind === 'gun' ? gunPrice(s, id as GunId) : (d.price ?? 0) * discount(s)) * trimWorth(trim));
+  return Math.round((d.kind === 'gun' ? gunPrice(s, id as GunId) : (d.price ?? 0) * discount(s) * (id === 'part' ? bonus(s, 'part') : 1)) * trimWorth(trim));
 }
 export function bidPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
   const d = ITEMS[id]; if (d.kind === 'good') return sellPrice(s, t, id as GoodId);
@@ -88,7 +90,7 @@ export function repairCost(s: GameState): number {
   const v = active(s), spec = specOf(s), p = v.parts;
   const parts = [p.engine, p.wheelL, p.wheelR, p.gun].reduce((n, x) => n + (1 - x) * CFG.partRepair, 0);
   const raw = (Math.max(0, spec.hp - v.hp) * CFG.repairPerHp + parts) * (has(s, 'field') ? 0.6 : 1) * (1 + trait(s, 'repair') + echo(s, 'repair'));
-  return raw < 0.05 ? 0 : Math.max(1, Math.round(raw * discount(s)));
+  return raw < 0.05 ? 0 : Math.max(1, Math.round(raw * discount(s) * bonus(s, 'repair')));
 }
 export type PayResult = 'paid' | 'part' | 'no';
 export function repair(s: GameState): PayResult {
@@ -105,7 +107,7 @@ export function repair(s: GameState): PayResult {
   v.hp = specOf(s).hp; v.parts = { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }; s.leak = false;
   return 'paid';
 }
-export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * TOWNS[t].fuel * discount(s) * (1 + trait(s, 'fuel')) * (1 + fuelShift(s, t));
+export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * TOWNS[t].fuel * discount(s) * bonus(s, 'fuel') * (1 + trait(s, 'fuel')) * (1 + fuelShift(s, t));
 export function refuel(s: GameState, t: TownId): number {
   const v = active(s), p = fuelPrice(s, t);
   const litres = Math.min(specOf(s).tank - v.fuel, s.money / p);
@@ -124,7 +126,7 @@ export function buyAmmo(s: GameState, id: AmmoId): boolean {
 export function upgradeCost(s: GameState, id: UpgradeId): { money: number; parts: number } | null {
   const lvl = active(s).upgrades[id], u = UPGRADES[id];
   if (lvl >= u.max) return null;
-  return { money: Math.round(u.money[lvl]! * discount(s) * perk(s, id === 'engine' ? 'prospectors' : 'british') * (heavy(active(s).kind) ? 1.3 : 1)), parts: u.parts[lvl]! };
+  return { money: Math.round(u.money[lvl]! * discount(s) * perk(s, id === 'engine' ? 'prospectors' : 'british') * bonus(s, id) * (heavy(active(s).kind) ? 1.3 : 1)), parts: u.parts[lvl]! };
 }
 export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   const c = upgradeCost(s, id);
@@ -167,7 +169,7 @@ export const partDef = (k: VehicleKind, what: Slot, id: PartId): { name: string;
 export const stockPart = (k: VehicleKind, what: Slot): PartId => (what === 'wheels' || what === 'engine' ? VEHICLES[k][what] ?? STOCK[baseOf(k)][what] : what === 'ram' ? VEHICLES[k].ram ?? 'none' : what === 'gadget' ? 'none' : 'stock');
 const bodyKey = (s: GameState, what: Slot, id: string) => `${active(s).kind}:${what}:${id}`;
 export const ownsBody = (s: GameState, what: Slot, id: PartId) => id === stockPart(active(s).kind, what) || s.owned.includes(bodyKey(s, what, id));
-export const bodyPrice = (s: GameState, what: Slot, id: PartId) => (ownsBody(s, what, id) ? 0 : Math.round(partDef(active(s).kind, what, id).price * discount(s) * (what === 'engine' ? perk(s, 'prospectors') : what === 'ram' || what === 'gadget' ? perk(s, 'british') : 1)));
+export const bodyPrice = (s: GameState, what: Slot, id: PartId) => (ownsBody(s, what, id) ? 0 : Math.round(partDef(active(s).kind, what, id).price * discount(s) * (what === 'engine' ? perk(s, 'prospectors') * bonus(s, 'engine') : what === 'ram' || what === 'gadget' ? perk(s, 'british') : 1)));
 export function setBody(s: GameState, what: Slot, id: PartId): boolean {
   const cost = bodyPrice(s, what, id); if (active(s)[what] === id || s.money < cost || !partList(active(s).kind, what).includes(id)) return false;
   if (!rebuild(s, { [what]: id })) return false;
@@ -175,7 +177,7 @@ export function setBody(s: GameState, what: Slot, id: PartId): boolean {
   s.money -= cost; if (!ownsBody(s, what, id)) s.owned.push(bodyKey(s, what, id));
   return true;
 }
-export const gunPrice = (s: GameState, g: GunId) => Math.round(WEAPONS[g].price * discount(s) * (g === FIRST ? 1 : perk(s, 'british')));
+export const gunPrice = (s: GameState, g: GunId) => Math.round(WEAPONS[g].price * discount(s) * bonus(s, 'gun') * (g === FIRST ? 1 : perk(s, 'british')));
 /** Покупает орудие сразу в слот. Снятое ложится в багажник или на полку. */
 export function mountGun(s: GameState, slot: number, g: GunId, trim?: Trim): boolean {
   const v = active(s), cost = Math.round(gunPrice(s, g) * trimWorth(trim)); if (slot >= specOf(s).guns || s.money < cost) return false;
@@ -193,7 +195,7 @@ export function rack(s: GameState, t: TownId): Item[] {
 }
 /** Сколько очков репутации у хозяина города не хватает для покупки. null, если продадут. Редкие орудия продают только своим. */
 export function lock(s: GameState, t: TownId, i: { trim?: Trim }): { who: FactionId; need: number; left: number } | null {
-  const who = owner(s, t), need = quality(i.trim) >= 2 ? CFG.arms.trust : -Infinity, left = Math.ceil(need - s.rep[who]); return left > 0 ? { who, need, left } : null;
+  const who = holder(s) ?? owner(s, t), need = quality(i.trim) >= 2 ? CFG.arms.trust : -Infinity, left = Math.ceil(need - s.rep[who]); return left > 0 ? { who, need, left } : null;
 }
 /** Покупает орудие с прилавка: в слот машины или в багажник. */
 export function buyArm(s: GameState, t: TownId, uid: number, slot: number | 'trunk', at?: Place): boolean {
@@ -409,6 +411,21 @@ export function takeJob(s: GameState, who: CharId): string | null {
   const no = refuse(s, c); if (no) return no;
   delete s.jobs[who]; s.contracts.push(c); if (c.item) give(s, c.item, { contract: c.id });
   return null;
+}
+/** Работа коменданта на взятой базе: одна на день, какая, зависит от фракции. */
+export function postTask(s: GameState, n: number, at: { x: number; z: number }, rng: Rng): Contract | null {
+  const f = s.holds[n]; if (!f) return null; const old = s.tasks[n]; if (old?.day === s.day) return old.c;
+  const t = FACTIONS[f].shop as TownId, pay = (k: number) => Math.round(k * payRate(s) * growth(s) * hard(at)), base = { id: s.nextId++, from: t, to: t, faction: f }; let c: Contract;
+  if (f === 'company') { const to = routes(s, t, rng)[0]!, far = haul(at, TOWNS[to]), l = rng.pick(LOADS); c = { ...base, to, type: 'delivery', title: l[0], text: l[1], item: 'crate', pay: Math.round(pay(rng.int(70, 82)) * fare(far)), xp: Math.round(58 * far) }; }
+  else if (f === 'british') c = { ...base, type: 'hunt', title: 'Очистить дорогу у поста', text: 'Подбить или заставить сдаться две бандитские машины. Награда ждёт в любом городе.', pay: pay(CFG.pay.target * 2), xp: 100, need: 2, progress: 0 };
+  else if (f === 'prospectors') c = { ...base, type: 'salvage', title: 'Запчасти для мастерской', text: 'Привезти 3 запчасти в любой город. Оттуда их заберут старатели.', pay: pay(rng.int(110, 122)), xp: 40, need: 3 };
+  else c = { ...base, type: 'raid', title: 'Остановить машину Компании', text: 'Подбить один грузовик или патруль Компании. Награда ждёт в любом городе.', pay: pay(rng.int(92, 106)), xp: 70, need: 1, progress: 0 };
+  s.tasks[n] = { day: s.day, c }; return c;
+}
+/** Берёт работу коменданта. Возвращает причину отказа. */
+export function takeTask(s: GameState, n: number): string | null {
+  const c = s.tasks[n]?.day === s.day ? s.tasks[n]!.c : null; if (!c) return 'Работы сегодня нет'; const no = refuse(s, c); if (no) return no;
+  s.tasks[n] = { day: s.day, c: null }; s.contracts.push(c); if (c.item) give(s, c.item, { contract: c.id }); return null;
 }
 /** Сколько очков репутации принесёт контракт. */
 export const credit = (c: Contract) => (c.type === 'duty' ? 1 : c.giver ? 5 : 3);
