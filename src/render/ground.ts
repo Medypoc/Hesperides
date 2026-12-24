@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { LANDS } from '../sim/lands';
 import type { Ledge } from '../sim/ledge';
 import { flat, Builder } from './build';
+import { S, cliffs, ground, paving } from './surface';
 import { CELL, type P2, type Terrain } from '../sim/terrain';
 import { dist2, smooth } from '../sim/math';
 import { TOWNS, POIS, type TownId } from '../sim/data';
@@ -21,6 +22,8 @@ const STREET: Record<TownId, [THREE.Color, THREE.Color]> = { port: [hex(0x8d8b84
 const ASH = hex(0x8f7a62), ASH2 = hex(0x7a6653), YARD = hex(0xa09480), YARD2 = hex(0x8d8370);
 /** Мощение улиц: два цвета плит и край. */
 const PAVE: Record<TownId, [number, number, number]> = { port: [0x9a948a, 0x86827b, 0xc9c0ac], wells: [0x9c7a50, 0x8c6b44, 0x8c6b44], crown: [0xc9c0a4, 0xbbb196, 0x8f8f88], copper: [0xd08a60, 0xc07a54, 0x8a4a34], evergreen: [0xf0e8d6, 0xe0d6c0, 0xb8ad96] };
+/** Чем вымощены улицы. */
+const BED: Record<TownId, number> = { port: S.cobble, wells: S.wood, crown: S.gravel, copper: S.soil, evergreen: S.stone };
 /** Выжженный круг у дерева на нагорье. */
 const OLD = { x: LANDS.high.x + LANDS.high.scenery.tree!.x, z: LANDS.high.z + LANDS.high.scenery.tree!.z };
 export function groundColor(t: Terrain, x: number, z: number, slope: number, out: THREE.Color): THREE.Color {
@@ -42,25 +45,37 @@ export function groundColor(t: Terrain, x: number, z: number, slope: number, out
   return out;
 }
 
+/** Из чего земля в точке: трава, почва, песок, скала. Чего не хватает до единицы, то гравий. */
+function groundKind(t: Terrain, x: number, z: number, slope: number, out: number[]): void {
+  const h = t.height(x, z), d = x - t.shore(z), high = t.land === 'high', m = t.noise(x / 26, z / 26), dry = high ? smooth(-0.35, 0.35, m + smooth(200, -500, z) * 0.7 - 0.2) : smooth(0.25, 0.6, m) * 0.7;
+  let grass = 1 - dry, soil = dry, sand = 0, rock = 0; const to = (k: number, g: number, s: number, a: number, r: number) => { grass += (g - grass) * k; soil += (s - soil) * k; sand += (a - sand) * k; rock += (r - rock) * k; };
+  const rv = t.riverDist(x, z); if (rv < 9) to(smooth(9, 5, rv), 0, 1, 0, 0); if (t.mud(x, z) && d > 42) to(0.9, 0, 1, 0, 0); if (d < 52) to(smooth(52, 30, d), 0, 0, 1, 0);
+  for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2) to(0.9, 0, 1, 0, 0); }
+  for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 92 && id !== 'evergreen') to(smooth(92, 62, q) * 0.9, 0, id === 'copper' ? 1 : 0, 0, 0); }
+  if (t.waste) { const q = Math.hypot(t.waste.x - x, t.waste.z - z); if (q < 100) to(smooth(100, 60, q) * 0.8, 0, 0.5, 0, 0); }
+  for (const a of ARENAS) if (a.land === t.land) { const q = Math.hypot(a.x - x, a.z - z); if (q < a.r + 8) to(smooth(a.r + 6, a.r - 22, q) * 0.8, 0, 0.3, 0, 0); }
+  if (slope > 0.42 || h > 52) to(Math.max(smooth(0.42, 0.72, slope), smooth(52, 72, h)), 0, 0, 0, 1);
+  out[0] = grass; out[1] = soil; out[2] = sand; out[3] = rock;
+}
+
 export interface Ground { root: THREE.Group; grass: Scatter; step: (x: number, z: number, sight: number) => void }
 export function buildGround(t: Terrain): Ground {
   const root = new THREE.Group(), N = t.n, chunk = 20, n = t.cells / chunk, wide = chunk * CELL, c = new THREE.Color(), tiles: { ci: number; cj: number; x: number; z: number; swap: number; fine: THREE.Mesh | null; rough: THREE.Mesh | null }[] = [];
   const P = (a: number, b: number) => [a * CELL + t.x0, t.heights[b * N + a]!, b * CELL + t.z0] as const;
   const patch = (ci: number, cj: number, step: number) => {
-    const pos: number[] = [], col: number[] = [], i0 = ci * chunk, j0 = cj * chunk, i1 = i0 + chunk, j1 = j0 + chunk;
-    const tri = (A: readonly number[], B: readonly number[], D: readonly number[], k: number) => { pos.push(...A, ...B, ...D); for (let i = 0; i < 3; i++) col.push(c.r * k, c.g * k, c.b * k); };
-    for (let j = j0; j < j1; j += step) for (let i = i0; i < i1; i += step) {
-      const A = P(i, j), B = P(i + step, j), D = P(i, j + step), E = P(i + step, j + step);
-      for (const q of [[A, D, E], [A, E, B]] as const) {
-        const cx = (q[0][0] + q[1][0] + q[2][0]) / 3, cz = (q[0][2] + q[1][2] + q[2][2]) / 3, ys = q.map((p) => p[1]), slope = (Math.max(...ys) - Math.min(...ys)) / CELL / step;
-        groundColor(t, cx, cz, slope, c).multiplyScalar(0.955 + t.noise(cx * 3.7, cz * 3.7) * 0.055); tri(...q, 1);
-      }
-    }
+    // Цвет, наклон и вид земли считаем в узлах сетки: между ними видеокарта смешивает их плавно.
+    const pos: number[] = [], col: number[] = [], nor: number[] = [], kind: number[] = [], idx: number[] = [], i0 = ci * chunk, j0 = cj * chunk, w = chunk / step + 1, k4 = [0, 0, 0, 0], y = (a: number, b: number) => t.heights[Math.min(N - 1, Math.max(0, b)) * N + Math.min(N - 1, Math.max(0, a))]!;
+    const node = (i: number, j: number, drop: number) => {
+      const [px, py, pz] = P(i, j), gx = (y(i + 1, j) - y(i - 1, j)) / (2 * CELL), gz = (y(i, j + 1) - y(i, j - 1)) / (2 * CELL), l = 1 / Math.hypot(gx, 1, gz), slope = Math.hypot(gx, gz);
+      groundColor(t, px, pz, slope, c).multiplyScalar(0.955 + t.noise(px * 3.7, pz * 3.7) * 0.055); groundKind(t, px, pz, slope, k4); pos.push(px, py - drop, pz); col.push(c.r, c.g, c.b); nor.push(-gx * l, l, -gz * l); kind.push(...k4);
+    };
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) node(i0 + i * step, j0 + j * step, 0);
+    for (let j = 0; j < w - 1; j++) for (let i = 0; i < w - 1; i++) { const A = j * w + i, B = A + 1, D = A + w, E = D + 1; idx.push(A, D, E, A, E, B); }
     // Юбка вниз по краю прячет щели между участками с разной сеткой.
-    const skirt = (A: readonly number[], B: readonly number[]) => { const a = [A[0]!, A[1]! - 5, A[2]!], b = [B[0]!, B[1]! - 5, B[2]!]; groundColor(t, (A[0]! + B[0]!) / 2, (A[2]! + B[2]!) / 2, 0, c); tri(A, B, b, 0.95); tri(A, b, a, 0.95); };
-    for (let k = 0; k < chunk; k += step) { skirt(P(i0 + k + step, j0), P(i0 + k, j0)); skirt(P(i0 + k, j1), P(i0 + k + step, j1)); skirt(P(i0, j0 + k), P(i0, j0 + k + step)); skirt(P(i1, j0 + k + step), P(i1, j0 + k)); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, flat); m.receiveShadow = true; m.matrixAutoUpdate = false; root.add(m); return m;
+    const skirt = (at: (k: number) => number) => { const from = pos.length / 3; for (let k = 0; k < w; k++) { const v = at(k); pos.push(pos[v * 3]!, pos[v * 3 + 1]! - 5, pos[v * 3 + 2]!); for (const [a, n] of [[col, 3], [nor, 3], [kind, 4]] as const) for (let q = 0; q < n; q++) a.push(a[v * n + q]!); } for (let k = 0; k < w - 1; k++) idx.push(at(k), at(k + 1), from + k + 1, at(k), from + k + 1, from + k); };
+    skirt((k) => w - 1 - k); skirt((k) => (w - 1) * w + k); skirt((k) => k * w); skirt((k) => (w - 1 - k) * w + w - 1);
+    const g = new THREE.BufferGeometry(); for (const [name, v, n] of [['position', pos, 3], ['color', col, 3], ['normal', nor, 3], ['kind', kind, 4]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(v, n)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, ground); m.receiveShadow = true; m.matrixAutoUpdate = false; root.add(m); return m;
   };
   for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) {
     const x = (ci + 0.5) * wide + t.x0, z = (cj + 0.5) * wide + t.z0; let road = false; for (let a = -2; a <= 2 && !road; a++) for (let b = -2; b <= 2 && !road; b++) road = !!t.nearestRoad(x + a * 30, z + b * 30);
@@ -94,31 +109,27 @@ function buildLedge(t: Terrain, L: Ledge): THREE.Mesh[] {
     prev = cur;
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  const rock = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); rock.receiveShadow = rock.castShadow = true;
+  g.setAttribute('mat', new THREE.BufferAttribute(new Float32Array(pos.length / 3).fill(S.rock), 1)); const rock = new THREE.Mesh(g, cliffs); rock.receiveShadow = rock.castShadow = true;
   const b = new Builder(); rows.forEach((r, i) => { if (i % 2) return; const p = mid(r[1]!, r[2]!, 0, 0.35), a = t.noise(i, 5); b.box(0.42, 0.7, 0.42, p[0]!, p[1]! + 0.22, p[2]!, i % 4 ? 0xd9cfb8 : 0xc9bda2, a * 0.2, a * 3, a * 0.15); }); const posts = b.mesh(); posts.castShadow = true;
   return [rock, posts];
 }
 
 function buildRoads(t: Terrain): THREE.Mesh[] {
-  let pos: number[] = [], col: number[] = []; const c = new THREE.Color(), out: THREE.Mesh[] = [], mat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  let pos: number[] = [], col: number[] = [], bed: number[] = [], idx: number[] = []; const c = new THREE.Color(), out: THREE.Mesh[] = [];
   // Дорога порезана на куски: за кадром они не рисуются.
-  const flush = () => { if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; out.push(m); pos = []; col = []; };
+  const flush = () => { if (!pos.length) return; const g = new THREE.BufferGeometry(); for (const [name, v, n] of [['position', pos, 3], ['color', col, 3], ['bed', bed, 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(v, n)); if (idx.length) g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, paving); m.receiveShadow = true; m.matrixAutoUpdate = false; out.push(m); pos = []; col = []; bed = []; idx = []; };
   for (const r of t.roads) {
-    const L = r.pts, across = 6, row = (i: number) => {
+    // Поперёк полотна: край, обочина, колея с двух сторон и середина. Полотно чуть шире, чтобы осыпающийся край не съел проезд.
+    // Точку между соседними тоже кладём на землю, иначе на перегибе склон протыкает полотно.
+    const L = r.pts.flatMap((p, i) => { const n = r.pts[i + 1]; return n ? [p, { x: (p.x + n.x) / 2, z: (p.z + n.z) / 2 }] : [p]; }), dirt = r.id === 'dirt', ledge = r.id === 'ledge', base = r.id === 'main' ? 0x978669 : dirt ? 0x9a8a5a : 0x927a53, rut = r.id === 'main' ? 0x7c6c57 : dirt ? 0x6d5738 : 0x7a6244, across = [[-0.58, 0, 1], [-0.46, 0, 0], [-0.36, 0.2, 0], [-0.29, 1, 0], [-0.2, 1, 0], [-0.12, 0.15, 0], [0, 0, 0], [0.12, 0.15, 0], [0.2, 1, 0], [0.29, 1, 0], [0.36, 0.2, 0], [0.46, 0, 0], [0.58, 0, 1]] as const, d = new THREE.Color(rut), w = across.length;
+    const row = (i: number) => {
       const a = L[Math.max(0, i - 1)]!, b = L[Math.min(L.length - 1, i + 1)]!, p = L[i]!, len = Math.hypot(b.x - a.x, b.z - a.z), nx = (b.z - a.z) / len, nz = -(b.x - a.x) / len;
-      return Array.from({ length: across + 1 }, (_, k) => { const e = (k / across - 0.5) * (r.width + (k === 0 || k === across ? t.noise(i * 0.7, k) * (r.id === 'ledge' ? 0.2 : 0.9) : 0)), x = p.x + nx * e, z = p.z + nz * e; return [x, t.height(x, z) + 0.09, z] as const; });
+      for (const [u, k, rim] of across) { const e = u * r.width * (ledge ? 0.86 : 1), x = p.x + nx * e, z = p.z + nz * e; c.setHex(base).lerp(d, k * 0.85).multiplyScalar(0.96 + t.noise(i * 0.85 + u * 6, u * 18) * 0.05); pos.push(x, t.height(x, z) + 0.09, z); col.push(c.r, c.g, c.b); bed.push(dirt ? S.soil : S.gravel, ledge ? 0 : rim); }
     };
-    let prev = row(0);
+    row(0);
     for (let i = 1; i < L.length; i++) {
-      const cur = row(i);
-      for (let k = 0; k < across; k++) {
-        const rut = k === 1 || k === across - 2, base = r.id === 'main' ? (rut ? 0x7c6c57 : 0x978669) : r.id === 'dirt' ? (rut ? 0x6d5738 : 0x9a8a5a) : rut ? 0x7a6244 : 0x927a53;
-        for (const tri of [[prev[k]!, cur[k + 1]!, prev[k + 1]!], [prev[k]!, cur[k]!, cur[k + 1]!]]) {
-          c.setHex(base).multiplyScalar(0.96 + t.noise(i * 1.7 + k, k * 3.1) * 0.05);
-          for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); }
-        }
-      }
-      prev = cur; if (i % 40 === 0) flush();
+      row(i); const o = pos.length / 3 - w * 2; for (let k = 0; k < w - 1; k++) idx.push(o + k, o + w + k + 1, o + k + 1, o + k, o + w + k, o + w + k + 1);
+      if (i % 80 === 0 && i < L.length - 1) { flush(); row(i); }
     }
     flush();
   }
@@ -132,7 +143,7 @@ function buildRoads(t: Terrain): THREE.Mesh[] {
       const cur = row(i);
       for (let k = 0; k < off.length - 1; k++) {
         const plank = way.town === 'wells', rim = !plank && !way.walk && (k === 0 || k === off.length - 2); c.setHex(rim ? edge : (plank ? i : i + k) % 2 ? c0 : c1).multiplyScalar(0.95 + t.noise(i * 2.3 + n, k * 3.7) * 0.07);
-        for (const tri of [[prev[k]!, cur[k + 1]!, prev[k + 1]!], [prev[k]!, cur[k]!, cur[k + 1]!]]) for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); }
+        for (const tri of [[prev[k]!, cur[k + 1]!, prev[k + 1]!], [prev[k]!, cur[k]!, cur[k + 1]!]]) for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); bed.push(BED[way.town], 0); }
       }
       prev = cur;
     }
@@ -141,7 +152,7 @@ function buildRoads(t: Terrain): THREE.Mesh[] {
   // Площадь в центре города сводит дороги вместе.
   for (const id of t.towns) for (const [r0, r1, base] of [[0, 6, 0xa08d6f], [6, 11, 0x978669], [11, 15.5, 0x8a7960]] as const) for (let k = 0; k < 20; k++) {
     const P = (r: number, a: number) => { const q = (a / 20) * Math.PI * 2, x = TOWNS[id].x + Math.cos(q) * r, z = TOWNS[id].z + Math.sin(q) * r; return [x, t.height(x, z) + 0.13, z] as const; };
-    for (const tri of [[P(r0, k), P(r1, k + 1), P(r1, k)], [P(r0, k), P(r0, k + 1), P(r1, k + 1)]]) { c.setHex(base).multiplyScalar(0.95 + ((k * 7) % 5) * 0.02); for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); } }
+    for (const tri of [[P(r0, k), P(r1, k + 1), P(r1, k)], [P(r0, k), P(r0, k + 1), P(r1, k + 1)]]) { c.setHex(base).multiplyScalar(0.95 + ((k * 7) % 5) * 0.02); for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); bed.push(id === 'port' || id === 'crown' ? S.cobble : S.gravel, 0); } }
   }
   flush(); return out;
 }

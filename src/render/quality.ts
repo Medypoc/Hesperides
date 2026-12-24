@@ -5,15 +5,16 @@ export interface Level {
   /** Сторона карты теней, 0 без теней. */ shadow: number;
   /** Тени обновляются раз в столько кадров. */ every: number;
   /** До какого расстояния дома города показаны со всеми мелочами. */ homes: number;
+  /** Рисунок поверхностей: 1 есть, 0 простая заливка. */ skin: number;
   /** Дальность травы и доля кустиков от полного числа. */ grass: number; thin: number;
 }
 export const LEVELS: Level[] = [
-  { ratio: 1.5, sight: 780, homes: 320, shadow: 2048, every: 1, grass: 120, thin: 1 },
-  { ratio: 1, sight: 700, homes: 280, shadow: 2048, every: 1, grass: 110, thin: 1 },
-  { ratio: 0.85, sight: 560, homes: 220, shadow: 1024, every: 2, grass: 85, thin: 0.7 },
-  { ratio: 0.8, sight: 440, homes: 170, shadow: 0, every: 1, grass: 70, thin: 0.5 },
-  { ratio: 0.6, sight: 360, homes: 130, shadow: 0, every: 1, grass: 55, thin: 0.35 },
-  { ratio: 0.45, sight: 300, homes: 90, shadow: 0, every: 1, grass: 0, thin: 0 },
+  { ratio: 1.5, sight: 780, homes: 320, shadow: 2048, every: 1, skin: 1, grass: 120, thin: 1 },
+  { ratio: 1, sight: 700, homes: 280, shadow: 2048, every: 1, skin: 1, grass: 110, thin: 1 },
+  { ratio: 0.85, sight: 560, homes: 220, shadow: 1024, every: 2, skin: 1, grass: 85, thin: 0.7 },
+  { ratio: 0.8, sight: 440, homes: 170, shadow: 0, every: 1, skin: 1, grass: 70, thin: 0.5 },
+  { ratio: 0.6, sight: 360, homes: 130, shadow: 0, every: 1, skin: 0, grass: 55, thin: 0.35 },
+  { ratio: 0.45, sight: 300, homes: 90, shadow: 0, every: 1, skin: 0, grass: 0, thin: 0 },
 ];
 export const MODES = { auto: 'Авто', high: 'Красиво', mid: 'Средне', low: 'Быстро' } as const;
 export type Mode = keyof typeof MODES;

@@ -34,6 +34,7 @@ async function boot() {
     play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => location.reload()); },
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
+    mellow: (on?: boolean) => { if (on !== undefined) { view.mellow(on); storage.pref('soft', on ? '1' : '0'); } return storage.pref('soft') !== '0'; },
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
   const grab = () => { if (view.chase && !input.pad && !screens.open && g.mode === 'drive') input.lock(); };
@@ -79,7 +80,7 @@ async function boot() {
   };
   /** Прицел на враге: камера с геймпада поворачивается медленнее, чтобы его не проскочить. */
   const sticky = () => (g.hostiles().some((n) => { const q = view.project(n.v.pos); return q.on && Math.hypot(q.x - innerWidth / 2, q.y - innerHeight / 2) < innerHeight * 0.07; }) ? 0.5 : 1);
-  view.chase = storage.pref('cam') !== 'top'; canvas.addEventListener('pointerdown', grab);
+  view.mellow(storage.pref('soft') !== '0'); view.chase = storage.pref('cam') !== 'top'; canvas.addEventListener('pointerdown', grab);
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
 

@@ -22,6 +22,8 @@ import { C } from './palette';
 import { Outline } from './outline';
 import { Eyes, frame, type Scatter } from './scatter';
 import type { Quality } from './quality';
+import { Sky } from './sky';
+import { SKIN } from './surface';
 
 const SKY: [number, number, number, number, number][] = [
   // время, небо, солнце, сила солнца, рассеянный свет
@@ -32,7 +34,7 @@ const SKY: [number, number, number, number, number][] = [
 export class View {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 1, 1500); fx = new Fx();
   zoom = 64; chase = true; camYaw = 0; camPitch = -0.13; private dist = 12; private beams: THREE.Mesh[] = []; shake = 0; private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xdfeaf0, 0x8a7448, 1.4); private lamp = new THREE.SpotLight(0xffe2a8, 0, 75, 0.5, 0.6, 1.1);
-  private water = new Water(); private storm = new Rain(); private cars = new Map<Vehicle, VehicleView | GiantView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
+  private water = new Water(); private sky = new Sky(); /** Мягкий свет: ярче рассеянный, размытые тени, живое небо. Выключается в настройках. */ private soft = true; private storm = new Rain(); private cars = new Map<Vehicle, VehicleView | GiantView>(); private things = new Map<number, THREE.Object3D>(); private mines = new Map<number, THREE.Mesh>();
   private look = new THREE.Vector3(); private focus = new THREE.Vector3(); private time = 0; private rings: THREE.Mesh[] = []; private first = true; private ray = new THREE.Raycaster();
   private aimLine: THREE.Line; private land!: Ground; private props: Scatter[] = []; private homes: Scatter[] = []; /** Прячет сломанный предмет. */ smash: (i: number) => void = () => {}; private eyes!: Eyes; private folk!: Folk; private world: THREE.Object3D[] = []; private count = 0;
 
@@ -41,7 +43,7 @@ export class View {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.25;
     this.renderer.shadowMap.autoUpdate = false;
-    this.scene.add(this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.water.mesh, this.fx.root, this.storm.mesh);
+    this.scene.add(this.sky.mesh, this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.water.mesh, this.fx.root, this.storm.mesh);
     this.scene.fog = new THREE.Fog(0xffffff, 200, 700); this.scene.background = new THREE.Color();
     this.settle();
     this.aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), new THREE.LineBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.85 })); this.aimLine.frustumCulled = false; this.scene.add(this.aimLine);
@@ -65,9 +67,11 @@ export class View {
   move() { this.settle(); this.faceCar(); this.tune(); }
   /** Применяет ступень качества: размер картинки, дальность, тени и густоту мелочи. */
   private tune() {
-    const l = this.q.level, S = this.sun.shadow; this.sun.castShadow = l.shadow > 0; if (l.shadow && S.mapSize.x !== l.shadow) { S.mapSize.set(l.shadow, l.shadow); S.map?.dispose(); S.map = null; }
+    SKIN.detail.value = this.q.level.skin; const l = this.q.level, S = this.sun.shadow; this.sun.castShadow = l.shadow > 0; if (l.shadow && S.mapSize.x !== l.shadow) { S.mapSize.set(l.shadow, l.shadow); S.map?.dispose(); S.map = null; }
     this.eyes.sight = l.sight; this.eyes.shadows = l.shadow > 0; for (const p of this.props) p.thin = p.range < 200 ? Math.max(0.3, l.thin) : 1; for (const p of this.homes) p.swap = l.homes; this.land.grass.range = l.grass; this.land.grass.thin = l.thin; this.count = 0; this.resize();
   }
+  /** Включает и выключает мягкий свет. */
+  mellow(on: boolean) { this.soft = on; this.sky.mesh.visible = on; SKIN.soft.value = on ? 1 : 0; this.sun.shadow.radius = on ? 2.6 : 1; this.hemi.groundColor.setHex(on ? 0xa48c68 : 0x8a7448); this.count = 0; }
   /** Угол обзора по горизонтали, половина. Симуляции нужно знать, что игрок сейчас видит. */
   eye() { return this.chase ? { yaw: this.camYaw, half: Math.atan(Math.tan((58 * Math.PI) / 360) * this.cam.aspect), far: this.q.level.sight } : { yaw: this.camYaw, half: Math.PI, far: this.zoom + 60 }; }
   /** Ставит взгляд за корму: после города и при смене вида. */
@@ -207,6 +211,7 @@ export class View {
     this.sun.color.setHex(a[2]).lerp(c2.setHex(b[2]), k); this.sun.intensity = lerp(a[3], b[3], k) * murk * (W.dark ? 0.62 : 1); this.hemi.intensity = lerp(a[4], b[4], k) * (1 - 0.12 * gray) * (W.dark ? 0.55 : 1);
     const day = clamp((t - 0.24) / 0.6, 0.12, 0.88), ang = Math.PI * day, P = this.g.player.pos, ahead = this.chase ? 26 : 0, f = { x: P.x + Math.sin(this.camYaw) * ahead, y: P.y, z: P.z + Math.cos(this.camYaw) * ahead }, R = 52 + this.zoom * 0.35, cam = this.sun.shadow.camera;
     this.sun.target.position.set(f.x + this.look.x, f.y, f.z + this.look.z); this.sun.position.set(f.x + this.look.x + Math.cos(ang) * 90, f.y + 35 + Math.sin(ang) * 85, f.z + this.look.z - 45); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = 5; cam.far = 260; cam.updateProjectionMatrix();
+    if (this.soft) { this.hemi.intensity *= 1.3; this.sky.step(sky, this.sun.color, this.sun.intensity, this.sun.position.clone().sub(this.sun.target.position), smooth(0.24, 0.36, t) * (1 - smooth(0.7, 0.84, t)), gray, this.time); }
     const v = this.g.player, dark = 1 - smooth(0.2, 0.3, t) * (1 - smooth(0.76, 0.85, t)), h = v.toWorld({ x: 0, y: 0.6, z: v.half[2] }), e = v.toWorld({ x: 0, y: -1.2, z: 24 }); this.lamp.intensity = (this.g.state.lights ? dark : 0) * 420; this.lamp.position.set(h.x, h.y, h.z); this.lamp.target.position.set(e.x, e.y, e.z);
   }
   render(alpha: number, dt: number) {

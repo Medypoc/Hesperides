@@ -14,7 +14,7 @@ leafy.onBeforeCompile = (s) => {
 const col = new THREE.Color();
 
 export class Builder {
-  private parts: THREE.BufferGeometry[] = [];
+  private parts: THREE.BufferGeometry[] = []; private hues: { color: number; /** Наклонная плита: скат крыши. */ slab: boolean }[] = [];
   private put(g: THREE.BufferGeometry, x: number, y: number, z: number, color: number, rx = 0, ry = 0, rz = 0): this {
     const geo = g.index ? g.toNonIndexed() : g;
     geo.deleteAttribute('uv');
@@ -27,7 +27,11 @@ export class Builder {
       for (let j = 0; j < 3; j++) { a[(i + j) * 3] = col.r; a[(i + j) * 3 + 1] = col.g; a[(i + j) * 3 + 2] = col.b; }
     }
     geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
-    this.parts.push(geo); return this;
+    this.parts.push(geo); this.hues.push({ color, slab: (Math.abs(rx) > 0.1 && Math.abs(rx) < 1.2) || (Math.abs(rz) > 0.1 && Math.abs(rz) < 1.2) }); return this;
+  }
+  /** Раздаёт деталям поверхности: по цвету детали решаем, из чего она сделана. Слои в surface.ts. */
+  clad(of: (color: number, slab: boolean, size: THREE.Vector3) => number): this {
+    const size = new THREE.Vector3(); this.parts.forEach((g, i) => { g.computeBoundingBox(); g.boundingBox!.getSize(size); const h = this.hues[i]!, a = new Float32Array(g.getAttribute('position').count).fill(of(h.color, h.slab, size)); g.setAttribute('mat', new THREE.BufferAttribute(a, 1)); }); return this;
   }
   box(w: number, h: number, d: number, x: number, y: number, z: number, c: number, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.BoxGeometry(w, h, d), x, y, z, c, rx, ry, rz); }
   cyl(r1: number, r2: number, h: number, x: number, y: number, z: number, c: number, seg = 8, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.CylinderGeometry(r1, r2, h, seg), x, y, z, c, rx, ry, rz); }
