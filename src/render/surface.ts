@@ -99,7 +99,7 @@ function clad(side: THREE.Side): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side });
   m.onBeforeCompile = (s) => wire(s, 'attribute float mat; flat varying float vMat; varying vec3 vAt, vUp;', 'vMat = mat; vAt = position; vUp = normal;', 'flat varying float vMat; varying vec3 vAt, vUp;', `
 int lay = int(vMat + .5); vec3 face = abs(vUp); vec2 suv = face.y > face.x && face.y > face.z ? (face.x > face.z ? vec2(vAt.z, -sign(vUp.x) * vAt.x) : vec2(vAt.x, -sign(vUp.z) * vAt.z)) / vec2(1., max(.6, face.y)) : vec2(face.x > face.z ? vAt.z : vAt.x, vAt.y);
-suv /= SPAN[lay]; vec4 skin = texture(surf, vec3(suv, float(lay)));
+suv /= SPAN[lay]; vec4 skin = lay > 0 && detail > 0. ? textureGrad(surf, vec3(suv, float(lay)), dFdx(suv), dFdy(suv)) : vec4(.5);
 if (lay > 0 && detail > 0.) { diffuseColor.rgb *= mix(1., skin.r * 2., .85) * warmth(skin.g); }
 if (lay > 0) { float low = vAt.y + (skin.r - .5) * .8; diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.6, .54, .47), vec3(1.), smoothstep(-.1, 1.5, low)), soft); }`, `
 if (lay > 0 && detail > 0.) normal = tilt(normal, -vViewPosition, suv, (skin.ba - .5) * 1.5);`);
@@ -109,9 +109,9 @@ export const cladding = clad(THREE.FrontSide), cliffs = clad(THREE.DoubleSide);
 /** Земля: четыре доли (трава, почва, песок, скала), остаток гравий. Вторая, крупная выборка прячет повтор картинки. */
 export const ground = new THREE.MeshLambertMaterial({ vertexColors: true });
 ground.onBeforeCompile = (s) => wire(s, 'attribute vec4 kind; varying vec4 vKind; varying vec3 vAt;', 'vKind = kind; vAt = position;', 'varying vec4 vKind; varying vec3 vAt;', `
-vec2 tn = vec2(0.); vec3 tone = vec3(0.); vec2 flatAt = vAt.xz, gx = dFdx(flatAt), gy = dFdy(flatAt), wallAt = vec2(vAt.x + vAt.z, vAt.y * 1.4), wx = dFdx(wallAt), wy = dFdy(wallAt); vec4 far = texture(surf, vec3(flatAt / 57., 0.));
+vec2 tn = vec2(0.); vec3 tone = vec3(0.); vec2 flatAt = vAt.xz, gx = dFdx(flatAt), gy = dFdy(flatAt), wallAt = vec2(vAt.x + vAt.z, vAt.y * 1.4), wx = dFdx(wallAt), wy = dFdy(wallAt); vec4 far = detail > 0. ? texture(surf, vec3(flatAt / 57., 0.)) : vec4(.5);
 if (detail > 0.) {
-  float w[5] = float[5](vKind.x, vKind.y, vKind.z, vKind.w, max(0., 1. - dot(vKind, vec4(1.)))); int lays[5] = int[5](${S.grass}, ${S.soil}, ${S.sand}, ${S.rock}, ${S.gravel}); float sum = 0.; diffuseColor.rgb *= mix(vec3(1.), vec3(.86, .92, .74), vKind.x);
+  float w[5] = float[5](vKind.x, vKind.y, vKind.z, vKind.w, max(0., 1. - dot(vKind, vec4(1.)))); int lays[5] = int[5](${S.grass}, ${S.soil}, ${S.sand}, ${S.rock}, ${S.gravel}); float sum = 0.; diffuseColor.rgb *= mix(vec3(1.), vec3(.84, .92, .7), vKind.x * smoothstep(-.03, .04, diffuseColor.g - diffuseColor.r));
   for (int i = 0; i < 5; i++) { if (w[i] < .02) continue; int l = lays[i]; float k = 1. / SPAN[l]; vec4 a = l == ${S.rock} ? textureGrad(surf, vec3(wallAt * k, float(l)), wx * k, wy * k) : textureGrad(surf, vec3(flatAt * k, float(l)), gx * k, gy * k), b = textureGrad(surf, vec3(flatAt.yx * k * .23, float(l)), gx.yx * k * .23, gy.yx * k * .23);
     float r = mix(a.r, b.r, .3), q = w[i] * (.25 + r); q *= q; sum += q; tone += q * mix(1., r * 2., .8) * warmth(a.g); tn += q * (a.ba - .5); }
   diffuseColor.rgb *= tone / max(sum, 1e-4) * (.7 + far.r * .6) * warmth(far.g); tn /= max(sum, 1e-4);
@@ -119,5 +119,5 @@ if (detail > 0.) {
 /** Дороги: слой и место поперёк полотна. Край осыпается неровно, а не обрывается по линейке. */
 export const paving = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 paving.onBeforeCompile = (s) => wire(s, 'attribute vec2 bed; flat varying float vMat; varying float vRim; varying vec3 vAt;', 'vMat = bed.x; vRim = bed.y; vAt = position;', 'flat varying float vMat; varying float vRim; varying vec3 vAt;', `
-int lay = int(vMat + .5); vec2 suv = vAt.xz / SPAN[lay]; vec4 skin = texture(surf, vec3(suv, float(lay))), far = texture(surf, vec3(vAt.xz / 23., 0.));
+int lay = int(vMat + .5); vec2 suv = vAt.xz / SPAN[lay]; vec4 skin = detail > 0. ? texture(surf, vec3(suv, float(lay))) : vec4(.5), far = detail > 0. ? texture(surf, vec3(vAt.xz / 23., 0.)) : vec4(.5);
 if (detail > 0.) { if (vRim > .02 && vRim + (skin.r - .5) * .9 + (far.r - .5) * 1.1 > .62) discard; diffuseColor.rgb *= mix(1., skin.r * 2., .85) * warmth(skin.g) * (.86 + far.r * .28); }`, 'if (detail > 0.) normal = tilt(normal, -vViewPosition, suv, (skin.ba - .5) * 1.3);');
