@@ -29,7 +29,7 @@ describe('0.12: свойства и доработки', () => {
   });
   it('имя согласовано в роде, а модели в семействе растут', () => {
     expect(itemName({ id: 'mg', trim: { mods: [['rusty', 0]] } })).toBe('Ржавый «Крикет»'); expect(itemName({ id: 'comet', trim: { mods: [['exact', 1], ['keen', 1]] } })).toBe('Точный «Метеор» злой заточки');
-    expect(GUNS).toHaveLength(19); for (const g of GUNS) { expect(ITEMS[g].name).toBe(WEAPONS[g].name); const M = models(famOf(g)); expect(M[0]).toBe(famOf(g)); expect(M.length).toBeGreaterThan(1); for (let i = 1; i < M.length; i++) { expect(WEAPONS[M[i]!].price).toBeGreaterThan(WEAPONS[M[i - 1]!].price); if (M[0] !== 'flamer' && M[0] !== 'harpoon') for (const armor of [2, 3]) expect(dps(WEAPONS[M[i]!], armor), M[i]).toBeGreaterThan(dps(WEAPONS[M[i - 1]!], armor)); } }
+    expect(GUNS).toHaveLength(19); for (const g of GUNS) { expect(ITEMS[g].name).toBe(WEAPONS[g].name); const M = models(famOf(g)); expect(M[0]).toBe(famOf(g) === 'mg' ? 'lewis' : famOf(g)); expect(M.length).toBeGreaterThan(1); for (let i = 1; i < M.length; i++) { expect(WEAPONS[M[i]!].price).toBeGreaterThan(WEAPONS[M[i - 1]!].price); if (M[0] !== 'flamer' && M[0] !== 'harpoon') for (const armor of [2, 3]) expect(dps(WEAPONS[M[i]!], armor), M[i]).toBeGreaterThan(dps(WEAPONS[M[i - 1]!], armor)); } }
   });
   it('легендарное выпадает один раз, потом вместо него редкое', () => { const r = new Rng(3), found: NamedId[] = [], names: string[] = []; for (let i = 0; i < 30; i++) { const a = rollArm('mg', r, [0, 0, 0, 1], found); if (a.trim?.named) names.push(a.trim.named); else expect(quality(a.trim)).toBe(2); } expect(new Set(names).size).toBe(names.length); expect(names.length).toBe(keys(NAMED).filter((k) => NAMED[k].from === 'loot' && ITEMS[NAMED[k].item].kind === 'gun').length); });
   it('с крепости и громадины падает редкое орудие, с рядовых чаще простое', () => {
@@ -80,7 +80,7 @@ describe('ступени по регионам и репутация в мага
   const shelf = (t: 'port' | 'wells' | 'crown' | 'copper' | 'evergreen', level: number) => Array.from({ length: 40 }, (_, d) => { const s = newGame(7); s.level = level; s.day = d + 1; return E.rack(s, t); });
   it('на побережье продают простые орудия до 300 $, на нагорье средние, лучших пока нет нигде', () => {
     const seen = (t: Parameters<typeof shelf>[0]) => new Set(shelf(t, 12).flat().map((i) => i.id as GunId)); for (const t of ['port', 'wells', 'crown'] as const) { const l = [...seen(t)]; expect(l).toHaveLength(9); for (const g of l) expect(WEAPONS[g].price, g).toBeLessThanOrEqual(300); }
-    for (const t of ['copper', 'evergreen'] as const) { const l = [...seen(t)].filter((g) => g !== 'mg'); expect(l).toHaveLength(7); for (const g of l) { expect(WEAPONS[g].price, g).toBeGreaterThanOrEqual(340); expect(WEAPONS[g].price, g).toBeLessThanOrEqual(590); } }
+    for (const t of ['copper', 'evergreen'] as const) { const l = [...seen(t)].filter((g) => g !== 'lewis'); expect(l).toHaveLength(7); for (const g of l) { expect(WEAPONS[g].price, g).toBeGreaterThanOrEqual(340); expect(WEAPONS[g].price, g).toBeLessThanOrEqual(590); } }
   });
   it('редкое орудие лежит каждый день, но его продают только своим, а обычные всем', () => {
     for (const t of ['port', 'wells', 'copper'] as const) for (const l of shelf(t, 5)) expect(l.some((i) => quality(i.trim) >= 2), t).toBe(true);

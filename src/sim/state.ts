@@ -1,5 +1,5 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
-import { AMMO, BEDS, CABS, CFG, MAKES, OWN, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { AMMO, FIRST, BEDS, CABS, CFG, MAKES, OWN, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { renew, trimFx, type Fx, type Trim } from './gear';
 import { LANDS, landAt, type LandId } from './lands';
 import { CELL } from './terrain';
@@ -43,7 +43,7 @@ export interface GameState {
 }
 
 export const noAmmo = () => Object.fromEntries(keys(AMMO).map((k) => [k, 0])) as Record<AmmoId, number>;
-export function newVehicle(kind: VehicleKind, guns: (GunId | null)[] = ['mg']): VehicleState {
+export function newVehicle(kind: VehicleKind, guns: (GunId | null)[] = [FIRST]): VehicleState {
   const s = VEHICLES[kind];
   return { kind, hp: s.hp, parts: { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }, fuel: s.tank, guns: guns.slice(0, s.guns), cab: 'stock', bed: 'stock', ...(STOCK[kind as OwnKind] ?? { wheels: s.wheels ?? 'road', engine: s.engine ?? 'steam' }), ...(s.paint ? { paint: s.paint } : {}), ram: s.ram ?? 'none', gadget: 'none', ammo: noAmmo(), upgrades: { engine: 0, armor: 0 }, kit: 'none' };
 }

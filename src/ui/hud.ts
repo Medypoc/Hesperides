@@ -1,7 +1,7 @@
 /** Приборы в дороге. Постоянно видны скорость, топливо, прочность, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
 import { SIDE as FOG_SIDE, type Fog } from '../sim/fog';
 import type { Game, Out } from '../sim/game';
-import { AMMO, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId, type TownId } from '../sim/data';
+import { AMMO, FIRST, BOSSES, CFG, FACTIONS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId, type TownId } from '../sim/data';
 import { owner } from '../sim/echo';
 import { ROLE_NAME } from '../sim/gang';
 import { count, opened, stock, xpFor } from '../sim/state';
@@ -186,7 +186,7 @@ export class Hud {
     this.reticle.className = `ret${hot ? ' hot' : off < 0.08 ? ' on' : ''}`; this.reticle.style.setProperty('--heat', String(hot ? 1 : Math.min(1, heat)));
     // В виде от третьего лица отдельная метка показывает, куда уже довернулась башня.
     const R = Math.max(12, dist2(g.aim, pl.pos)), yaw = pl.yaw + pl.turret, gp = this.view.project({ x: pl.pos.x + Math.sin(yaw) * R, y: g.aim.y, z: pl.pos.z + Math.cos(yaw) * R }); this.barrel.hidden = !this.view.chase || !gp.on || off < 0.03; this.barrel.style.transform = `translate(${gp.x}px,${gp.y}px)`;
-    this.lead.hidden = !aimed; if (aimed) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? 'mg'].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
+    this.lead.hidden = !aimed; if (aimed) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
     // Мини-карту рисуем каждый кадр: реже указатель взгляда и дорога под машиной дёргаются.
     const eye = this.view.eye().yaw; this.gaze += wrap(eye - this.gaze) * (1 - Math.exp(-dt * 14)); this.draw($<HTMLCanvasElement>('mini'), 340);
     this.boss(mx, my); if ((this.slow -= dt) > 0) return; this.slow = 0.08; this.panel();

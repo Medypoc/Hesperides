@@ -46,11 +46,11 @@ export class Prologue {
   }
   /** Пустая машина у обочины: в ней никого нет, и она не отвечает. */
   private target() {
-    const g = this.g, s = g.spotAhead(130, 7), n = g.spawnNpc('jackal', 'bandits', s.x, s.z, s.yaw + 1.3, 'parked', 1, { gun: 'mg', tier: 0, tough: 0.45 }); Object.assign(n.brain, { tag: 'lesson', provoked: true, decided: true, name: 'Брошенный «Джекал»' }); n.v.spec = { ...n.v.spec, name: 'Брошенный «Джекал»' };
+    const g = this.g, s = g.spotAhead(130, 7), n = g.spawnNpc('jackal', 'bandits', s.x, s.z, s.yaw + 1.3, 'parked', 1, { gun: 'lewis', tier: 0, tough: 0.45 }); Object.assign(n.brain, { tag: 'lesson', provoked: true, decided: true, name: 'Брошенный «Джекал»' }); n.v.spec = { ...n.v.spec, name: 'Брошенный «Джекал»' };
   }
   private foe(): boolean {
     const g = this.g, p = g.player.pos, at = g.hide(p.x, p.z, 70, 170); if (!at) return false;
-    const n = g.spawnNpc('jackal', 'bandits', at.x, at.z, at.yaw, 'fight', 1, { gun: 'mg', tier: 0, tough: 0.7 }); n.brain.tag = 'lesson'; n.v.power = 0.55; g.note('Бандит!', 'bad'); g.emit({ type: 'sound', name: 'alarm' }); return true;
+    const n = g.spawnNpc('jackal', 'bandits', at.x, at.z, at.yaw, 'fight', 1, { gun: 'lewis', tier: 0, tough: 0.7 }); n.brain.tag = 'lesson'; n.v.power = 0.55; g.note('Бандит!', 'bad'); g.emit({ type: 'sound', name: 'alarm' }); return true;
   }
   /** Приехали: последний урок сдают Амосу в баре, он платит и рассказывает, что делать дальше. */
   arrive() { const s = this.g.state; if (!this.on) return; s.intro = -1; s.quests.lesson = { stage: 0, n: 0 }; s.track = 'q:lesson'; }

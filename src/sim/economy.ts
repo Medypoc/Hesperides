@@ -1,5 +1,5 @@
 /** Чистые правила торговли, ремонта и контрактов. Проверяются тестами без графики. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, MAKES, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
+import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, FIRST, MAKES, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
 import { landAt, span, stepAt } from './lands';
 import { STASH, active, addXp, ammoMax, buildSpec, deed, give, has, holds, keep, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
@@ -175,7 +175,7 @@ export function setBody(s: GameState, what: Slot, id: PartId): boolean {
   s.money -= cost; if (!ownsBody(s, what, id)) s.owned.push(bodyKey(s, what, id));
   return true;
 }
-export const gunPrice = (s: GameState, g: GunId) => Math.round(WEAPONS[g].price * discount(s) * (g === 'mg' ? 1 : perk(s, 'british')));
+export const gunPrice = (s: GameState, g: GunId) => Math.round(WEAPONS[g].price * discount(s) * (g === FIRST ? 1 : perk(s, 'british')));
 /** Покупает орудие сразу в слот. Снятое ложится в багажник или на полку. */
 export function mountGun(s: GameState, slot: number, g: GunId, trim?: Trim): boolean {
   const v = active(s), cost = Math.round(gunPrice(s, g) * trimWorth(trim)); if (slot >= specOf(s).guns || s.money < cost) return false;
@@ -185,7 +185,7 @@ export function mountGun(s: GameState, slot: number, g: GunId, trim?: Trim): boo
 /** Прилавок орудий. Раскладывается, когда на него впервые смотрят, и до утра не меняется. */
 export const RACK: Size = [10, 6];
 export function rack(s: GameState, t: TownId): Item[] {
-  const old = s.arms[t]; if (old) return old; const rng = new Rng(s.seed * 7 + s.day * 131 + keys(TOWNS).indexOf(t) * 17), A = CFG.arms, cap = stepAt(TOWNS[t]), all = GUNS.filter((g) => stepOf(g) === cap && g !== 'mg'), ripe = all.filter((g) => WEAPONS[g].lvl <= s.level + 2), pool = ripe.length ? ripe : all.slice(0, 2), list: Item[] = [{ uid: s.nextId++, id: 'mg', x: 0, y: 0, rot: 0 }];
+  const old = s.arms[t]; if (old) return old; const rng = new Rng(s.seed * 7 + s.day * 131 + keys(TOWNS).indexOf(t) * 17), A = CFG.arms, cap = stepAt(TOWNS[t]), all = GUNS.filter((g) => stepOf(g) === cap && g !== FIRST), ripe = all.filter((g) => WEAPONS[g].lvl <= s.level + 2), pool = ripe.length ? ripe : all.slice(0, 2), list: Item[] = [{ uid: s.nextId++, id: FIRST, x: 0, y: 0, rot: 0 }];
   // Одно редкое орудие лежит всегда: его видно, даже если вам его пока не продадут.
   // Модели не повторяются, пока есть из чего выбирать: на прилавок ходят смотреть, а не считать.
   for (let left = [...pool], i = 1; i < A.shelf; i++) { if (!left.length) left = [...pool]; const g = rng.pick(left); left = left.filter((k) => k !== g); list.push({ uid: s.nextId++, ...rollArm(g, rng, i === 1 ? [0, 0, 1, 0] : A.shop, s.found, 0, cap), x: 0, y: 0, rot: 0 }); }

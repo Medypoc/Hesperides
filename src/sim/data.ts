@@ -118,6 +118,8 @@ export const STOCK: Record<OwnKind, { wheels: WheelId; engine: EngineId }> = { l
 export const CABS = cabs as Record<OwnKind, Record<CabId, Cab>>;
 export const BEDS = beds as unknown as Record<OwnKind, Record<BedId, Bed>>;
 export const WEAPONS = weapons as unknown as Record<WeaponId, Weapon>;
+/** Орудие, с которым начинают: стоит на новой машине и всегда лежит на прилавке. */
+export const FIRST: GunId = 'lewis';
 export const GUNS = Object.keys(weapons).filter((k) => k !== 'mine') as GunId[];
 export const famOf = (g: WeaponId): Fam => WEAPONS[g].fam;
 export const stepOf = (g: WeaponId) => WEAPONS[g].step ?? 1;

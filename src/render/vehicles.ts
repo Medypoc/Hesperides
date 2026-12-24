@@ -64,20 +64,7 @@ function treads(r: number, w: number): THREE.BufferGeometry[] {
   reels.set(key, list); return list;
 }
 /** У каждой модели свой силуэт: щиток, диск, кожух, стволы по кругу, раструб, рама с ракетами. */
-export function gunMesh(g: GunId) {
-  const made = MADE[g]; if (made) { const m = new THREE.Mesh(madeMesh(g, made), flat); m.castShadow = m.receiveShadow = true; return m; }
-  const X = Math.PI / 2, b = new Builder().cyl(0.4, 0.5, 0.26, 0, -0.18, 0, C.iron, 10).cyl(0.07, 0.07, 0.5, 0.25, -0.42, 0, C.iron, 5).cyl(0.07, 0.07, 0.5, -0.25, -0.42, 0, C.iron, 5);
-  if (g === 'madsen') b.box(0.26, 0.3, 0.8, 0, 0.05, 0, C.dark).cyl(0.07, 0.07, 1.8, 0, 0.1, 1.1, C.iron, 7, X).cyl(0.12, 0.12, 0.9, 0, 0.1, 0.8, 0x6f7a5c, 8, X).box(0.1, 0.52, 0.2, 0.06, 0.42, 0.1, C.brass, -0.35).box(0.12, 0.2, 0.6, 0, 0, -0.6, C.wood).box(0.7, 0.44, 0.05, 0, 0.12, 0.42, 0x5e7468);
-  else if (g === 'gatling') { b.cyl(0.3, 0.3, 0.6, 0, 0.16, -0.1, C.brass, 12, X).box(0.3, 0.5, 0.3, 0, 0.5, -0.1, 0x75603c).box(0.06, 0.3, 0.06, 0.4, 0.05, -0.2, C.iron); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; b.cyl(0.055, 0.055, 1.7, Math.cos(a) * 0.17, 0.16 + Math.sin(a) * 0.17, 1.0, C.dark, 6, X); } for (const z of [0.5, 1.2, 1.75]) b.cyl(0.26, 0.26, 0.07, 0, 0.16, z, C.brass, 12, X); }
-  else if (g === 'broom') b.box(0.3, 0.32, 0.7, 0, 0.06, -0.05, C.dark).cyl(0.1, 0.1, 1.5, 0, 0.16, 1.0, C.iron, 8, X).cyl(0.08, 0.08, 1.1, 0, -0.02, 0.8, C.iron, 7, X).box(0.24, 0.2, 0.42, 0, -0.02, 0.75, C.wood).box(0.16, 0.24, 0.6, 0, -0.04, -0.6, C.wood).box(0.2, 0.05, 1.2, 0, 0.29, 1.0, 0x9aa0a2).box(0.6, 0.4, 0.05, 0, 0.1, 0.35, 0x8a6a3c);
-  else if (g === 'pompom') b.box(0.56, 0.5, 0.95, 0, 0.12, -0.1, C.iron).cyl(0.22, 0.22, 1.3, 0, 0.18, 0.95, 0x4d5c78, 11, X).cyl(0.1, 0.1, 0.5, 0, 0.18, 1.8, C.dark, 8, X).cyl(0.2, 0.13, 0.2, 0, 0.18, 2.05, C.brass, 9, X).cyl(0.34, 0.34, 0.3, 0.46, 0.12, -0.05, C.brass, 12, 0, 0, X).box(0.9, 0.7, 0.07, 0, 0.16, 0.42, 0x4d5c78).box(0.3, 0.06, 0.5, 0.28, 0.42, 0, C.copper, 0, 0, 0.5);
-  else if (g === 'field') b.box(0.6, 0.44, 1.0, 0, 0.1, -0.1, 0x4e5a3e).cyl(0.13, 0.2, 2.5, 0, 0.22, 1.4, 0x4e5a3e, 10, X).cyl(0.21, 0.21, 0.36, 0, 0.22, 2.6, C.dark, 10, X).cyl(0.11, 0.11, 1.2, 0, -0.02, 0.8, C.iron, 8, X).box(1.15, 0.95, 0.07, 0, 0.26, 0.5, 0x5c6b4a, -0.12).box(0.3, 0.3, 0.3, 0, 0.2, -0.65, C.brass);
-  else if (g === 'salvo') { b.box(0.16, 0.5, 0.16, 0, 0, -0.1, C.iron).box(0.95, 0.12, 1.1, 0, 0.06, 0.2, C.wood); for (const x of [-0.31, 0, 0.31]) b.cyl(0.15, 0.15, 1.3, x, 0.3, 0.3, 0x7a3f5a, 9, X).cone(0.15, 0.4, x, 0.3, 1.12, C.brass, 8, X).box(0.03, 0.24, 0.3, x, 0.5, -0.22, 0xd9d5c6); b.box(1.0, 0.08, 0.1, 0, 0.47, 0.6, C.brass); }
-  else if (g === 'comet') b.box(0.2, 0.5, 0.2, 0, 0, -0.1, C.iron).cyl(0.4, 0.4, 1.7, 0, 0.42, 0.3, 0x3f4a78, 12, X).cyl(0.44, 0.44, 0.1, 0, 0.42, -0.4, C.brass, 12, X).cyl(0.44, 0.44, 0.1, 0, 0.42, 1.0, C.brass, 12, X).cone(0.33, 0.75, 0, 0.42, 1.45, C.rust, 10, X).box(0.05, 0.5, 0.05, 0.46, 0.5, -0.2, C.brass);
-  else if (g === 'leviathan') b.box(0.5, 0.36, 0.9, 0, 0.06, -0.05, C.iron).cyl(0.15, 0.17, 1.6, 0, 0.18, 0.95, 0x4a6a72, 10, X).cyl(0.06, 0.06, 1.0, 0, 0.18, 2.0, 0xb9b4a4, 6, X).cone(0.2, 0.55, 0, 0.18, 2.7, 0xd9d5c6, 4, X).box(0.5, 0.05, 0.2, 0, 0.18, 2.4, 0xb9b4a4).cyl(0.42, 0.42, 0.4, 0.5, 0.04, -0.1, 0xb79a63, 12, 0, 0, X).cyl(0.5, 0.5, 0.05, 0.28, 0.04, -0.1, C.wood, 12, 0, 0, X).cyl(0.5, 0.5, 0.05, 0.72, 0.04, -0.1, C.wood, 12, 0, 0, X).cyl(0.2, 0.2, 0.7, -0.4, 0.14, -0.05, C.copper, 10, X);
-  else if (g === 'gorynych') { b.box(0.7, 0.24, 0.6, 0, 0, 0.1, C.iron); for (const x of [-0.24, 0.24]) b.cyl(0.09, 0.09, 1.3, x, 0.12, 0.95, C.copper, 8, X).cyl(0.22, 0.1, 0.38, x, 0.12, 1.7, C.dark, 9, X).box(0.05, 0.18, 0.05, x, 0.32, 1.75, 0xff9a3a).cyl(0.25, 0.25, 1.0, x * 1.15, 0.3, -0.42, 0x5e7a3c, 10, X).cyl(0.27, 0.27, 0.07, x * 1.15, 0.3, -0.2, C.brass, 10, X); }
-  return b.weather(-0.5, 1.2, 0.35).mesh();
-}
+export function gunMesh(g: GunId) { const m = new THREE.Mesh(madeMesh(g, MADE[g]), flat); m.castShadow = m.receiveShadow = true; return m; }
 
 /** Кузов из рабочих деталей: котлы, заплаты, хлам. Ни одна сторона не повторяет другую. */
 function body(l: Look): THREE.Mesh {
