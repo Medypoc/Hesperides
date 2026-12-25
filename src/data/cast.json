@@ -76,5 +76,27 @@
    "#2a2a26",
    "wide old beard mean cap"
   ]
+ },
+ "walt": {
+  "name": "Уолт Сорокин",
+  "look": [
+   "#5a4a2c",
+   "#c08a62",
+   "#6d3c2e",
+   "#8a3028",
+   "#5a2e20",
+   "beard wide mean cap"
+  ]
+ },
+ "earl": {
+  "name": "Эрл Сорокин",
+  "look": [
+   "#22414f",
+   "#c08a62",
+   "#6d3c2e",
+   "#3f5a78",
+   "#5a2e20",
+   "beard wide sad cap"
+  ]
  }
 }

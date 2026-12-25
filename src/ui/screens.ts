@@ -229,7 +229,7 @@ export class Screens {
   }
   private dialog() {
     const d = this.g.dialog!; if (d.log) return this.scene(d);
-    const me = d.look ? this.me(d) : '';
+    const me = d.look || d.who ? this.me(d) : '';
     return `<div class="talk paper${me && ` duo ${this.was(d)}`}"><div class="face">${portrait(d.face, d.look, d.who, d.feel ?? moodOf(d.text))}</div>${me}<div class="say"><h2>${esc(d.title)}</h2><p class="who">${esc(d.speaker)}</p><p>${esc(d.text)}</p><div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}"${heroic(o) ? ` data-me="${o.feel ?? 'normal'}"` : ''}${o.disabled ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div>`;
   }
   /** Герой: его карточка всегда справа и ниже, у вариантов ответа. Пустая строка, если портрета нет. */
@@ -254,7 +254,7 @@ export class Screens {
       <div class="log" aria-live="polite">${d.log!.map((l, i) => `<p class="${l.who === 'you' ? 'me' : l.who ? '' : 'aside'}${i === from ? ' now' : ''}${i < from ? ' past' : ''}">${l.who ? `<b>${esc(l.name)}:</b> ` : ''}${say(l.text)}</p>`).join('')}</div>
       <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${o.kind ?? ''}"${heroic(o) ? ` data-me="${o.feel ?? 'normal'}"` : ''}${o.disabled ? ' disabled' : ''}>${o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div></div></div>`;
   }
-  private defeat() { return `<div class="talk paper"><div class="face">${portrait('smith')}</div><div class="say"><h2>Машина разбита</h2><p class="who">Механик буксира</p><p>«Живой? Тогда распишитесь. Неживые у нас бесплатно».</p><p>${esc(this.defeatText)}</p><div class="opts"><button data-act="close"><span>В город</span></button></div></div></div>`; }
+  private defeat() { return `<div class="talk paper"><div class="face">${portrait('smith', undefined, 'tow')}</div><div class="say"><h2>Машина разбита</h2><p class="who">Механик буксира</p><p>«Живой? Тогда распишитесь. Неживые у нас бесплатно».</p><p>${esc(this.defeatText)}</p><div class="opts"><button data-act="close"><span>В город</span></button></div></div></div>`; }
   private skills() {
     const s = this.g.state, max = s.level >= CFG.maxLevel;
     const cell = (id: SkillId, step: number, p: { id: string; name: string; text: string }, fork: boolean) => { const n = s.skills[id], got = has(s, p.id), lost = !got && step < n, next = step === n; return `<div class="skill ${got ? 'got' : lost ? 'lost' : next ? 'next' : ''}"><b>${p.name}</b><p>${p.text}</p>${next ? btn(`learn:${id}:${p.id}`, fork ? 'Выбрать' : 'Изучить', s.points < 1) : ''}</div>`; };

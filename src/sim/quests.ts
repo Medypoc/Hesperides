@@ -340,11 +340,16 @@ export class Quests {
     if (this.empty(id)) { g.ask({ title: P.name, speaker: 'Здесь никого нет', face: 'none', text: this.told(P.says!.filter((l) => l.if === P.empty || !P.who)), options: [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }] }); return; }
     const tale = this.asks().find(([, , st]) => st.who === id && st.talk && st.type === 'talk'); if (tale && line === undefined) return this.converse(tale[0], id);
     const talk: { offer?: QuestId; line: string } = { line: line ?? this.greet(id, first) }, bar = g.bar; g.bar = null;
-    const show = () => g.ask({ title: P.name, speaker: `${P.who}, ${P.role}`, face: 'none', look: P.look, who: id, text: talk.line, options: [
+    const show = () => {
+      const list = options(), lines = g.talk.parts(talk.line); if (lines) { g.talk.chorus(P.name, lines, list); return; }
+      const one = P.solo && holds(s, P.solo.if) ? P.solo.who : undefined, C = one ? g.talk.cast(one) : null;
+      g.ask({ title: P.name, speaker: C?.name ?? `${P.who}, ${P.solo?.then ?? P.role}`, face: 'none', look: C?.look ?? P.look, who: one ?? id, text: talk.line, options: list });
+    };
+    const options = (): Option[] => [
       ...this.lines(id, talk).map((o) => ({ ...o, run: () => { const was = talk.line; o.run(); if (g.mode === 'drive' && (talk.line !== was || talk.offer)) show(); } })),
       ...(talk.offer ? [] : this.chart(id, talk).map((o) => ({ ...o, run: () => { o.run(); show(); } }))),
       ...(talk.offer ? [] : [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }]),
-    ] });
+    ];
     g.bar = bar; show();
   }
   /** Картограф продаёт карту своей локации и отвечает на вопросы. */

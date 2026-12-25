@@ -661,7 +661,7 @@ export class Game {
     if (n.brain.rival) return this.rivals.parley(n);
     const s = this.state, cash = Math.round(this.rng.int(16, 30) * CFG.grade.loot[n.brain.tier ?? 0]! * this.harsh.ransom * this.wealth(n.brain.level ?? 1) * (1 + trait(s, 'ransom')) * (has(s, 'tongue') ? 1.5 : 1)); n.brain.ransomed = true; this.quests.beaten(n);
     const leave = () => { n.brain.mood = 'flee'; n.v.surrendered = false; };
-    this.ask({ title: 'Белый платок', speaker: `Водитель, ${n.v.spec.name}${n.brain.level ? `, уровень ${n.brain.level}` : ''}`, face: 'bandit', text: '«Начальник, давай без нервов. У меня мать, у матери огород, в огороде деньги. Часть с собой».', options: [
+    this.ask({ title: 'Белый платок', speaker: `Водитель, ${n.v.spec.name}${n.brain.level ? `, уровень ${n.brain.level}` : ''}`, face: 'bandit', who: 'captive', text: '«Начальник, давай без нервов. У меня мать, у матери огород, в огороде деньги. Часть с собой».', options: [
       { label: 'Взять откуп', hint: `+${cash} $`, run: () => { s.money += cash; this.gainXp(30 * this.harsh.xp); this.huntDone(); s.stats.kills++; leave(); } },
       { label: 'Снять детали и отпустить', hint: 'Запчасть +1', run: () => { keep(s, 'part'); this.refit(); this.gainXp(30 * this.harsh.xp); this.huntDone(); s.stats.kills++; leave(); n.v.state.parts.gun = 0; } },
       { label: 'Просто отпустить', hint: 'Братство запомнит: репутация +8', run: () => { this.deed('mercy'); changeRep(s, 'bandits', 8); this.gainXp(35); this.huntDone(); s.stats.kills++; leave(); } },

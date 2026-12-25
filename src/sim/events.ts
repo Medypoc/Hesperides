@@ -85,7 +85,7 @@ export class Director {
     const t = g.addThing({ kind: 'stalled', x: s.x, z: s.z, yaw: s.yaw + 0.3, r: 13, label: 'Заглохшая машина', event: true, life: 130 });
     g.emit({ type: 'toast', text: 'На дороге заглохшая машина' });
     t.use = () => g.ask({
-      title: 'Заглохшая машина', face: 'traveler', speaker: 'Человек в мокрой шляпе',
+      title: 'Заглохшая машина', face: 'traveler', who: 'stranded', speaker: 'Человек в мокрой шляпе',
       text: '«Котёл цел, терпение тоже. Кончились запчасти. Вы ведь поедете мимо? Все едут мимо».',
       options: [
         { label: 'Помочь', hint: '−1 запчасть', disabled: !count(g.state, 'part'), run: () => {

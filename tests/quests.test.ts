@@ -26,6 +26,8 @@ function approach(g: Game, c: Who) {
 }
 /** Нажимает реплику. Среди вариантов выбора берёт заданный, а если он недоступен, первый доступный. */
 function press(g: Game, id: QuestId, what: string | number) {
+  // Короткий разговор нескольких человек: дослушиваем до ответов.
+  while (g.dialog?.log && options(g).length === 1 && options(g)[0]!.label === 'Дальше') g.answer(0);
   const l = options(g), o = typeof what === 'string' ? l.find((x) => x.label.includes(what)) : l[what] && !l[what]!.disabled && l[what]!.label !== 'Ехать дальше' ? l[what] : l.find((x) => !x.disabled);
   expect(o, `${id}: нет реплики «${what}» среди: ${l.map((x) => x.label).join(', ')}`).toBeTruthy(); expect(o!.disabled, `${id}: «${o!.label}» недоступна`).toBeFalsy(); o!.run();
 }
@@ -39,7 +41,7 @@ function converse(g: Game, id: QuestId, what: string | number) {
 }
 /** Проходит задание целиком через те же разговоры, дороги и бои, что и человек. */
 function run(g: Game, id: QuestId, choice: string | number) {
-  const Q = QUESTS[id], s = g.state; s.trunk = s.trunk.filter((i) => i.quest || i.contract); if (Q.lvl) { s.level = Math.max(s.level, Q.lvl); g.quests.chain(); } else { if (id === 'lesson') s.quests.lesson = { stage: 0, n: 0 }; else { approach(g, Q.giver); press(g, id, Q.title); if (g.dialog?.log) { converse(g, id, choice); leave(g); } else press(g, id, 'Взяться'); } } expect(g.quests.status(id), id).toBe('active');
+  const Q = QUESTS[id], s = g.state; s.trunk = s.trunk.filter((i) => i.quest || i.contract); if (Q.lvl) { s.level = Math.max(s.level, Q.lvl); g.quests.chain(); } else { if (id === 'lesson') s.quests.lesson = { stage: 0, n: 0 }; else { approach(g, Q.giver); press(g, id, Q.title); if (g.dialog?.log && s.quests[id]) { converse(g, id, choice); leave(g); } else press(g, id, 'Взяться'); } } expect(g.quests.status(id), id).toBe('active');
   for (let guard = 0; g.quests.status(id) === 'active' && guard < 14; guard++) {
     const at = s.quests[id]!.stage, st = Q.stages[at]!, last = at === Q.stages.length - 1, mine = () => g.npcs.filter((n) => n.brain.quest === id && !n.v.ally);
     if (st.people) { for (const p of [...st.people].reverse()) if (holds(s, p.if)) { approach(g, p.who); press(g, id, Q.title); converse(g, id, choice); leave(g); } expect(s.quests[id]!.done || s.quests[id]!.stage > at, `${id}: свидетели`).toBe(true); continue; }

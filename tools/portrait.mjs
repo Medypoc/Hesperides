@@ -9,7 +9,8 @@
  * Лист 2 на 2: слева вверху злость, справа вверху грусть, слева внизу страх, справа внизу улыбка.
  * Лицо не прыгает при смене эмоции, если спокойный портрет обрезан так же: `--trim=0.012`.
  * `--trim` это доля клетки, которую срезаем с каждого края: генератор часто оставляет между клетками полосу.
- * Имя это номер человека в данных: characters, cast, pois, rivals, gunners, герой `edward`, у коменданта поста `post-фракция`.
+ * Имя это номер человека в данных: characters, cast, pois, rivals, gunners, герой `edward`, у коменданта поста `post-фракция`,
+ * у встречных в дороге поле `who` в tales.json, безымянные перечислены в STRANGERS (src/sim/data.ts).
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';

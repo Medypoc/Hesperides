@@ -18,7 +18,7 @@ export class Tales {
     g.note(T.notice); t.use = () => this.tell(id, t); return t;
   }
   private tell(id: TaleId, t: Thing) {
-    const g = this.g, T = TALES[id], base = { title: T.title, speaker: T.speaker, face: 'none' as const, look: T.face }; if (Math.abs(g.player.speed) > 9) return g.note('Сначала притормозите');
+    const g = this.g, T = TALES[id], base = { title: T.title, speaker: T.speaker, face: 'none' as const, look: T.face, who: T.who }; if (Math.abs(g.player.speed) > 9) return g.note('Сначала притормозите');
     g.ask({ ...base, text: g.quests.told(T.text), options: g.quests.pick(T.choices, (_, text) => { g.state.tales[id] = g.state.day; g.removeThing(t); if (T.chain) g.gainXp(20); g.ask({ ...base, text, options: [{ label: 'Дальше', hint: '', run: () => { g.refit(); g.emit({ type: 'save' }); } }] }); }) });
   }
   step(dt: number) {

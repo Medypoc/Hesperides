@@ -89,7 +89,7 @@ export interface Cab { name: string; about: string; price: number; hp: number; a
 export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number }
 export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; color: string; illegal?: boolean }
 /** Место с собственной историей: хозяин, его слова и дело. */
-export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Картограф: сколько стоит его карта этой локации. Место спрятано, на карте его нет, пока вы его не нашли. */ map?: number; hid?: boolean; /** Вопросы хозяину и его ответы. */ asks?: [string, string, string?][]; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string; /** После этой отметки люди отсюда уходят. Место без людей с самого начала: условие с «!». */ empty?: string }
+export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Картограф: сколько стоит его карта этой локации. Место спрятано, на карте его нет, пока вы его не нашли. */ map?: number; hid?: boolean; /** Вопросы хозяину и его ответы. */ asks?: [string, string, string?][]; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string; /** Хозяев здесь несколько, и пока условие верно, слова без имени говорит один из них. Потом говорят все вместе, а подпись под именем меняется на `then`. */ solo?: { if: string; who: string; then: string }; /** После этой отметки люди отсюда уходят. Место без людей с самого начала: условие с «!». */ empty?: string }
 export interface Line { if?: string; text: string; /** Лицо говорящего на портрете. */ mood?: Feel }
 
 export const VEHICLES = Object.fromEntries(Object.entries(vehicles).map(([k, v]) => [k, { grid: [4, 3], ...v }])) as unknown as Record<VehicleKind, Spec>;
@@ -203,8 +203,10 @@ export interface Echo { id: string; if: string; title: string; text: string; tow
 export const ECHOES = echoesRaw as unknown as Echo[];
 export const CHARS = characters as unknown as Record<CharId, Character>;
 export const QUESTS = quests as unknown as Record<QuestId, Quest>;
-export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; after?: TaleId; wait?: number; if?: string; look: 'people' | 'cart' | 'crate' | 'camp'; label: string; notice: string; title: string; speaker: string; face?: string[]; text: Told; choices: Choice[] }
+export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; after?: TaleId; wait?: number; if?: string; look: 'people' | 'cart' | 'crate' | 'camp'; label: string; notice: string; title: string; speaker: string; face?: string[]; /** Чей живописный портрет показать. */ who?: string; text: Told; choices: Choice[] }
 export const TALES = tales.tales as unknown as Record<TaleId, Tale>;
+/** Безымянные люди с живописным портретом: водитель заглохшей машины, сдавшийся бандит, механик буксира. */
+export const STRANGERS = ['stranded', 'captive', 'tow'];
 export const RIDERS = tales.riders as unknown as Record<RiderId, Reward & { name: string; line: string; arrive: string }>;
 export const WILDS = wilds;
 /** Новость двигает цены в одном городе на несколько дней. Слух о ней ходит раньше. */

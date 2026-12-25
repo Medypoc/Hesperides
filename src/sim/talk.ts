@@ -41,6 +41,21 @@ export class Talk {
     run(S.lines, open);
   }
 
+  /** Короткий текст, в котором говорят несколько человек: строка `walt: слова` это реплика, остальные строки ремарки. Если имён нет, вернёт null. */
+  parts(text: string): Say[] | null {
+    const l = text.split('\n').map((t): Say => { const m = /^([a-z]+): (.+)$/.exec(t); return m && m[1]! in CAST ? [m[1]!, m[2]!] : ['', t]; }); return l.some(([who]) => who) ? l : null;
+  }
+  /** Показывает такой текст по одной реплике, у каждой своё лицо. Ответы появляются вместе с последней. */
+  chorus(title: string, lines: Say[], options: Option[]) {
+    const log: Said[] = []; let i = 0, face = lines.find(([who]) => who)![0];
+    const next = () => {
+      const fresh = log.length; while (i < lines.length) { const [who, text] = lines[i++]!; log.push({ who, name: who ? this.cast(who).name : '', text }); if (who) { face = who; break; } }
+      const p = this.cast(face), more = lines.slice(i).some(([who]) => who); if (!more) while (i < lines.length) log.push({ who: '', name: '', text: lines[i++]![1] });
+      this.g.ask({ title, speaker: p.name, face: 'none', look: p.look, who: face, text: log.at(-1)!.text, log: [...log], fresh, options: more ? [{ label: 'Дальше', hint: '', run: next }] : options });
+    };
+    next();
+  }
+
   // ---------- попутчик ----------
   private hush = 60; private told = 0;
   /** Амос едет следом и говорит в дороге, пока не наступит глава у тоннеля. */
