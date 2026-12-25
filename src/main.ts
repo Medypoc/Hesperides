@@ -13,6 +13,7 @@ import * as storage from './platform/storage';
 import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
 import { PadNav } from './ui/padnav';
+import { loadPortraits } from './ui/paint';
 import { idle } from './sim/vehicle';
 import { CFG, famOf } from './sim/data';
 import { LANDS, type Gate } from './sim/lands';
@@ -25,6 +26,7 @@ async function boot() {
   await RAPIER.init(); say('Прокладываем дороги…'); await breathe();
   const state = loadGame(await storage.load()) ?? { ...newGame(1921), intro: 0 }, g = new Game(RAPIER, state);
   say('Высаживаем лес…'); await breathe();
+  loadPortraits();
   const card = probe(), mark = card.soft ? 's' : 'g', kept = storage.pref('gfxAuto') ?? '', asked = storage.pref('gfx') as Mode | null;
   const quality = new Quality(asked && asked in MODES ? asked : 'auto', card.soft, kept[0] === mark && kept.length === 2 ? +kept[1]! : null, (i) => storage.pref('gfxAuto', mark + i));
   let view: View;
