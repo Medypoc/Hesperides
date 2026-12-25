@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gear } from './skins';
-import { WEAR, hull } from './surface';
+import { LEAF, WEAR, hull } from './surface';
 
 export const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const col = new THREE.Color();
 
 export class Builder {
-  private parts: THREE.BufferGeometry[] = []; private hues: { color: number; /** Наклонная плита: скат крыши. */ slab: boolean }[] = [];
+  private parts: THREE.BufferGeometry[] = []; private hues: { color: number; /** Наклонная плита: скат крыши. */ slab: boolean; leaf?: boolean }[] = [];
   private put(g: THREE.BufferGeometry, x: number, y: number, z: number, color: number, rx = 0, ry = 0, rz = 0): this {
     const geo = g.index ? g.toNonIndexed() : g;
     geo.deleteAttribute('uv');
@@ -26,7 +26,7 @@ export class Builder {
   private clothed = false;
   /** Раздаёт деталям поверхности: по цвету детали решаем, из чего она сделана. Слои в surface.ts. Без вызова детали считаются частями машины (`gear`). */
   clad(of: (color: number, slab: boolean, size: THREE.Vector3) => number): this {
-    this.clothed = true; const size = new THREE.Vector3(); this.parts.forEach((g, i) => { g.computeBoundingBox(); g.boundingBox!.getSize(size); const h = this.hues[i]!, a = new Float32Array(g.getAttribute('position').count).fill(of(h.color, h.slab, size) + WEAR * 0.45); g.setAttribute('mat', new THREE.BufferAttribute(a, 1)); }); return this;
+    this.clothed = true; const size = new THREE.Vector3(); this.parts.forEach((g, i) => { g.computeBoundingBox(); g.boundingBox!.getSize(size); const h = this.hues[i]!, a = new Float32Array(g.getAttribute('position').count).fill(h.leaf ? LEAF : of(h.color, h.slab, size) + WEAR * 0.45); g.setAttribute('mat', new THREE.BufferAttribute(a, 1)); }); return this;
   }
   /** Мягкий объём для крон: шапка чуть кривая, и свет огибает её, а не ломается по граням. */
   puff(of: number): this { const c = new THREE.Vector3(), v = new THREE.Vector3(); for (const g of this.parts) { if (Math.floor(g.getAttribute('mat').getX(0)) !== of) continue; g.computeBoundingBox(); g.boundingBox!.getCenter(c); const p = g.getAttribute('position'), n = g.getAttribute('normal'); for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)); const k = 1 + Math.sin(v.x * 3.1 + v.z * 1.7) * Math.sin(v.y * 2.3 + v.z * 2.9 + v.x) * 0.13; v.sub(c); p.setXYZ(i, c.x + v.x * k, c.y + v.y * k, c.z + v.z * k); v.normalize().multiplyScalar(1.6); n.setXYZ(i, ...v.add(new THREE.Vector3(n.getX(i), n.getY(i), n.getZ(i))).normalize().toArray()); } } return this; }
@@ -34,6 +34,15 @@ export class Builder {
   cyl(r1: number, r2: number, h: number, x: number, y: number, z: number, c: number, seg = 8, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.CylinderGeometry(r1, r2, h, seg), x, y, z, c, rx, ry, rz); }
   cone(r: number, h: number, x: number, y: number, z: number, c: number, seg = 6, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.ConeGeometry(r, h, seg), x, y, z, c, rx, ry, rz); }
   ball(r: number, x: number, y: number, z: number, c: number, sx = 1, sy = 1, sz = 1, d = 0) { const g = new THREE.IcosahedronGeometry(r, d); g.scale(sx, sy, sz); return this.put(g, x, y, z, c); }
+  /** Прут из точки в точку: ствол, ветка, побег. Торцы открыты, их не видно. */
+  rod(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, c: number, seg = 5) { const d = b.clone().sub(a), l = d.length(), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(l))), m = a.clone().add(b).multiplyScalar(0.5); return this.put(new THREE.CylinderGeometry(r1, r0, l * 1.04, seg, 1, true), m.x, m.y, m.z, c, e.x, e.y, e.z); }
+  /** Веточка с прозрачным фоном: растёт из точки at вдоль up, ширина по side. cell это клетка картинки в sprigs.ts, bend клонит конец вниз. */
+  card(cell: number, at: THREE.Vector3, up: THREE.Vector3, side: THREE.Vector3, w: number, h: number, color: number, n: THREE.Vector3, k = 1, bend = 0): this {
+    const pos: number[] = [], nor: number[] = [], hue: number[] = [], uv: number[] = [], rows = bend ? 2 : 1, u0 = cell % 4, v0 = 2 - Math.floor(cell / 4); col.setHex(color).multiplyScalar(k);
+    const put = (s: number, r: number) => { const t = r / rows, d = h * t; pos.push(at.x + up.x * d + side.x * s * w * 0.5, at.y + up.y * d + side.y * s * w * 0.5 - bend * t * t * h * 0.6, at.z + up.z * d + side.z * s * w * 0.5); nor.push(n.x, n.y, n.z); hue.push(col.r, col.g, col.b); uv.push((u0 + 0.5 + s * 0.494) / 4, (v0 + 0.004 + t * 0.99) / 3); };
+    for (let r = 0; r < rows; r++) for (const [s, q] of [[-1, r], [1, r], [1, r + 1], [-1, r], [1, r + 1], [-1, r + 1]] as const) put(s, q);
+    const g = new THREE.BufferGeometry(); for (const [name, a, m] of [['position', pos, 3], ['normal', nor, 3], ['color', hue, 3], ['leaf', uv, 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(a, m)); this.parts.push(g); this.hues.push({ color, slab: false, leaf: true }); return this;
+  }
   /** Тело по боковому профилю: точки [z, y, полуширина] по кругу. Из него собираются капоты, кабины и крылья. */
   hull(pts: [number, number, number][], x: number, c: number): this {
     const v: number[] = [], n = pts.length, P = (i: number, s: number) => { const p = pts[i % n]!; return [x + s * p[2], p[1], p[0]]; }; let area = 0;
@@ -76,6 +85,6 @@ export class Builder {
     for (let i = 0; i < p.length; i += 9) cut([0, 3, 6].flatMap((o) => [p[i + o]!, p[i + o + 1]!, p[i + o + 2]!, n[i + o]!, n[i + o + 1]!, n[i + o + 2]!]), i, 0);
     g.dispose(); const out = new THREE.BufferGeometry(); for (const [name, v] of [['position', P], ['normal', N], ['color', K]] as const) out.setAttribute(name, new THREE.Float32BufferAttribute(v, 3)); out.setAttribute('mat', new THREE.Float32BufferAttribute(M, 1)); return out;
   }
-  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); const g = mergeGeometries(this.parts); for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
+  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); if (this.hues.some((h) => h.leaf)) for (const p of this.parts) if (!p.hasAttribute('leaf')) p.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 2), 2)); const g = mergeGeometries(this.parts); for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
   mesh(shadow = true): THREE.Mesh { const m = new THREE.Mesh(this.geo(), hull); m.castShadow = shadow; m.receiveShadow = true; return m; }
 }

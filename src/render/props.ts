@@ -9,16 +9,14 @@ import { CHURCH, facade } from './facades';
 import { houseOf } from '../sim/data';
 import { C } from './palette';
 import { WOODS, WOODS_FAR } from './woods';
+import { PLANTS, PLANTS_FAR } from './foliage';
 import { HENLEY } from './henley';
 import { WRECKS } from './wrecks';
 import { type Prop, type PropKind, type Terrain } from '../sim/terrain';
 import { Scatter, type Style } from './scatter';
 
 const make: Partial<Record<PropKind, () => Builder>> = {
-  ...WOODS, ...DESERT, ...HOUSES, ...WRECKS, ...HENLEY,
-  pine: () => new Builder().cyl(0.22, 0.34, 2, 0, 1, 0, 0x5d4636, 5).cone(1.9, 3, 0, 3, 0, 0x2f5a50, 6).cone(1.4, 2.6, 0.1, 4.9, 0, 0x376658, 6, 0, 0.5).cone(0.8, 2, 0, 6.6, 0, 0x437565, 6),
-  tree: () => new Builder().cyl(0.2, 0.36, 2.6, 0, 1.3, 0, 0x65503c, 5).ball(1.9, 0, 3.8, 0, 0x8d8a3c, 1, 0.8, 1, 1).ball(1.3, 1, 4.6, 0.5, 0xa39a45, 1, 0.8, 1, 1).ball(1.1, -0.9, 4.4, -0.5, 0x7b7c38, 1, 1, 1, 1),
-  bush: () => new Builder().ball(0.7, 0, 0.35, 0, 0x6f7a45, 1.2, 0.7, 1).ball(0.45, 0.6, 0.3, 0.3, 0x82874a, 1, 0.8, 1),
+  ...WOODS, ...DESERT, ...PLANTS, ...HOUSES, ...WRECKS, ...HENLEY,
   rock: () => new Builder().ball(1.15, 0, 0.5, 0, 0x808681, 1.1, 0.85, 0.9).ball(0.6, 0.9, 0.2, 0.5, 0x6e7572),
   house: () => new Builder().box(7.6, 3.6, 6, 0, 1.6, 0, 0xbdb39c).box(8.4, 0.3, 4.2, 0, 4.2, 1.7, 0x5c4a48, 0.62).box(8.4, 0.3, 4.2, 0, 4.2, -1.7, 0x67524e, -0.62).box(7.4, 1.7, 2.6, 0, 3.9, 0, 0xa89d86).cyl(0.35, 0.4, 2.4, 2.4, 5.4, -0.8, 0x7c4b3a, 6).box(1.2, 2.1, 0.12, -1.4, 0.95, 3.02, 0x3f5a5c).box(1.3, 1, 0.12, 1.6, 1.8, 3.02, 0xe0c071),
   shed: () => new Builder().box(5, 2.8, 4.2, 0, 1.2, 0, 0x7f6a51).box(5.6, 0.25, 4.9, 0, 2.8, 0, 0x8c5a3c, 0.16).box(2, 2, 0.12, 0, 0.9, 2.12, 0x4a3c30),
@@ -28,7 +26,6 @@ const make: Partial<Record<PropKind, () => Builder>> = {
   crane: () => new Builder().box(3, 1.2, 3, 0, 0.6, 0, C.iron).box(0.9, 11, 0.9, 0, 6, 0, 0x9c6b2e).box(12, 0.7, 0.7, -4, 11.4, 0, 0x9c6b2e).box(2, 1.4, 1.6, 2.2, 10.6, 0, C.iron).cyl(0.05, 0.05, 6, -9, 8.4, 0, C.dark, 4).box(1.6, 1.4, 1.6, -9, 5, 0, C.wood),
   lighthouse: () => new Builder().cyl(2.3, 3.3, 14, 0, 7, 0, C.bone, 10).cyl(2.62, 2.8, 2.6, 0, 8.6, 0, 0xa84433, 10).cyl(3, 3, 0.4, 0, 14.2, 0, C.iron, 10).cyl(1.6, 1.6, 2.2, 0, 15.4, 0, C.glass, 8).cone(2.2, 1.8, 0, 17.4, 0, 0xa84433, 8),
   barn: () => new Builder().box(9.6, 4.6, 7.6, 0, 2.1, 0, 0x97493a).box(10.2, 0.3, 5, 0, 5.4, 2, 0x55504a, 0.66).box(10.2, 0.3, 5, 0, 5.4, -2, 0x4d4843, -0.66).box(9.4, 2.4, 3.2, 0, 5, 0, 0x86402f).box(3, 3.2, 0.15, 0, 1.4, 3.85, 0xd8cdb4),
-  goldtree: () => new Builder().cyl(0.4, 0.8, 4.4, 0, 2.2, 0, 0x4d3a34, 6, 0, 0, 0.08).cyl(0.16, 0.3, 3, 1.1, 4.4, 0, 0x4d3a34, 5, 0, 0, -0.8).cyl(0.16, 0.3, 3, -1.1, 4.6, 0.3, 0x4d3a34, 5, 0.3, 0, 0.8).ball(1.5, 2.2, 5.6, 0, 0xb68c2e, 1.2, 0.6, 1).ball(1.6, -2, 5.9, 0.6, 0xc79a34, 1.2, 0.6, 1).ball(1.7, 0, 6.8, 0, 0xd8ab3d, 1.2, 0.6, 1),
   tent: () => new Builder().cone(2.2, 2.7, 0, 1.3, 0, 0x8a4434, 5).cyl(0.06, 0.06, 1.2, 0, 3, 0, C.wood, 4).box(0.05, 0.4, 0.7, 0, 3.4, 0.35, C.dark),
   pier: () => { const b = new Builder().box(70, 0.4, 7, -18, 2.4, 0, 0x7a6550); for (let i = 0; i < 11; i++) b.cyl(0.3, 0.3, 9, -50 + i * 6.6, -1.6, 3, 0x57473a, 5).cyl(0.3, 0.3, 9, -50 + i * 6.6, -1.6, -3, 0x57473a, 5); return b.box(3, 2, 2.4, -30, 3.6, 1, 0x8c5a3c).box(2.4, 1.6, 2.2, -26, 3.4, -1.4, 0x5b8a94); },
   fence: () => new Builder().box(6, 0.14, 0.1, 0, 0.9, 0, 0x8b7355).box(6, 0.14, 0.1, 0, 0.45, 0, 0x8b7355).box(0.18, 1.3, 0.18, -2.9, 0.6, 0, 0x6d5842).box(0.18, 1.3, 0.18, 0, 0.6, 0, 0x6d5842),
@@ -62,15 +59,12 @@ const make: Partial<Record<PropKind, () => Builder>> = {
   mast: () => { const b = new Builder(); for (let i = 0; i < 6; i++) { const y = 1.6 + i * 3.2, w = 1.7 - i * 0.24; for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) b.box(0.13, 3.3, 0.13, x * w / 2, y, z * w / 2, i % 2 ? C.bone : 0xb3402a); b.box(w, 0.1, 0.1, 0, y + 1.6, w / 2, C.iron).box(w, 0.1, 0.1, 0, y + 1.6, -w / 2, C.iron); } return b.ball(0.4, 0, 19.8, 0, 0xff8a60).box(5, 0.1, 0.1, 0, 17, 0, C.iron).box(3.6, 0.1, 0.1, 0, 15, 0, C.iron); },
   steamtank: () => new Builder().box(3.4, 1.4, 6.4, 0, 1.2, 0, 0x5e6148).box(0.8, 1.6, 7.2, 1.9, 0.8, 0, 0x33342c).box(0.8, 1.6, 7.2, -1.9, 0.8, 0, 0x33342c).cyl(1.2, 1.4, 1.2, 0, 2.5, 0.4, 0x6b6e52, 8).cyl(0.18, 0.22, 3.4, 0, 2.5, 2.6, C.dark, 7, Math.PI / 2 + 0.12).cyl(0.6, 0.6, 2.2, 0, 2.3, -2.2, C.copper, 8, Math.PI / 2).cyl(0.2, 0.2, 2, 0.9, 3.2, -2.4, C.iron, 6).cyl(0.2, 0.2, 1.3, -0.9, 2.8, -2.4, C.iron, 6, 0, 0, 0.3),
   stone: () => new Builder().ball(0.5, 0, 0.2, 0, 0xc9c5b8, 1.1, 0.7, 0.9),
-  crop: () => new Builder().box(3.3, 0.7, 0.8, 0, 0.35, 0, 0xffffff).cone(0.4, 0.8, -1.1, 0.9, 0, 0xffffff, 4).cone(0.4, 0.9, 0, 0.95, 0, 0xffffff, 4).cone(0.4, 0.75, 1.1, 0.9, 0, 0xffffff, 4),
   scarecrow: () => new Builder().cyl(0.07, 0.07, 2.4, 0, 1.2, 0, C.wood, 4).box(1.9, 0.14, 0.14, 0, 1.6, 0, C.wood).box(0.7, 0.8, 0.3, 0, 1.4, 0, 0xa84433).ball(0.26, 0, 2.2, 0, 0xcaa84c).cone(0.42, 0.5, 0, 2.55, 0, 0x4a3a30, 6),
   bridge: () => { const b = new Builder(); for (const s of [-1, 1]) { b.box(0.7, 1.1, 30, s * 5.5, 0.4, 0, 0xa39c8c).box(0.9, 0.25, 30.6, s * 5.5, 1.05, 0, 0xb8b09d).box(0.5, 5, 26, s * 5.7, -2.4, 0, 0x8d8779).cyl(2.4, 2.4, 0.4, s * 5.98, -3, 0, 0x24383a, 10, 0, 0, Math.PI / 2); for (const z of [-15, 0, 15]) b.box(1.2, 2.2, 1.2, s * 5.5, 0.9, z, 0x948d7d).box(0.5, 0.6, 0.5, s * 5.5, 2.3, z, 0xffe6a0); } return b; },
   milestone: () => new Builder().box(0.5, 1.1, 0.35, 0, 0.5, 0, C.bone).box(0.52, 0.22, 0.37, 0, 0.85, 0, 0xb3402a),
-  reeds: () => new Builder().cone(0.12, 1.7, 0, 0.8, 0, 0x6f8248, 3, 0.1).cone(0.12, 1.4, 0.35, 0.7, 0.2, 0x7d9050, 3, -0.15, 0, -0.15).cone(0.12, 1.5, -0.3, 0.7, 0.25, 0x64763f, 3, 0, 0, 0.2).cyl(0.09, 0.09, 0.45, 0, 1.7, 0.1, 0x6a4630, 5),
   flag: () => new Builder().cyl(0.09, 0.11, 7, 0, 3.4, 0, C.wood, 5).box(0.06, 1.3, 2.3, 0, 6, 1.2, 0xb3402a).box(0.08, 0.3, 2.3, 0, 6, 1.2, C.bone),
   pipe: () => new Builder().cyl(0.35, 0.35, 14, 0, 0.9, 0, C.copper, 7, 0, 0, Math.PI / 2).box(0.3, 1, 0.8, -5, 0.4, 0, C.iron).box(0.3, 1, 0.8, 0, 0.4, 0, C.iron).box(0.3, 1, 0.8, 5, 0.4, 0, C.iron).cyl(0.5, 0.5, 0.15, 2.6, 1.6, 0, 0xb3402a, 8),
   cross: () => new Builder().box(0.18, 1.6, 0.18, 0, 0.75, 0, 0x8b7355).box(0.9, 0.18, 0.16, 0, 1.1, 0, 0x8b7355).ball(0.5, 0, 0.05, 0.6, 0x7a6550, 0.9, 0.35, 1.5),
-  flowers: () => new Builder().ball(0.14, 0, 0.45, 0, 0xd8694a).ball(0.14, 0.5, 0.4, 0.2, C.apple).ball(0.14, -0.4, 0.4, 0.35, 0xe6dfcc).ball(0.14, 0.1, 0.4, -0.5, 0xd8694a).cone(0.3, 0.5, 0, 0.2, 0, 0x6f7a45, 4).cone(0.3, 0.45, 0.5, 0.18, 0.2, 0x82874a, 4).cone(0.3, 0.45, -0.4, 0.18, 0.35, 0x6f7a45, 4),
   spring: () => new Builder().cyl(4.6, 4.9, 0.4, 0, 0.18, 0, 0x8b8a80, 11).cyl(4.1, 4.1, 0.1, 0, 0.4, 0, 0x7fc4bd, 11),
   bones: () => { const b = new Builder().box(0.16, 0.16, 2.4, 0, 0.35, 0, C.bone).ball(0.34, 0, 0.4, 1.6, C.bone, 1, 0.8, 1.4); for (let i = 0; i < 4; i++) b.box(1.3 - i * 0.15, 0.1, 0.1, 0, 0.5, 0.8 - i * 0.5, C.bone).box(0.1, 0.5, 0.1, 0.6 - i * 0.07, 0.25, 0.8 - i * 0.5, C.bone).box(0.1, 0.5, 0.1, -0.6 + i * 0.07, 0.25, 0.8 - i * 0.5, C.bone); return b; },
   shell: () => new Builder().box(9, 4.6, 0.6, 0, 2.2, 2.6, 0xa39a86).box(3, 5.6, 0.6, -3, 2.7, 2.62, 0x978d79).box(0.6, 3.6, 5.4, 4.3, 1.7, 0, 0x9a917f).box(0.6, 4.4, 5.4, -4.3, 2.1, 0, 0xa89f8c).box(3.4, 3.2, 0.6, -2.8, 1.5, -2.6, 0x978d79).box(1.8, 1.7, 0.6, 3.5, 0.8, -2.6, 0xa39a86).box(1.4, 1.7, 0.7, 1.4, 2.6, 2.62, 0x2b2622).box(0.24, 0.24, 6.6, -1.6, 4.1, 0, 0x3a2c24, 0.18, 0.2).box(0.24, 0.24, 6, 1.6, 3.4, 0, 0x33271f, -0.3, -0.1).cyl(0.7, 0.9, 6.6, 3.2, 3.2, 1.6, 0x7c4b3a, 6).ball(1, 2.4, 0.2, -1.2, 0x8a8272, 1.3, 0.6, 1).ball(0.8, -1, 0.2, -3.4, 0x9a917f, 1.3, 0.6, 1).ball(0.6, 5.2, 0.15, -1.8, 0x8a8272),
@@ -82,15 +76,12 @@ const make: Partial<Record<PropKind, () => Builder>> = {
   level: () => new Builder().cyl(0.04, 0.05, 1.6, 0.3, 0.75, 0.2, C.wood, 4, -0.2, 0, 0.36).cyl(0.04, 0.05, 1.6, -0.3, 0.75, 0.2, C.wood, 4, -0.2, 0, -0.36).cyl(0.04, 0.05, 1.6, 0, 0.75, -0.36, C.wood, 4, 0.4).cyl(0.2, 0.22, 0.14, 0, 1.52, 0, 0xb98d3e, 8).box(0.1, 0.34, 0.3, 0.16, 1.74, 0, 0xb98d3e).box(0.1, 0.34, 0.3, -0.16, 1.74, 0, 0xb98d3e).cyl(0.09, 0.12, 0.62, 0, 1.86, 0, 0x2a2624, 8, Math.PI / 2),
   lookout: () => { const b = new Builder(); for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) b.cyl(0.13, 0.17, 7.4, x * 1.15, 3.5, z * 1.15, 0x5d4636, 4, -z * 0.06, 0, x * 0.06); return b.box(3.2, 0.2, 3.2, 0, 6.2, 0, C.wood).box(3.2, 0.9, 0.12, 0, 6.8, 1.55, 0x8a5a42).box(3.2, 0.9, 0.12, 0, 6.8, -1.55, 0x6a4a36).box(0.12, 0.9, 3.2, 1.55, 6.8, 0, 0x5a5550).box(3.8, 0.16, 3.8, 0, 8.8, 0, 0x7c4632, 0.1, 0, 0.06).cyl(0.07, 0.07, 2.6, 1.4, 7.6, 1.4, C.wood, 4).cyl(0.07, 0.07, 2.6, -1.4, 7.6, -1.4, C.wood, 4).box(0.14, 0.14, 3, 0, 2.6, 1.3, C.wood, 0.8).box(0.05, 0.9, 1.5, 1.5, 9.8, 0.7, 0xb3402a).cyl(0.05, 0.05, 2, 1.5, 9.5, 0, C.wood, 4); },
 };
-const LEAFY = new Set<PropKind>(['fir', 'oak', 'pine', 'tree', 'acacia', 'baobab', 'palm']);
 const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring', 'campfire', 'stump', 'pear', 'barrelcactus', 'agave', 'straw', 'drybush', 'skull']);
 /** Мелочь вдали не разглядеть: дальше этих расстояний её нет. */
 const RANGE: Partial<Record<PropKind, number>> = { pear: 230, barrelcactus: 170, agave: 190, straw: 130, drybush: 170, skull: 220, termite: 420, bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, barrels: 260, crates: 280, cross: 220, bones: 160, sign: 260, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520, stump: 200, log: 300, campfire: 170, cairn: 330, boat: 300, cargo: 420, cannon: 260, trolley: 300, topiary: 260, bench: 200, laundry: 260, trough: 220, sentry: 300, picket: 300, pen: 260, hens: 150, planter: 200, hedge: 420, traction: 380 };
 /** Издалека дерево это ствол и два объёма. */
 const FAR: Partial<Record<PropKind, () => Builder>> = {
-  ...WOODS_FAR, ...DESERT_FAR,
-  pine: () => new Builder().cone(1.9, 4.6, 0, 3.4, 0, 0x2f5a50, 4).cone(1.2, 3.4, 0, 6, 0, 0x3c6e5e, 4),
-  tree: () => new Builder().cyl(0.24, 0.3, 2.6, 0, 1.3, 0, 0x65503c, 3).cone(1.9, 2, 0, 5, 0, 0x99924a, 5).cone(1.9, 1.6, 0, 3.3, 0, 0x86833c, 5, Math.PI),
+  ...WOODS_FAR, ...DESERT_FAR, ...PLANTS_FAR,
   rock: () => new Builder().cone(1.5, 1.7, 0, 0.6, 0, 0x7a807b, 5),
 };
 /** Постройки: кирпич, доска, камень, черепица. */
@@ -107,7 +98,7 @@ export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; ho
   for (const [key, list] of kinds) {
     const { kind, v } = list[0]!, house = houseOf(kind, v), dress = (b: Builder) => b.clad(skinOf(kind)).puff(S.leaves);
     const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (house) { style.far = facade(house, true).clad(houseSkin(house)).geo(); style.swap = 30; } else if (FAR[kind]) style.far = dress(FAR[kind]!()).geo();
-    const one = new Scatter(root, (house ? facade(house).clad(houseSkin(house)) : dress(kind === 'church' && v !== undefined ? CHURCH[v]!() : make[kind]!())).geo(), LEAFY.has(kind) ? crown : SMALL.has(kind) ? hull : cladding, list, (i, m, c) => {
+    const one = new Scatter(root, (house ? facade(house).clad(houseSkin(house)) : dress(kind === 'church' && v !== undefined ? CHURCH[v]!() : make[kind]!())).geo(), PLANTS[kind] ? crown : SMALL.has(kind) ? hull : cladding, list, (i, m, c) => {
       const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Посевы двух видов, дома чуть отличаются краской.

@@ -8,8 +8,7 @@ import { S, cliffs, ground, paving } from './surface';
 import { CELL, type P2, type Terrain } from '../sim/terrain';
 import { dist2, smooth } from '../sim/math';
 import { TOWNS, POIS, type TownId } from '../sim/data';
-import { Rng } from '../sim/rng';
-import { Scatter } from './scatter';
+import { Meadow } from './meadow';
 
 const hex = (h: number) => new THREE.Color(h);
 const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAIN2 = hex(0xc9ad62), SAND = hex(0xcfc09a), MUD = hex(0x6a5238), ROCK = hex(0x7f8589), SNOW = hex(0xc9d2d4), DEEP = hex(0x4c6a69), BURNT = hex(0x5b4b40), BANK = hex(0x7f9150), SOIL = hex(0x7a5c3e);
@@ -58,7 +57,7 @@ function groundKind(t: Terrain, x: number, z: number, slope: number, out: number
   out[0] = grass; out[1] = soil; out[2] = sand; out[3] = rock;
 }
 
-export interface Ground { root: THREE.Group; grass: Scatter; step: (x: number, z: number, sight: number) => void }
+export interface Ground { root: THREE.Group; grass: Meadow; step: (x: number, z: number, sight: number) => void }
 export function buildGround(t: Terrain): Ground {
   const root = new THREE.Group(), N = t.n, chunk = 20, n = t.cells / chunk, wide = chunk * CELL, c = new THREE.Color(), tiles: { ci: number; cj: number; x: number; z: number; swap: number; fine: THREE.Mesh | null; rough: THREE.Mesh | null }[] = [];
   const P = (a: number, b: number) => [a * CELL + t.x0, t.heights[b * N + a]!, b * CELL + t.z0] as const;
@@ -82,7 +81,7 @@ export function buildGround(t: Terrain): Ground {
     // Под дорогой подробная сетка нужна дальше: иначе склон протыкает полотно.
     tiles.push({ ci, cj, x, z, swap: road ? 330 : 170, fine: null, rough: null });
   }
-  const roads = buildRoads(t), grass = tufts(t, root); root.add(...roads, riverMesh(t)); if (t.ledge) root.add(...buildLedge(t, t.ledge));
+  const roads = buildRoads(t), grass = meadow(t, root); root.add(...roads, riverMesh(t)); if (t.ledge) root.add(...buildLedge(t, t.ledge));
   // Участки собираются по мере подъезда: сначала то, без чего в кадре была бы дыра, и не больше двух заготовок впрок за кадр. Далёкие выбрасываются.
   const drop = (m: THREE.Mesh | null) => { if (m) { root.remove(m); m.geometry.dispose(); } return null; };
   return { root, grass, step: (x, z, sight) => {
@@ -164,18 +163,9 @@ function riverMesh(t: Terrain): THREE.Mesh {
   return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x4f979c, flatShading: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide }));
 }
 
-/** Пучок: семь тонких стеблей, у корня темнее. Нормаль смотрит вверх, поэтому трава светится как земля под ней. */
-function blades(): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], col: number[] = []; for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 0.05 + (i % 3) * 0.08, h = 0.42 + ((i * 5) % 7) * 0.055, w = 0.028, x = Math.sin(a) * r, z = Math.cos(a) * r, c = Math.cos(a), s = Math.sin(a), k = 0.86 + (i % 3) * 0.1; for (const f of [1, -1]) { pos.push(x - c * w * f, -0.05, z + s * w * f, x + c * w * f, -0.05, z - s * w * f, x + s * h * 0.35, h, z + c * h * 0.35); for (const v of [0.6, 0.6, 1.1]) { nor.push(0, 1, 0); col.push(k * v, k * v, k * v); } } }
-  const g = new THREE.BufferGeometry(); for (const [n, v] of [['position', pos], ['normal', nor], ['color', col]] as const) g.setAttribute(n, new THREE.Float32BufferAttribute(v, 3)); return g;
-}
-const grassy = new THREE.MeshLambertMaterial({ vertexColors: true });
-/** Мелкая трава: без неё на ровном поле не чувствуется скорость. */
-function tufts(t: Terrain, root: THREE.Group): Scatter {
-  const rng = new Rng(77), g = blades(), list: { x: number; z: number }[] = [];
-  const sea = t.lay.sea, R = t.half - 116; for (let i = 0; i < (sea ? 64000 : 116000); i++) { const x = sea ? rng.range(-1080, 1440) : t.cx + rng.range(-R, R), z = t.cz + rng.range(-R, R), s = t.surface(x, z); if ((s === 'grass' || s === 'mud') && (sea || z > 90 || i % 3 === 0)) list.push({ x, z }); }
-  const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  return new Scatter(root, g, grassy, list, (i, m, c) => { const { x, z } = list[i]!, s = rng.range(0.7, 1.7); m.compose(new THREE.Vector3(x, t.height(x, z), z), q.setFromAxisAngle(up, rng.range(0, 6)), new THREE.Vector3(s, s, s)); groundColor(t, x, z, 0, c).multiplyScalar(rng.range(0.72, 1.18)); }, { range: 110, swap: 1e4, shadow: false });
+/** Луг: цвет травы берём у земли под ней, густота зависит от того, сколько там травы. На сухом нагорье её меньше. */
+function meadow(t: Terrain, root: THREE.Group): Meadow {
+  const k = [0, 0, 0, 0], high = t.land === 'high', tone = new THREE.Color(0.84, 0.92, 0.7); return new Meadow(t, root, (x, z, c) => { const h = t.height(x, z), slope = Math.hypot(t.height(x + 3, z) - h, t.height(x, z + 3) - h) / 3; groundColor(t, x, z, slope, c); groundKind(t, x, z, slope, k); if (c.g > c.r) c.multiply(tone); return k[0]! * (high ? 0.75 : 1) + k[1]! * (high ? 0.1 : 0.22); });
 }
 
 export class Water {

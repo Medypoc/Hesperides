@@ -1,6 +1,7 @@
 /** Поверхности: рисунок кирпича, досок, земли и дороги. Картинки считает сама игра при запуске, отдельных файлов нет:
  *  страница, открытая с диска двойным щелчком, файлы картинок загрузить не может. */
 import * as THREE from 'three';
+import { LEAF_GLSL, LEAVES } from './sprigs';
 
 /** Слои общей картинки. Нулевой слой это облачный узор: из него берём пятна на земле и облака. */
 export const S = { none: 0, grass: 1, soil: 2, gravel: 3, sand: 4, rock: 5, brick: 6, siding: 7, plaster: 8, tiles: 9, stone: 10, cobble: 11, wood: 12, woodh: 13, paint: 14, plate: 15, iron: 16, brass: 17, rubber: 18, cloth: 19, leaves: 20, bark: 21, ribs: 22, glass: 23 } as const;
@@ -13,6 +14,8 @@ const GLOSS = SPAN.map((_, i) => ({ [S.paint]: 0.55, [S.plate]: 0.4, [S.iron]: 0
 const RUSTY = SPAN.map((_, i) => ({ [S.paint]: 1, [S.plate]: 1, [S.iron]: 0.8 } as Record<number, number>)[i] ?? 0);
 /** Полная потёртость: дробная часть номера слоя в вершине. */
 export const WEAR = 0.45;
+/** Номер вместо слоя у веточек с прозрачным фоном: их картинка в sprigs.ts. */
+export const LEAF = 40;
 
 /** Повторяемый случайный узор и его сумма по нескольким частотам. */
 const hash = (i: number, j: number, k: number) => { let h = (i * 374761393 + j * 668265263 + k * 974634777) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -136,12 +139,26 @@ const wire = (s: Shader, vert: string, vmain: string, frag: string, color: strin
 };
 /** Крона между камерой и машиной редеет точками, чтобы лес не прятал игрока. eye и car двигает View. */
 export const CANOPY = { eye: { value: new THREE.Vector3() }, car: { value: new THREE.Vector3() } };
+/** Листья чуть качает ветер, чем дальше от земли, тем сильнее. */
+const SWAY = `
+attribute vec2 leaf; varying vec2 vLeaf; uniform float wind;
+void sway(inout vec3 p) { vLeaf = leaf; if (leaf.x <= 0.) return; float at = wind * 1.5 + p.x * .8 + p.z * .7;
+#ifdef USE_INSTANCING
+  at += instanceMatrix[3].x * .13 + instanceMatrix[3].z * .11;
+#endif
+  p += vec3(sin(at), sin(at * 1.7) * .4, cos(at * .83)) * min(.09, .02 + p.y * .012); }`;
+/** Тень от листвы тоже с просветами. */
+function lace(): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, LEAVES);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${SWAY}`).replace('#include <project_vertex>', 'sway(transformed);\n#include <project_vertex>');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; uniform sampler2D sprigs;').replace('void main() {', 'void main() {\nif (vLeaf.x > 0. && texture2D(sprigs, vLeaf).a < .4) discard;'); }; return m;
+}
 /** Модели: слой лежит в вершинах (`mat`), картинка ложится по грани в метрах модели. grime темнит у земли, crown это деревья. */
 function clad(o: { side?: THREE.Side; grime?: boolean; crown?: boolean; color?: number } = {}): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.side ?? THREE.FrontSide, color: o.color ?? 0xffffff });
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.side ?? THREE.FrontSide, alphaToCoverage: !!o.crown, color: o.color ?? 0xffffff });
   m.onBeforeCompile = (s) => {
     wire(s, 'attribute float mat; flat varying float vMat; varying vec3 vAt, vUp;', 'vMat = mat; vAt = position; vUp = normal;', 'flat varying float vMat; varying vec3 vAt, vUp;', `
-int lay = int(vMat + .02); vec3 face = abs(normalize(cross(dFdx(vAt), dFdy(vAt)))); bool wide = face.x > face.z * 1.03 + .02; vec2 suv = face.y > max(face.x, face.z) * 1.02 + .01 ? (wide ? vec2(vAt.z, vUp.x < 0. ? vAt.x : -vAt.x) : vec2(vAt.x, vUp.z < 0. ? vAt.z : -vAt.z)) / vec2(1., max(.6, face.y)) : vec2(wide ? vAt.z : vAt.x, vAt.y);
+${o.crown ? `bool leafy = vMat > ${LEAF - 1}.; int lay = leafy ? 0 : int(vMat + .02);` : 'int lay = int(vMat + .02);'} vec3 face = abs(normalize(cross(dFdx(vAt), dFdy(vAt)))); bool wide = face.x > face.z * 1.03 + .02; vec2 suv = face.y > max(face.x, face.z) * 1.02 + .01 ? (wide ? vec2(vAt.z, vUp.x < 0. ? vAt.x : -vAt.x) : vec2(vAt.x, vUp.z < 0. ? vAt.z : -vAt.z)) / vec2(1., max(.6, face.y)) : vec2(wide ? vAt.z : vAt.x, vAt.y);
 suv /= SPAN[lay]; vec4 skin = lay > 0 && detail > 0. ? textureGrad(surf, vec3(suv, float(lay)), dFdx(suv), dFdy(suv)) : vec4(.5); float gloss = GLOSS[lay] * detail;
 if (lay > 0 && detail > 0.) { diffuseColor.rgb *= mix(1., skin.r * 2., .85) * (RUSTY[lay] > 0. ? vec3(1.) : warmth(skin.g));
   /* Крупные пятна из нулевого слоя прячут повтор картинки на больших бортах. */ if (RUSTY[lay] > 0.) { vec2 broad = suv * .31; float t = .66 - (vMat - float(lay)) * .34 + (.5 - textureGrad(surf, vec3(broad, 0.), dFdx(broad), dFdy(broad)).r) * .55, red = smoothstep(t, t + .07, skin.g) * RUSTY[lay]; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.14, .056, .026) * (.4 + skin.r * 1.3), red * .85); gloss *= 1. - red; } }
@@ -157,15 +174,17 @@ if (gloss > 0.) { vec3 eyeward = normalize(vViewPosition), back = reflect(-eyewa
 #include <opaque_fragment>`);
     if (!o.crown) return;
     Object.assign(s.uniforms, CANOPY);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 spot = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nspot = instanceMatrix * spot;\n#endif\nvSpot = (modelMatrix * spot).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;\nuniform vec3 eye;\nuniform vec3 car;').replace('void main() {', 'void main() {\nvec3 ray = car - eye; float along = clamp(dot(vSpot - eye, ray) / dot(ray, ray), 0.0, 0.94), off = distance(vSpot, eye + ray * along);\nif (off < 4.2 && off < 1.4 + 2.8 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711, 0.00584))))) discard;')
-      // Край кроны рваный: на гранях, повёрнутых ребром, просветы между листьями видны насквозь.
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nif (lay == ${S.leaves} && detail > 0. && skin.r < .56 - abs(dot(normalize(vViewPosition), nonPerturbedNormal)) * .9) discard;`);
+    Object.assign(s.uniforms, LEAVES); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${SWAY}`).replace('#include <project_vertex>', 'sway(transformed);\n#include <project_vertex>\nvec4 spot = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nspot = instanceMatrix * spot;\n#endif\nvSpot = (modelMatrix * spot).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; varying vec2 vLeaf;\nuniform vec3 eye;\nuniform vec3 car;\n${LEAF_GLSL}`).replace('void main() {', 'void main() {\nvec3 ray = car - eye; float along = clamp(dot(vSpot - eye, ray) / dot(ray, ray), 0.0, 0.94), off = distance(vSpot, eye + ray * along);\nif (off < 4.2 && off < 1.4 + 2.8 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711, 0.00584))))) discard;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vMat > 39.) { vec4 s = sprig(vLeaf, diffuseColor.rgb); if (s.a < .3) discard; diffuseColor = vec4(s.rgb, clamp((s.a - .5) / max(fwidth(s.a), 1e-3) + .5, 0., 1.)); }')
+      // Лист светится одинаково с обеих сторон: нормаль у него от всей кроны.
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (leafy) normal = normalize(vNormal);');
   };
   m.customProgramCacheKey = () => `clad${o.grime ? 'g' : ''}${o.crown ? 'c' : ''}`; return m;
 }
 /** cladding постройки, cliffs обрывы, hull машины и вещи, crown деревья, char сгоревшие машины. */
-export const cladding = clad({ grime: true }), cliffs = clad({ grime: true, side: THREE.DoubleSide }), hull = clad(), crown = clad({ grime: true, crown: true }), char = clad({ color: 0x6b645d });
+export const cladding = clad({ grime: true }), cliffs = clad({ grime: true, side: THREE.DoubleSide }), hull = clad(), crown = clad({ grime: true, crown: true, side: THREE.DoubleSide }), char = clad({ color: 0x6b645d });
+crown.userData.depth = lace();
 /** Земля: четыре доли (трава, почва, песок, скала), остаток гравий. Вторая, крупная выборка прячет повтор картинки. */
 export const ground = new THREE.MeshLambertMaterial({ vertexColors: true });
 ground.onBeforeCompile = (s) => wire(s, 'attribute vec4 kind; varying vec4 vKind; varying vec3 vAt;', 'vKind = kind; vAt = position;', 'varying vec4 vKind; varying vec3 vAt;', `
