@@ -150,10 +150,10 @@ describe('1.5.6: стопки и редкие находки', () => {
     const s = newGame(1); s.trunk = Array.from({ length: 5 }, (_, i) => ({ uid: i + 1, id: 'part' as ItemId, x: i, y: 0, rot: 0 })); s.trunk.push({ uid: 9, id: 'part', x: 0, y: 1, rot: 0, quest: 'flour' }); s.quests.flour = { stage: 0, n: 0 }; s.stash = Array.from({ length: 8 }, (_, i) => ({ uid: i + 20, id: 'part' as ItemId, x: i, y: 0, rot: 0 }));
     const l = loadGame(JSON.parse(JSON.stringify(s)))!; expect(sizes(l)).toEqual([5, 1]); expect(l.stash.map(qty)).toEqual([5, 3]); expect(stock(l, 'part')).toBe(13); expect(loadGame(JSON.parse(JSON.stringify(l)))!.stash.map(qty)).toEqual([5, 3]);
   });
-  it('инструменты с противника падают примерно в четверти случаев, запчасти в десятой части', () => {
+  it('инструменты с противника падают примерно в десятой части случаев, запчасти в четверти', () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const p = g.player.pos, got: Record<string, number> = {}; let all = 0;
     for (let i = 0; i < 1500; i++) { const n = g.spawnNpc('jackal', 'bandits', p.x + 40, p.z, 0, 'fight', 1); g.wound(n.v, 9999, 'rear', { x: 0, y: 0, z: -1 }, 1, g.player, n.v.pos); const t = g.things.at(-1)!; for (const k of t.items!) { got[k.id] = (got[k.id] ?? 0) + qty(k); if (ITEMS[k.id].kind === 'good') all += qty(k); } g.removeThing(t); g.npcs = g.npcs.filter((x) => x !== n); }
-    expect(got.tools! / 1500).toBeGreaterThan(0.2); expect(got.tools! / 1500).toBeLessThan(0.31); expect(got.tools! / got.part!).toBeGreaterThan(1.8); expect(all / 1500).toBeLessThan(0.7);
+    expect(got.tools! / 1500).toBeGreaterThan(0.07); expect(got.tools! / 1500).toBeLessThan(0.13); expect(got.part! / got.tools!).toBeGreaterThan(1.8); expect(got.part! / got.tools!).toBeLessThan(3.6); expect(all / 1500).toBeLessThan(0.55);
   });
 });
 describe('0.10: детали и багажник', () => {
