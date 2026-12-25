@@ -12,7 +12,7 @@ import { buildProps } from './props';
 import { Folk } from './folk';
 import { Fx } from './fx';
 import { VehicleView, lookOf, type Look } from './vehicles';
-import { Builder, CANOPY } from './build';
+import { Builder } from './build';
 import { GiantView } from './giants';
 import type { FactionId } from '../sim/data';
 import { claim, debris, outpost } from './henley';
@@ -23,7 +23,7 @@ import { Outline } from './outline';
 import { Eyes, frame, type Scatter } from './scatter';
 import type { Quality } from './quality';
 import { Sky } from './sky';
-import { SKIN } from './surface';
+import { SKIN, CANOPY, char } from './surface';
 
 const SKY: [number, number, number, number, number][] = [
   // время, небо, солнце, сила солнца, рассеянный свет
@@ -126,7 +126,7 @@ export class View {
     const g = new THREE.Group();
     if (t.kind === 'stalled' || t.kind === 'wreck' || t.kind === 'wreckSmoke') {
       const kind = t.vehicle ?? (t.kind === 'stalled' ? 'light' : 'patrol'), w = new VehicleView(null, { ...lookOf(t.build ?? newVehicle(kind), 'company', t.kind === 'stalled' ? ['#5b8a94', '#c9a15c'] : []), guns: [] });
-      w.root.position.y = 0.95; if (t.kind !== 'stalled') { w.root.rotation.z = 0.14; w.root.position.y = 0.7; w.root.traverse((o) => { if (o instanceof THREE.Mesh) o.material = burnt; }); }
+      w.root.position.y = 0.95; if (t.kind !== 'stalled') { w.root.rotation.z = 0.14; w.root.position.y = 0.7; w.root.traverse((o) => { if (o instanceof THREE.Mesh) o.material = char; }); }
       g.add(w.root);
     } else if (t.kind === 'checkpoint') g.add(new Builder().box(0.5, 1.5, 0.5, -6, 0.7, 0, C.company).box(11, 0.28, 0.28, 0, 1.35, 0, C.bone).box(1.6, 0.3, 0.3, -3, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 0, 1.35, 0, 0xb3402a).box(1.6, 0.3, 0.3, 3, 1.35, 0, 0xb3402a).box(3, 2.6, 3, -9, 1.2, 1, C.company).box(3.6, 0.3, 3.6, -9, 2.6, 1, C.companyDark).cyl(0.08, 0.08, 6, -7, 3, -1, C.wood, 5).box(0.06, 1.1, 1.8, -7, 5.4, -0.1, C.bone).box(0.08, 0.35, 1.8, -7, 5.4, -0.1, C.company).mesh());
     else if (t.kind === 'bar') { const b = new Builder().box(0.7, 1.7, 0.7, -5.2, 0.8, 0, C.company).box(0.7, 1.7, 0.7, 5.2, 0.8, 0, C.company).box(10.6, 0.3, 0.3, 0, 1.45, 0, C.bone).box(10.6, 0.22, 0.22, 0, 0.75, 0, C.iron); for (let i = -2; i <= 2; i++) b.box(1, 0.33, 0.33, i * 2, 1.45, 0, 0xb3402a); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) b.box(0.34, 2.6, 0.34, s * (6.4 + i * 1.9), 1 + i * i * 0.05, 0, C.wood).box(2, 0.3, 0.16, s * (7.3 + i * 1.9), 0.9 + i * i * 0.06, 0, 0x6a4a36, 0, 0, s * i * 0.05).box(2, 0.3, 0.16, s * (7.3 + i * 1.9), 1.7 + i * i * 0.06, 0, 0x8a5a42, 0, 0, s * i * 0.05); g.add(b.box(3.4, 1.3, 0.12, 0, 2.7, -0.1, C.bone).box(3.6, 0.16, 0.16, 0, 3.4, -0.1, C.companyDark).box(0.14, 2, 0.14, -1.5, 2, 0, C.wood).box(0.14, 2, 0.14, 1.5, 2, 0, C.wood).box(2.5, 0.3, 0.16, 0, 2.7, -0.13, 0xb3402a).box(2.6, 2.6, 2.6, -8, 1.2, -1, C.company).box(3.2, 0.3, 3.2, -8, 2.6, -1, C.companyDark).mesh()); }
@@ -226,4 +226,4 @@ export class View {
   }
   compile() { void active(this.g.state); this.renderer.compile(this.scene, this.cam); }
 }
-const c1 = new THREE.Color(), c2 = new THREE.Color(), burnt = new THREE.MeshLambertMaterial({ color: 0x3b3734, flatShading: true }), slickMat = new THREE.MeshBasicMaterial({ color: 0x15120f, transparent: true, opacity: 0.78, depthWrite: false }), cordMat = new THREE.MeshLambertMaterial({ color: 0x9a7d4c });
+const c1 = new THREE.Color(), c2 = new THREE.Color(), slickMat = new THREE.MeshBasicMaterial({ color: 0x15120f, transparent: true, opacity: 0.78, depthWrite: false }), cordMat = new THREE.MeshLambertMaterial({ color: 0x9a7d4c });

@@ -1,8 +1,8 @@
 /** Предметы мира. Каждый вид рисуется россыпью: рядом подробно, вдали проще или никак. */
 import * as THREE from 'three';
-import { Builder, flat, leafy } from './build';
-import { S, cladding } from './surface';
-import { guess, houseSkin } from './skins';
+import { Builder } from './build';
+import { S, cladding, crown, hull } from './surface';
+import { cactus, cloth, flora, gear, guess, houseSkin, straw } from './skins';
 import { DESERT, DESERT_FAR } from './desert';
 import { HOUSES } from './houses';
 import { CHURCH, facade } from './facades';
@@ -17,7 +17,7 @@ import { Scatter, type Style } from './scatter';
 const make: Partial<Record<PropKind, () => Builder>> = {
   ...WOODS, ...DESERT, ...HOUSES, ...WRECKS, ...HENLEY,
   pine: () => new Builder().cyl(0.22, 0.34, 2, 0, 1, 0, 0x5d4636, 5).cone(1.9, 3, 0, 3, 0, 0x2f5a50, 6).cone(1.4, 2.6, 0.1, 4.9, 0, 0x376658, 6, 0, 0.5).cone(0.8, 2, 0, 6.6, 0, 0x437565, 6),
-  tree: () => new Builder().cyl(0.2, 0.36, 2.6, 0, 1.3, 0, 0x65503c, 5).ball(1.9, 0, 3.8, 0, 0x8d8a3c, 1, 0.8, 1).ball(1.3, 1, 4.6, 0.5, 0xa39a45, 1, 0.8, 1).ball(1.1, -0.9, 4.4, -0.5, 0x7b7c38),
+  tree: () => new Builder().cyl(0.2, 0.36, 2.6, 0, 1.3, 0, 0x65503c, 5).ball(1.9, 0, 3.8, 0, 0x8d8a3c, 1, 0.8, 1, 1).ball(1.3, 1, 4.6, 0.5, 0xa39a45, 1, 0.8, 1, 1).ball(1.1, -0.9, 4.4, -0.5, 0x7b7c38, 1, 1, 1, 1),
   bush: () => new Builder().ball(0.7, 0, 0.35, 0, 0x6f7a45, 1.2, 0.7, 1).ball(0.45, 0.6, 0.3, 0.3, 0x82874a, 1, 0.8, 1),
   rock: () => new Builder().ball(1.15, 0, 0.5, 0, 0x808681, 1.1, 0.85, 0.9).ball(0.6, 0.9, 0.2, 0.5, 0x6e7572),
   house: () => new Builder().box(7.6, 3.6, 6, 0, 1.6, 0, 0xbdb39c).box(8.4, 0.3, 4.2, 0, 4.2, 1.7, 0x5c4a48, 0.62).box(8.4, 0.3, 4.2, 0, 4.2, -1.7, 0x67524e, -0.62).box(7.4, 1.7, 2.6, 0, 3.9, 0, 0xa89d86).cyl(0.35, 0.4, 2.4, 2.4, 5.4, -0.8, 0x7c4b3a, 6).box(1.2, 2.1, 0.12, -1.4, 0.95, 3.02, 0x3f5a5c).box(1.3, 1, 0.12, 1.6, 1.8, 3.02, 0xe0c071),
@@ -93,16 +93,21 @@ const FAR: Partial<Record<PropKind, () => Builder>> = {
   tree: () => new Builder().cyl(0.24, 0.3, 2.6, 0, 1.3, 0, 0x65503c, 3).cone(1.9, 2, 0, 5, 0, 0x99924a, 5).cone(1.9, 1.6, 0, 3.3, 0, 0x86833c, 5, Math.PI),
   rock: () => new Builder().cone(1.5, 1.7, 0, 0.6, 0, 0x7a807b, 5),
 };
-/** Постройки и вещи с поверхностью: кирпич, доска, камень, черепица. Остальное остаётся простой заливкой. */
+/** Постройки: кирпич, доска, камень, черепица. */
 const CLAD = new Set<PropKind>(['house', 'shed', 'warehouse', 'barn', 'lighthouse', 'pier', 'fence', 'tower', 'church', 'saloon', 'fountain', 'stall', 'crates', 'ruin', 'mill', 'chapel', 'minehead', 'station', 'cabin', 'bridge', 'shell', 'lair', 'palisade', 'lookout', 'portal', 'clocktower', 'cargo', 'barrack', 'rampart', 'bastion', 'smelter', 'bench', 'trough', 'sentry', 'husk', 'halfhouse', 'crushed', 'steeple', 'rubble', 'vault', 'blocks', 'coop', 'billboard', 'cart', 'derrick', 'pumpjack', 'milestone', 'cairn', 'pole']);
-const ROCKY = new Set<PropKind>(['rock', 'crag', 'hoodoo', 'stone', 'cairn', 'spoil']);
+/** Из чего сделаны предметы, которых нет в списке построек. Остальное это машины и железо. */
+const SKINS: [(color: number, slab: boolean, size: THREE.Vector3) => number, PropKind[]][] = [
+  [() => S.rock, ['rock', 'crag', 'hoodoo', 'stone', 'cairn', 'spoil', 'termite', 'slag', 'face']], [flora, ['fir', 'oak', 'pine', 'tree', 'acacia', 'baobab', 'palm', 'bush', 'deadtree', 'stump', 'log', 'goldtree', 'hedge', 'topiary', 'reeds', 'flowers', 'planter', 'crop', 'drybush']],
+  [cactus, ['saguaro', 'pear', 'barrelcactus', 'agave']], [straw, ['hay', 'straw']], [cloth, ['tent', 'circus', 'laundry', 'sandbags', 'scarecrow', 'flag', 'airship']], [() => S.cloth, ['cow', 'hens']],
+];
+const skinOf = (kind: PropKind) => SKINS.find(([, list]) => list.includes(kind))?.[0] ?? (CLAD.has(kind) ? guess : gear);
 export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; homes: Scatter[]; hide: (i: number) => void } {
   const root = new THREE.Group(), kinds = new Map<string, Prop[]>(), out: Scatter[] = [], homes: Scatter[] = [], q = new THREE.Quaternion(), e = new THREE.Euler();
   const place: number[] = [], by = new Map<string, Scatter>(); for (const p of t.props) { if (p.kind === 'person') { place.push(0); continue; } /* Людей рисует Folk. */ const key = p.v === undefined ? p.kind : `${p.kind}:${p.v}`, l = kinds.get(key); place.push(l?.length ?? 0); if (l) l.push(p); else kinds.set(key, [p]); }
   for (const [key, list] of kinds) {
-    const { kind, v } = list[0]!, house = houseOf(kind, v), rocky = ROCKY.has(kind), skinned = !!house || rocky || CLAD.has(kind), dress = (b: Builder) => (rocky ? b.clad(() => S.rock) : skinned ? b.clad(guess) : b);
+    const { kind, v } = list[0]!, house = houseOf(kind, v), dress = (b: Builder) => b.clad(skinOf(kind)).puff(S.leaves);
     const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (house) { style.far = facade(house, true).clad(houseSkin(house)).geo(); style.swap = 30; } else if (FAR[kind]) style.far = dress(FAR[kind]!()).geo();
-    const one = new Scatter(root, (house ? facade(house).clad(houseSkin(house)) : dress(kind === 'church' && v !== undefined ? CHURCH[v]!() : make[kind]!())).geo(), LEAFY.has(kind) ? leafy : skinned ? cladding : flat, list, (i, m, c) => {
+    const one = new Scatter(root, (house ? facade(house).clad(houseSkin(house)) : dress(kind === 'church' && v !== undefined ? CHURCH[v]!() : make[kind]!())).geo(), LEAFY.has(kind) ? crown : SMALL.has(kind) ? hull : cladding, list, (i, m, c) => {
       const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Посевы двух видов, дома чуть отличаются краской.

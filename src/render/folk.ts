@@ -4,7 +4,9 @@ import type { Game } from '../sim/game';
 import { POIS, TOWNS, type PoiId, type TownId } from '../sim/data';
 import { dist2, lerp, wrap } from '../sim/math';
 import type { Prop } from '../sim/terrain';
-import { Builder, flat } from './build';
+import { Builder } from './build';
+import { cloth } from './skins';
+import { hull } from './surface';
 
 const RANGE = 190, HIP = 0.8, ARM = 1.42, BOOT = 0x3a322c, SKIN = 0xd3a07c;
 /** Рад на метр пути: ступня не скользит по земле. */
@@ -37,7 +39,7 @@ export class Folk {
     for (const id of T.towns) this.settle(id);
     for (const w of this.list) w.gone = !!w.poi && g.quests.empty(w.poi);
     for (const k of Object.keys(PARTS) as Part[]) {
-      const n = this.list.length * (k === 'leg' || k === 'arm' ? 2 : 1), im = (this.sets[k] = new THREE.InstancedMesh(PARTS[k]().geo(), flat, Math.max(1, n)));
+      const n = this.list.length * (k === 'leg' || k === 'arm' ? 2 : 1), im = (this.sets[k] = new THREE.InstancedMesh(PARTS[k]().clad(cloth).geo(), hull, Math.max(1, n)));
       im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3).fill(1), 3); im.frustumCulled = false; im.castShadow = k !== 'arm'; im.receiveShadow = true; im.count = 0; this.root.add(im);
     }
   }

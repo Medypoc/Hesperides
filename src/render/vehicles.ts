@@ -1,6 +1,7 @@
 /** Облик машин. Каждое улучшение и каждый ящик груза видно на модели. */
 import * as THREE from 'three';
-import { Builder, flat } from './build';
+import { Builder } from './build';
+import { hull } from './surface';
 import { MADE, madeMesh } from './guns';
 import { C } from './palette';
 import { rig } from './rigs';
@@ -64,7 +65,7 @@ function treads(r: number, w: number): THREE.BufferGeometry[] {
   reels.set(key, list); return list;
 }
 /** У каждой модели свой силуэт: щиток, диск, кожух, стволы по кругу, раструб, рама с ракетами. */
-export function gunMesh(g: GunId) { const m = new THREE.Mesh(madeMesh(g, MADE[g]), flat); m.castShadow = m.receiveShadow = true; return m; }
+export function gunMesh(g: GunId) { const m = new THREE.Mesh(madeMesh(g, MADE[g]), hull); m.castShadow = m.receiveShadow = true; return m; }
 
 /** Кузов из рабочих деталей: котлы, заплаты, хлам. Ни одна сторона не повторяет другую. */
 function body(l: Look): THREE.Mesh {

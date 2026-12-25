@@ -3,7 +3,7 @@ import { ARENAS } from '../sim/arenas';
 import * as THREE from 'three';
 import { LANDS } from '../sim/lands';
 import type { Ledge } from '../sim/ledge';
-import { flat, Builder } from './build';
+import { Builder } from './build';
 import { S, cliffs, ground, paving } from './surface';
 import { CELL, type P2, type Terrain } from '../sim/terrain';
 import { dist2, smooth } from '../sim/math';
@@ -164,12 +164,18 @@ function riverMesh(t: Terrain): THREE.Mesh {
   return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x4f979c, flatShading: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide }));
 }
 
+/** Пучок: семь тонких стеблей, у корня темнее. Нормаль смотрит вверх, поэтому трава светится как земля под ней. */
+function blades(): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], col: number[] = []; for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 0.05 + (i % 3) * 0.08, h = 0.42 + ((i * 5) % 7) * 0.055, w = 0.028, x = Math.sin(a) * r, z = Math.cos(a) * r, c = Math.cos(a), s = Math.sin(a), k = 0.86 + (i % 3) * 0.1; for (const f of [1, -1]) { pos.push(x - c * w * f, -0.05, z + s * w * f, x + c * w * f, -0.05, z - s * w * f, x + s * h * 0.35, h, z + c * h * 0.35); for (const v of [0.6, 0.6, 1.1]) { nor.push(0, 1, 0); col.push(k * v, k * v, k * v); } } }
+  const g = new THREE.BufferGeometry(); for (const [n, v] of [['position', pos], ['normal', nor], ['color', col]] as const) g.setAttribute(n, new THREE.Float32BufferAttribute(v, 3)); return g;
+}
+const grassy = new THREE.MeshLambertMaterial({ vertexColors: true });
 /** Мелкая трава: без неё на ровном поле не чувствуется скорость. */
 function tufts(t: Terrain, root: THREE.Group): Scatter {
-  const rng = new Rng(77), g = new Builder().cone(0.16, 0.7, 0, 0.3, 0, 0xffffff, 3, 0.2).cone(0.13, 0.5, 0.25, 0.2, 0.1, 0xe8e8e8, 3, -0.2, 0, -0.3).geo(), list: { x: number; z: number }[] = [];
+  const rng = new Rng(77), g = blades(), list: { x: number; z: number }[] = [];
   const sea = t.lay.sea, R = t.half - 116; for (let i = 0; i < (sea ? 64000 : 116000); i++) { const x = sea ? rng.range(-1080, 1440) : t.cx + rng.range(-R, R), z = t.cz + rng.range(-R, R), s = t.surface(x, z); if ((s === 'grass' || s === 'mud') && (sea || z > 90 || i % 3 === 0)) list.push({ x, z }); }
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  return new Scatter(root, g, flat, list, (i, m, c) => { const { x, z } = list[i]!, s = rng.range(0.7, 1.7); m.compose(new THREE.Vector3(x, t.height(x, z), z), q.setFromAxisAngle(up, rng.range(0, 6)), new THREE.Vector3(s, s, s)); groundColor(t, x, z, 0, c).multiplyScalar(rng.range(0.72, 1.18)); }, { range: 110, swap: 1e4, shadow: false });
+  return new Scatter(root, g, grassy, list, (i, m, c) => { const { x, z } = list[i]!, s = rng.range(0.7, 1.7); m.compose(new THREE.Vector3(x, t.height(x, z), z), q.setFromAxisAngle(up, rng.range(0, 6)), new THREE.Vector3(s, s, s)); groundColor(t, x, z, 0, c).multiplyScalar(rng.range(0.72, 1.18)); }, { range: 110, swap: 1e4, shadow: false });
 }
 
 export class Water {
