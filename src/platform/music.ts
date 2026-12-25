@@ -59,7 +59,7 @@ export class Music {
 const ramp = (p: AudioParam, to: number, t: number, sec: number) => { const v = p.value; p.cancelScheduledValues(t); p.setValueAtTime(v, t); p.linearRampToValueAtTime(to, t + sec); };
 
 /** Трек лежит в скрипте `music/имя.js`: страница, открытая с диска двойным щелчком, может подключить скрипт, но не прочитать звуковой файл. */
-async function fetchTrack(ctx: AudioContext, name: string): Promise<AudioBuffer> {
+export async function fetchTrack(ctx: AudioContext, name: string): Promise<AudioBuffer> {
   const box = window as unknown as { hesperidaMusic?: Record<string, string> };
   await new Promise<void>((ok, no) => { const s = document.createElement('script'); s.src = `./music/${name}.js`; s.onload = () => { s.remove(); ok(); }; s.onerror = () => { s.remove(); no(new Error(s.src)); }; document.head.append(s); });
   const text = atob(box.hesperidaMusic![name]!), raw = new Uint8Array(text.length); delete box.hesperidaMusic![name]; for (let i = 0; i < raw.length; i++) raw[i] = text.charCodeAt(i);

@@ -105,7 +105,6 @@ export function layTown(T: Terrain, id: TownId, rng: Rng, add: Add) {
     // Промысел подступает к задним дворам.
     for (let ring = 0; ring < 4; ring++) for (let k = 0; k < 12 + ring * 4; k++) { const a = (k / (12 + ring * 4)) * TAU + ring * 0.2, near = Math.cos(a + 0.6) > 0.1; arc(near ? rng.pick(['derrick', 'pumpjack', 'tank', 'derrick', 'pumpjack'] as const) : rng.pick(['shed', 'tent', 'laundry', 'shed'] as const), a, 42 + ring * 16 + rng.range(-2, 2), rng.range(-0.2, 0.2), 1, 2); }
     stalls(5); dress(walks, ['trough', 'barrels', 'lamp', 'bench', 'lamp'], 7); crowd(['barrels', 'cart', 'laundry', 'hay', 'lamp', 'crates', 'fence', 'trough'], 60);
-    for (let n = 0; n < 6; n++) { const a = -0.6 + (n - 2.5) * 0.28; add('pipe', t.x + Math.cos(a) * 58, t.z + Math.sin(a) * 58, -a); }
   } else if (id === 'crown') {
     // Стена по квадрату с проездами там, где проходят дороги, внутри прямые кварталы и плац.
     const W = 78; for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) put('bastion', a * W, b * W, 0, 1, 0);

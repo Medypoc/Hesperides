@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { VehicleState } from '../sim/state';
 import { Builder } from './build';
 import { C } from './palette';
+import { S } from './surface';
 import type { Faction } from '../sim/vehicle';
 import { VehicleView, frameOf, lookOf, shapeOf } from './vehicles';
 
@@ -36,10 +37,10 @@ export class Podium {
     const disc = new Builder().cyl(4.1, 4.3, 0.34, 0, 0.17, 0, C.iron, 28).cyl(3.85, 3.85, 0.06, 0, 0.36, 0, 0x4b5150, 28);
     for (let i = 0; i < 28; i++) disc.cyl(0.07, 0.07, 0.08, Math.sin(i * 0.2244) * 3.98, 0.37, Math.cos(i * 0.2244) * 3.98, C.brass, 6);
     for (const x of [-1.3, 1.3]) disc.box(0.36, 0.05, 6.6, x, 0.41, 0, 0x363a39);
-    this.table.add(disc.mesh());
+    this.table.add(disc.clad((c) => (c === C.brass ? S.brass : S.iron)).mesh());
     // Пол мастерской: доски, пятна масла, бочки и колёса по углам.
     const room = new Builder().box(40, 0.1, 40, 0, -0.05, 0, 0x3a3127); for (let i = -9; i <= 9; i++) room.box(1.3, 0.05, 30, i * 1.42, 0.02, 0, i % 3 ? 0x3d3830 : 0x35312a);
-    const back = room.weather(0, 5, 0.22).mesh(); back.traverse((o) => { o.castShadow = false; o.receiveShadow = true; });
+    const back = room.clad(() => S.wood).weather(0, 5, 0.22).mesh(); back.traverse((o) => { o.castShadow = false; o.receiveShadow = true; });
     const corner = (x: number, z: number, b: Builder) => { const mesh = b.weather(0, 5, 0.22).mesh(); this.corners.push({ mesh, x, z }); this.room.add(mesh); };
     for (const [x, z, c] of [[4.6, -4.6, C.rust], [-4.7, 4.4, 0x5c6b4a], [4.9, 4.7, C.company]] as const) corner(x, z, new Builder().cyl(0.55, 0.55, 1.1, x, 0.55, z, c, 10).cyl(0.4, 0.4, 0.08, x, 1.12, z, C.iron, 10));
     const pile = new Builder(); for (let i = 0; i < 3; i++) pile.cyl(0.62, 0.62, 0.34, -4.7, 0.2 + i * 0.35, -4.5, C.tyre, 12); corner(-4.7, -4.5, pile);

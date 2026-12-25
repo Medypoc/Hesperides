@@ -20,9 +20,10 @@ describe('музыка', () => {
   it('место в треке после повтора считается от начала повтора, а не от начала трека', () => {
     expect(placeIn(0, 50, [18, 109])).toBe(50); expect(placeIn(0, 110, [18, 109])).toBe(19); expect(placeIn(100, 9 + 91 * 3 + 5, [18, 109])).toBeCloseTo(23);
   });
-  it('у каждой темы есть файл, он легче 3 МБ, и в нём сжатый звук', () => {
-    for (const set of Object.values(MUSIC.lands)) for (const name of Object.values(set)) {
-      const T = MUSIC.tracks[name]!; expect(T.loop[1]! - T.loop[0]!, name).toBeGreaterThan(30); const f = `public/music/${name}.js`; expect(existsSync(f), f).toBe(true);
+  it('у каждой темы и у дождя есть файл, он легче 3 МБ, и в нём сжатый звук', () => {
+    for (const set of Object.values(MUSIC.lands)) for (const name of Object.values(set)) expect(MUSIC.tracks[name], name).toBeTruthy();
+    for (const [name, T] of Object.entries(MUSIC.tracks)) {
+      expect(T.loop[1]! - T.loop[0]!, name).toBeGreaterThan(20); const f = `public/music/${name}.js`; expect(existsSync(f), f).toBe(true);
       const s = readFileSync(f, 'utf8'); expect(s.length).toBeLessThan(3e6); expect(s.startsWith(`(window.hesperidaMusic??={})["${name}"]="`)).toBe(true); expect(Buffer.from(s.split('"')[3]!.slice(0, 8), 'base64').toString('latin1').startsWith('OggS')).toBe(true);
     }
   });

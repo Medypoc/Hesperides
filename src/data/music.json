@@ -1,7 +1,8 @@
 {
   "tracks": {
     "coast-drive": { "loop": [0, 120], "gain": 1 },
-    "coast-fight": { "loop": [18.265, 109.075], "gain": 0.8 }
+    "coast-fight": { "loop": [18.265, 109.075], "gain": 0.8 },
+    "rain": { "loop": [1.5, 30], "gain": 0.8 }
   },
   "lands": { "home": { "drive": "coast-drive", "fight": "coast-fight" } },
   "volume": { "off": 0, "low": 0.3, "mid": 0.6, "high": 1 },

@@ -34,6 +34,10 @@ describe('облик мира', () => {
     for (const w of ways) if (!w.walk) for (const p of w.pts) for (const h of homes) expect(inside(h, p.x, p.z), `${h.kind}:${h.v} на улице`).toBe(false);
     console.log(id, 'домов', homes.length, 'улиц', ways.filter((w) => !w.walk).length);
   });
+  it.each(keys(TOWNS))('на дорогах города ничего не лежит: %s', (id) => {
+    const t = LAND[landAt(TOWNS[id].x, TOWNS[id].z)];
+    for (const p of t.props) if (dist2(p, TOWNS[id]) < 125) for (const u of p.kind === 'pipe' ? [-7, -3.5, 0, 3.5, 7] : [0]) { const x = p.x + Math.cos(p.rot) * u, z = p.z - Math.sin(p.rot) * u, r = t.nearestRoad(x, z); if (r) expect(r.d, `${p.kind} на дороге`).toBeGreaterThan(r.road.width / 2 + 1); }
+  });
   it('в стене форта есть проезд для каждой дороги', () => {
     const t = LAND.home, wall = t.props.filter((p) => p.kind === 'rampart'); expect(wall.length).toBeGreaterThan(24);
     for (const r of t.roads) for (const p of r.pts) for (const w of wall) if (dist2(p, w) < 30) { const dx = p.x - w.x, dz = p.z - w.z, a = Math.abs(dx * Math.cos(w.rot) - dz * Math.sin(w.rot)), b = Math.abs(dx * Math.sin(w.rot) + dz * Math.cos(w.rot)); expect(a > 6.1 + r.width / 2 - 1 || b > 1.2 + r.width / 2 - 1, `${Math.round(p.x)},${Math.round(p.z)}`).toBe(true); }

@@ -1,8 +1,7 @@
-/** Звук синтезируется на месте: двигатель, выстрелы, удары, дождь. Файлами приходит только музыка (`music.ts`). */
+/** Звук синтезируется на месте: двигатель, выстрелы, удары. Файлами приходят музыка и дождь (`music.ts`). */
 import { famOf } from '../sim/data';
 import type { Game, Out } from '../sim/game';
-import { Music, type Loud } from './music';
-import { makeRain } from './rain';
+import { MUSIC, Music, fetchTrack, type Loud } from './music';
 import { clamp, dist2, type V3 } from '../sim/math';
 export class Sound {
   muted = false; private ctx: AudioContext | null = null; private out!: GainNode; private eng!: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode }; private rain!: GainNode; private noise!: AudioBuffer; private lastShot = 0; music: Music | null = null; private loud: Loud = 'mid';
@@ -17,8 +16,10 @@ export class Sound {
       this.rain = c.createGain(); this.rain.gain.value = 0; this.rain.connect(this.out); this.pour(); this.music = new Music(c, this.out); this.tune();
     } catch { this.ctx = null; }
   }
-  /** Дождь собираем на заставке: на это уходит пятая доля секунды, в дороге она была бы заметна. */
-  private pour() { const c = this.ctx!, [l, r] = makeRain(c.sampleRate), b = c.createBuffer(2, l.length, c.sampleRate); b.getChannelData(0).set(l); b.getChannelData(1).set(r); const n = c.createBufferSource(); n.buffer = b; n.loop = true; n.connect(this.rain); n.start(); }
+  /** Запись дождя грузится на заставке и крутится всё время, громкость ей даёт погода. */
+  private pour() {
+    const c = this.ctx!, T = MUSIC.tracks['rain']!; void fetchTrack(c, 'rain').then((b) => { const n = c.createBufferSource(); n.buffer = b; n.loop = true; n.loopStart = T.loop[0]!; n.loopEnd = T.loop[1]!; n.connect(this.rain); n.start(); }).catch((e) => console.warn('Дождь не загрузился', e));
+  }
   /** Громкость музыки: спросить или поменять. */
   tune(l?: Loud) { if (l) this.loud = l; if (this.music) this.music.loud = this.loud; return this.loud; }
   /** Вкладку спрятали: игра стоит, и звук тоже. */
@@ -27,7 +28,7 @@ export class Sound {
   hush(on: boolean) { if (this.ctx) this.out.gain.setTargetAtTime(on || this.muted ? 0 : 0.5, this.ctx.currentTime + (on ? 0.7 : 0), on ? 0.3 : 0.6); }
   toggle() { this.muted = !this.muted; if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.05); return this.muted; }
   step(g: Game, throttle: number) {
-    if (!this.ctx) return; this.rain.gain.setTargetAtTime(g.mode === 'drive' ? g.weather.rain * 0.62 : 0, this.ctx.currentTime, 0.4); const t = this.ctx.currentTime, v = g.player, k = clamp(Math.abs(v.speed) / (v.spec.vmax / 3.6), 0, 1), on = g.mode === 'drive' && v.state.fuel > 0, gear = (k * 3.2) % 1, big = v.state.kind === 'medium' ? 0.68 : 1;
+    if (!this.ctx) return; this.rain.gain.setTargetAtTime(g.mode === 'drive' ? g.weather.rain * MUSIC.tracks['rain']!.gain : 0, this.ctx.currentTime, 0.4); const t = this.ctx.currentTime, v = g.player, k = clamp(Math.abs(v.speed) / (v.spec.vmax / 3.6), 0, 1), on = g.mode === 'drive' && v.state.fuel > 0, gear = (k * 3.2) % 1, big = v.state.kind === 'medium' ? 0.68 : 1;
     const hz = (34 + k * 34 + gear * 26 + Math.abs(throttle) * 9) * big; this.eng.a.frequency.setTargetAtTime(hz, t, 0.06); this.eng.b.frequency.setTargetAtTime(hz * 0.5, t, 0.06); this.eng.f.frequency.setTargetAtTime(220 + k * 480 + Math.abs(throttle) * 260, t, 0.08); this.eng.g.gain.setTargetAtTime(on ? 0.1 + Math.abs(throttle) * 0.07 : 0, t, 0.1);
   }
   private hiss(vol: number, len: number, freq: number, type: BiquadFilterType = 'lowpass', to = freq * 0.3) {

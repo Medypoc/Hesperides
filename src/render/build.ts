@@ -1,16 +1,10 @@
 /** Сборка низкополигональных моделей: простые тела с заливкой сливаются в одну сетку. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { gear } from './skins';
+import { WEAR, hull } from './surface';
 
 export const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-/** Крона между камерой и машиной редеет точками, чтобы лес не прятал игрока. eye и car двигает View. */
-export const CANOPY = { eye: { value: new THREE.Vector3() }, car: { value: new THREE.Vector3() } };
-export const leafy = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-leafy.onBeforeCompile = (s) => {
-  Object.assign(s.uniforms, CANOPY);
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 spot = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nspot = instanceMatrix * spot;\n#endif\nvSpot = (modelMatrix * spot).xyz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;\nuniform vec3 eye;\nuniform vec3 car;').replace('void main() {', 'void main() {\nvec3 ray = car - eye; float along = clamp(dot(vSpot - eye, ray) / dot(ray, ray), 0.0, 0.94), off = distance(vSpot, eye + ray * along);\nif (off < 4.2 && off < 1.4 + 2.8 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711, 0.00584))))) discard;');
-};
 const col = new THREE.Color();
 
 export class Builder {
@@ -29,10 +23,13 @@ export class Builder {
     geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
     this.parts.push(geo); this.hues.push({ color, slab: (Math.abs(rx) > 0.1 && Math.abs(rx) < 1.2) || (Math.abs(rz) > 0.1 && Math.abs(rz) < 1.2) }); return this;
   }
-  /** Раздаёт деталям поверхности: по цвету детали решаем, из чего она сделана. Слои в surface.ts. */
+  private clothed = false;
+  /** Раздаёт деталям поверхности: по цвету детали решаем, из чего она сделана. Слои в surface.ts. Без вызова детали считаются частями машины (`gear`). */
   clad(of: (color: number, slab: boolean, size: THREE.Vector3) => number): this {
-    const size = new THREE.Vector3(); this.parts.forEach((g, i) => { g.computeBoundingBox(); g.boundingBox!.getSize(size); const h = this.hues[i]!, a = new Float32Array(g.getAttribute('position').count).fill(of(h.color, h.slab, size)); g.setAttribute('mat', new THREE.BufferAttribute(a, 1)); }); return this;
+    this.clothed = true; const size = new THREE.Vector3(); this.parts.forEach((g, i) => { g.computeBoundingBox(); g.boundingBox!.getSize(size); const h = this.hues[i]!, a = new Float32Array(g.getAttribute('position').count).fill(of(h.color, h.slab, size) + WEAR * 0.45); g.setAttribute('mat', new THREE.BufferAttribute(a, 1)); }); return this;
   }
+  /** Мягкий объём для крон: шапка чуть кривая, и свет огибает её, а не ломается по граням. */
+  puff(of: number): this { const c = new THREE.Vector3(), v = new THREE.Vector3(); for (const g of this.parts) { if (Math.floor(g.getAttribute('mat').getX(0)) !== of) continue; g.computeBoundingBox(); g.boundingBox!.getCenter(c); const p = g.getAttribute('position'), n = g.getAttribute('normal'); for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)); const k = 1 + Math.sin(v.x * 3.1 + v.z * 1.7) * Math.sin(v.y * 2.3 + v.z * 2.9 + v.x) * 0.13; v.sub(c); p.setXYZ(i, c.x + v.x * k, c.y + v.y * k, c.z + v.z * k); v.normalize().multiplyScalar(1.6); n.setXYZ(i, ...v.add(new THREE.Vector3(n.getX(i), n.getY(i), n.getZ(i))).normalize().toArray()); } } return this; }
   box(w: number, h: number, d: number, x: number, y: number, z: number, c: number, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.BoxGeometry(w, h, d), x, y, z, c, rx, ry, rz); }
   cyl(r1: number, r2: number, h: number, x: number, y: number, z: number, c: number, seg = 8, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.CylinderGeometry(r1, r2, h, seg), x, y, z, c, rx, ry, rz); }
   cone(r: number, h: number, x: number, y: number, z: number, c: number, seg = 6, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.ConeGeometry(r, h, seg), x, y, z, c, rx, ry, rz); }
@@ -66,18 +63,19 @@ export class Builder {
   /** Старит краску: снизу налипает грязь, по граням ползут ржавчина и копоть. */
   weather(y0: number, h: number, k: number): this { this.wear = { y0, h, k }; return this; }
   private age(g: THREE.BufferGeometry): THREE.BufferGeometry {
-    const { y0, h, k } = this.wear!, p = g.getAttribute('position').array, n = g.getAttribute('normal').array, c = g.getAttribute('color').array, P: number[] = [], N: number[] = [], K: number[] = [], mud = new THREE.Color(0x6b5236), rust = new THREE.Color(0x74381f), soot = new THREE.Color(0x26221f), grime = new THREE.Color(0x6e5f49);
+    const { y0, h, k } = this.wear!, p = g.getAttribute('position').array, n = g.getAttribute('normal').array, c = g.getAttribute('color').array, s = g.getAttribute('mat').array, worn = Math.min(1, k) * WEAR, P: number[] = [], N: number[] = [], K: number[] = [], M: number[] = [], tint = new THREE.Color(), mud = new THREE.Color(0x6b5236), rust = new THREE.Color(0x74381f), soot = new THREE.Color(0x26221f), grime = new THREE.Color(0x6e5f49);
     // Крупные грани дробим, иначе ржавчина ложится целыми стенами, а не пятнами.
     const cut = (t: number[], i: number, deep: number) => {
-      let far = 0, edge = 0; for (let e = 0; e < 3; e++) { const a = e * 3, b = ((e + 1) % 3) * 3, d = Math.hypot(t[a]! - t[b]!, t[a + 1]! - t[b + 1]!, t[a + 2]! - t[b + 2]!); if (d > far) { far = d; edge = e; } }
-      if (far > 0.62 && deep < 5) { const a = t.slice(edge * 3, edge * 3 + 3), b = t.slice(((edge + 1) % 3) * 3, ((edge + 1) % 3) * 3 + 3), o = t.slice(((edge + 2) % 3) * 3, ((edge + 2) % 3) * 3 + 3), m = a.map((v, j) => (v + b[j]!) / 2); cut([...a, ...m, ...o], i, deep + 1); cut([...m, ...b, ...o], i, deep + 1); return; }
-      const x = (t[0]! + t[3]! + t[6]!) / 3, y = (t[1]! + t[4]! + t[7]!) / 3, z = (t[2]! + t[5]! + t[8]!) / 3, r = (Math.abs(Math.sin(x * 41.3 + y * 17.9 + z * 29.7) * 43758.5) % 1), q = (r * 7.3) % 1, low = Math.max(0, 1 - (y - y0) / (h * 0.7));
-      col.setRGB(c[i]!, c[i + 1]!, c[i + 2]!).lerp(grime, 0.16 * k); if (q < 0.26 * k) col.lerp(rust, 0.3 + r * 0.5); else if (q > 1 - 0.16 * k) col.lerp(soot, 0.35); col.lerp(mud, Math.min(0.85, low * (0.35 + r * 0.7) * k));
-      P.push(...t); for (let j = 0; j < 3; j++) { N.push(n[i]!, n[i + 1]!, n[i + 2]!); K.push(col.r, col.g, col.b); }
+      let far = 0, edge = 0; for (let e = 0; e < 3; e++) { const a = e * 6, b = ((e + 1) % 3) * 6, d = Math.hypot(t[a]! - t[b]!, t[a + 1]! - t[b + 1]!, t[a + 2]! - t[b + 2]!); if (d > far) { far = d; edge = e; } }
+      if (far > 0.62 && deep < 5) { const pick = (e: number) => t.slice((e % 3) * 6, (e % 3) * 6 + 6), a = pick(edge), b = pick(edge + 1), o = pick(edge + 2), m = a.map((v, j) => (v + b[j]!) / 2); cut([...a, ...m, ...o], i, deep + 1); cut([...m, ...b, ...o], i, deep + 1); return; }
+      const x = (t[0]! + t[6]! + t[12]!) / 3, y = (t[1]! + t[7]! + t[13]!) / 3, z = (t[2]! + t[8]! + t[14]!) / 3, r = (Math.abs(Math.sin(x * 41.3 + y * 17.9 + z * 29.7) * 43758.5) % 1), q = (r * 7.3) % 1;
+      // Пятна ржавчины рисует поверхность, а грани только чуть расходятся по тону. Грязь снизу ложится плавно, по вершинам.
+      col.setRGB(c[i]!, c[i + 1]!, c[i + 2]!).lerp(grime, 0.14 * k); if (q < 0.2 * k) col.lerp(rust, 0.04 + r * 0.1); else if (q > 1 - 0.16 * k) col.lerp(soot, 0.1);
+      for (let j = 0; j < 3; j++) { const o = j * 6, low = Math.max(0, 1 - (t[o + 1]! - y0) / (h * 0.7)); tint.copy(col).lerp(mud, Math.min(0.8, low * (0.6 + r * 0.2) * k)); P.push(t[o]!, t[o + 1]!, t[o + 2]!); N.push(t[o + 3]!, t[o + 4]!, t[o + 5]!); K.push(tint.r, tint.g, tint.b); M.push(Math.floor(s[i / 3]!) + worn); }
     };
-    for (let i = 0; i < p.length; i += 9) cut(Array.from(p.slice(i, i + 9)), i, 0);
-    g.dispose(); const out = new THREE.BufferGeometry(); for (const [name, v] of [['position', P], ['normal', N], ['color', K]] as const) out.setAttribute(name, new THREE.Float32BufferAttribute(v, 3)); return out;
+    for (let i = 0; i < p.length; i += 9) cut([0, 3, 6].flatMap((o) => [p[i + o]!, p[i + o + 1]!, p[i + o + 2]!, n[i + o]!, n[i + o + 1]!, n[i + o + 2]!]), i, 0);
+    g.dispose(); const out = new THREE.BufferGeometry(); for (const [name, v] of [['position', P], ['normal', N], ['color', K]] as const) out.setAttribute(name, new THREE.Float32BufferAttribute(v, 3)); out.setAttribute('mat', new THREE.Float32BufferAttribute(M, 1)); return out;
   }
-  geo(): THREE.BufferGeometry { const g = mergeGeometries(this.parts); for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
-  mesh(shadow = true): THREE.Mesh { const m = new THREE.Mesh(this.geo(), flat); m.castShadow = shadow; m.receiveShadow = true; return m; }
+  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); const g = mergeGeometries(this.parts); for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
+  mesh(shadow = true): THREE.Mesh { const m = new THREE.Mesh(this.geo(), hull); m.castShadow = shadow; m.receiveShadow = true; return m; }
 }
