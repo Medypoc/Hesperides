@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CAST, CHARS, GUNNERS, PORTRAITS, POSTS, POIS, QUESTS, RIVALS, type Say } from '../src/sim/data';
+import { CAST, CHARS, GUNNERS, PORTRAITS, POSTS, POIS, QUESTS, RIVALS, moodOf, type Say } from '../src/sim/data';
 import { Game } from '../src/sim/game';
 import { newGame } from '../src/sim/state';
 import { heroic, pick, speaks } from '../src/ui/paint';
@@ -30,6 +30,12 @@ describe('живописные портреты', () => {
     expect(speaks({ look, log: l('', 'amos'), fresh: 0 })).toBe('them'); expect(speaks({ look, log: l('amos', 'you', 'amos'), fresh: 1 })).toBe('them');
     expect(speaks({ look, log: l('amos', 'you', ''), fresh: 1 })).toBe('you'); expect(speaks({ look })).toBe('them'); expect(speaks({ log: l(''), fresh: 0 })).toBe('you');
     expect(heroic({ label: '«Поехали»' })).toBe(true); expect(heroic({ label: 'Дальше' })).toBe(false); expect(heroic({ label: 'Пропустить разговор', kind: 'skip' })).toBe(false);
+  });
+  it('эмоции стоят и у слов в баре, и у ответов героя', () => {
+    const bad: string[] = [], n = { mood: 0, feel: 0 }; const walk = (o: unknown): void => { if (!o || typeof o !== 'object') return; const r = o as Record<string, unknown>; for (const k of ['mood', 'feel'] as const) if (r[k] !== undefined && !Array.isArray(o)) { n[k]++; if (!FEELS.includes(r[k] as string)) bad.push(String(r[k])); } Object.values(o).forEach(walk); };
+    walk(QUESTS); walk(CHARS); expect(bad).toEqual([]); expect(n.mood).toBeGreaterThan(60); expect(n.feel).toBeGreaterThan(30);
+    expect(moodOf(CHARS.marta.hello)).toBe('sly'); expect(moodOf(`«${CHARS.marta.rumor}»`)).toBe('sad'); expect(moodOf('Чужие слова')).toBe('normal');
+    const g = new Game(RAPIER, newGame(1921), 5); g.talk.play({ title: 'Проба', lines: [['pike', 'Раз.'], ['you', 'Два.', '', 'angry'], ['pike', 'Три.']] }, undefined, () => {}); expect(g.dialog!.options[0]!.feel).toBe('angry'); g.answer(0); expect(g.dialog!.mine).toBe('angry'); g.world.free();
   });
   it('лицо в разговоре меняется вместе с репликой', () => {
     const g = new Game(RAPIER, newGame(1921), 5), lines: Say[] = [['amos', 'Раз.', '', 'sad'], ['you', 'Два.'], ['amos', 'Три.'], ['pike', 'Четыре.', '', 'sly']];

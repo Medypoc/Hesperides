@@ -1,6 +1,6 @@
 /** Экраны города, диалоги, навыки, карта и пауза. */
 import type { Dialog, Game } from '../sim/game';
-import { BOSSES, FORTS, POSTS, GUNNERS, RIVALS, type GunnerId, type RivalId, CFG, CHARS, EPILOGUE, FACTIONS, MAKES, POIS, QUESTS, SKILLS, TOWNS, TRAITS, VEHICLES, keys, type CharId, type QuestId, type SkillId, type TownId, type TraitId } from '../sim/data';
+import { BOSSES, FORTS, POSTS, GUNNERS, RIVALS, type GunnerId, type RivalId, CFG, CHARS, EPILOGUE, FACTIONS, MAKES, POIS, QUESTS, SKILLS, TOWNS, TRAITS, VEHICLES, keys, moodOf, type CharId, type Feel, type QuestId, type SkillId, type TownId, type TraitId } from '../sim/data';
 import * as E from '../sim/economy';
 import { active, has, learn, nightAt, repTier, specOf, stock, xpFor, type Contract } from '../sim/state';
 import { used, type Size } from '../sim/trunk';
@@ -8,7 +8,7 @@ import { about as townAbout, echoes, owner } from '../sim/echo';
 import { Drag } from './cells';
 import { Bay, btn, pips } from './bay';
 import { panorama, portrait, postScene } from './art';
-import { heroic, painting, speaks } from './paint';
+import { COVER, heroic, painting, speaks } from './paint';
 import { SKY_NAME } from '../sim/weather';
 import { SIDE, STORY, WAY, esc, type Hud } from './hud';
 import { caps, device, pad, type PadKey } from './keys';
@@ -133,9 +133,9 @@ export class Screens {
 
   private title() {
     const s = this.g.state, played = s.stats.seconds > 5;
-    return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
+    return `<img class="pano art" src="${COVER}" alt="" draggable="false"><div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.30.3.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.31.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   /** Ползунок сдвинули: экран не перерисовываем, иначе он выскользнет из-под мыши. */
   private dial(e: HTMLInputElement) {
@@ -222,14 +222,14 @@ export class Screens {
   private bar(t: TownId) {
     const g = this.g, here = g.quests.present(t); if (!g.bar || !here.includes(g.bar.char)) { const c = here.find((x) => g.quests.due(t, x).length) ?? here.find((x) => g.quests.mark(x)) ?? here[0]!; g.quests.sit(c); }
     const wait = g.quests.waiting(t), pals = g.crew.inBar(t), pal = this.pal && pals.includes(this.pal) ? this.pal : null;
-    const c = pal ? null! : g.bar!.char, C = CHARS[g.bar!.char], F = FACTIONS[C.faction], r = g.state.rep[C.faction];
+    const B = g.bar!, tone = B.tone?.[0] === B.line ? B.tone[1] : moodOf(B.line), c = pal ? null! : B.char, C = CHARS[g.bar!.char], F = FACTIONS[C.faction], r = g.state.rep[C.faction];
     return `<div class="pub"><div class="crowd">${here.map((id) => { const P = CHARS[id], m = g.quests.due(t, id).length ? '?' : g.quests.mark(id), deal = g.quests.deals(t, id).length; return `<button data-act="person:${id}" aria-pressed="${id === c}" style="--f:${FACTIONS[P.faction].color}"><span class="mug">${portrait('none', P.look, id)}</span><span><b>${P.name}</b><small>${FACTIONS[P.faction].short}</small></span>${deal ? '<em class="deal" title="Есть контракт">$</em>' : ''}${m ? `<em>${m}</em>` : ''}</button>`; }).join('')}${pals.map((id) => `<button data-act="gunner:${id}" aria-pressed="${id === pal}" style="--f:#b98d3e"><span class="mug">${portrait('none', GUNNERS[id].look, id)}</span><span><b>${GUNNERS[id].name}</b><small>${g.state.gunner === id ? 'едет с вами' : 'стрелок'}</small></span></button>`).join('')}<p class="small">${here.some((c) => g.quests.deals(t, c).length) ? '«$» есть контракт, ' : 'Новых контрактов сегодня нет. '}«!» можно взять задание, «?» можно сдать или продолжить. Контракты меняются каждый день, больше их дают с уровнем и репутацией.</p>${wait.length ? `<p class="small"><b>Кто ещё придёт</b>${wait.map((w) => `<br>${FACTIONS[w.faction].short}: ${w.rep} репутации или ${w.level}-й уровень`).join('')}</p>` : ''}</div>
-      ${pal ? `${this.mate(pal)}</div>` : `<div class="chatwith"><div class="face">${portrait('none', C.look, g.bar!.char)}</div><div><h2>${C.name}</h2><p class="who">${C.role}. <i class="sw" style="background:${F.color}"></i>${F.short}: ${repTier(r).name.toLowerCase()} (${r})</p><p class="line">${esc(g.bar!.line)}</p><div class="opts">${g.quests.options().map((o, i) => `<button data-act="talk:${i}"${o.disabled ? ' disabled' : ''}><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div></div>`}`;
+      ${pal ? `${this.mate(pal)}</div>` : `<div class="chatwith"><div class="face">${portrait('none', C.look, g.bar!.char, tone)}</div><div><h2>${C.name}</h2><p class="who">${C.role}. <i class="sw" style="background:${F.color}"></i>${F.short}: ${repTier(r).name.toLowerCase()} (${r})</p><p class="line">${esc(g.bar!.line)}</p><div class="opts">${g.quests.options().map((o, i) => `<button data-act="talk:${i}"${o.disabled ? ' disabled' : ''}><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div></div>`}`;
   }
   private dialog() {
     const d = this.g.dialog!; if (d.log) return this.scene(d);
     const me = d.look ? this.me(d) : '';
-    return `<div class="talk paper${me && ` duo ${this.was(d)}`}"><div class="face">${portrait(d.face, d.look, d.who, d.feel)}</div>${me}<div class="say"><h2>${esc(d.title)}</h2><p class="who">${esc(d.speaker)}</p><p>${esc(d.text)}</p><div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}"${heroic(o) ? ' data-me' : ''}${o.disabled ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div>`;
+    return `<div class="talk paper${me && ` duo ${this.was(d)}`}"><div class="face">${portrait(d.face, d.look, d.who, d.feel ?? moodOf(d.text))}</div>${me}<div class="say"><h2>${esc(d.title)}</h2><p class="who">${esc(d.speaker)}</p><p>${esc(d.text)}</p><div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}"${heroic(o) ? ` data-me="${o.feel ?? 'normal'}"` : ''}${o.disabled ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div>`;
   }
   /** Герой: его карточка всегда справа и ниже, у вариантов ответа. Пустая строка, если портрета нет. */
   private me(d: Dialog) { const p = painting('edward', d.mine); return p ? `<div class="face mine">${p}<b>Эдвард</b></div>` : ''; }
@@ -240,7 +240,9 @@ export class Screens {
   }
   /** Светится тот, кто говорит. Игрок навёл курсор или рамку на свой ответ, значит, говорит герой. */
   private light(on: Element | null) {
-    const t = box().querySelector('.talk.duo'), d = this.g.dialog; if (!t || !d) return; const who = on?.closest('[data-me]:not(:disabled)') ? 'you' : speaks(d);
+    const t = box().querySelector('.talk.duo'), d = this.g.dialog; if (!t || !d) return; const mine = on?.closest<HTMLElement>('[data-me]:not(:disabled)'), who = mine ? 'you' : speaks(d);
+    // Лицо героя подходит к ответу, на который смотрит игрок.
+    const pic = t.querySelector('.mine .oil'), now = pic && painting('edward', mine ? mine.dataset.me as Feel : d.mine); if (now && pic.outerHTML !== now) pic.outerHTML = now;
     t.classList.toggle('you', who === 'you'); t.classList.toggle('them', who === 'them'); this.lamp = who;
   }
   /** Когда экран нарисован: рамка сама встаёт на первый ответ, и это ещё не выбор игрока. */ private drawn = 0;
@@ -249,7 +251,7 @@ export class Screens {
     const say = (t: string) => esc(t).replace(/\(([^()]*)\)/g, '<i>($1)</i>'), from = d.fresh ?? 0, me = this.me(d);
     return `${this.g.back === 'town' ? panorama(this.g.town) : ''}<div class="talk paper long${me && ` duo ${this.was(d)}`}">${d.look ? `<div class="face">${portrait('none', d.look, d.who, d.feel)}<b>${esc(d.speaker)}</b></div>` : ''}${me}<div class="say"><h2>${esc(d.title)}</h2>
       <div class="log" aria-live="polite">${d.log!.map((l, i) => `<p class="${l.who === 'you' ? 'me' : l.who ? '' : 'aside'}${i === from ? ' now' : ''}${i < from ? ' past' : ''}">${l.who ? `<b>${esc(l.name)}:</b> ` : ''}${say(l.text)}</p>`).join('')}</div>
-      <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${o.kind ?? ''}"${heroic(o) ? ' data-me' : ''}${o.disabled ? ' disabled' : ''}>${o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div></div></div>`;
+      <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${o.kind ?? ''}"${heroic(o) ? ` data-me="${o.feel ?? 'normal'}"` : ''}${o.disabled ? ' disabled' : ''}>${o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div></div></div>`;
   }
   private defeat() { return `<div class="talk paper"><div class="face">${portrait('smith')}</div><div class="say"><h2>Машина разбита</h2><p class="who">Механик буксира</p><p>«Живой? Тогда распишитесь. Неживые у нас бесплатно».</p><p>${esc(this.defeatText)}</p><div class="opts"><button data-act="close"><span>В город</span></button></div></div></div>`; }
   private skills() {

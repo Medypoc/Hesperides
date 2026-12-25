@@ -190,7 +190,7 @@ export class Quests {
   pick(list: Choice[], then: (c: Choice, text: string) => void): Option[] {
     const s = this.s; return list.filter((c) => holds(s, c.if)).map((c) => {
       const poor = (c.money ?? 0) < 0 && s.money < -c.money! || (c.apples ?? 0) < 0 && s.apples < -c.apples! || !!c.cost && !stock(s, c.cost), shy = !!c.trust && s.rep[c.trust[0]] < c.trust[1], k = c.check, weak = !!k && skilled(s, k) < k.need;
-      return { label: c.label, hint: k ? `${SKILLS[k.skill].name}: нужно ${k.need}, у вас ${skilled(s, k)}. ${c.hint}` : shy ? `${FACTIONS[c.trust![0]].short}: нужна репутация ${c.trust![1]}` : c.hint, disabled: poor || shy || weak, run: () => {
+      return { label: c.label, hint: k ? `${SKILLS[k.skill].name}: нужно ${k.need}, у вас ${skilled(s, k)}. ${c.hint}` : shy ? `${FACTIONS[c.trust![0]].short}: нужна репутация ${c.trust![1]}` : c.hint, feel: c.feel, disabled: poor || shy || weak, run: () => {
         this.reward(c); then(c, c.text);
       } };
     });
@@ -357,7 +357,7 @@ export class Quests {
     const g = this.g, bar = g.bar, s = this.s; if (!bar) return [];
     const c = bar.char, C = CHARS[c], out = this.lines(c, bar); if (bar.offer || this.active().some(([, q, st]) => q.ask && st.who === c)) return out;
     for (const k of this.due(C.town, c)) out.push({ label: title('Контракт', k.title, 'сдать'), hint: `${k.type === 'express' && (k.timeLeft ?? 0) <= 0 ? 'С опозданием, половина платы' : `${k.pay} $`}`, run: () => {
-      const d = this.hand(k.id); bar.line = !d ? '«Этот контракт ещё не выполнен».' : d.late ? `«Вы опоздали, поэтому плачу половину: ${d.pay} $».` : `«Всё верно, контракт выполнен. Вот ваши ${d.pay} $».`;
+      const d = this.hand(k.id); bar.line = !d ? '«Этот контракт ещё не выполнен».' : d.late ? `«Вы опоздали, поэтому плачу половину: ${d.pay} $».` : `«Всё верно, контракт выполнен. Вот ваши ${d.pay} $».`; bar.tone = [bar.line, d && !d.late ? 'sly' : 'angry'];
     } });
     // Контракт рассказывают словами, а берут его вторым ответом.
     const deals = this.deals(C.town, c), deal = deals.find((k) => k.id === bar.deal);
@@ -373,7 +373,7 @@ export class Quests {
     if (j && this.working(C.town).includes(c)) { const cold = s.rep[C.faction] <= -50; out.push({ label: title('Контракт', j.title, 'взять'), hint: cold ? 'С врагами дел не ведут' : jobHint(j), disabled: cold, run: () => { const no = takeJob(s, c); bar.line = no ? `«${no}».` : `«${j.text}»`; g.refit(); } }); }
     // Сверху основной сюжет, потом то, что можно сдать, потом новое.
     const rank = (o: Option) => (o.label.startsWith(KIND.story) ? 0 : o.label.endsWith('взять') ? 2 : 1); out.sort((a, b) => rank(a) - rank(b));
-    if (cost) { const why = feud(s, C.faction); out.push({ label: `Помириться: ${F.short}`, hint: why ? 'Эту ссору деньгами не уладить' : `Репутация ${s.rep[C.faction]}, мир стоит ${cost} $`, run: () => { bar.line = why ? `«${why}»` : `«Из-за вас у наших одни убытки. Заплатите ${cost} $, и мы забудем об этом. Но если нападёте снова, придётся платить ещё раз».`; bar.peace = !why; } }); }
+    if (cost) { const why = feud(s, C.faction); out.push({ label: `Помириться: ${F.short}`, hint: why ? 'Эту ссору деньгами не уладить' : `Репутация ${s.rep[C.faction]}, мир стоит ${cost} $`, run: () => { bar.line = why ? `«${why}»` : `«Из-за вас у наших одни убытки. Заплатите ${cost} $, и мы забудем об этом. Но если нападёте снова, придётся платить ещё раз».`; bar.tone = [bar.line, 'angry']; bar.peace = !why; } }); }
     if (!bar.rumor) out.push({ label: 'Как дела?', hint: 'Просто разговор, иногда новости о ценах', run: () => { bar.rumor = true; const fresh = s.heardDay[C.town] !== s.day && s.level > 1, price = fresh ? hearNews(s) : null; if (price) s.heardDay[C.town] = s.day; bar.line = `«${price ?? C.rumor}»`; } });
     return out;
   }

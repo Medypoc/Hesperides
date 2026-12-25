@@ -21,17 +21,17 @@ export class Talk {
       const next = () => {
         while (i < l.length) { const s = l[i++]!; put(s); if (s[0] && s[0] !== 'you') break; }
         if (i >= l.length) return then(); const n = l[i]!;
-        show([{ label: n[0] === 'you' ? `«${n[1]}»` : 'Дальше', hint: '', run: next }, { label: 'Пропустить разговор', hint: '', kind: 'skip', run: () => { while (i < l.length) put(l[i++]!); then(); } }]);
+        show([{ label: n[0] === 'you' ? `«${n[1]}»` : 'Дальше', hint: '', feel: n[0] === 'you' ? n[3] : undefined, run: next }, { label: 'Пропустить разговор', hint: '', kind: 'skip', run: () => { while (i < l.length) put(l[i++]!); then(); } }]);
       };
       next();
     };
     const bye = () => show([{ label: 'Дальше', hint: '', run: after }]);
     const chosen = (c: Choice, text: string) => {
-      const own = /^«.*»$/.test(c.label); if (own) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.')]); put(['', text]); go(c);
+      const own = /^«.*»$/.test(c.label); if (own) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.'), '', c.feel]); put(['', text]); go(c);
       if (c.then) run(c.then, bye); else bye();
     };
     const open = () => {
-      const out: Option[] = (S.ask ?? []).flatMap((q, i) => (asked.has(i) || !holds(g.state, q.if) ? [] : [{ label: `«${q.q}»`, hint: '', kind: 'ask' as const, run: () => { asked.add(i); put(['you', /[.?!…]$/.test(q.q) ? q.q : `${q.q}.`]); run(q.a, open); } }]));
+      const out: Option[] = (S.ask ?? []).flatMap((q, i) => (asked.has(i) || !holds(g.state, q.if) ? [] : [{ label: `«${q.q}»`, hint: '', feel: q.feel, kind: 'ask' as const, run: () => { asked.add(i); put(['you', /[.?!…]$/.test(q.q) ? q.q : `${q.q}.`, '', q.feel]); run(q.a, open); } }]));
       if (more) out.push({ label: 'Дальше', hint: '', run: () => { more = false; run(S.more!, open); } });
       else if (picks) out.push(...g.quests.pick(picks, chosen));
       else out.push({ label: 'Дальше', hint: '', run: () => { go(); after(); } });

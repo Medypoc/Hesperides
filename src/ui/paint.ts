@@ -9,7 +9,10 @@ export function pick(who?: string, feel: Feel = 'normal'): string | null {
 /** Загруженные картинки держим здесь, чтобы лицо в разговоре менялось без мигания. Пока картинки нет, рисуем лицо из граней. */
 const ready = new Map<string, HTMLImageElement>();
 const url = (name: string) => `./portraits/${name}.webp`;
+/** Картина главного меню: слева светлое место под название и кнопки. */
+export const COVER = './title.webp';
 export function loadPortraits() {
+  new Image().src = COVER;
   for (const [who, feels] of Object.entries(PORTRAITS)) for (const f of feels ?? []) { const n = `${who}-${f}`, i = new Image(); i.onload = () => ready.set(n, i); i.onerror = () => console.warn(`Портрет не загрузился: ${n}`); i.src = url(n); }
 }
 export function painting(who?: string, feel?: Feel): string | null {

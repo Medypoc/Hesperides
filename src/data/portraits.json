@@ -1,4 +1,14 @@
 {
   "amos": ["normal", "angry", "sad", "scared", "sly"],
-  "edward": ["normal"]
+  "edward": ["normal", "angry", "sad", "scared", "sly"],
+  "marta": ["normal", "angry", "sad", "scared", "sly"],
+  "doe": ["normal", "angry", "sad", "scared", "sly"],
+  "sam": ["normal", "angry", "sad", "scared", "sly"],
+  "moritz": ["normal", "angry", "sad", "scared", "sly"],
+  "vera": ["normal", "angry", "sad", "scared", "sly"],
+  "osip": ["normal", "angry", "sad", "scared", "sly"],
+  "ruth": ["normal", "angry", "sad", "scared", "sly"],
+  "father": ["normal", "angry", "sad", "scared", "sly"],
+  "pike": ["normal", "angry", "sad", "scared", "sly"],
+  "hargreave": ["normal", "angry", "sad", "scared", "sly"]
 }

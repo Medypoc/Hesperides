@@ -42,7 +42,7 @@ button.main{background:#dba63c;color:#241a08}button.main:hover:not(:disabled){ba
 #chat{position:absolute;right:10px;bottom:12px;width:270px;display:grid;gap:3px;font-size:14px;line-height:1.3}#chat p{background:#25261fd9;border-radius:2px;padding:3px 9px;transition:opacity 1s}#chat .old{opacity:0}.quest{color:#cfa6f5}.quest.main{color:#f3cf4a}
 /* экраны */
 #screen{position:fixed;inset:0;z-index:5;display:grid;place-items:center}#screen:is(.dialog,.menu,.map,.skills,.defeat,.journal,.trunk,.loot,.ending){background:#12110dc4}
-.pano{position:absolute;inset:0;width:100%;height:100%}.load{text-align:center}.load h1{font-size:64px}
+.pano{position:absolute;inset:0;width:100%;height:100%}img.pano{object-fit:cover;object-position:82% 50%;background:#d3ac68}.load{text-align:center}.load h1{font-size:64px}
 .cover{position:absolute;left:clamp(20px,6vw,90px);top:clamp(24px,9vh,100px);width:min(480px,calc(100vw - 40px));color:var(--ink);display:grid;gap:18px}.cover h1{font-size:clamp(60px,9vw,112px);color:#2b2318}.lead-in{font-size:20px;line-height:1.4;background:var(--grain),#efe5caee;padding:14px 18px;border-radius:2px}.cover .small{color:var(--bone);background:#25261fd9;border-radius:2px;padding:4px 12px;justify-self:start}.keys{line-height:2;color:var(--bone);background:#25261fe6;border-radius:2px;padding:8px 14px}.cover button{font-size:20px;min-height:54px;padding:8px 28px}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}.cover .acts{margin:0}
 .sheet,.city{background:var(--rivets),var(--scratch),var(--steel);border-radius:6px;display:flex;flex-direction:column;overflow:hidden;padding:0 12px 12px;box-shadow:inset 0 0 0 2px #0006,inset 0 0 0 3px #ffffff14,0 14px 44px #000a}
