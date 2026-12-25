@@ -1,6 +1,6 @@
 /** Декорации простора: баобабы, тотемы, сценки на полянах, таблички и щиты. Их ставят последними, поэтому остальной мир остаётся на прежних местах. */
 import { ARENAS } from './arenas';
-import { POIS, TOWNS, type PoiId } from './data';
+import { POIS, TOWNS, type PoiId, type TownId } from './data';
 import { dist2 } from './math';
 import type { Rng } from './rng';
 import type { P2, Prop, PropKind, Road, Terrain } from './terrain';
@@ -9,10 +9,13 @@ type Add = (k: PropKind, x: number, z: number, rot?: number, s?: number, r?: num
 type Piece = [kind: PropKind, x: number, z: number, rot: number, r: number, s?: number, v?: number];
 
 /** Сколько видов у предмета: какой достался, лежит в `Prop.v`. Модели в `src/render/relics.ts` и `boards.ts`. */
+/** Какие щиты ставят у каждого города, номера моделей из render/boards.ts. */
+export const FORMS: Record<TownId, number[]> = { port: [0, 9, 2, 4, 8], wells: [3, 1, 5, 7, 6], crown: [6, 0, 8, 2, 4], copper: [5, 3, 7, 6, 1], evergreen: [0, 4, 9, 8, 2] };
 export const KINDS = { boulder: 4, menhir: 3, billboard: 10, sign: 3 } as const;
 /** Полуразмеры щитов для столкновений, по видам. */
 export const BOARD_SIZE: [number, number, number][] = [[3, 3, 0.4], [4, 2.8, 0.4], [1.3, 4, 1.3], [2.6, 3, 0.8], [2.6, 3, 1], [1.3, 1.6, 3.4], [2.8, 3, 0.6], [3, 1.5, 0.8], [2.4, 3, 0.5], [2, 3, 2.6]];
 export const DECOR = {
+  /** Дальше этого от края дороги щитов и указателей нет. */ roadside: 12,
   /** Баобаб огромный: метров от края дороги, между собой и до мелких деревьев, доля от прежнего числа. */ baobab: { road: 26, apart: 46, room: 9, share: 0.5 },
   /** Из скольких прежних тотемов у дороги остаётся один. */ totem: 4,
   /** Сценки: сколько, как далеко от края дороги и друг от друга. */ glade: { home: 52, high: 70, near: 17, far: 80, apart: 95 },
@@ -80,7 +83,10 @@ export function layDecor(T: Terrain, rng: Rng, add: Add) {
 const SECRET = new Set<PoiId>(['reston', 'yard', 'quarry', 'dam'] as PoiId[]);
 /** Щиты получают вид по порядку, поэтому соседние разные. На указателях настоящие места и расстояния, у опасных мест стоят предупреждения. */
 function boards(T: Terrain, rng: Rng, add: Add) {
-  let n = T.land === 'high' ? 5 : 0; for (const p of T.props) if (p.kind === 'billboard') p.v = n++ % KINDS.billboard;
+  // Щиты и указатели стоят только у дорог: всё, что попало в поле, становится грудой камней.
+  for (const p of T.props) if (p.kind === 'sign') { const r = T.nearestRoad(p.x, p.z); if (!r || r.d - r.road.width / 2 > DECOR.roadside) p.kind = 'cairn'; }
+  // Что на щите и как он выглядит, решает ближайший город.
+  const turn: Partial<Record<TownId, number>> = {}; for (const p of T.props) if (p.kind === 'billboard') { const t = T.towns.reduce((a, b) => (dist2(TOWNS[b], p) < dist2(TOWNS[a], p) ? b : a)), n = turn[t] ?? 0; turn[t] = n + 1; p.near = t; p.v = FORMS[t][n % FORMS[t].length]!; }
   const big = T.roads.filter((r) => r.id !== 'dirt' && r.id !== 'ledge'), names = [...T.towns.map((t) => ({ name: TOWNS[t].name, x: TOWNS[t].x, z: TOWNS[t].z, town: true })), ...T.places.filter((k) => !POIS[k].hid && !(POIS[k] as { if?: string }).if && !SECRET.has(k)).map((k) => ({ name: POIS[k].name, x: POIS[k].x, z: POIS[k].z, town: false }))];
   const km = (m: number) => (m < 950 ? `${Math.max(1, Math.round(m / 100)) * 100} м` : `${(m / 1000).toFixed(1).replace('.0', '').replace('.', ',')} км`);
   /** Куда ведёт дорога в эту сторону: первое место по пути и город в конце. */

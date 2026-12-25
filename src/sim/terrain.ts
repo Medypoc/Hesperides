@@ -34,7 +34,7 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
 export interface Find { x: number; z: number; yaw: number; by: PropKind; /** Постоянный номер: по нему в сохранении помнят открытый ящик. */ n: number }
-export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number; /** Который из домов этого вида, см. houses.json, или вид предмета, см. KINDS в decor.ts. */ v?: number; /** Что написано на указателе и куда он смотрит. */ say?: { text: string; yaw: number }[] }
+export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number; /** Ближайший город щита: от него зависит плакат. */ near?: TownId; /** Который из домов этого вида, см. houses.json, или вид предмета, см. KINDS в decor.ts. */ v?: number; /** Что написано на указателе и куда он смотрит. */ say?: { text: string; yaw: number }[] }
 /** Улица или дорожка внутри города. Езде не мешает и дорогой не считается. */
 export interface Way { town: TownId; w: number; pts: P2[]; walk?: boolean }
 
@@ -85,7 +85,7 @@ const FINDS: Record<LandId, { by: PropKind; box: [number, number]; set: Piece[] 
     { by: 'campfire', box: [2.6, -3], set: [['campfire', 0, 0, 0, 1], ['tent', -4.5, -3.5, 0.6, 1.8], ['tent', 5.5, -4.5, -0.6, 1.8], ['cart', -6, 4, 1.1, 1.6], ['lookout', 0, -9, 0, 2]] },
     { by: 'traction', box: [4.2, 0], set: [['traction', 0, 0, 0.9, 2], ['log', -6, -3, 0.3, 2], ['log', -6, -6, 0.1, 2], ['derrick', 5, -9, 0, 2.6], ['barrels', 7, 3, 0, 1]] },
     { by: 'ruin', box: [0, -1], set: [['ruin', -4, -3, 1.5, 3], ['ruin', 4, -4, 1.7, 3], ['mast', 0, -9, 0, 1.2], ['cairn', -7, 4, 0, 1], ['cross', 7, 3, 0.2, 0.4], ['cross', 9, 2, -0.1, 0.4]] },
-    { by: 'hulk', box: [-1, 3.4], set: [['hulk', -4, 0, 0.5, 2], ['hulk', 3.5, -1, 2.3, 2], ['billboard', 0, -8, 0, 2], ['barrels', 7.5, 2, 0, 1], ['bones', -8, 3, 0.7, 0]] },
+    { by: 'hulk', box: [-1, 3.4], set: [['hulk', -4, 0, 0.5, 2], ['hulk', 3.5, -1, 2.3, 2], ['mast', 0, -8, 0, 1.2], ['barrels', 7.5, 2, 0, 1], ['bones', -8, 3, 0.7, 0]] },
   ],
   high: [
     { by: 'shell', box: [0.5, 4.5], set: [['shell', 0, -3, 0, 4.4], ['windpump', 8.5, -4, 0, 1.4], ['ruin', -8.5, 1, 1.2, 3], ['skull', -6, 6, 0.4, 0.5], ['barrels', 6, 2, 0.4, 1]] },

@@ -22,4 +22,10 @@ describe('декорации', () => {
     // На общем холсте 96 мест для стрелок, у каждой надписи две стороны.
     expect(new Set(signs.filter((p) => p.v !== 2).flatMap((p) => p.say!.map((s) => s.text))).size * 2).toBeLessThanOrEqual(96);
   });
+  it.each(both)('щиты и указатели стоят только у дорог, а щит знает ближайший город: %s', (land) => {
+    const t = LAND[land], gap = (p: { x: number; z: number }) => Math.hypot(p.x, p.z);
+    for (const p of t.props) if (p.kind === 'billboard' || p.kind === 'sign') { const r = t.nearestRoad(p.x, p.z); expect(r, `${p.kind} ${p.x} ${p.z}`).not.toBeNull(); expect(r!.d - r!.road.width / 2, `${p.kind} ${p.x} ${p.z}`).toBeLessThanOrEqual(DECOR.roadside); }
+    for (const p of t.props) if (p.kind === 'billboard') { const by = [...t.towns].sort((a, b) => gap({ x: TOWNS[a].x - p.x, z: TOWNS[a].z - p.z }) - gap({ x: TOWNS[b].x - p.x, z: TOWNS[b].z - p.z })); expect(p.near).toBe(by[0]); }
+    for (const k of t.towns) expect(t.props.filter((p) => p.kind === 'billboard' && p.near === k).length, k).toBeGreaterThan(5);
+  });
 });
