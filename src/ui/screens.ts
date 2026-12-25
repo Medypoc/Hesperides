@@ -8,6 +8,7 @@ import { about as townAbout, echoes, owner } from '../sim/echo';
 import { Drag } from './cells';
 import { Bay, btn, pips } from './bay';
 import { panorama, portrait, postScene } from './art';
+import { painting } from './paint';
 import { SKY_NAME } from '../sim/weather';
 import { SIDE, STORY, WAY, esc, type Hud } from './hud';
 import { caps, device, pad, type PadKey } from './keys';
@@ -131,7 +132,7 @@ export class Screens {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.29.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.29.1.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   /** Ползунок сдвинули: экран не перерисовываем, иначе он выскользнет из-под мыши. */
   private dial(e: HTMLInputElement) {
@@ -184,7 +185,8 @@ export class Screens {
   /** Карточка персонажа: уровень, навыки, черты, машина и счёт дел. */
   private hero() {
     const g = this.g, s = g.state, v = active(s), sp = specOf(s), max = s.level >= CFG.maxLevel, traits = keys(TRAITS).filter((t) => s.traits.includes(t)), row = ([a, b]: (string | number)[]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`;
-    return `<section><h3>Уровень ${s.level} <small>${max ? 'предел' : `опыт ${s.xp} из ${xpFor(s.level)}`}</small></h3><i class="bar xp"><i style="width:${max ? 100 : (s.xp / xpFor(s.level)) * 100}%"></i></i>${s.points ? `<p>Свободных очков навыков: <b>${s.points}</b> ${btn('skillsOpen', 'Открыть навыки', false, 'main')}</p>` : ''}
+    const mug = painting('edward');
+    return `<section><div class="self">${mug ? `<span class="card3">${mug}</span>` : ''}<div><h2>Эдвард Хейл</h2><p class="who">водитель грузовика</p><h3>Уровень ${s.level} <small>${max ? 'предел' : `опыт ${s.xp} из ${xpFor(s.level)}`}</small></h3><i class="bar xp"><i style="width:${max ? 100 : (s.xp / xpFor(s.level)) * 100}%"></i></i>${s.points ? `<p>Свободных очков навыков: <b>${s.points}</b> ${btn('skillsOpen', 'Открыть навыки', false, 'main')}</p>` : ''}</div></div>
       <table>${keys(SKILLS).map((id) => row([SKILLS[id].name, pips(s.skills[id], 6)])).join('')}</table>
       <h3>Черты характера</h3>${traits.map((t) => this.trait(t)).join('') || '<p>Пока нет. Черта появляется сама от того, что вы делаете чаще всего.</p>'}</section>
       <section><h3>Машина</h3><table>${[['Название', sp.name], ['Прочность', `${Math.round(v.hp)} из ${sp.hp}`], ['Скорость', `${Math.round(sp.vmax)} км/ч`], ['Стрелок', s.gunner ? GUNNERS[s.gunner].name : 'нет']].map(row).join('')}</table>

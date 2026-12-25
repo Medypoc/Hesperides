@@ -1,3 +1,4 @@
 {
-  "amos": ["normal", "angry", "sad", "scared", "sly"]
+  "amos": ["normal", "angry", "sad", "scared", "sly"],
+  "edward": ["normal"]
 }

@@ -10,7 +10,7 @@ const FEELS = ['normal', 'angry', 'sad', 'scared', 'sly'];
 
 describe('живописные портреты', () => {
   it('у каждой записи есть лёгкий файл и настоящий человек, лишних файлов нет', () => {
-    const files = new Set(readdirSync('public/portraits')), folk = new Set([CHARS, CAST, POIS, RIVALS, GUNNERS].flatMap((l) => Object.keys(l)).concat(Object.keys(POSTS).map((f) => `post-${f}`)));
+    const files = new Set(readdirSync('public/portraits')), folk = new Set([CHARS, CAST, POIS, RIVALS, GUNNERS].flatMap((l) => Object.keys(l)).concat('edward', Object.keys(POSTS).map((f) => `post-${f}`)));
     for (const [who, feels] of Object.entries(PORTRAITS)) {
       expect(folk.has(who), who).toBe(true); expect(feels, who).toContain('normal');
       for (const f of feels!) { const n = `${who}-${f}.webp`, raw = readFileSync(`public/portraits/${n}`); expect(FEELS).toContain(f); expect(raw.length, n).toBeLessThan(150e3); expect(raw.toString('latin1', 8, 12), n).toBe('WEBP'); files.delete(n); }
