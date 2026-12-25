@@ -2,11 +2,14 @@
   "tracks": {
     "coast-drive": { "loop": [0, 120], "gain": 1 },
     "coast-fight": { "loop": [18.265, 109.075], "gain": 0.8 },
+    "coast-fight-2": { "loop": [15.183, 55.183], "gain": 0.88 },
+    "town": { "loop": [15.075, 50.258], "gain": 0.6 },
     "rain": { "loop": [1.5, 30], "gain": 0.8 }
   },
-  "lands": { "home": { "drive": "coast-drive", "fight": "coast-fight" } },
+  "lands": { "home": { "drive": ["coast-drive"], "fight": ["coast-fight", "coast-fight-2"] } },
+  "town": ["town"],
   "volume": { "all": 100, "music": 80, "fx": 100 },
   "aside": 0.45,
   "foes": { "near": 130, "wait": 0.4, "calm": 6 },
-  "fade": { "in": 2.5, "fight": 0.25, "out": 1.2, "after": 4 }
+  "fade": { "in": 2.5, "fight": 0.25, "out": 1.2, "after": 4, "town": 1.5 }
 }
