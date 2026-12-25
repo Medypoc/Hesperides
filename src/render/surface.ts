@@ -102,9 +102,9 @@ crown.userData.depth = lace(); crown.userData.order = ORDER.crown;
 export const ground = new THREE.MeshLambertMaterial({ vertexColors: true });
 ground.onBeforeCompile = (s) => { wire(s, 'attribute vec4 kind; varying vec4 vKind; varying vec3 vAt;', 'vKind = kind; vAt = position;', 'varying vec4 vKind; varying vec3 vAt;', `
 if (detail > 0.) { float away = length(vViewPosition), spots = texture2D(surf, vAt.xz / 57.).r; diffuseColor.rgb *= mix(vec3(1.), vec3(.84, .92, .7), vKind.x * smoothstep(-.03, .04, diffuseColor.g - diffuseColor.r)) * (.8 + spots * .4);
-  gDab = dab(mix(vAt.xz, vec2(vAt.x + vAt.z, vAt.y * 1.4), step(.5, vKind.w)) / 9., 0., away); gForce = calm(.42, .14, away); diffuseColor.rgb = oilColor(diffuseColor.rgb, gDab, .7, .88); }`); oilify(s); };
+  gDab = dab(mix(vAt.xz, vec2(vAt.x + vAt.z, vAt.y * 1.4), step(.5, vKind.w)) / 28., 0., away); gForce = calm(.42, .14, away); diffuseColor.rgb = oilColor(diffuseColor.rgb, gDab, .7, .88); }`); oilify(s); };
 /** Дороги: место поперёк полотна лежит в вершинах. Край обрывается мазками, а не по линейке. Дорога светлее и чётче поля, чтобы её было видно. */
 export const paving = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 paving.onBeforeCompile = (s) => { wire(s, 'attribute vec2 bed; varying float vRim; varying vec3 vAt;', 'vRim = bed.y; vAt = position;', 'varying float vRim; varying vec3 vAt;', `
-if (detail > 0.) { float away = length(vViewPosition); gDab = dab(vAt.xz / 7., 0., away); if (vRim > .02 && vRim + (gDab.g - .5) * .4 + (texture2D(surf, vAt.xz / 23.).r - .5) * 1.1 > .62) discard;
+if (detail > 0.) { float away = length(vViewPosition); gDab = dab(vAt.xz / 14., 0., away); if (vRim > .02 && vRim + (gDab.g - .5) * .4 + (texture2D(surf, vAt.xz / 23.).r - .5) * 1.1 > .62) discard;
   gForce = calm(.6, .4, away); diffuseColor.rgb = oilColor(diffuseColor.rgb * 1.07, gDab, .4, .92); }`); oilify(s); };
