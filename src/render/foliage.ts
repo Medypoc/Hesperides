@@ -50,8 +50,33 @@ const GOLD: Crown = { seed: 21, cell: L.oak, top: 7.4, thick: 0.6, bark: 0x4d3a3
 const FIR = { seed: 3, top: 18, thick: 0.6, bark: 0x5a4334, hues: [0x3f6448, 0x486e4e, 0x38593f, 0x557a56], from: 0.12, reach: 4.5, tiers: 17, per: 9 };
 const PINE = { seed: 8, top: 7.8, thick: 0.28, bark: 0x5d4636, hues: [0x3f6448, 0x486e4e, 0x557a56], from: 0.12, reach: 2.2, tiers: 11, per: 7 };
 const frond = (b: Builder, n: number, bend: number) => { const r = new Rng(6); for (let i = 0; i < n; i++) { const a = i * (6.283 / n) + r.range(-0.15, 0.15), up = i % 3 === 0 ? 0.75 : i % 3 === 1 ? 0.3 : -0.1; b.card(L.palm, v(0.78, 7.75, 0), v(Math.sin(a), up, Math.cos(a)).normalize(), v(Math.cos(a), 0, -Math.sin(a)), 1.9, r.range(3.4, 4.1), i % 2 ? 0x8b8f48 : 0x9c9a50, v(Math.sin(a) * 0.5, 1, Math.cos(a) * 0.5).normalize(), i % 3 === 2 ? 0.8 : 1.05, bend); } return b; };
-const baobab = (far: boolean) => { const b = new Builder(), r = new Rng(31); if (far) b.cyl(1.1, 2.2, 8, 0, 4, 0, 0x94735a, 5); else b.cyl(1.5, 2.3, 6.4, 0, 3, 0, 0x94735a, 10).cyl(0.9, 1.5, 1.6, 0, 6.9, 0, 0x9d7c62, 9).ball(1, 1.7, 0.2, 1.2, 0x84654e, 1.3, 0.5, 1).ball(1, -1.6, 0.2, 1, 0x84654e, 1, 0.5, 1.3);
-  for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.3, out = v(Math.sin(a), 0, Math.cos(a)), p = out.clone().multiplyScalar(0.5).add(v(0, 6.6, 0)), knee = out.clone().multiplyScalar(2.3).add(v(0, 8.2 + (i % 3) * 0.5, 0)); if (!far) b.rod(p, knee, 0.5, 0.26, 0x8a6a52, 6); for (const s of far ? [0] : [-0.6, 0.1, 0.7]) { const e = knee.clone().add(out.clone().applyAxisAngle(v(0, 1, 0), s).multiplyScalar(r.range(1.5, 2.4))).add(v(0, r.range(0.4, 1.3), 0)); if (!far) b.rod(knee, e, 0.2, 0.06, 0x8a6a52, 4); for (let j = 0; j < (far ? 2 : 3); j++) { const dir = v(r.range(-1, 1) + out.x * 0.6, r.range(0, 0.7), r.range(-1, 1) + out.z * 0.6).normalize(), side = v(r.range(-1, 1), r.range(-0.4, 0.4), r.range(-1, 1)).cross(dir).normalize(), S = far ? 3.6 : 1.8; b.card(L.acacia, e.clone().addScaledVector(dir, -S * 0.4), dir, side, S, S, i % 2 ? 0x9a8c40 : 0xad9a4a, v(out.x * 0.5, 1, out.z * 0.5).normalize(), r.range(0.8, 1.1)); } } } return b; };
+/** Баобаб: толстый бочонок из сросшихся стволов, корни в стороны, наверху короткие кривые сучья. Сучья ветвятся неровно: одни стелются, другие лезут вверх, листва сидит редкими шапками. */
+function baobab(far = false): Builder {
+  const b = new Builder(), r = new Rng(47), bark = [0x94735a, 0x9d7c62, 0x8a6a52, 0xa28068], tips: { at: V; dir: V }[] = [], up = v(0, 1, 0);
+  const trunk: [number, number, number, number][] = [[-0.4, 5.1, 0, 0], [1.6, 4.1, 0.1, 0], [6, 3.9, 0.35, -0.2], [10.5, 3.7, 0.5, -0.1], [14, 2.7, 0.3, 0.2], [16, 1.5, 0.1, 0.3]];
+  for (let i = 1; i < trunk.length; i++) { if (far && i === 1) continue; const p = trunk[i - 1]!, q = trunk[i]!; b.rod(v(p[2], p[0], p[3]), v(q[2], q[0], q[3]), p[1], q[1], bark[i % 2]!, far ? 6 : 11); }
+  if (!far) {
+    // Сросшиеся стволы дают складки, корни расползаются по земле.
+    for (const [a, R, w, h] of [[0.2, 3.7, 1.25, 11.5], [0.85, 3.6, 0.95, 8.2], [1.5, 3.7, 1.15, 10.4], [2.3, 3.8, 1.3, 12.6], [3, 3.6, 0.9, 8.8], [3.65, 3.7, 1.2, 11.2], [4.4, 3.7, 1.3, 12.2], [5.1, 3.6, 0.95, 9.2], [5.7, 3.7, 1.1, 10.6]] as const) b.rod(v(Math.sin(a) * (R + 0.9), -0.3, Math.cos(a) * (R + 0.9)), v(Math.sin(a) * (R - 0.1), h * 0.55, Math.cos(a) * (R - 0.1)), w * 1.25, w, bark[2]!, 7).rod(v(Math.sin(a) * (R - 0.1), h * 0.55, Math.cos(a) * (R - 0.1)), v(Math.sin(a) * 1.7, h + 2.4, Math.cos(a) * 1.7), w, w * 0.55, bark[3]!, 7);
+    for (let i = 0; i < 9; i++) { const a = i * 0.7 + r.range(-0.2, 0.2), R = r.range(6, 8.6), m = v(Math.sin(a) * 4.6, 0.55, Math.cos(a) * 4.6); b.rod(v(Math.sin(a) * 3.4, 1.9, Math.cos(a) * 3.4), m, 0.95, 0.6, bark[i % 4]!, 5).rod(m, v(Math.sin(a + 0.18) * R, -0.25, Math.cos(a + 0.18) * R), 0.6, 0.18, bark[i % 4]!, 5); }
+    // Дупло и старые наплывы.
+    b.ball(1.15, 0.2, 3.1, 3.95, 0x33251d, 0.72, 1.5, 0.4, 1).ball(1.35, 0.2, 3.1, 3.68, 0x7a5c47, 0.8, 1.5, 0.4, 1).ball(0.8, -3.6, 7.4, 1.2, 0x7f6049, 0.7, 1, 1).ball(0.65, 3.4, 9, -1.6, 0x7f6049, 0.7, 1, 1).ball(0.5, 1.9, 5.6, 3.5, 0x7f6049);
+  }
+  const grow = (at: V, dir: V, len: number, w: number, deep: number) => {
+    // Каждый сук изломан: сначала тянется в сторону, потом сворачивает вверх или стелется.
+    const knee = at.clone().addScaledVector(dir, len * 0.55), turn = dir.clone().add(v(r.range(-0.45, 0.45), r.range(-0.12, 0.6), r.range(-0.45, 0.45))).normalize(), end = knee.clone().addScaledVector(turn, len * 0.55);
+    if (!far || deep > 1) b.rod(at, knee, w, w * 0.72, bark[deep]!, far ? 3 : 4 + deep).rod(knee, end, w * 0.72, w * 0.42, bark[deep]!, far ? 3 : 3 + deep);
+    if (!deep) { tips.push({ at: end, dir: turn }); return; } const n = deep === 2 ? r.int(2, 4) : r.int(1, 3); if (r.chance(0.35)) tips.push({ at: end, dir: turn });
+    for (let i = 0; i < n; i++) { const side = turn.clone().applyAxisAngle(up, (i - (n - 1) / 2) * r.range(0.7, 1.25) + r.range(-0.3, 0.3)); side.y = r.range(-0.1, 0.85); grow(i && r.chance(0.5) ? mix(knee, end, r.range(0.2, 0.8)) : end, side.normalize(), len * r.range(0.5, 0.85), w * 0.45, deep - 1); }
+  };
+  for (const [a, y, rise, len, w] of [[0.2, 14.2, 0.35, 6.6, 1.25], [1.1, 15.4, 0.9, 5, 0.9], [1.9, 12.8, 0.12, 7.4, 1.35], [3.1, 14.8, 0.6, 5.6, 1.05], [3.75, 11.6, 0.2, 5.2, 0.85], [4.5, 14.6, 0.45, 7, 1.3], [5.5, 15.6, 1.15, 5.2, 0.95]] as const) grow(v(Math.sin(a) * 1.7, y, Math.cos(a) * 1.7), v(Math.sin(a) * Math.cos(rise), Math.sin(rise), Math.cos(a) * Math.cos(rise)).normalize(), len, w, 2);
+  const hues = [0x9a8c40, 0xad9a4a, 0x8b8038, 0xa3924a];
+  tips.forEach((t, i) => { if (far && i % 2) return; for (let j = 0; j < (far ? 1 : 4); j++) {
+    const dir = t.dir.clone().multiplyScalar(0.5).add(v(r.range(-1, 1), r.range(-0.05, 0.6), r.range(-1, 1))).normalize(), side = v(r.range(-1, 1), r.range(-0.3, 0.3), r.range(-1, 1)).cross(dir).normalize(), S = (far ? 6 : 3.3) * r.range(0.8, 1.2), out = v(t.at.x, 0, t.at.z).normalize();
+    b.card(L.acacia, t.at.clone().addScaledVector(dir, -S * 0.4), dir, side, S, S, hues[i % 4]!, v(out.x * 0.5, 1, out.z * 0.5).normalize(), r.range(0.76, 1.1)); }
+    if (!far && i % 4 === 0) b.rod(t.at, t.at.clone().add(v(0, -1.5, 0)), 0.03, 0.03, bark[2]!, 3).ball(0.26, t.at.x, t.at.y - 1.7, t.at.z, 0x7d6a48, 0.8, 1.5, 0.8); });
+  return b;
+}
 
 /** Растения, у которых есть листва. Остальные кактусы и камни в `desert.ts`. */
 export const PLANTS: Partial<Record<PropKind, () => Builder>> = {

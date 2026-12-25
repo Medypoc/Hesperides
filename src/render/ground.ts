@@ -36,7 +36,7 @@ export function groundColor(t: Terrain, x: number, z: number, slope: number, out
   if (slope > 0.42 || h > 52) out.lerp(high ? CLIFF : ROCK, Math.max(smooth(0.42, 0.72, slope), smooth(52, 72, h)));
   if (h > 88) out.lerp(SNOW, smooth(88, 108, h));
   const rv = t.riverDist(x, z); if (rv < 34) out.lerp(BANK, smooth(34, 12, rv) * 0.75); if (rv < 9) out.lerp(MUD, smooth(9, 5, rv) * 0.7);
-  for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2) out.lerp(SOIL, 0.75); }
+  for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2 && !t.verge(x, z, 2.4)) out.lerp(SOIL, 0.75); }
   for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(n > 0.25 ? STREET[id][1] : STREET[id][0], id === 'evergreen' ? smooth(108, 96, q) * 0.9 : smooth(92, 62, q) * 0.9); }
   if (t.waste) { const q = Math.hypot(t.waste.x - x, t.waste.z - z); if (q < 100) out.lerp(n > 0.2 ? ASH2 : ASH, smooth(100, 60, q) * 0.75); }
   for (const a of ARENAS) if (a.land === t.land) { const q = Math.hypot(a.x - x, a.z - z); if (q < a.r + 8) out.lerp(n > 0.15 ? YARD : YARD2, smooth(a.r + 6, a.r - 22, q) * 0.8); }
@@ -49,7 +49,7 @@ function groundKind(t: Terrain, x: number, z: number, slope: number, out: number
   const h = t.height(x, z), d = x - t.shore(z), high = t.land === 'high', m = t.noise(x / 26, z / 26), dry = high ? smooth(-0.35, 0.35, m + smooth(200, -500, z) * 0.7 - 0.2) : smooth(0.25, 0.6, m) * 0.7;
   let grass = 1 - dry, soil = dry, sand = 0, rock = 0; const to = (k: number, g: number, s: number, a: number, r: number) => { grass += (g - grass) * k; soil += (s - soil) * k; sand += (a - sand) * k; rock += (r - rock) * k; };
   const rv = t.riverDist(x, z); if (rv < 9) to(smooth(9, 5, rv), 0, 1, 0, 0); if (t.mud(x, z) && d > 42) to(0.9, 0, 1, 0, 0); if (d < 52) to(smooth(52, 30, d), 0, 0, 1, 0);
-  for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2) to(0.9, 0, 1, 0, 0); }
+  for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2 && !t.verge(x, z, 2.4)) to(0.9, 0, 1, 0, 0); }
   for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 92 && id !== 'evergreen') to(smooth(92, 62, q) * 0.9, 0, id === 'copper' ? 1 : 0, 0, 0); }
   if (t.waste) { const q = Math.hypot(t.waste.x - x, t.waste.z - z); if (q < 100) to(smooth(100, 60, q) * 0.8, 0, 0.5, 0, 0); }
   for (const a of ARENAS) if (a.land === t.land) { const q = Math.hypot(a.x - x, a.z - z); if (q < a.r + 8) to(smooth(a.r + 6, a.r - 22, q) * 0.8, 0, 0.3, 0, 0); }
