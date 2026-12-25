@@ -22,7 +22,7 @@ export const GRAVITY = 13;
 let nextId = 1;
 
 /** Где стоит орудие: первое над кабиной, второе над кузовом. Высота одна у всех кабин. */
-export function mountAt(size: number[], i: number): V3 { const [, h, l] = size as [number, number, number]; return { x: 0, y: h / 2 + 0.55, z: i ? -l * 0.31 : l > 5.8 ? 0.42 : l === 3.9 ? -0.14 : -0.25 }; }
+export function mountAt(size: number[], i: number, lift = 0): V3 { const [, h, l] = size as [number, number, number]; return { x: 0, y: h / 2 + 0.55 + lift, z: i ? -l * 0.31 : l > 5.8 ? 0.42 : l === 3.9 ? -0.14 : -0.25 }; }
 
 export class Vehicle {
   id = nextId++;
@@ -30,7 +30,7 @@ export class Vehicle {
   ctrl: RAPIER.DynamicRayCastVehicleController;
   prevPos: V3; prevRot: Q4; pos: V3; rot: Q4;
   vel: V3 = { x: 0, y: 0, z: 0 }; lastVel: V3 = { x: 0, y: 0, z: 0 };
-  speed = 0; steer = 0; turret = 0; prevTurret = 0; cool: number[] = [0, 0]; heat: number[] = [0, 0]; jammed: number[] = [0, 0]; mineCool = 0; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Какую долю брони цели пробивают его снаряды без потерь. */ pierce = 0; /** Воюет на стороне игрока. */ ally = false;
+  speed = 0; steer = 0; /** Поворот каждого орудия: каждое смотрит в точку прицела со своего места. */ swing: number[] = [0, 0]; cool: number[] = [0, 0]; heat: number[] = [0, 0]; jammed: number[] = [0, 0]; mineCool = 0; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Какую долю брони цели пробивают его снаряды без потерь. */ pierce = 0; /** Воюет на стороне игрока. */ ally = false;
   /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null; /** Насколько больнее жжёт огонь того, кто поджёг. */ burnMul = 1; /** Множители из навыков и доработок: сцепление и предел скорости на дороге и вне её, живучесть колёс и деталей. */ gripMul = 1; tops: [number, number] = [1, 1]; wheelTough = 1; partTough = 1; boostTime = 1.6; feel = false; /** За рулём игрок: на малом ходу машина вертится охотнее. */ agile = false; /** Сколько секунд скользить по маслу. */ slick = 0;
   boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 30; dead = false; surrendered = false;
   half: [number, number, number];
@@ -76,10 +76,10 @@ export class Vehicle {
   /** Снимает машину с колёс: дальше её двигает сценарий. */
   /** Сквозь неё проезжают: толкать машину игрока ей нечем. */ ghost() { for (let i = 0; i < this.body.numColliders(); i++) this.body.collider(i).setEnabled(false); }
   anchor(api: R) { this.rail = true; this.body.setBodyType(api.RigidBodyType.KinematicPositionBased, true); }
-  gunMount(i: number): V3 { if (this.mounts) return this.mounts[i] ?? this.mounts[0]!; return mountAt(this.spec.size, i); }
+  gunMount(i: number): V3 { if (this.mounts) return this.mounts[i] ?? this.mounts[0]!; return mountAt(this.spec.size, i, this.spec.lift); }
   muzzle(i: number): V3 {
-    const m = this.gunMount(i), reach = 1.5;
-    return this.toWorld({ x: m.x + Math.sin(this.turret) * reach, y: m.y, z: m.z + Math.cos(this.turret) * reach });
+    const m = this.gunMount(i), a = this.swing[i] ?? 0, reach = 1.5;
+    return this.toWorld({ x: m.x + Math.sin(a) * reach, y: m.y, z: m.z + Math.cos(a) * reach });
   }
   wheel(i: number) {
     const rest = this.ctrl.wheelSuspensionLength(i) ?? 0.3, sx = i % 2 ? -1 : 1, sz = i < 2 ? 1 : -1;
@@ -155,17 +155,27 @@ export class Vehicle {
     this.vel = this.lastVel = { x: 0, y: 0, z: 0 }; this.grace = 0.5; this.flipped = 0; this.steer = 0;
   }
 
-  aimAt(p: V3, dt: number): number {
-    const l = this.toLocal(p), want = Math.atan2(l.x, l.z);
-    const d = wrap(want - this.turret), step = this.spec.turretSpeed * dt * (0.5 + 0.5 * this.state.parts.gun);
-    this.prevTurret = this.turret;
-    this.turret = wrap(this.turret + clamp(d, -step, step));
-    return Math.abs(wrap(want - this.turret));
+  /** Куда повернуть орудие, чтобы попасть в точку. Точку у самого борта отодвигаем, иначе орудия смотрели бы друг на друга. */
+  private bearing(p: V3, i: number): number {
+    const l = this.toLocal(p), m = this.gunMount(i), d = Math.hypot(l.x, l.z), k = d < 1e-3 ? 1 : Math.max(1, (this.half[2] + 2.5) / d); return Math.atan2(l.x * k - m.x, l.z * k - m.z);
+  }
+  /** Насколько орудие не довёрнуто до точки, радианы. */
+  off(p: V3, i = 0): number { return Math.abs(wrap(this.bearing(p, i) - (this.swing[i] ?? 0))); }
+  aimAt(p: V3, dt: number) {
+    const step = this.spec.turretSpeed * dt * (0.5 + 0.5 * this.state.parts.gun);
+    for (let i = 0; i < Math.max(2, this.state.guns.length); i++) { const a = this.swing[i] ?? 0; this.swing[i] = wrap(a + clamp(wrap(this.bearing(p, i) - a), -step, step)); }
+  }
+
+  /** Rapier изредка сам выключает тело только что поставленной машины (примерно одну стоящую из ста), и она навсегда замирает. Включаем обратно и чуть приподнимаем. */
+  private wake() {
+    this.body.setEnabled(true); this.body.setTranslation({ x: this.pos.x, y: this.pos.y + 0.08, z: this.pos.z }, true); this.body.setRotation(this.rot, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
   /** Читает результат шага физики. Возвращает силу удара, если машина во что-то врезалась. */
   sync(dt: number): number {
     if (this.gone) return 0;
+    if (!this.body.isEnabled()) this.wake();
     this.prevPos = this.pos; this.prevRot = this.rot;
     this.pos = { ...this.body.translation() }; this.rot = { ...this.body.rotation() };
     this.lastVel = this.vel; if (this.rail) { this.vel = { x: (this.pos.x - this.prevPos.x) / dt, y: 0, z: (this.pos.z - this.prevPos.z) / dt }; return 0; } this.vel = { ...this.body.linvel() };

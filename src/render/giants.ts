@@ -81,7 +81,7 @@ export class GiantView {
     if (this.toy.length) { const w = this.age * 26, [a1, b1, key, lamp] = this.toy as [THREE.Mesh, THREE.Mesh, THREE.Mesh, THREE.Mesh]; a1.rotation.y = Math.sin(w) * 0.32; b1.rotation.y = -Math.sin(w) * 0.32; a1.position.y = Math.max(0, Math.cos(w)) * 0.12; b1.position.y = Math.max(0, -Math.cos(w)) * 0.12; this.body.position.y = Math.abs(Math.sin(w)) * 0.05; key.rotation.y = this.age * 9; lamp.scale.setScalar(Math.sin(this.age * 22) > 0 ? 1.7 : 0.6); }
     if (v.segs) this.body.position.y = Math.sin(this.age * 5) * 0.05;
     this.smoke = []; for (const [s, m] of this.segs) { const on = s.hp > 0; m.on.visible = on; m.off.visible = !on; if (!on) this.smoke.push(v.toWorld(s.at)); }
-    for (const g of this.guns) { g.m.visible = !!v.state.guns[g.i]; g.m.rotation.y = v.turret; g.m.rotation.x = v.state.parts.gun <= 0.12 ? 0.4 : 0; }
+    for (const g of this.guns) { g.m.visible = !!v.state.guns[g.i]; g.m.rotation.y = v.swing[g.i] ?? 0; g.m.rotation.x = v.state.parts.gun <= 0.12 ? 0.4 : 0; }
   }
   dispose() { this.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); }
 }

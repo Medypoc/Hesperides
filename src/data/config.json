@@ -19,6 +19,8 @@
  "fuelPrice": 0.9,
  "repairPerHp": 0.08,
  "partRepair": 3,
+ "mineHit": 1,
+ "runner": { "far": 220, "easy": 9 },
  "guard": { "start": 95, "chase": 0.25, "slow": 5, "fast": 12.5, "reach": 10, "power": 34, "pause": 2, "stride": 5.5, "foot": 6 },
  "fix": { "sec": 3, "hp": 45, "part": 0.4 },
  "part": { "drop": 0.25, "skill": 0.25 },

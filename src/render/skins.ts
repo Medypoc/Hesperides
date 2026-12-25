@@ -8,7 +8,8 @@ const c = new THREE.Color(), q = { h: 0, s: 0, l: 0 }, read = (color: number) =>
 const lying = (z: THREE.Vector3) => (Math.max(z.x, z.z) > z.y ? S.woodh : S.wood);
 const masonry = (color: number) => { const { h, s, l } = read(color); return h < 0.075 && s > 0.24 && l > 0.28 && l < 0.6 ? S.brick : s < 0.17 && l < 0.74 ? S.stone : S.plaster; };
 /** Латунь, бронза и медь красят по-разному, поэтому перечислены: у жёлтой краски такой же тон. */
-const BRASS = new Set([0xb98d3e, 0xd9a94a, 0xa8743a, 0xb07f35, 0x9c7631, 0x8a6a2e, 0x7a5626, 0x8d6a2c, 0xd2a552, 0x6d5220, 0x5d4520, 0xb0603c, 0xb5742c, 0xc27548]);
+/** Серебристый металл ускорителя блестит так же. */ const SILVER = 0xc6ccce;
+const BRASS = new Set([SILVER, 0xb98d3e, 0xd9a94a, 0xa8743a, 0xb07f35, 0x9c7631, 0x8a6a2e, 0x7a5626, 0x8d6a2c, 0xd2a552, 0x6d5220, 0x5d4520, 0xb0603c, 0xb5742c, 0xc27548]);
 const RUBBER = new Set([0x23282a, 0x211f1d, 0x2c2a27, 0x23201d]), CLOTH = new Set([0x9b8a66, 0x6d6a4c, 0xc2a56c, 0x6a3a2c, 0x7d4a36, 0xb99a62, 0x7a2a20, 0xa8843a, 0xffffff]), /** Краска, похожая тоном на дерево. */ PRIMER = new Set([0x8a5a42, 0x7a3a28, 0x7c4632, 0x5c291c, 0x6a4236, 0x5e4438, 0x8c6a48, 0x5f8a7c, ...Object.values(PAINTS).flatMap((p) => [hex(p.main), hex(p.dark)])]);
 /** Машины, орудия и железные вещи. */
 export const gear: Of = (color, _slab, z) => {

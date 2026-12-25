@@ -77,7 +77,7 @@ export interface Spec {
   /** Машина фракции: рама обычной машины, хозяин, краска и детали с завода. */ base?: OwnKind; maker?: FactionId; paint?: PaintId; wheels?: WheelId; engine?: EngineId; ram?: RamId;
   size: number[]; wheelRadius: number; track: number; wheelbase: number;
   mass: number; accel: number; vmax: number; steer: number;
-  hp: number; /** Одна броня на всю машину. */ armor: number; /** Предел брони этой машины и сколько набралось бы без него. */ cap?: number; plates?: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number;
+  hp: number; /** Одна броня на всю машину. */ armor: number; /** Предел брони этой машины и сколько набралось бы без него. */ cap?: number; plates?: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number; /** Насколько выше обычного стоят орудия: у машин с высокой крышей. */ lift?: number;
 }
 export interface Weapon { /** В какой по счёту локации орудие продают: 1 побережье, 2 нагорье, 3 следующая. */ step?: number;
   name: string; /** Семейство: повадки, звук и заряды у моделей общие. */ fam: Fam; type: string; fem: boolean; /** С какого уровня попадается. */ lvl: number; about: string; price: number; power: number; interval: number; speed: number; range: number;

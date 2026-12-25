@@ -38,7 +38,7 @@ import { Crates } from './crates';
 import { itemName, quality, rollArm, rollGizmo, trimWorth, weaponOf, type Trim } from './gear';
 import { newBrain, think, type Brain, type Mood } from './ai';
 import { Director } from './events';
-import { clamp, dist2, type V3, wrap, yawQuat } from './math';
+import { clamp, dist2, near, type V3, wrap, yawQuat } from './math';
 
 export const DT = 1 / 60;
 export type Tone = 'good' | 'bad' | 'plain';
@@ -57,7 +57,7 @@ export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
 const PLAIN = keys(GOODS).filter((k) => k !== 'tools');
 export interface Loot { title: string; text: string; items: Item[]; size: Size; thing: Thing }
-export interface Mine { id: number; pos: V3; arm: number; owner: Vehicle }
+export interface Mine { id: number; pos: V3; arm: number; owner: Vehicle; /** Кто её подорвал: выстрелом или взрывом рядом. */ lit?: Vehicle }
 export interface Npc { v: Vehicle; brain: Brain }
 
 /** Дом коменданта, лавка и мастерская на посту, от середины его площадки. */
@@ -388,16 +388,15 @@ export class Game {
     this.burnFuel(c, powered);
     this.sight.step(DT); const held = this.sight.lock; if (held) c = { ...c, aim: this.sight.lead(held, p.pos, WEAPONS[p.state.guns.find(Boolean) ?? FIRST].speed) }; else if (c.pad) c = { ...c, aim: this.sight.ease(c.aim) };
     this.aim = c.aim; this.eye = c.eye ?? null;
-    const off = p.aimAt(c.aim, DT);
-    this.guns_(p, c, off);
+    p.aimAt(c.aim, DT); this.guns_(p, c);
     // Ускоритель не тратят впустую: на тормозе и на пустом баке он молчит.
     if (c.device && !(v.gadget === 'boost' && (c.throttle < 0 || c.handbrake || !powered))) this.field.use(p);
     for (const n of this.npcs) {
       if (n.v.dead) continue;
       const k = n.brain.tag === 'wasp' ? idle() : n.brain.giant ? this.giants.think(n) : think(this, n.v, n.brain, DT);
       n.v.drive(k, DT, this.terrain, true);
-      const o = n.v.aimAt(k.fire || n.v.state.guns.length ? k.aim : n.v.toWorld({ x: 0, y: 0, z: 9 }), DT);
-      this.guns_(n.v, k, o);
+      n.v.aimAt(k.fire || n.v.state.guns.length ? k.aim : n.v.toWorld({ x: 0, y: 0, z: 9 }), DT);
+      this.guns_(n.v, k);
       if (k.device && n.v.mineCool <= 0) { n.brain.mines--; this.field.use(n.v, 2.4); }
     }
     this.giants.step(); this.brittle.step();
@@ -459,7 +458,7 @@ export class Game {
   }
 
   // ---------- бой ----------
-  private guns_(v: Vehicle, c: Controls, off: number) {
+  private guns_(v: Vehicle, c: Controls) {
     v.mineCool = Math.max(0, v.mineCool - DT);
     for (let i = 0; i < v.state.guns.length; i++) {
       v.cool[i] = Math.max(0, (v.cool[i] ?? 0) - DT); v.heat[i] = Math.max(0, (v.heat[i] ?? 0) - DT * CFG.heat.cool); v.jammed[i] = Math.max(0, (v.jammed[i] ?? 0) - DT);
@@ -470,10 +469,10 @@ export class Game {
       if (v.jammed[i]! > 0) continue;
       if (v.state.ammo[w.ammo] <= 0) { if (mine) { v.cool[i] = 0.6; this.emit({ type: 'sound', name: 'empty' }); } continue; }
       if (fam === 'harpoon' && this.field.release(v)) { v.cool[i] = 1.2; continue; }
-      if (slow && mine && off > w.wait) continue; // Тяжёлое орудие ждёт, пока башня довернётся.
+      const off = v.off(c.aim, i); if (slow && mine && off > w.wait) continue; // Тяжёлое орудие ждёт, пока башня довернётся.
       if (!this.rng.chance((w.save ?? 0) + (P('frugal') ? 0.2 : 0))) v.state.ammo[w.ammo]--; v.cool[i] = (w.interval * (P('cool') ? 0.92 : 1) * (P('volley') && v.state.guns.filter(Boolean).length > 1 ? 0.85 : 1)) / (0.5 + 0.5 * v.state.parts.gun) / (mine ? 1 + trait(this.state, 'reload') : 1);
       if (w.heat && mine) { v.heat[i]! += w.heat * (P('cool') ? 0.75 : 1); if (v.heat[i]! >= 1) { v.jammed[i] = CFG.heat.jam; this.emit({ type: 'sound', name: 'jam' }); } }
-      const pos = v.muzzle(i), m = v.gunMount(i), sure = mine && off < 0.2 && fam !== 'flamer' ? this.sight.shot(pos, w) : null, f = sure ?? (v.mounts ? c.aim : v.toWorld({ x: m.x + Math.sin(v.turret) * 30, y: m.y, z: m.z + Math.cos(v.turret) * 30 }));
+      const pos = v.muzzle(i), m = v.gunMount(i), turn = v.swing[i] ?? 0, sure = mine && off < 0.2 && fam !== 'flamer' ? this.sight.shot(pos, w) : null, f = sure ?? (v.mounts ? c.aim : v.toWorld({ x: m.x + Math.sin(turn) * 30, y: m.y, z: m.z + Math.cos(turn) * 30 }));
       const to = sure ?? c.aim, flat = Math.max(3, dist2(pos, to)), dy = clamp((to.y - pos.y) / flat, -0.6, 0.4), wide = w.spread * (sure && w.pellets < 2 ? CFG.lock.spread : 1) * (mine ? 1.2 : w.pellets > 1 ? 1.4 : slow ? 2.5 : 3);
       let first: V3 | null = null;
       for (let n = 0; n < w.pellets; n++) {
@@ -488,6 +487,7 @@ export class Game {
   }
   /** Взрыв ракеты или мины: чем ближе, тем больнее. Своих союзников не задевает. */
   blast(at: V3, power: number, radius: number, owner: Vehicle, partMul: number, cause: 'shot' | 'mine', skip: Vehicle | null = null) {
+    for (const m of this.mines) if (dist2(m.pos, at) < radius * 0.6) m.lit ??= owner;
     this.emit({ type: 'boom', pos: at, size: radius / 6.5 });
     for (const v of this.vehicles()) {
       const d = dist2(v.pos, at); if (v === skip || v.dead || d > radius + v.half[2] * (v.rail ? 0.8 : 0.4) || (v !== owner && this.friendly(owner, v))) continue;
@@ -508,6 +508,8 @@ export class Game {
       }
       if (this.guard.blocks(b.pos)) { this.emit({ type: 'dirt', pos: b.pos, big: false }); return false; }
       const ray = this.world.castRay(new this.api.Ray(b.pos, { x: b.vel.x / sp, y: b.vel.y / sp, z: b.vel.z / sp }), sp * DT, true, this.api.QueryFilterFlags.EXCLUDE_DYNAMIC);
+      const end = Math.min(best, ray ? ray.timeOfImpact / (sp * DT) : 1, 1), mine = this.mines.find((m) => near(b.pos, to, m.pos, end) < CFG.mineHit);
+      if (mine && !(target && best <= end)) { mine.lit = b.owner; if (famOf(b.gun) === 'flamer') this.field.spark(mine.pos); return false; }
       if (ray && ray.timeOfImpact / (sp * DT) < best) {
         const t = ray.timeOfImpact, at = { x: b.pos.x + b.vel.x / sp * t, y: b.pos.y + b.vel.y / sp * t, z: b.pos.z + b.vel.z / sp * t }, R = WEAPONS[b.gun].blast; const fam = famOf(b.gun); if (fam !== 'flamer') this.emit({ type: 'dirt', pos: at, big: fam === 'cannon' || R > 0 }); if (R) this.blast(at, b.power, R, b.owner, b.partMul, 'shot'); if (fam === 'flamer') this.field.spark(at); this.brittle.shot(ray.collider.handle, b.owner, b.vel); return false;
       }
@@ -563,10 +565,11 @@ export class Game {
   private stepMines() {
     const all = [this.player, ...this.npcs.map((n) => n.v)];
     this.mines = this.mines.filter((m) => {
-      if ((m.arm -= DT) > 0) return true;
-      if (m.arm < -45) return false;
-      if (!all.some((v) => !v.dead && !this.friendly(m.owner, v) && dist2(v.pos, m.pos) < 3.1 + v.half[2] * 0.3)) return true;
-      const w = WEAPONS.mine; this.blast(m.pos, w.power * (m.owner === this.player ? 1 : 0.6 * m.owner.power), w.blast, m.owner, w.partMul, 'mine');
+      m.arm -= DT; if (m.arm < -45) return false;
+      // Подорванная мина бьёт от имени стрелка: враг рядом со своей миной тоже пострадает.
+      if (m.arm > 0 && !m.lit) return true;
+      if (!m.lit && !all.some((v) => !v.dead && !this.friendly(m.owner, v) && dist2(v.pos, m.pos) < 3.1 + v.half[2] * 0.3)) return true;
+      const w = WEAPONS.mine; this.blast(m.pos, w.power * (m.owner === this.player ? 1 : 0.6 * m.owner.power), w.blast, m.lit ?? m.owner, w.partMul, 'mine');
       return false;
     });
   }

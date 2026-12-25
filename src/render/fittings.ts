@@ -3,7 +3,7 @@ import { Builder } from './build';
 import { C } from './palette';
 import type { Look } from './vehicles';
 
-export const X = Math.PI / 2, CREAM = 0xd9cfb4, STEEL = 0x6d7678, PLATE = 0x565f61, OAK = 0x8a6644, PINE = 0xa5835a, PITCH = 0x2a2725, SOOT = 0x33302e, LEATHER = 0x6a3a2c, GLASS = 0x8fb4b4, LIT = 0xffe9a8;
+export const X = Math.PI / 2, CREAM = 0xd9cfb4, STEEL = 0x6d7678, SILVER = 0xc6ccce, PLATE = 0x565f61, OAK = 0x8a6644, PINE = 0xa5835a, PITCH = 0x2a2725, SOOT = 0x33302e, LEATHER = 0x6a3a2c, GLASS = 0x8fb4b4, LIT = 0xffe9a8;
 export interface Rig { w: number; h: number; d: number; hw: number; hd: number; Y: (y: number) => number; main: number; dark: number; look: Look }
 export type Part = (b: Builder, r: Rig) => void;
 

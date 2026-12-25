@@ -225,11 +225,11 @@ export class Hud {
     }
     for (const [id, el] of this.bars) if (!ids.has(id)) { el.remove(); this.bars.delete(id); this.rest.delete(id); }
     for (const [id, b] of this.talk) if (b.t <= 0 || !ids.has(id)) { b.el.remove(); this.talk.delete(id); }
-    const pl = g.player, off = Math.abs(((Math.atan2(pl.toLocal(g.aim).x, pl.toLocal(g.aim).z) - pl.turret + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    this.reticle.style.transform = `translate(${mx}px,${my}px)`; const live = pl.state.guns.map((k, i) => (k ? i : -1)).filter((i) => i >= 0), hot = live.length > 0 && live.every((i) => (pl.jammed[i] ?? 0) > 0), heat = Math.max(0, ...live.map((i) => pl.heat[i] ?? 0));
+        const pl = g.player, live = pl.state.guns.map((k, i) => (k ? i : -1)).filter((i) => i >= 0), lead = live[0] ?? 0, off = pl.off(g.aim, lead);
+    this.reticle.style.transform = `translate(${mx}px,${my}px)`; const hot = live.length > 0 && live.every((i) => (pl.jammed[i] ?? 0) > 0), heat = Math.max(0, ...live.map((i) => pl.heat[i] ?? 0));
     this.reticle.className = `ret${held ? ' lock' : ''}${hot ? ' hot' : off < 0.08 ? ' on' : ''}`; this.reticle.style.setProperty('--heat', String(hot ? 1 : Math.min(1, heat)));
     // В виде от третьего лица отдельная метка показывает, куда уже довернулась башня.
-    const R = Math.max(12, dist2(g.aim, pl.pos)), yaw = pl.yaw + pl.turret, gp = this.view.project({ x: pl.pos.x + Math.sin(yaw) * R, y: g.aim.y, z: pl.pos.z + Math.cos(yaw) * R }); this.barrel.hidden = !this.view.chase || !gp.on || off < 0.03; this.barrel.style.transform = `translate(${gp.x}px,${gp.y}px)`;
+    const R = Math.max(12, dist2(g.aim, pl.pos)), yaw = pl.yaw + (pl.swing[lead] ?? 0), gp = this.view.project({ x: pl.pos.x + Math.sin(yaw) * R, y: g.aim.y, z: pl.pos.z + Math.cos(yaw) * R }); this.barrel.hidden = !this.view.chase || !gp.on || off < 0.03; this.barrel.style.transform = `translate(${gp.x}px,${gp.y}px)`;
     this.lead.hidden = !aimed || !!held; if (aimed && !held) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
     // Мини-карту рисуем каждый кадр: реже указатель взгляда и дорога под машиной дёргаются.
     const eye = this.view.eye().yaw; this.gaze += wrap(eye - this.gaze) * (1 - Math.exp(-dt * 14)); this.draw($<HTMLCanvasElement>('mini'), 340);

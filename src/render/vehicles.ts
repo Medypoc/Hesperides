@@ -169,7 +169,7 @@ export class VehicleView {
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[track ? (i < 2 ? 0 : 1) : [0, 1, 2, 0][(i + look.kind.length) % 4]!]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
     if (track) { this.reel = treads(s.wheelRadius, wide); for (const i of [2, 3]) { const m = new THREE.Mesh(this.reel[0]!, this.bodyMesh.material); m.castShadow = true; this.wheels[i]!.add(m); this.belts.push(m); } }
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(1, 14), blobMat); this.blob.rotation.x = -Math.PI / 2; this.blob.scale.set(s.size[0]! * 0.72, s.size[2]! * 0.62, 1); this.blob.position.y = -s.size[1]! / 2 - 0.3 - s.wheelRadius + 0.1; this.blob.visible = false; this.root.add(this.blob);
-    look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i); m.position.set(at.x, at.y, at.z); const fam = famOf(k); const q = GUN * (light && fam !== 'mg' ? (fam === 'shotgun' ? 0.84 : 0.72) : 1); m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; this.root.add(m); this.guns.push(m); });
+    look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i, s.lift); m.userData.i = i; m.position.set(at.x, at.y, at.z); const fam = famOf(k); const q = GUN * (light && fam !== 'mg' ? (fam === 'shotgun' ? 0.84 : 0.72) : 1); m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; this.root.add(m); this.guns.push(m); });
   }
   /** Задние колёса лёгких машин крупнее передних: отсюда посадка кузнечика. */
   private fit(i: number) { const F = frameOf(this.look); return F === 'buggy' ? (this.look.wheels === 'track' ? 1 : i < 2 ? 0.86 : 1.12) : !LIGHT.has(F) || F === 'light' ? 1 : i < 2 ? 0.92 : 1.16; }
@@ -192,7 +192,7 @@ export class VehicleView {
       this.root.updateMatrixWorld();
       for (let i = 0; i < 4; i++) { const m = this.wheels[i]!, R = v.spec.wheelRadius * this.fit(i) * 1.02; hub.copy(m.position).applyMatrix4(this.root.matrixWorld); const low = Math.max(ground(hub.x, hub.z), ground(hub.x + v.forward.x * R * 0.5, hub.z + v.forward.z * R * 0.5), ground(hub.x - v.forward.x * R * 0.5, hub.z - v.forward.z * R * 0.5)) - (hub.y - R); if (low > 0) m.position.y += Math.min(low, 0.4); }
     }
-    for (const g of this.guns) { g.rotation.y = v.turret; g.rotation.x = broken.gun <= 0.12 ? 0.35 : 0; }
+    for (const g of this.guns) { g.rotation.y = v.swing[g.userData.i as number] ?? 0; g.rotation.x = broken.gun <= 0.12 ? 0.35 : 0; }
     this.bodyMesh.position.y = Math.sin(this.age * 41) * 0.012;
     if (v.surrendered && !this.flag) { this.flag = new Builder().cyl(0.04, 0.04, 2.2, 0, 1.6, 0, C.wood, 5).box(0.05, 0.7, 1, 0, 2.3, 0.5, 0xffffff).mesh(); this.root.add(this.flag); }
     if (this.flag) this.flag.visible = v.surrendered;

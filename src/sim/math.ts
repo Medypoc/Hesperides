@@ -15,3 +15,5 @@ export function rotate(q: Q4, v: V3): V3 {
 }
 export const conj = (q: Q4): Q4 => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
 export const yawQuat = (yaw: number): Q4 => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+/** Как близко прошёл отрезок от `a` к `b` возле точки `p`, если пройти только долю `part` пути. */
+export function near(a: V3, b: V3, p: V3, part = 1): number { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, q = x * x + y * y + z * z || 1, t = clamp(((p.x - a.x) * x + (p.y - a.y) * y + (p.z - a.z) * z) / q, 0, part); return Math.hypot(a.x + x * t - p.x, a.y + y * t - p.y, a.z + z * t - p.z); }

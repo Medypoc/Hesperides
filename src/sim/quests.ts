@@ -141,7 +141,7 @@ export class Quests {
       // Противники встают на место заранее, пока его не видно, а замечают вас вблизи.
       const early = !mine && d < 600 && (st.type === 'kill' || st.type === 'chase' || st.type === 'escort') && d > 125 && g.tick % 30 === 0 && !g.sees({ x: st.x!, z: st.z! });
       if (st.type === 'kill') { if (!mine && (d < 125 || early)) this.spawn(id, q, st); if (d < 125) this.alert(id, q, st); }
-      if (st.type === 'chase') { if (!mine && (d < 120 || early)) this.runner(id, st); if (d < 120) this.flee(id, st); }
+      if (st.type === 'chase') { const far = CFG.runner.far; if (!mine && (d < far || early)) this.runner(id, st); else if (d > far && g.tick % 30 === 0) this.face(id); if (d < far) this.flee(id, st); }
       if (st.type === 'escort') this.escort(id, q, st, d, early);
       if (st.type === 'race') {
         const pt = st.points![q.n]!;
@@ -218,14 +218,17 @@ export class Quests {
   }
   /** Беглец едет по дороге. Половина прочности долой, и он останавливается. */
   private runner(id: QuestId, st: Stage) {
-    const g = this.g, r = g.terrain.nearestRoad(st.x!, st.z!, true), spot = g.clearSpot(st.x!, st.z!, 0, 1), n = g.spawnNpc(st.enemies![0]!, st.side ?? 'company', spot.x, spot.z, spot.yaw, 'parked', 1, { tier: 1, tough: 1.4 });
-    const f = g.player.vel, pts = r?.road.pts, a = pts?.[r!.i], b = pts?.[Math.min(pts.length - 1, r!.i + 4)], dir = a && b && (b.x - a.x) * (st.x! - g.player.pos.x + f.x) + (b.z - a.z) * (st.z! - g.player.pos.z + f.z) < 0 ? -1 : 1;
-    if (a && b) n.v.place(a.x, a.z, Math.atan2((b.x - a.x) * dir, (b.z - a.z) * dir), g.terrain);
+    const g = this.g, spot = g.clearSpot(st.x!, st.z!, 0, 1), n = g.spawnNpc(st.enemies![0]!, st.side ?? 'company', spot.x, spot.z, spot.yaw, 'parked', 1, { tier: 1, tough: 1.4 });
+    const w = this.away({ x: st.x!, z: st.z! }), dir = w?.dir ?? 1; if (w) n.v.place(w.a.x, w.a.z, w.yaw, g.terrain);
     Object.assign(n.brain, { quest: id, name: st.names![0], roadDir: dir }); n.v.spec = { ...n.v.spec, name: st.names![0]! };
   }
+  /** В какую сторону по дороге беглецу уходить от игрока: 1 по порядку точек, −1 назад. */
+  private away(p: { x: number; z: number }) { const g = this.g, r = g.terrain.nearestRoad(p.x, p.z, true); if (!r) return null; const P = r.road.pts, a = P[r.i]!, b = P[Math.min(P.length - 1, r.i + 4)]!, dir = (b.x - a.x) * (a.x - g.player.pos.x) + (b.z - a.z) * (a.z - g.player.pos.z) < 0 ? -1 : 1; return { a, dir, yaw: Math.atan2((b.x - a.x) * dir, (b.z - a.z) * dir) }; }
+  /** Пока беглеца не видно, он встаёт носом от игрока: тогда ему не придётся разворачиваться у него на глазах. */
+  private face(id: QuestId) { const g = this.g, n = g.npcs.find((k) => k.brain.quest === id); if (!n || n.brain.mood !== 'parked' || g.sees(n.v.pos)) return; const w = this.away(n.v.pos); if (!w || w.dir === n.brain.roadDir) return; n.brain.roadDir = w.dir; n.v.place(w.a.x, w.a.z, w.yaw, g.terrain); }
   /** Беглец заметил погоню и трогается. */
   private flee(id: QuestId, st: Stage) {
-    const g = this.g, n = g.npcs.find((k) => k.brain.quest === id); if (!n || n.brain.mood !== 'parked') return; n.brain.mood = 'travel'; n.brain.tag = 'chase'; const r = g.terrain.nearestRoad(n.v.pos.x, n.v.pos.z, true), a = r?.road.pts[r.i], b = r?.road.pts[r.i + 1]; if (a && b) n.brain.roadDir = (b.x - a.x) * (a.x - g.player.pos.x) + (b.z - a.z) * (a.z - g.player.pos.z) < 0 ? -1 : 1; n.brain.cruise = g.player.spec.vmax / 3.6 * 0.74;
+    const g = this.g, n = g.npcs.find((k) => k.brain.quest === id); if (!n || n.brain.mood !== 'parked') return; n.brain.mood = 'travel'; n.brain.tag = 'chase'; n.brain.roadDir = this.away(n.v.pos)?.dir ?? 1; n.brain.cruise = g.player.spec.vmax / 3.6 * 0.74;
     g.note(`${st.names![0]} уходит. Догоните и остановите огнём.`, 'bad'); g.emit({ type: 'sound', name: 'alarm' });
   }
   private escort(id: QuestId, q: QuestState, st: Stage, d: number, early: boolean) {

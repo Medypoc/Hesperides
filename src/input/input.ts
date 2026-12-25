@@ -22,7 +22,8 @@ export class Input {
     addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === 'Tab') this.info = false; if (e.code === 'Escape' && this.later) setTimeout(() => { if (this.later) this.back(); }, 450); });
     addEventListener('blur', () => this.clear());
     addEventListener('pointermove', (e) => { if (e.isTrusted && this.pad) { this.nudge += Math.abs(e.movementX) + Math.abs(e.movementY); if (this.nudge > 24) this.use(false); return; } if (performance.now() > this.hush) { this.turnX += e.movementX; this.turnY += e.movementY; } this.nx = (e.clientX / innerWidth) * 2 - 1; this.ny = -(e.clientY / innerHeight) * 2 + 1; });
-    canvas.addEventListener('pointerdown', (e) => { this.mouse.add(e.button); }); addEventListener('pointerup', (e) => this.mouse.delete(e.button));
+    // Именно mousedown и mouseup: событие pointerdown браузер шлёт только для первой зажатой кнопки, поэтому два орудия разом не стреляли.
+    canvas.addEventListener('mousedown', (e) => { this.mouse.add(e.button); }); addEventListener('mouseup', (e) => this.mouse.delete(e.button));
     document.addEventListener('pointerlockchange', () => {
       const now = document.pointerLockElement === canvas, was = this.locked; this.locked = now; this.settle(); if (now) this.later = false;
       if (was && !now && this.asked) { this.asked = false; this.later = true; this.lost(); }

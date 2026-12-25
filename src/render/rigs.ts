@@ -2,7 +2,7 @@
 import { Builder } from './build';
 import { C } from './palette';
 import { EMBLEMS, VEHICLES, type MakeId, type OwnKind } from '../sim/data';
-import { CREAM, GLASS, LEATHER, OAK, PINE, PITCH, PLATE, SOOT, STEEL, X, boiler, bolts, lamp, seat, stack, tube, window3, type Part, type Rig } from './fittings';
+import { CREAM, GLASS, LEATHER, OAK, PINE, PITCH, PLATE, SILVER, SOOT, STEEL, X, boiler, bolts, lamp, seat, stack, tube, window3, type Part, type Rig } from './fittings';
 import { BODIES } from './makes';
 import { HEAVIES, heavyFrame } from './heavies';
 import { shapeOf, type Look } from './vehicles';
@@ -207,7 +207,8 @@ export function rig(look: Look, F: OwnKind, main: number, dark: number): Builder
   // Таран и оснастка: видно и у своих, и у бандитов.
   if (look.ram === 'spikes') { b.cyl(0.07, 0.07, w * 0.94, 0, Y(0.16), hd + 0.2, C.iron, 7, 0, 0, X); for (let i = -2; i <= 2; i++) b.cone(big ? 0.13 : 0.085, big ? 0.95 : 0.66, i * w * 0.2, Y(0.18 + (i & 1) * 0.1), hd + (big ? 0.7 : 0.5), i & 1 ? 0x9da39a : C.rust, 5, X + (i & 1) * 0.08); }
   if (look.ram === 'plow') { const H = big ? 0.86 : 0.5, z = hd + (big ? 0.62 : 0.42); for (const s of [-1, 1]) b.box(w * 0.64, H, 0.09, s * w * 0.29, Y(H * 0.42), z - 0.14, 0x59666a, -0.2, s * 0.36).box(w * 0.64, 0.1, 0.14, s * w * 0.29, Y(0.04), z - 0.06, C.brass, -0.2, s * 0.36).box(0.07, 0.07, 0.7, s * hw * 0.6, Y(0.24), hd + 0.1, C.iron); bolts(b, 0, Y(H * 0.74), z + 0.04, 7, w * 0.15, false); }
-  if (look.gadget === 'boost') for (const s of [-1, 1]) b.cyl(0.13, 0.13, 0.6, s * hw * 0.4, Y(0.42), -hd - 0.24, C.copper, 10, X).cyl(0.15, 0.15, 0.06, s * hw * 0.4, Y(0.42), -hd - 0.12, C.brass, 10, X).cyl(0.12, 0.2, 0.24, s * hw * 0.4, Y(0.42), -hd - 0.62, PITCH, 10, X).cyl(0.15, 0.15, 0.03, s * hw * 0.4, Y(0.42), -hd - 0.74, 0xff9a3c, 10, X);
+  // Ускоритель: две прямые серебристые трубы под кормой, как выхлопные.
+  if (look.gadget === 'boost') { const q = big ? 0.1 : 0.075, y = Y(big ? 0.02 : 0.04); for (const s of [-1, 1]) b.cyl(q, q, big ? 1.5 : 1.0, s * hw * 0.46, y, -hd + (big ? 0.42 : 0.26), SILVER, 12, X).cyl(q * 0.78, q * 0.78, 0.02, s * hw * 0.46, y, -hd - (big ? 0.335 : 0.245), PITCH, 12, X).box(q * 2.5, 0.05, 0.08, s * hw * 0.46, y + q, -hd + 0.1, STEEL); }
   if (look.gadget === 'smoke') for (const s of [-1, 1]) b.cyl(0.12, 0.12, 0.5, s * hw * 0.62, Y(0.36), -hd - 0.2, 0x7d8a86, 8, X - 0.5).cyl(0.14, 0.1, 0.1, s * hw * 0.62, Y(0.48), -hd - 0.4, C.brass, 8, X - 0.5);
   if (look.gadget === 'oil') b.cyl(0.2, 0.2, w * 0.56, 0, Y(0.36), -hd - 0.26, 0x23201d, 10, 0, 0, X).cyl(0.22, 0.22, 0.07, w * 0.14, Y(0.36), -hd - 0.26, 0xb98d3e, 10, 0, 0, X).cyl(0.22, 0.22, 0.07, -w * 0.14, Y(0.36), -hd - 0.26, 0xb98d3e, 10, 0, 0, X).cyl(0.05, 0.05, 0.26, 0, Y(0.12), -hd - 0.32, C.copper, 6);
   if (look.gadget === 'patch') b.box(0.62, 0.34, 0.3, 0, Y(0.4), -hd - 0.24, 0xd8cba4).box(0.3, 0.09, 0.03, 0, Y(0.4), -hd - 0.4, 0xb3402a).box(0.09, 0.26, 0.03, 0, Y(0.4), -hd - 0.4, 0xb3402a).cyl(0.03, 0.03, 0.7, 0.36, Y(0.5), -hd - 0.2, C.wood, 5, 0, 0, 1.1);
