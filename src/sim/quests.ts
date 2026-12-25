@@ -182,7 +182,7 @@ export class Quests {
   }
   /** Сцена в дороге: текст, а если есть, и выбор. */
   private scene(id: QuestId, st: Stage) {
-    const g = this.g, face = 'none' as const, who = st.who, look = who ? (isPlace(who) ? POIS[who].look : CHARS[who].look) : undefined, base = { title: st.title!, speaker: st.speaker ?? (who ? this.name(who) : QUESTS[id].title), face, look };
+    const g = this.g, face = 'none' as const, who = st.who, look = who ? (isPlace(who) ? POIS[who].look : CHARS[who].look) : undefined, base = { title: st.title!, speaker: st.speaker ?? (who ? this.name(who) : QUESTS[id].title), face, look, who };
     const last = this.s.quests[id]!.stage >= QUESTS[id].stages.length - 1, go = () => { if (last) this.finish(id); else this.advance(id); g.gainXp(15); };
     g.ask({ ...base, text: this.told(st.text), options: st.choices ? this.pick(st.choices, (c, text) => { go(); g.ask({ ...base, text, options: [{ label: 'Дальше', hint: '', run: () => { if (last && QUESTS[id].ending) g.emit({ type: 'ending' }); } }] }); }) : [{ label: 'Дальше', hint: '', run: go }] });
   }
@@ -338,7 +338,7 @@ export class Quests {
     if (this.empty(id)) { g.ask({ title: P.name, speaker: 'Здесь никого нет', face: 'none', text: this.told(P.says!.filter((l) => l.if === P.empty || !P.who)), options: [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }] }); return; }
     const tale = this.asks().find(([, , st]) => st.who === id && st.talk && st.type === 'talk'); if (tale && line === undefined) return this.converse(tale[0], id);
     const talk: { offer?: QuestId; line: string } = { line: line ?? this.greet(id, first) }, bar = g.bar; g.bar = null;
-    const show = () => g.ask({ title: P.name, speaker: `${P.who}, ${P.role}`, face: 'none', look: P.look, text: talk.line, options: [
+    const show = () => g.ask({ title: P.name, speaker: `${P.who}, ${P.role}`, face: 'none', look: P.look, who: id, text: talk.line, options: [
       ...this.lines(id, talk).map((o) => ({ ...o, run: () => { const was = talk.line; o.run(); if (g.mode === 'drive' && (talk.line !== was || talk.offer)) show(); } })),
       ...(talk.offer ? [] : this.chart(id, talk).map((o) => ({ ...o, run: () => { o.run(); show(); } }))),
       ...(talk.offer ? [] : [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }]),

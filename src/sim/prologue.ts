@@ -15,7 +15,7 @@ export class Prologue {
   begin() {
     const g = this.g, road = g.gateRoad('port'), at = g.gate('port', road), d = at < road.pts.length / 2 ? 1 : -1, i = at + d * Math.round(PROLOGUE.start / road.step), a = road.pts[i]!, b = road.pts[i - d]!;
     g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); g.state.pos = { x: a.x, z: a.z, yaw: g.player.yaw }; this.from = { x: a.x, z: a.z };
-    const [learn, skip] = [PROLOGUE.learn, PROLOGUE.skip]; g.ask({ title: 'Попутчик', speaker: PROLOGUE.name, face: 'none', look: PROLOGUE.look, text: PROLOGUE.hello, options: [{ label: learn[0]!, hint: learn[1]!, run: () => {} }, { label: skip[0]!, hint: skip[1]!, run: () => this.skip() }] });
+    const [learn, skip] = [PROLOGUE.learn, PROLOGUE.skip]; g.ask({ title: 'Попутчик', speaker: PROLOGUE.name, face: 'none', look: PROLOGUE.look, who: 'amos', text: PROLOGUE.hello, options: [{ label: learn[0]!, hint: learn[1]!, run: () => {} }, { label: skip[0]!, hint: skip[1]!, run: () => this.skip() }] });
   }
   skip() { const g = this.g; if (!this.on) return; g.state.intro = -1; for (const n of g.npcs.filter((k) => k.brain.tag === 'lesson')) g.drop(n); g.atGate('port'); g.note('Порт-Мёрси рядом. Кладбище сразу над ним: там ждёт мистер Пайк'); g.emit({ type: 'save' }); }
   /** Экран или действие, которое ждал урок. */

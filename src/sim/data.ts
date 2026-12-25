@@ -37,6 +37,7 @@ import chatter from '../data/chatter.json';
 import epilogue from '../data/epilogue.json';
 import config from '../data/config.json';
 import houses from '../data/houses.json';
+import portraits from '../data/portraits.json';
 
 import type { ItemId, Size } from './trunk';
 export type { ItemId };
@@ -171,8 +172,12 @@ export interface Reward { money?: number; parts?: number; apples?: number; engin
 /** Проверка навыка: сколько очков нужно вложить в ветку, от 1 до 6. Случая в ней нет. */
 export interface Check { skill: SkillId; need: number }
 export interface Choice extends Reward { label: string; hint: string; text: string; /** Условие, при котором выбор виден. */ if?: string; check?: Check; /** Нужная репутация у фракции. */ trust?: [FactionId, number]; /** Реплики после выбора. */ then?: Say[]; /** Отложить бой: босс подождёт. */ wait?: boolean }
-/** Реплика разговора: кто говорит (`you` герой, пустая строка ремарка), слова и условие. */
-export type Say = [who: string, text: string, rule?: string];
+/** Реплика разговора: кто говорит (`you` герой, пустая строка ремарка), слова, условие (пустая строка: без условия) и выражение лица. */
+export type Say = [who: string, text: string, rule?: string, feel?: Feel];
+/** Выражение лица на портрете: спокойное, злость, грусть, страх, хитрая улыбка. */
+export type Feel = 'normal' | 'angry' | 'sad' | 'scared' | 'sly';
+/** Какие живописные портреты уже нарисованы. Кого здесь нет, у того лицо из граней. */
+export const PORTRAITS = portraits as Partial<Record<string, Feel[]>>;
 /** Разговор по ролям: реплики, необязательные вопросы и продолжение после них. */
 export interface Script { title: string; lines: Say[]; ask?: { q: string; if?: string; a: Say[] }[]; more?: Say[] }
 export type Who = CharId | PoiId;
