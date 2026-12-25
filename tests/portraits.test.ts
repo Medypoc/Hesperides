@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { CAST, CHARS, GUNNERS, PORTRAITS, POSTS, POIS, QUESTS, RIVALS, type Say } from '../src/sim/data';
 import { Game } from '../src/sim/game';
 import { newGame } from '../src/sim/state';
-import { pick } from '../src/ui/paint';
+import { heroic, pick, speaks } from '../src/ui/paint';
 beforeAll(async () => { await RAPIER.init(); });
 const FEELS = ['normal', 'angry', 'sad', 'scared', 'sly'];
 
@@ -24,6 +24,12 @@ describe('живописные портреты', () => {
   it('в заданиях названы только известные эмоции', () => {
     let n = 0; const walk = (o: unknown): void => { if (Array.isArray(o)) { if (o.length === 4 && o.every((x) => typeof x === 'string')) { expect(FEELS, o[1]).toContain(o[3]); n++; } else o.forEach(walk); } else if (o && typeof o === 'object') Object.values(o).forEach(walk); };
     walk(QUESTS); expect(n).toBeGreaterThan(20);
+  });
+  it('светится тот, кто сказал последнее слово, а слушающий затемнён', () => {
+    const l = (...who: string[]) => who.map((w) => ({ who: w, name: w, text: '' })), look = ['#000'];
+    expect(speaks({ look, log: l('', 'amos'), fresh: 0 })).toBe('them'); expect(speaks({ look, log: l('amos', 'you', 'amos'), fresh: 1 })).toBe('them');
+    expect(speaks({ look, log: l('amos', 'you', ''), fresh: 1 })).toBe('you'); expect(speaks({ look })).toBe('them'); expect(speaks({ log: l(''), fresh: 0 })).toBe('you');
+    expect(heroic({ label: '«Поехали»' })).toBe(true); expect(heroic({ label: 'Дальше' })).toBe(false); expect(heroic({ label: 'Пропустить разговор', kind: 'skip' })).toBe(false);
   });
   it('лицо в разговоре меняется вместе с репликой', () => {
     const g = new Game(RAPIER, newGame(1921), 5), lines: Say[] = [['amos', 'Раз.', '', 'sad'], ['you', 'Два.'], ['amos', 'Три.'], ['pike', 'Четыре.', '', 'sly']];

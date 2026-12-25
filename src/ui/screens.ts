@@ -8,7 +8,7 @@ import { about as townAbout, echoes, owner } from '../sim/echo';
 import { Drag } from './cells';
 import { Bay, btn, pips } from './bay';
 import { panorama, portrait, postScene } from './art';
-import { painting } from './paint';
+import { heroic, painting, speaks } from './paint';
 import { SKY_NAME } from '../sim/weather';
 import { SIDE, STORY, WAY, esc, type Hud } from './hud';
 import { caps, device, pad, type PadKey } from './keys';
@@ -46,6 +46,9 @@ export class Screens {
     // Наведённая вещь сразу примеряется на машину, а у курсора появляется подсказка.
     for (const n of ['pointerover', 'focusin'] as const) box().addEventListener(n, (e) => { if (this.rigged && !this.drag.busy) this.bay.stand(this.bay.trial(e.target as HTMLElement)); });
     box().addEventListener('pointermove', (e) => { if (this.rigged) this.bay.hover(this.drag.busy ? null : (e.target as HTMLElement), e.clientX, e.clientY); }); box().addEventListener('pointerleave', () => this.bay.hide()); addEventListener('resize', () => { if (this.rigged) this.bay.size(box()); });
+    // Окно перерисовалось под неподвижным курсором: такое движение нулевое, портреты на него не отвечают.
+    box().addEventListener('pointermove', (e) => { if (this.open === 'dialog' && (e.movementX || e.movementY)) this.light(e.target as Element); });
+    box().addEventListener('focusin', (e) => { if (this.open === 'dialog' && performance.now() - this.drawn > 200) this.light(e.target as Element); });
     box().addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]'); if (b && !b.disabled) this.act(b.dataset.act!); });
   }
   /** На экране машина со слотами: гараж, багажник или добыча. */
@@ -121,7 +124,7 @@ export class Screens {
 
   render() {
     this.drag.stop(); this.bay.hide(); const el = box(), list = () => el.querySelector('.shelf') ?? el.querySelector('.panel'), keep = list()?.scrollTop ?? 0, tab = this.tab; el.hidden = !this.open; if (!this.open) { el.innerHTML = ''; return; }
-    el.className = this.open; el.innerHTML = caps(this[this.open]()); const p = list(); if (p && this.hot !== `tab:${tab}` && !/^(page|shelf|job|slot|j):/.test(this.hot)) p.scrollTop = keep;
+    this.drawn = performance.now(); el.className = this.open; el.innerHTML = caps(this[this.open]()); if (this.open === 'dialog') { void el.offsetWidth; this.light(null); } else this.scened = ''; const p = list(); if (p && this.hot !== `tab:${tab}` && !/^(page|shelf|job|slot|j):/.test(this.hot)) p.scrollTop = keep;
     const slot = el.querySelector<HTMLElement>('#podium'); if (slot) { this.cb.podium.mount(slot); this.bay.stand(); this.bay.size(el); }
     const talk = el.querySelector('.log'); if (talk) { const now = talk.querySelector<HTMLElement>('.now'); talk.scrollTop = now ? Math.max(0, now.offsetTop - 60) : talk.scrollHeight; if (talk.scrollTop + talk.clientHeight < talk.scrollHeight - 4 && !now) talk.scrollTop = talk.scrollHeight; }
     if (this.open === 'map') this.hud.draw(el.querySelector('canvas')!, 0);
@@ -225,14 +228,28 @@ export class Screens {
   }
   private dialog() {
     const d = this.g.dialog!; if (d.log) return this.scene(d);
-    return `<div class="talk paper"><div class="face">${portrait(d.face, d.look, d.who, d.feel)}</div><div class="say"><h2>${esc(d.title)}</h2><p class="who">${esc(d.speaker)}</p><p>${esc(d.text)}</p><div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}"${o.disabled ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div>`;
+    const me = d.look ? this.me(d) : '';
+    return `<div class="talk paper${me && ` duo ${this.was(d)}`}"><div class="face">${portrait(d.face, d.look, d.who, d.feel)}</div>${me}<div class="say"><h2>${esc(d.title)}</h2><p class="who">${esc(d.speaker)}</p><p>${esc(d.text)}</p><div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}"${heroic(o) ? ' data-me' : ''}${o.disabled ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div>`;
   }
+  /** Герой: его карточка всегда справа и ниже, у вариантов ответа. Пустая строка, если портрета нет. */
+  private me(d: Dialog) { const p = painting('edward', d.mine); return p ? `<div class="face mine">${p}<b>Эдвард</b></div>` : ''; }
+  /** Чья карточка поднята и в каком разговоре. */ private lamp: 'you' | 'them' | '' = ''; private scened = ''; private faced = '';
+  /** С чего начать анимацию: окно рисуется в прежнем положении карточек, а потом `light()` поднимает нужную. Новый собеседник поднимается из тени. */
+  private was(d: Dialog) {
+    const scene = d.title, face = `${d.who}|${d.look}`; if (scene !== this.scened || (face !== this.faced && this.lamp === 'them')) this.lamp = ''; this.scened = scene; this.faced = face; return this.lamp;
+  }
+  /** Светится тот, кто говорит. Игрок навёл курсор или рамку на свой ответ, значит, говорит герой. */
+  private light(on: Element | null) {
+    const t = box().querySelector('.talk.duo'), d = this.g.dialog; if (!t || !d) return; const who = on?.closest('[data-me]:not(:disabled)') ? 'you' : speaks(d);
+    t.classList.toggle('you', who === 'you'); t.classList.toggle('them', who === 'them'); this.lamp = who;
+  }
+  /** Когда экран нарисован: рамка сама встаёт на первый ответ, и это ещё не выбор игрока. */ private drawn = 0;
   /** Длинный разговор: лицо того, кто говорит, вся беседа по ролям, а внизу ответы. */
   private scene(d: Dialog) {
-    const say = (t: string) => esc(t).replace(/\(([^()]*)\)/g, '<i>($1)</i>'), from = d.fresh ?? 0;
-    return `${this.g.back === 'town' ? panorama(this.g.town) : ''}<div class="talk paper long">${d.look ? `<div class="face">${portrait('none', d.look, d.who, d.feel)}<b>${esc(d.speaker)}</b></div>` : ''}<div class="say"><h2>${esc(d.title)}</h2>
+    const say = (t: string) => esc(t).replace(/\(([^()]*)\)/g, '<i>($1)</i>'), from = d.fresh ?? 0, me = this.me(d);
+    return `${this.g.back === 'town' ? panorama(this.g.town) : ''}<div class="talk paper long${me && ` duo ${this.was(d)}`}">${d.look ? `<div class="face">${portrait('none', d.look, d.who, d.feel)}<b>${esc(d.speaker)}</b></div>` : ''}${me}<div class="say"><h2>${esc(d.title)}</h2>
       <div class="log" aria-live="polite">${d.log!.map((l, i) => `<p class="${l.who === 'you' ? 'me' : l.who ? '' : 'aside'}${i === from ? ' now' : ''}${i < from ? ' past' : ''}">${l.who ? `<b>${esc(l.name)}:</b> ` : ''}${say(l.text)}</p>`).join('')}</div>
-      <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${o.kind ?? ''}"${o.disabled ? ' disabled' : ''}>${o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div></div></div>`;
+      <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${o.kind ?? ''}"${heroic(o) ? ' data-me' : ''}${o.disabled ? ' disabled' : ''}>${o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div></div></div>`;
   }
   private defeat() { return `<div class="talk paper"><div class="face">${portrait('smith')}</div><div class="say"><h2>Машина разбита</h2><p class="who">Механик буксира</p><p>«Живой? Тогда распишитесь. Неживые у нас бесплатно».</p><p>${esc(this.defeatText)}</p><div class="opts"><button data-act="close"><span>В город</span></button></div></div></div>`; }
   private skills() {

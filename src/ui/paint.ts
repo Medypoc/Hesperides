@@ -1,5 +1,6 @@
 /** Живописные портреты: файлы public/portraits/имя-эмоция.webp, список в src/data/portraits.json, готовит их tools/portrait.mjs. */
 import { PORTRAITS, type Feel } from '../sim/data';
+import type { Dialog, Option } from '../sim/game';
 
 /** Какую картинку взять: нужную эмоцию, а если её ещё нет, спокойное лицо. Нет и его, значит портрета нет совсем. */
 export function pick(who?: string, feel: Feel = 'normal'): string | null {
@@ -14,3 +15,9 @@ export function loadPortraits() {
 export function painting(who?: string, feel?: Feel): string | null {
   const n = [pick(who, feel), pick(who)].find((k) => k && ready.has(k)); return n ? `<img class="oil" src="${url(n)}" alt="" decoding="sync" draggable="false">` : null;
 }
+/** Чей портрет светится, пока игрок читает: того, чья реплика прозвучала последней. Второй в это время затемнён. */
+export function speaks(d: Pick<Dialog, 'log' | 'fresh' | 'look'>): 'you' | 'them' {
+  if (!d.look) return 'you'; return d.log?.slice(d.fresh ?? 0).filter((l) => l.who).at(-1)?.who === 'you' ? 'you' : 'them';
+}
+/** Вариант это слова или поступок героя, а не «Дальше»: пока на него смотрят, светится герой. */
+export const heroic = (o: Pick<Option, 'label' | 'kind'>) => o.kind !== 'skip' && !/^(Дальше|Ехать дальше)$/.test(o.label);

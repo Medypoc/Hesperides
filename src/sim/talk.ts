@@ -12,9 +12,9 @@ export class Talk {
   }
   /** Проводит разговор. go двигает задание дальше, after срабатывает, когда игрок закрыл последнюю реплику. */
   play(S: Script, picks: Choice[] | undefined, go: (c?: Choice) => void, after: () => void = () => {}) {
-    const g = this.g, log: Said[] = [], asked = new Set<number>(); let face = '', feel: Feel = 'normal', fresh = 0, more = !!S.more;
-    const put = ([who, text, , mood]: Say) => { log.push({ who, name: who ? this.cast(who).name : '', text }); if (who && who !== 'you') { face = who; feel = mood ?? 'normal'; } };
-    const show = (options: Option[]) => { const p = this.cast(face); g.ask({ title: S.title, speaker: p.name, face: 'none', look: p.look, who: face, feel, text: log.at(-1)?.text ?? '', log: [...log], fresh, options }); fresh = log.length; };
+    const g = this.g, log: Said[] = [], asked = new Set<number>(); let face = '', feel: Feel = 'normal', mine: Feel = 'normal', fresh = 0, more = !!S.more;
+    const put = ([who, text, , mood]: Say) => { log.push({ who, name: who ? this.cast(who).name : '', text }); if (who && who !== 'you') { face = who; feel = mood ?? 'normal'; } else if (who) mine = mood ?? 'normal'; };
+    const show = (options: Option[]) => { const p = this.cast(face); g.ask({ title: S.title, speaker: p.name, face: 'none', look: p.look, who: face, feel, mine, text: log.at(-1)?.text ?? '', log: [...log], fresh, options }); fresh = log.length; };
     /** Реплики по одной. Слова героя стоят на кнопке, ремарка идёт вместе со следующей репликой. */
     const run = (list: Say[], then: () => void) => {
       const l = list.filter((s) => holds(g.state, s[2])); let i = 0;
