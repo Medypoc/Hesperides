@@ -216,7 +216,7 @@ export class Screens {
   /** Длинный разговор: лицо того, кто говорит, вся беседа по ролям, а внизу ответы. */
   private scene(d: Dialog) {
     const say = (t: string) => esc(t).replace(/\(([^()]*)\)/g, '<i>($1)</i>'), from = d.fresh ?? 0;
-    return `${this.g.back === 'town' ? panorama(this.g.town) : ''}<div class="talk paper long"><div class="face">${d.look ? portrait('none', d.look, d.who, d.feel) : ''}<b>${esc(d.speaker)}</b></div><div class="say"><h2>${esc(d.title)}</h2>
+    return `${this.g.back === 'town' ? panorama(this.g.town) : ''}<div class="talk paper long">${d.look ? `<div class="face">${portrait('none', d.look, d.who, d.feel)}<b>${esc(d.speaker)}</b></div>` : ''}<div class="say"><h2>${esc(d.title)}</h2>
       <div class="log" aria-live="polite">${d.log!.map((l, i) => `<p class="${l.who === 'you' ? 'me' : l.who ? '' : 'aside'}${i === from ? ' now' : ''}${i < from ? ' past' : ''}">${l.who ? `<b>${esc(l.name)}:</b> ` : ''}${say(l.text)}</p>`).join('')}</div>
       <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${o.kind ?? ''}"${o.disabled ? ' disabled' : ''}>${o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div></div></div>`;
   }

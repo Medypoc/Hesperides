@@ -7,6 +7,7 @@
  *   node tools/portrait.mjs <лист> <имя> --sheet [--trim=0.012]
  *
  * Лист 2 на 2: слева вверху злость, справа вверху грусть, слева внизу страх, справа внизу хитрая улыбка.
+ * Лицо не прыгает при смене эмоции, если спокойный портрет обрезан так же: `--trim=0.012`.
  * `--trim` это доля клетки, которую срезаем с каждого края: генератор часто оставляет между клетками полосу.
  * Имя это номер человека в данных: characters, cast, pois, rivals, gunners, у коменданта поста `post-фракция`.
  */
@@ -14,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const ALL = ['normal', 'angry', 'sad', 'scared', 'sly'], SHEET = ['angry', 'sad', 'scared', 'sly'], W = 600, H = 800;
+const ALL = ['normal', 'angry', 'sad', 'scared', 'sly'], SHEET = ['angry', 'sad', 'scared', 'sly'], W = 480, H = 640;
 const args = process.argv.slice(2), [src, name, feel = 'normal'] = args.filter((a) => !a.startsWith('--')), sheet = args.includes('--sheet'), trim = Number(args.find((a) => a.startsWith('--trim='))?.slice(7) ?? (sheet ? 0.012 : 0));
 if (!src || !/^[A-Za-z0-9-]+$/.test(name ?? '') || !ALL.includes(feel) || !(trim >= 0 && trim < 0.3)) { console.error('node tools/portrait.mjs картинка имя [эмоция | --sheet] [--trim=0.012]'); process.exit(1); }
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url)), list = path('src/data/portraits.json');
