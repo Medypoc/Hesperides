@@ -8,7 +8,7 @@ import { View } from './render/view';
 import { MODES, Quality, probe, type Mode } from './render/quality';
 import { Input, type Action } from './input/input';
 import { Sound } from './platform/audio';
-import { LOUD, type Loud } from './platform/music';
+import { DIALS, type Dial } from './platform/music';
 import * as storage from './platform/storage';
 import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
@@ -32,14 +32,15 @@ async function boot() {
   let view: View;
   try { view = new View(canvas, g, quality); } catch (e) { say('Не удалось включить WebGL. Проверьте, что в браузере работает аппаратное ускорение.'); throw e; }
   const podium = new Podium(); podium.soft = card.soft; const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
-  const kin = storage.pref('music'); if (kin && kin in LOUD) sound.tune(kin as Loud);
+  // В 0.27 у музыки были четыре ступени: переводим их в проценты.
+  for (const d of Object.keys(DIALS) as Dial[]) { const kept = storage.pref(`vol.${d}`) ?? (d === 'music' ? { off: '0', low: '55', mid: '80', high: '100' }[storage.pref('music') ?? ''] : null); if (kept && isFinite(+kept)) sound.tune(d, +kept); }
   const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => location.reload()); },
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     mellow: (on?: boolean) => { if (on !== undefined) { view.mellow(on); storage.pref('soft', on ? '1' : '0'); } return storage.pref('soft') !== '0'; },
-    tune: (l?: Loud) => { if (l) storage.pref('music', l); return sound.tune(l); },
+    tune: (d: Dial, v?: number) => { const n = sound.tune(d, v); if (v !== undefined) storage.pref(`vol.${d}`, `${n}`); return n; },
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
   const grab = () => { if (view.chase && !input.pad && !screens.open && g.mode === 'drive') input.lock(); };

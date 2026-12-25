@@ -12,17 +12,22 @@ import { SKY_NAME } from '../sim/weather';
 import { SIDE, STORY, WAY, esc, type Hud } from './hud';
 import { caps, device, pad, type PadKey } from './keys';
 import type { Podium } from '../render/podium';
-import { LOUD, type Loud } from '../platform/music';
+import { DIALS, type Dial } from '../platform/music';
 import { MODES, type Mode } from '../render/quality';
 
 type Tab = 'bar' | 'market';
 type Page = 'jobs' | 'places' | 'fame' | 'hero' | 'wanted';
 const PAGES: [Page, string][] = [['jobs', 'Задания'], ['places', 'Места'], ['fame', 'Репутация'], ['hero', 'Персонаж'], ['wanted', 'Розыск']];
+type Setting = 'controls' | 'audio' | 'graphics';
+/** Вкладки паузы. Статистика лежит в журнале, на странице персонажа. */
+const SET: [Setting, string][] = [['controls', 'Управление'], ['audio', 'Звук'], ['graphics', 'Графика']];
 const TABS: [Tab, string][] = [['bar', 'Бар'], ['market', 'Гараж и торговля']];
 /** Как хозяева города зовут вас за глаза. */
 const WARM: Record<string, string> = { Враг: 'враг', Подозрение: 'подозрительный тип', Нейтралитет: 'никто', Союзник: 'друг', Свой: 'свой' };
 const cellsOf = ([w, h]: Size) => w * h;
 const box = () => document.getElementById('screen')!;
+const hush = (muted: boolean) => (muted ? 'Включить звук' : 'Выключить звук');
+const dial = (d: Dial, v: number) => `<label><span>${DIALS[d]}</span><input type="range" min="0" max="100" step="5" value="${v}" data-vol="${d}" style="--v:${v}%"><b>${v} %</b></label>`;
 /** Подсказка для тех, у кого браузер не пускает игру к видеокарте. */
 const SLOW = `<div class="slow"><b>Видеокарта не работает</b><p>Браузер рисует игру процессором, поэтому она тормозит. В Chrome и Edge откройте «Настройки», раздел «Система», включите аппаратное (графическое) ускорение и перезапустите браузер. Если оно уже включено, верните в chrome://flags пункт «Choose ANGLE graphics backend» в положение Default.</p></div>`;
 
@@ -30,9 +35,10 @@ const SLOW = `<div class="slow"><b>Видеокарта не работает</b
 const PAD_KEYS: string[][] = [[['RT', 'LT'], 'газ, тормоз и задний ход'], [['LS'], 'руль'], [['RS'], 'поворот камеры, башня идёт за прицелом'], [['RB'], 'огонь из первого орудия'], [['LB'], 'огонь из второго орудия'], [['A'], 'ручной тормоз, занос'], [['B'], 'оснастка: ускоритель, мины, дым, масло или ремкомплект, что стоит'], [['X'], 'въехать, осмотреть, поговорить'], [['Y'], 'починка запчастью: 3 секунды на стоянке'], [['R3'], 'нажать стик: взять врага на прицел или отпустить, отклонить: другой враг'], [['R3'], 'нажать стик и держать: камера ближе, дальше, сверху'], [['L3'], 'нажать и держать стик: деньги, груз и задания'], [['Up'], 'фары ночью: с ними видно дорогу, без них не видно вас'], [['Right', 'Left', 'Down'], 'багажник, журнал, навыки'], [['View', 'Menu'], 'карта, пауза'], [['LB', 'RB'], 'в меню: соседний экран или вкладка'], [['LT', 'RT'], 'в меню: страницы'], [['X'], 'удерживать в бою: откупиться, если изучен подкуп']].map(([k, t]) => [(k as PadKey[]).map(pad).join(' '), t as string]);
 
 export class Screens {
-  open: 'title' | 'town' | 'dialog' | 'skills' | 'map' | 'menu' | 'journal' | 'defeat' | 'trunk' | 'loot' | 'ending' | null = null; private bay: Bay; private drag: Drag; private tab: Tab = 'bar'; private page: Page = 'jobs'; private defeatText = ''; private confirmNew = false; private hot = '';
+  open: 'title' | 'town' | 'dialog' | 'skills' | 'map' | 'menu' | 'journal' | 'defeat' | 'trunk' | 'loot' | 'ending' | null = null; private bay: Bay; private drag: Drag; private tab: Tab = 'bar'; private page: Page = 'jobs'; private set: Setting = 'controls'; private defeatText = ''; private confirmNew = false; private hot = '';
   /** Стрелок, с которым говорим в баре. */ private pal: GunnerId | null = null;
-  constructor(private g: Game, private hud: Hud, private cb: { play: () => void; fresh: () => void; sound: (n: 'click' | 'coin' | 'no') => void; mute: () => boolean; muted: () => boolean; savedOk: () => boolean; podium: Podium; /** Игру рисует процессор, а не видеокарта. */ soft: boolean; /** Мягкий свет: спросить или переключить. */ mellow: (on?: boolean) => boolean; /** Громкость музыки: спросить или поменять. */ tune: (l?: Loud) => Loud; gfx: (m?: Mode) => { mode: Mode; fps: number } }) {
+  constructor(private g: Game, private hud: Hud, private cb: { play: () => void; fresh: () => void; sound: (n: 'click' | 'coin' | 'no') => void; mute: () => boolean; muted: () => boolean; savedOk: () => boolean; podium: Podium; /** Игру рисует процессор, а не видеокарта. */ soft: boolean; /** Мягкий свет: спросить или переключить. */ mellow: (on?: boolean) => boolean; /** Громкость, 0–100: спросить или поменять. */ tune: (d: Dial, v?: number) => number; gfx: (m?: Mode) => { mode: Mode; fps: number } }) {
+    box().addEventListener('input', (e) => this.dial(e.target as HTMLInputElement)); box().addEventListener('change', (e) => { if ((e.target as HTMLElement).dataset.vol === 'fx') this.cb.sound('coin'); });
     box().addEventListener('click', (e) => { if (e.target instanceof HTMLCanvasElement) this.pin(e, e.target); });
     const it = this; this.bay = new Bay({ g, podium: cb.podium, render: () => this.render(), sound: (n) => cb.sound(n), get open() { return it.open; }, get town() { return it.open === 'town'; } });
     this.drag = new Drag(box(), { find: (n, uid) => this.bay.grid(n)?.list.find((i) => i.uid === uid), look: (n) => (this.bay.shop(n) ? null : this.bay.grid(n)), pick: (h) => { if (h.from.startsWith('slot:')) return this.act(h.from); this.bay.choose(h); this.cb.sound('click'); this.render(); }, quick: (h) => this.bay.move(h), use: (h) => this.bay.use(h), drop: (h, to, at) => this.bay.move(h, to, at), suits: (id, slot) => this.bay.suits(id, slot), part: (key) => { if (this.open !== 'town') return; const a = this.bay.part(key); if (a) this.act(a); } });
@@ -59,7 +65,7 @@ export class Screens {
   show(o: Screens['open']) { this.drag.stop(); if (this.open !== o) this.bay.reset(); this.open = o; this.confirmNew = false; this.render(); }
   close() { this.drag.stop(); this.bay.hide(); this.open = null; box().innerHTML = ''; box().hidden = true; }
   lose(text: string) { this.defeatText = text; this.show('defeat'); }
-  key(n: number) { if (this.open === 'dialog') this.act(`opt:${n}`); else if (this.open === 'town') { const t = TABS[n]; if (t) this.act(`tab:${t[0]}`); } else if (this.open === 'journal') { const p = PAGES[n]; if (p) this.act(`j:${p[0]}`); } else if (this.open === 'loot') this.act(n ? 'lootEnd' : 'lootAll'); }
+  key(n: number) { if (this.open === 'dialog') this.act(`opt:${n}`); else if (this.open === 'town') { const t = TABS[n]; if (t) this.act(`tab:${t[0]}`); } else if (this.open === 'journal') { const p = PAGES[n]; if (p) this.act(`j:${p[0]}`); } else if (this.open === 'menu') { const p = SET[n]; if (p) this.act(`set:${p[0]}`); } else if (this.open === 'loot') this.act(n ? 'lootEnd' : 'lootAll'); }
   escape() {
     if (this.open === 'skills' || this.open === 'map' || this.open === 'menu' || this.open === 'journal' || this.open === 'trunk' || this.open === 'ending') { this.close(); if (this.g.mode === 'town') this.show('town'); }
     else if (this.open === 'loot') this.act('lootEnd'); else if (this.open === 'defeat') this.show('town'); else if (this.open === null) this.show('menu');
@@ -81,7 +87,6 @@ export class Screens {
       case 'new': if (!this.confirmNew) { this.confirmNew = true; this.render(); return; } this.cb.fresh(); return;
       case 'mute': this.cb.mute(); break;
       case 'gfx': this.cb.gfx(x as Mode); this.cb.sound('click'); break;
-      case 'tune': this.cb.tune(x as Loud); this.cb.sound('click'); break;
       case 'mellow': this.cb.mellow(!this.cb.mellow()); this.cb.sound('click'); break;
       case 'close': this.escape(); return;
       case 'skipIntro': this.close(); g.prologue.skip(); this.cb.sound('click'); return;
@@ -98,6 +103,7 @@ export class Screens {
       case 'dismiss': g.crew.dismiss(); ok = null; break;
       case 'talk': { const o = g.bar && g.quests.options()[+x]; if (!o || o.disabled) return this.cb.sound('no'); o.run(); g.refit(); this.hot = ''; if (g.mode === 'dialog') { this.cb.sound('click'); this.show('dialog'); return; } break; }
       case 'j': this.page = x as Page; break;
+      case 'set': this.set = x as Setting; this.confirmNew = false; break;
       case 'track': s.track = a.slice(6); this.show('map'); return;
       case 'endingOpen': this.show('ending'); return;
       case 'journalOpen': this.show('journal'); return;
@@ -125,16 +131,22 @@ export class Screens {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `${panorama('title')}<div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.28.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.29.</p></div>${this.cb.soft ? SLOW : ''}`;
+  }
+  /** Ползунок сдвинули: экран не перерисовываем, иначе он выскользнет из-под мыши. */
+  private dial(e: HTMLInputElement) {
+    const d = e.dataset.vol as Dial | undefined; if (!d) return; const v = this.cb.tune(d, +e.value); e.style.setProperty('--v', `${v}%`); e.nextElementSibling!.textContent = `${v} %`; const m = box().querySelector('[data-act=mute]'); if (m) m.textContent = hush(this.cb.muted());
   }
   private menu() {
-    return `<div class="sheet"><header><h2>Пауза</h2>${this.g.prologue.on ? btn('skipIntro', 'Пропустить обучение') : ''}${btn('close', 'Вернуться', false, 'main')}</header><div class="panel two"><section><h3>Управление</h3><table>
-      ${(device.pad ? PAD_KEYS : [['W A S D', 'газ, тормоз, руль'], ['Мышь', 'поворот камеры, башня идёт за прицелом'], ['ЛКМ', 'огонь из первого орудия'], ['ПКМ', 'огонь из второго орудия'], ['Shift', 'оснастка: ускоритель, мины, дым, масло или ремкомплект, что стоит'], ['Пробел', 'ручной тормоз, занос'], ['E', 'въехать, осмотреть, поговорить'], ['R', 'починка запчастью: 3 секунды на стоянке'], ['B', 'откупиться в бою, если изучен подкуп'], ['L', 'фары ночью: с ними видно дорогу, без них не видно вас'], ['V', 'вид от третьего лица или сверху'], ['Колесо', 'ближе или дальше'], ['I', 'багажник: переложить и повернуть вещи'], ['J', 'журнал: задания, места, репутация, персонаж'], ['Tab', 'показать деньги, груз и задания'], ['M, K, N', 'карта, навыки, звук']]).map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('')}</table></section>
-      <section><h3>Как идут дела</h3><table>${this.score().map(([a, b]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join('')}</table>
-      <h3>Графика</h3><div class="acts">${keys(MODES).map((k) => btn(`gfx:${k}`, MODES[k], false, this.cb.gfx().mode === k ? 'main' : '')).join('')}${btn('mellow', this.cb.mellow() ? 'Мягкий свет: включён' : 'Мягкий свет: выключен')}</div><p class="small">${this.cb.gfx().fps ? `Сейчас ${this.cb.gfx().fps} кадров в секунду. ` : ''}«Авто» само подбирает качество под ваш компьютер.</p>${this.cb.soft ? SLOW : ''}
-      <h3>Музыка</h3><div class="acts">${keys(LOUD).map((k) => btn(`tune:${k}`, LOUD[k], false, this.cb.tune() === k ? 'main' : '')).join('')}</div>
-      <h3>Звук</h3><div class="acts">${btn('mute', this.cb.muted() ? 'Включить звук' : 'Выключить звук')}${btn('new', this.confirmNew ? 'Точно стереть всё?' : 'Начать заново')}</div><p class="small">${this.cb.savedOk() ? 'Игра сохраняется сама: в городах и каждые 15 секунд пути.' : 'Браузер не даёт сохранять игру. Прогресс исчезнет, когда вы закроете вкладку.'}</p></section></div></div>`;
+    return `<div class="sheet book pause"><header><h2>Пауза</h2>${this.g.prologue.on ? btn('skipIntro', 'Пропустить обучение') : ''}${btn('close', 'Вернуться', false, 'main')}</header><nav>${SET.map(([id, n]) => `<button data-act="set:${id}" aria-pressed="${this.set === id}">${n}</button>`).join('')}</nav><div class="panel">${this[this.set]()}</div>
+      <footer><p class="small">${this.cb.savedOk() ? 'Игра сохраняется сама: в городах и каждые 15 секунд пути.' : 'Браузер не даёт сохранять игру. Прогресс исчезнет, когда вы закроете вкладку.'}</p>${btn('new', this.confirmNew ? 'Точно стереть всё?' : 'Начать заново')}</footer></div>`;
   }
+  private controls() {
+    const l = (device.pad ? PAD_KEYS : [['W A S D', 'газ, тормоз, руль'], ['Мышь', 'поворот камеры, башня идёт за прицелом'], ['ЛКМ', 'огонь из первого орудия'], ['ПКМ', 'огонь из второго орудия'], ['Shift', 'оснастка: ускоритель, мины, дым, масло или ремкомплект, что стоит'], ['Пробел', 'ручной тормоз, занос'], ['E', 'въехать, осмотреть, поговорить'], ['R', 'починка запчастью: 3 секунды на стоянке'], ['B', 'откупиться в бою, если изучен подкуп'], ['L', 'фары ночью: с ними видно дорогу, без них не видно вас'], ['V', 'вид от третьего лица или сверху'], ['Колесо', 'ближе или дальше'], ['I', 'багажник: переложить и повернуть вещи'], ['J', 'журнал: задания, места, репутация, персонаж'], ['Tab', 'показать деньги, груз и задания'], ['M, K, N', 'карта, навыки, звук']]), half = Math.ceil(l.length / 2);
+    return [l.slice(0, half), l.slice(half)].map((k) => `<section><table>${k.map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('')}</table></section>`).join('');
+  }
+  private audio() { return `<section><div class="dials">${keys(DIALS).map((k) => dial(k, this.cb.tune(k))).join('')}</div><div class="acts">${btn('mute', hush(this.cb.muted()))}</div></section>`; }
+  private graphics() { return `<section><div class="acts">${keys(MODES).map((k) => btn(`gfx:${k}`, MODES[k], false, this.cb.gfx().mode === k ? 'main' : '')).join('')}${btn('mellow', this.cb.mellow() ? 'Мягкий свет: включён' : 'Мягкий свет: выключен')}</div><p class="small">${this.cb.gfx().fps ? `Сейчас ${this.cb.gfx().fps} кадров в секунду. ` : ''}«Авто» само подбирает качество под ваш компьютер.</p>${this.cb.soft ? SLOW : ''}</section>`; }
   private map() {
     const key = (pic: string, name: string) => `<p><svg viewBox="0 0 28 28" aria-hidden="true">${pic}</svg><span>${name}</span></p>`, ink = 'stroke="#1c2422" stroke-width="2"', T = this.g.terrain.lay.name, gem = (c: string) => `<path d="M14 3l11 11-11 11L3 14z" fill="${c}" ${ink}/>`;
     return `<div class="sheet"><header><h2>Гесперида, ${T.toLowerCase()}</h2>${btn('journalOpen', 'Журнал')}${btn('close', 'Закрыть', false, 'main')}</header><div class="mapbox"><canvas width="1000" height="1000" aria-label="Карта местности"></canvas><div class="legend">

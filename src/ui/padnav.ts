@@ -9,12 +9,12 @@ type Open = NonNullable<Screens['open']>;
 const ROAD: Open[] = ['map', 'journal', 'trunk', 'skills', 'menu'], TOWN: Open[] = ['map', 'journal', 'skills', 'menu'];
 /** Что выбрано, когда экран только открылся. */
 const FIRST: Record<Open, string[]> = {
-  title: ['[data-act=play]'], menu: ['[data-act=close]'], dialog: ['.opts button'], defeat: ['.opts button'], ending: ['[data-act=close]'], map: [], loot: ['[data-act=lootAll]', '[data-act=lootEnd]'],
+  title: ['[data-act=play]'], menu: ['.dials input', '.panel button', '[data-act=close]'], dialog: ['.opts button'], defeat: ['.opts button'], ending: ['[data-act=close]'], map: [], loot: ['[data-act=lootAll]', '[data-act=lootEnd]'],
   town: ['.chatwith .opts button', '.shelf .it', '.shelf .tile', '.shelf button', '.crowd button', '.pages .on', 'footer .main'], trunk: ['.cells .it', '[data-act=close]'], journal: ['.panel button', '[data-act=close]'], skills: ['.tree button', '[data-act=close]'],
 };
 const SCROLLS = '.log,.shelf,.panel,.say,.legend,.mapbox,.finale', NOT_NOW = 0.28;
 const box = () => document.getElementById('screen')!;
-const key4 = (e: HTMLElement) => (e.matches('.it') ? `.it[data-uid="${e.dataset.uid}"]` : e.dataset.act ? `[data-act="${CSS.escape(e.dataset.act)}"]` : '');
+const key4 = (e: HTMLElement) => (e.matches('.it') ? `.it[data-uid="${e.dataset.uid}"]` : e.dataset.vol ? `[data-vol=${e.dataset.vol}]` : e.dataset.act ? `[data-act="${CSS.escape(e.dataset.act)}"]` : '');
 const off = (e: HTMLElement) => (e as HTMLButtonElement).disabled || !e.offsetWidth;
 interface Spot { key: string; /** Родня: вещи из той же сетки. */ kin: string; x: number; y: number }
 
@@ -40,7 +40,7 @@ export class PadNav {
   }
 
   // ---------- выбор ----------
-  private all() { return [...box().querySelectorAll<HTMLElement>('button')].filter((e) => !off(e)); }
+  private all() { return [...box().querySelectorAll<HTMLElement>('button,input[type=range]')].filter((e) => !off(e)); }
   private find(l: string[]) { for (const q of l) { const e = [...box().querySelectorAll<HTMLElement>(q)].find((k) => !off(k)); if (e) return e; } return null; }
   /** Экран рисуется заново после каждого нажатия: находим ту же кнопку или ближайшую к прежнему месту. */
   private settle() {
@@ -57,6 +57,7 @@ export class PadNav {
     if (d !== this.dir) { this.dir = d; this.wait = 0.36; return d; } if (!d || (this.wait -= dt) > 0) return ''; this.wait = 0.1; return d;
   }
   private go(d: string) {
+    if (this.cur instanceof HTMLInputElement && (d === 'l' || d === 'r')) return this.slide(this.cur, d === 'r');
     const a = this.cur?.getBoundingClientRect(); if (!a) return; const wide = d === 'l' || d === 'r', here = this.cur!.closest(SCROLLS); let best = 1e9, to: HTMLElement | null = null;
     for (const e of this.all()) {
       if (e === this.cur || clipped(e, here)) continue; const b = e.getBoundingClientRect(), gap = d === 'r' ? b.left - a.right : d === 'l' ? a.left - b.right : d === 'd' ? b.top - a.bottom : a.top - b.bottom, mid = (wide ? b.left + b.width / 2 - a.left - a.width / 2 : b.top + b.height / 2 - a.top - a.height / 2) * (d === 'r' || d === 'd' ? 1 : -1);
@@ -65,6 +66,8 @@ export class PadNav {
     }
     if (to) this.focus(to); else if (d === 'u' || d === 'd') this.scroll(d === 'u' ? -90 : 90);
   }
+  /** Влево и вправо двигают сам ползунок, а не рамку. */
+  private slide(e: HTMLInputElement, up: boolean) { const was = e.value; if (up) e.stepUp(); else e.stepDown(); if (e.value === was) return; for (const n of ['input', 'change']) e.dispatchEvent(new Event(n, { bubbles: true })); }
   private scroll(n: number) { for (const e of box().querySelectorAll<HTMLElement>(SCROLLS)) if (e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible') { e.scrollTop += n; return; } }
 
   // ---------- кнопки ----------
@@ -126,8 +129,8 @@ export class PadNav {
     if (this.carry) l.push([['LS', 'Dpad'], 'нести'], [['A'], 'положить'], [['X'], 'повернуть'], [['B'], 'вернуть на место']);
     else if (o === 'map') l.push([['LS'], 'двигать прицел'], [['A'], 'поставить или убрать метку'], [['LB', 'RB'], 'другие экраны'], [['B'], 'закрыть']);
     else {
-      l.push([['A'], o === 'dialog' ? 'ответить' : 'выбрать']); if (use) l.push([['X'], use]); if (thing) l.push([['Y'], 'взять в руку']); else if (o === 'town' && has('[data-act=service]')) l.push([['Y'], 'обслужить машину']);
-      if (o === 'town') { l.push([['LB', 'RB'], 'вкладки']); if (has('.pages')) l.push([['LT', 'RT'], 'страницы']); l.push([['View'], 'карта'], [['Menu'], 'меню']); } else if (ROAD.includes(o)) { l.push([['LB', 'RB'], 'другие экраны']); if (o === 'journal') l.push([['LT', 'RT'], 'страницы']); }
+      l.push(e instanceof HTMLInputElement ? [['LS', 'Dpad'], 'тише или громче'] : [['A'], o === 'dialog' ? 'ответить' : 'выбрать']); if (use) l.push([['X'], use]); if (thing) l.push([['Y'], 'взять в руку']); else if (o === 'town' && has('[data-act=service]')) l.push([['Y'], 'обслужить машину']);
+      if (o === 'town') { l.push([['LB', 'RB'], 'вкладки']); if (has('.pages')) l.push([['LT', 'RT'], 'страницы']); l.push([['View'], 'карта'], [['Menu'], 'меню']); } else if (ROAD.includes(o)) { l.push([['LB', 'RB'], 'другие экраны']); if (o === 'journal' || o === 'menu') l.push([['LT', 'RT'], 'страницы']); }
       const long = [...box().querySelectorAll<HTMLElement>(SCROLLS)].some((k) => k.scrollHeight > k.clientHeight + 4 && getComputedStyle(k).overflowY !== 'visible'), rig = has('#podium'); if (long || rig) l.push([['RS'], rig ? (long ? 'листать, крутить машину' : 'крутить машину') : 'листать']);
       if (this.home) l.push([['B'], 'назад']); else if (o === 'town') l.push([['B'], 'к выезду']); else if (o === 'loot') l.push([['B'], 'ехать дальше']); else if (o !== 'title' && o !== 'dialog') l.push([['B'], 'закрыть']);
     }

@@ -1,41 +1,46 @@
 /** Звук синтезируется на месте: двигатель, выстрелы, удары. Файлами приходят музыка и дождь (`music.ts`). */
 import { famOf } from '../sim/data';
 import type { Game, Out } from '../sim/game';
-import { MUSIC, Music, fetchTrack, type Loud } from './music';
+import { MUSIC, Music, fetchTrack, gainOf, type Dial } from './music';
 import { clamp, dist2, type V3 } from '../sim/math';
 export class Sound {
-  muted = false; private ctx: AudioContext | null = null; private out!: GainNode; private eng!: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode }; private rain!: GainNode; private noise!: AudioBuffer; private lastShot = 0; music: Music | null = null; private loud: Loud = 'mid';
+  muted = false; private ctx: AudioContext | null = null; private out!: GainNode; private eng!: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode }; private rain!: GainNode; private noise!: AudioBuffer; private lastShot = 0; music: Music | null = null; private vol: Record<Dial, number> = { ...MUSIC.volume }; private fx!: GainNode;
   /** Браузер мог усыпить звук, если игру начали с геймпада: будим при каждом нажатии. */
   wake() { if (this.ctx?.state === 'suspended') void this.ctx.resume(); }
   start() {
     if (this.ctx) { void this.ctx.resume(); return; }
     try {
-      const c = (this.ctx = new AudioContext()); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.5; this.out.connect(c.destination);
+      const c = (this.ctx = new AudioContext()); this.out = c.createGain(); this.out.gain.value = this.full; this.out.connect(c.destination); this.fx = c.createGain(); this.fx.gain.value = gainOf(this.vol.fx); this.fx.connect(this.out);
       this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const g = c.createGain(), f = c.createBiquadFilter(), a = c.createOscillator(), b = c.createOscillator(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 260; a.type = 'sawtooth'; b.type = 'square'; a.connect(f); b.connect(f); f.connect(g).connect(this.out); a.start(); b.start(); this.eng = { a, b, f, g };
-      this.rain = c.createGain(); this.rain.gain.value = 0; this.rain.connect(this.out); this.pour(); this.music = new Music(c, this.out); this.tune();
+      const g = c.createGain(), f = c.createBiquadFilter(), a = c.createOscillator(), b = c.createOscillator(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 260; a.type = 'sawtooth'; b.type = 'square'; a.connect(f); b.connect(f); f.connect(g).connect(this.fx); a.start(); b.start(); this.eng = { a, b, f, g };
+      this.rain = c.createGain(); this.rain.gain.value = 0; this.rain.connect(this.fx); this.pour(); this.music = new Music(c, this.out); this.music.tune(this.vol.music, false);
     } catch { this.ctx = null; }
   }
   /** Запись дождя грузится на заставке и крутится всё время, громкость ей даёт погода. */
   private pour() {
     const c = this.ctx!, T = MUSIC.tracks['rain']!; void fetchTrack(c, 'rain').then((b) => { const n = c.createBufferSource(); n.buffer = b; n.loop = true; n.loopStart = T.loop[0]!; n.loopEnd = T.loop[1]!; n.connect(this.rain); n.start(); }).catch((e) => console.warn('Дождь не загрузился', e));
   }
-  /** Громкость музыки: спросить или поменять. */
-  tune(l?: Loud) { if (l) this.loud = l; if (this.music) this.music.loud = this.loud; return this.loud; }
+  /** Громкость всей игры с учётом выключателя. */
+  private get full() { return this.muted ? 0 : 0.5 * gainOf(this.vol.all); }
+  /** Ползунок громкости: спросить или сдвинуть, 0–100. Сдвинули при выключенном звуке, значит звук нужен. */
+  tune(d: Dial, v?: number) {
+    if (v === undefined) return this.vol[d]; this.vol[d] = v = Math.max(0, Math.min(100, Math.round(v))); if (!this.ctx) return v; const t = this.ctx.currentTime;
+    if (this.muted) this.toggle(); if (d === 'all') this.out.gain.setTargetAtTime(this.full, t, 0.03); else if (d === 'fx') this.fx.gain.setTargetAtTime(gainOf(v), t, 0.03); else this.music?.tune(v, true); return v;
+  }
   /** Вкладку спрятали: игра стоит, и звук тоже. */
   sleep(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
   /** Тишина после взрыва: звук уходит за секунду и возвращается, когда снова видно дорогу. */
-  hush(on: boolean) { if (this.ctx) this.out.gain.setTargetAtTime(on || this.muted ? 0 : 0.5, this.ctx.currentTime + (on ? 0.7 : 0), on ? 0.3 : 0.6); }
-  toggle() { this.muted = !this.muted; if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.05); return this.muted; }
+  hush(on: boolean) { if (this.ctx) this.out.gain.setTargetAtTime(on ? 0 : this.full, this.ctx.currentTime + (on ? 0.7 : 0), on ? 0.3 : 0.6); }
+  toggle() { this.muted = !this.muted; if (this.ctx) this.out.gain.setTargetAtTime(this.full, this.ctx.currentTime, 0.05); return this.muted; }
   step(g: Game, throttle: number) {
     if (!this.ctx) return; this.rain.gain.setTargetAtTime(g.mode === 'drive' ? g.weather.rain * MUSIC.tracks['rain']!.gain : 0, this.ctx.currentTime, 0.4); const t = this.ctx.currentTime, v = g.player, k = clamp(Math.abs(v.speed) / (v.spec.vmax / 3.6), 0, 1), on = g.mode === 'drive' && v.state.fuel > 0, gear = (k * 3.2) % 1, big = v.state.kind === 'medium' ? 0.68 : 1;
     const hz = (34 + k * 34 + gear * 26 + Math.abs(throttle) * 9) * big; this.eng.a.frequency.setTargetAtTime(hz, t, 0.06); this.eng.b.frequency.setTargetAtTime(hz * 0.5, t, 0.06); this.eng.f.frequency.setTargetAtTime(220 + k * 480 + Math.abs(throttle) * 260, t, 0.08); this.eng.g.gain.setTargetAtTime(on ? 0.1 + Math.abs(throttle) * 0.07 : 0, t, 0.1);
   }
   private hiss(vol: number, len: number, freq: number, type: BiquadFilterType = 'lowpass', to = freq * 0.3) {
-    const c = this.ctx!; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.noise; f.type = type; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + len);
+    const c = this.ctx!; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.noise; f.type = type; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(f).connect(g).connect(this.fx); s.start(t, Math.random()); s.stop(t + len);
   }
   private tone(vol: number, len: number, a: number, b: number, type: OscillatorType = 'triangle', wait = 0) {
-    const c = this.ctx!, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + wait; o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, b), t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(this.out); o.start(t); o.stop(t + len);
+    const c = this.ctx!, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + wait; o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, b), t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(this.fx); o.start(t); o.stop(t + len);
   }
   ui(name: 'click' | 'coin' | 'no') { if (!this.ctx) return; if (name === 'coin') { this.tone(0.16, 0.12, 1250, 1250); this.tone(0.14, 0.2, 1700, 1650, 'triangle', 0.07); } else if (name === 'no') this.tone(0.14, 0.16, 170, 120, 'square'); else this.tone(0.1, 0.05, 620, 480); }
   play(e: Out, ear: V3) {
