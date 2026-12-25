@@ -8,6 +8,7 @@ import { View } from './render/view';
 import { MODES, Quality, probe, type Mode } from './render/quality';
 import { Input, type Action } from './input/input';
 import { Sound } from './platform/audio';
+import { LOUD, type Loud } from './platform/music';
 import * as storage from './platform/storage';
 import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
@@ -29,12 +30,14 @@ async function boot() {
   let view: View;
   try { view = new View(canvas, g, quality); } catch (e) { say('Не удалось включить WebGL. Проверьте, что в браузере работает аппаратное ускорение.'); throw e; }
   const podium = new Podium(); podium.soft = card.soft; const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
+  const kin = storage.pref('music'); if (kin && kin in LOUD) sound.tune(kin as Loud);
   const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => location.reload()); },
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     mellow: (on?: boolean) => { if (on !== undefined) { view.mellow(on); storage.pref('soft', on ? '1' : '0'); } return storage.pref('soft') !== '0'; },
+    tune: (l?: Loud) => { if (l) storage.pref('music', l); return sound.tune(l); },
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
   const grab = () => { if (view.chase && !input.pad && !screens.open && g.mode === 'drive') input.lock(); };
@@ -82,7 +85,7 @@ async function boot() {
   const sticky = () => (g.hostiles().some((n) => { const q = view.project(n.v.pos); return q.on && Math.hypot(q.x - innerWidth / 2, q.y - innerHeight / 2) < innerHeight * 0.07; }) ? 0.5 : 1);
   view.mellow(storage.pref('soft') !== '0'); view.chase = storage.pref('cam') !== 'top'; canvas.addEventListener('pointerdown', grab);
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
+  document.addEventListener('visibilitychange', () => { sound.sleep(document.hidden); if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
 
   /** Тоннель: пока соседняя локация строится, экран закрыт. */
   const FADE = 450; let veil = false;
@@ -151,7 +154,7 @@ async function boot() {
     }
     if (!screens.open || screens.open === 'town') { if (g.mode === 'dialog') { input.clear(); screens.show('dialog'); } else if (g.mode === 'loot') { input.clear(); screens.show('loot'); } else if (g.mode === 'town' && screens.open !== 'town') { input.clear(); screens.show('town'); } }
     hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running);
-    sound.step(g, controls.throttle); 
+    sound.step(g, controls.throttle); if (screens.open !== 'title') sound.music?.step(dt, g, !running);
     // Город и заставка закрывают дорогу целиком, а под остальными окнами она стоит: хватает пары кадров в секунду.
     podium.step(dt); if (screens.open === 'town') { /* город закрывает дорогу целиком */ } else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open !== 'title' && (still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
     hud.all = input.info || (running && pad.held('L3'));
@@ -159,7 +162,7 @@ async function boot() {
   }
   view.compile(); view.render(1, 0); screens.show('title');
   // Доступ из консоли для проверки и настройки баланса.
-  Object.assign(window, { hesperida: { g, view, screens, podium, quality, input, advance, stop: () => { halted = true; } } });
+  Object.assign(window, { hesperida: { g, view, sound, screens, podium, quality, input, advance, stop: () => { halted = true; } } });
   requestAnimationFrame(frame);
 }
 boot().catch((e) => { console.error(e); say(`Не удалось запустить: ${e instanceof Error ? e.message : e}`); });

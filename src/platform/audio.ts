@@ -1,10 +1,11 @@
-/** Звук синтезируется на месте: двигатель, выстрелы, удары, дождь. Файлов нет. */
+/** Звук синтезируется на месте: двигатель, выстрелы, удары, дождь. Файлами приходит только музыка (`music.ts`). */
 import { famOf } from '../sim/data';
 import type { Game, Out } from '../sim/game';
+import { Music, type Loud } from './music';
 import { makeRain } from './rain';
 import { clamp, dist2, type V3 } from '../sim/math';
 export class Sound {
-  muted = false; private ctx: AudioContext | null = null; private out!: GainNode; private eng!: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode }; private rain!: GainNode; private noise!: AudioBuffer; private lastShot = 0;
+  muted = false; private ctx: AudioContext | null = null; private out!: GainNode; private eng!: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode }; private rain!: GainNode; private noise!: AudioBuffer; private lastShot = 0; music: Music | null = null; private loud: Loud = 'mid';
   /** Браузер мог усыпить звук, если игру начали с геймпада: будим при каждом нажатии. */
   wake() { if (this.ctx?.state === 'suspended') void this.ctx.resume(); }
   start() {
@@ -13,11 +14,15 @@ export class Sound {
       const c = (this.ctx = new AudioContext()); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.5; this.out.connect(c.destination);
       this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const g = c.createGain(), f = c.createBiquadFilter(), a = c.createOscillator(), b = c.createOscillator(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 260; a.type = 'sawtooth'; b.type = 'square'; a.connect(f); b.connect(f); f.connect(g).connect(this.out); a.start(); b.start(); this.eng = { a, b, f, g };
-      this.rain = c.createGain(); this.rain.gain.value = 0; this.rain.connect(this.out); this.pour();
+      this.rain = c.createGain(); this.rain.gain.value = 0; this.rain.connect(this.out); this.pour(); this.music = new Music(c, this.out); this.tune();
     } catch { this.ctx = null; }
   }
   /** Дождь собираем на заставке: на это уходит пятая доля секунды, в дороге она была бы заметна. */
   private pour() { const c = this.ctx!, [l, r] = makeRain(c.sampleRate), b = c.createBuffer(2, l.length, c.sampleRate); b.getChannelData(0).set(l); b.getChannelData(1).set(r); const n = c.createBufferSource(); n.buffer = b; n.loop = true; n.connect(this.rain); n.start(); }
+  /** Громкость музыки: спросить или поменять. */
+  tune(l?: Loud) { if (l) this.loud = l; if (this.music) this.music.loud = this.loud; return this.loud; }
+  /** Вкладку спрятали: игра стоит, и звук тоже. */
+  sleep(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
   /** Тишина после взрыва: звук уходит за секунду и возвращается, когда снова видно дорогу. */
   hush(on: boolean) { if (this.ctx) this.out.gain.setTargetAtTime(on || this.muted ? 0 : 0.5, this.ctx.currentTime + (on ? 0.7 : 0), on ? 0.3 : 0.6); }
   toggle() { this.muted = !this.muted; if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.05); return this.muted; }
