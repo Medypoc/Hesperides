@@ -7,8 +7,8 @@ import { ROLE_NAME, type Role } from './gang';
 import { CAMP, type Base } from './terrain';
 import { dist2 } from './math';
 
-export type EventId = 'stalled' | 'convoy' | 'checkpoint' | 'smoke' | 'leak';
-export const EVENT_IDS: EventId[] = ['stalled', 'convoy', 'checkpoint', 'smoke', 'leak'];
+export type EventId = 'stalled' | 'convoy' | 'smoke' | 'leak';
+export const EVENT_IDS: EventId[] = ['stalled', 'convoy', 'smoke', 'leak'];
 
 export class Director {
   toEvent = 38; toBandit = 62; last: EventId | null = null; mercy = 0;
@@ -24,7 +24,7 @@ export class Director {
       if (!this.busy()) {
         this.toEvent -= dt;
         // Груз и ночь привлекают внимание: бандиты появляются чаще.
-        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (g.forts.truce(p.pos) ? 0 : g.forts.calm(p.pos) ? 0.5 : 1) * g.weather.lure * (1 + echo(g.state, 'lure')) * (1 + (count(g.state, 'whiskey') ? 0.25 : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 250) ? 0.5 : 0));
+        this.toBandit -= dt * (has(g.state, 'ghost') ? 0.6 : 1) * (g.forts.truce(p.pos) ? 0 : g.forts.calm(p.pos) ? 0.5 : 1) * g.weather.lure * (1 + echo(g.state, 'lure') + trait(g.state, 'lure')) * (1 + (this.scent() ? CFG.scent : 0) + (dist2(CAMP, p.pos) < 260 ? 1.2 : g.terrain.bases.some((b) => dist2(b, p.pos) < 250) ? 0.5 : 0));
       }
       if (this.toEvent <= 0) { this.toEvent = g.rng.range(CFG.eventMin, CFG.eventMax); this.fire(); }
       else if (this.toBandit <= 0 && g.rng.chance(trait(g.state, 'spot') * dt * 4)) { this.toBandit = 45; this.lurk = 0; g.note('«Засада за поворотом. Берите левее», — говорит сержант Сингх. Объехали.', 'good'); }
@@ -36,13 +36,11 @@ export class Director {
   fire(id?: EventId) {
     // Начатая история важнее случайной встречи, а половина встреч короткие сценки.
     if (!id) { const T = this.g.tales, more = T.ready('chain'), small = T.ready('event'); if (more.length && this.g.rng.chance(0.4)) { this.last = null; T.place(this.g.rng.pick(more)); return; } if (small.length && this.g.rng.chance(0.5)) { this.last = null; T.place(this.g.rng.pick(small)); return; } }
-    const pick = id ?? this.g.rng.pick(EVENT_IDS.filter((e) => e !== this.last && !(e === 'leak' && this.g.state.leak) && !(e === 'checkpoint' && !this.postSpot()) && !((e === 'stalled' || e === 'convoy') && this.g.traffic.full)));
+    const pick = id ?? this.g.rng.pick(EVENT_IDS.filter((e) => e !== this.last && !(e === 'leak' && this.g.state.leak) && !((e === 'stalled' || e === 'convoy') && this.g.traffic.full)));
     this.last = pick;
     if (pick === 'convoy') this.attack(); else this[pick]();
   }
 
-  /** Пост ставим только на мосту, которого ещё не видно: шлагбаум не вырастает на глазах. */
-  private postSpot() { const s = this.g.bridgeAhead(); return s && !this.g.sees(s) ? s : null; }
   /** Место для находки или беды впереди: дальше, если близко всё на виду. */
   spot(off: number) { let s = this.g.spotAhead(150, off); for (let d = 190; d <= 430 && this.g.sees(s); d += 40) s = this.g.spotAhead(d, off); return s; }
   /** Бандиты выезжают из ближнего логова. Если логова рядом долго нет, приезжают из-за холма. */
@@ -52,6 +50,9 @@ export class Director {
     for (const { b } of near) if (g.camps.send(b) || this.ambush(undefined, { x: b.x, z: b.z, r0: 4, r1: 16, camp: b })) return true;
     return this.lurk > CFG.lurk && this.ambush(undefined, { x: p.x, z: p.z, r0: 110, r1: 230 });
   }
+
+  /** Чуют ли бандиты виски или контрабанду в кузове. С двойным дном не чуют. */
+  scent(): boolean { const s = this.g.state; return !has(s, 'bottom') && (count(s, 'whiskey') > 0 || s.contracts.some((c) => c.type === 'smuggle' && !c.lost)); }
 
   /** На нагорье бандиты встречаются реже. Кто взял охоту, тот ищет их сам и ждёт как обычно. */
   private gap() { const s = this.g.state; return s.contracts.some((c) => c.type === 'hunt' && c.progress! < c.need!) ? 1 : this.g.harsh.gap * (this.g.early ? CFG.early.gap : 1); }
@@ -127,33 +128,6 @@ export class Director {
         { label: 'Дотянуть до города', hint: 'Расход топлива втрое выше', run: () => { s.leak = true; g.note('Бак течёт. Ремонт в гараже закроет пробоину.', 'bad'); } },
       ],
     });
-  }
-
-  private checkpoint() {
-    const g = this.g, s = g.bridgeAhead(); if (!s) return;
-    // Пост стоит только на мосту: в поле его просто объехали бы.
-    const t = g.addThing({ kind: 'checkpoint', x: s.x, z: s.z, yaw: s.yaw, r: 17, label: 'Дорожный пост Компании', event: true, life: 120, auto: true });
-    g.emit({ type: 'toast', text: 'Впереди на мосту пост Компании' });
-    t.use = () => {
-      const st = g.state, crates = st.contracts.filter((c) => c.type === 'smuggle' && !c.lost), whiskey = count(st, 'whiskey') + crates.length, hidden = has(st, 'bottom'), fee = Math.max(0, Math.round(12 * (1 + trait(st, 'toll') + echo(st, 'toll'))));
-      const go = () => { g.removeThing(t); };
-      g.ask({
-        title: 'Дорожный пост', face: 'guard', speaker: 'Сержант Компании',
-        text: whiskey && !hidden ? '«Сухой закон доехал и сюда. Что это у вас так вкусно звенит?»' : '«Сбор за проезд. За какой проезд? За тот, который вы сейчас совершаете».',
-        options: [
-          { label: 'Заплатить', hint: `−${fee} $`, disabled: st.money < fee, run: () => {
-            st.money -= fee; go();
-            if (whiskey && !hidden) { st.trunk = st.trunk.filter((i) => !(i.id === 'whiskey' && i.quest === undefined) && !crates.some((c) => c.id === i.contract)); st.contracts = st.contracts.filter((c) => !crates.includes(c)); g.refit(); g.note(`Сержант изъял виски: ${whiskey}. Протокол он тоже оставил себе.`, 'bad'); } else g.note('Шлагбаум поднят. Квитанции не будет.', 'plain');
-          } },
-          { label: 'Предъявить контракт Компании', hint: 'Нужна репутация 12', disabled: st.rep.company < 12, run: () => { go(); g.gainXp(10); g.note('«Свои, значит. Проезжайте и не звените».', 'good'); } },
-          { label: 'Прорваться', hint: 'Репутация −10 и погоня', run: () => {
-            go(); changeRep(st, 'company', -10); g.boostPlayer();
-            const h = g.hide(s.x, s.z, 45, 130) ?? { x: s.x - Math.sin(s.yaw) * 60, z: s.z - Math.cos(s.yaw) * 60, yaw: s.yaw }, n = g.spawnNpc('patrol', 'company', h.x, h.z, h.yaw, 'fight', 1);
-            n.brain.provoked = true; g.note('За вами погоня.', 'bad');
-          } },
-        ],
-      });
-    };
   }
 
   private convoyStart(joined: boolean, wait: boolean) { if (this.convoy) { this.convoy.joined = joined; this.convoy.wait = wait; } }

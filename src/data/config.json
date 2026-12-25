@@ -22,7 +22,7 @@
  "guard": { "start": 95, "chase": 0.25, "slow": 5, "fast": 12.5, "reach": 10, "power": 34, "pause": 2, "stride": 5.5, "foot": 6 },
  "fix": { "sec": 3, "hp": 45, "part": 0.4 },
  "part": { "drop": 0.25, "skill": 0.25 },
- "loot": { "tools": 0.1, "goods": 0.25, "tier": 0.1, "hauler": [2, 3], "wagon": 3 },
+ "loot": { "life": 1800, "most": 16, "tools": 0.1, "goods": 0.25, "tier": 0.1, "hauler": [2, 3], "wagon": 3 },
  "arms": { "trust": 25, "chance": 0.22, "tier": 0.08, "flaw": 0.4, "resale": 0.15, "shelf": 8,
   "names": ["Обычное", "Необычное", "Редкое", "Легендарное"], "worth": [0.6, 1, 1.5, 2.3, 3.4],
   "shop": [0.7, 0.26, 0.04, 0],
@@ -43,7 +43,7 @@
  "eventMin": 65,
  "eventMax": 100,
  "meet": { "first": [200, 700], "gap": [900, 1500], "most": 3, "rest": 2600 },
- "lurk": 25,
+ "lurk": 25, "scent": 0.4,
  "feud": { "share": 0.3, "floor": -40, "aid": 25, "tech": 60, "wait": 7 },
  "news": { "chance": 0.6, "lead": [1, 2] }, "fresh": 0.15, "fare": [0.65, 1.7],
  "heat": { "cool": 0.32, "jam": 1.6 },
@@ -69,10 +69,11 @@
  "lock": { "far": 150, "cone": 0.6, "hide": 2.5, "hit": 0.8, "spread": 0.35, "ease": 0.6, "pull": { "cone": 0.17, "fire": 2.6, "look": 1.5 } },
  "early": { "level": 3, "gap": 2.6, "live": 0.3 },
  "fall": {"depth": 6, "wait": 5, "harm": 0.25, "least": 0.15, "wheel": 0.2},
+ "foe": { "lag": [3, 2, 1, 0], "jitter": 1, "hp": 0.03, "power": 0.02, "money": 0.1, "rich": 5, "elite": { "over": [1, 2], "hp": 1.4, "armor": 1 } },
  "grade": {
   "land": {
-   "home": { "share": [0.5, 0.3, 0.15, 0.05], "hp": 1, "power": 1, "armor": 0, "xp": 1, "loot": 1, "gap": 1, "live": 0.25, "band": 0, "post": 1 },
-   "high": { "share": [0.2, 0.35, 0.3, 0.15], "hp": 2.7, "power": 1.8, "armor": 1, "xp": 2, "loot": 1.6, "gap": 1.6, "live": 0.17, "band": 4, "post": 1.6 }
+   "home": { "level": [1, 10], "ransom": 1, "share": [0.5, 0.3, 0.15, 0.05], "hp": 1, "power": 1, "armor": 0, "xp": 1, "loot": 1, "gap": 1, "live": 0.25, "band": 0, "post": 1 },
+   "high": { "level": [5, 14], "ransom": 2, "share": [0.2, 0.35, 0.3, 0.15], "hp": 2.7, "power": 1.8, "armor": 1, "xp": 2, "loot": 1.6, "gap": 1.6, "live": 0.17, "band": 4, "post": 1.6 }
   },
   "green": 3,
   "names": ["рядовой", "бывалый", "отборный", "головорез"], "many": ["Рядовые", "Бывалые", "Отборные", "Головорезы"],

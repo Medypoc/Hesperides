@@ -2,7 +2,7 @@
 import { Ledge, type LedgePlan } from './ledge';
 import { Rng } from './rng';
 import { clamp, dist2, lerp, smooth, wrap } from './math';
-import { CFG, FORTS, TOWNS, POIS, WILDS, keys, type PoiId, type TownId } from './data';
+import { CFG, FORTS, TOWNS, POIS, QUESTS, WILDS, keys, type PoiId, type TownId } from './data';
 import { layTown } from './streets';
 import { RUINS, RUIN_R, layRuins } from './ruins';
 import { ARENAS, layArena } from './arenas';
@@ -11,6 +11,8 @@ import { LANDS, type Gate, type LandId, type Layout } from './lands';
 
 /** Сторона клетки земли, метры. */
 export const CELL = 6.4;
+/** Грязь: ближе near метров от интересного её нет, level это порог шума, чем он ниже, тем пятна больше. */
+const BOG = { near: 90, far: 110, level: 0.35 };
 export type Surface = 'road' | 'track' | 'grass' | 'sand' | 'mud' | 'water';
 export interface P2 { x: number; z: number }
 export interface RoadPoint extends P2 { y: number }
@@ -136,6 +138,7 @@ export class Terrain {
     for (const a of ARENAS) if (a.land === land) { const off = (p: P2) => dist2(p, a) > a.r + 2, keep = this.props.filter((p) => off(p) || p.kind === 'pole' || p.kind === 'milestone'); this.props.length = 0; for (const p of keep) this.props.push(p); this.finds = this.finds.filter(off); this.spots[a.place] = POIS[a.place]; layArena(this, a, new Rng(seed + 101), (k, x, z, rot, s, r, tint) => this.add(k, x, z, rot, s, r, tint)); }
     if (L.ledge) this.layLedge(L.ledge);
     for (const b of this.bases) if (planOf(b)) this.layWatch(b);
+    this.dullness();
   }
 
   /** Горная дорога по уступу. Её прокладывают после всего, чтобы остальной мир остался на прежних местах. */ ledge: Ledge | null = null;
@@ -305,7 +308,19 @@ export class Terrain {
     return fz > fx ? a + (c - a) * fz + (d - c) * fx : a + (b - a) * fx + (d - b) * fz;
   }
 
-  mud(x: number, z: number): boolean { return x > -660 && this.noise(x / 46 + 40, z / 46 - 17) > 0.6; }
+  /** Метры до ближайшего места, куда стоит ехать: дороги, города, лагеря, находки, жилы, точки заданий. */ private idle: Float32Array | null = null;
+  private dullness() {
+    const f = new Float32Array(this.n * this.n).fill(BOG.far), near = (p: P2, own: number) => { if (!this.outside(p.x, p.z, -BOG.far)) this.eachNear(p.x, p.z, BOG.far + own, (k, d) => { if (d - own < f[k]!) f[k] = Math.max(0, d - own); }); };
+    for (const r of this.roads) { const gap = Math.max(1, Math.round(14 / r.step)); r.pts.forEach((p, i) => { if (i % gap === 0) near(p, 0); }); }
+    for (const t of this.towns) near(TOWNS[t], 150); for (const g of this.gates) near(g, 60); for (const b of this.bases) near(b, yard(b)); for (const c of this.finds) near(c, 20); for (const p of this.places) near(POIS[p], 60); for (const p of Object.values(this.spots)) near(p, 30); for (const c of this.fields) near(c, 40);
+    for (const a of ARENAS) if (a.land === this.land) near(a, a.r); for (const d of WILDS.digs) near(d, 30); for (const q of keys(QUESTS)) for (const st of QUESTS[q].stages) { if (st.x !== undefined && st.z !== undefined) near({ x: st.x, z: st.z }, 30); for (const s of st.spots ?? []) near(s, 30); }
+    this.idle = f;
+  }
+  /** Грязь лежит только там, где нет ничего интересного: она подсказывает, что сюда ехать незачем. */
+  mud(x: number, z: number): boolean {
+    if (!this.idle || x <= -660) return false; const i = clamp(Math.round((x - this.x0) / CELL), 0, this.cells), j = clamp(Math.round((z - this.z0) / CELL), 0, this.cells), d = this.idle[j * this.n + i]!;
+    return d > BOG.near && this.noise(x / 46 + 40, z / 46 - 17) > BOG.level;
+  }
 
   surface(x: number, z: number): Surface {
     if (this.height(x, z) < -0.25) return 'water';

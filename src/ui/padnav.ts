@@ -3,6 +3,7 @@ import type { Btn, Pad } from '../input/pad';
 import type { Game } from '../sim/game';
 import type { Screens } from './screens';
 import { caps, pad as key, type PadKey } from './keys';
+import { FRAME } from './hud';
 
 type Open = NonNullable<Screens['open']>;
 /** Экраны, которые листают LB и RB: в дороге и в городе. */
@@ -12,7 +13,7 @@ const FIRST: Record<Open, string[]> = {
   title: ['[data-act=play]'], menu: ['.dials input', '.panel button', '[data-act=close]'], dialog: ['.opts button'], defeat: ['.opts button'], ending: ['[data-act=close]'], map: [], loot: ['[data-act=lootAll]', '[data-act=lootEnd]'],
   town: ['.chatwith .opts button', '.shelf .it', '.shelf .tile', '.shelf button', '.crowd button', '.pages .on', 'footer .main'], trunk: ['.cells .it', '[data-act=close]'], journal: ['.panel button', '[data-act=close]'], skills: ['.tree button', '[data-act=close]'],
 };
-const SCROLLS = '.log,.shelf,.panel,.say,.legend,.mapbox,.finale', NOT_NOW = 0.28;
+const SCROLLS = '.log,.shelf,.panel,.say,.legend,.finale', NOT_NOW = 0.28;
 const box = () => document.getElementById('screen')!;
 const key4 = (e: HTMLElement) => (e.matches('.it') ? `.it[data-uid="${e.dataset.uid}"]` : e.dataset.vol ? `[data-vol=${e.dataset.vol}]` : e.dataset.act ? `[data-act="${CSS.escape(e.dataset.act)}"]` : '');
 const off = (e: HTMLElement) => (e as HTMLButtonElement).disabled || !e.offsetWidth;
@@ -115,7 +116,7 @@ export class PadNav {
   private drop(put: boolean) { const h = this.carry; if (!h) return; this.carry = null; fire(window, put ? 'pointerup' : 'pointercancel', h.x, h.y); }
 
   // ---------- карта ----------
-  private start() { const p = this.g.player.pos, T = this.g.terrain; this.aim = { x: (p.x - T.x0) / T.size, y: (p.z - T.z0) / T.size }; }
+  private start() { const p = this.g.player.pos, T = this.g.terrain; this.aim = { x: (p.x - T.cx) / T.size / FRAME + 0.5, y: (p.z - T.cz) / T.size / FRAME + 0.5 }; }
   private chart(hit: (b: Btn) => boolean, dt: number) {
     const cv = box().querySelector('canvas'); if (!cv) return; const l = this.pad.left, P = this.pad, r = cv.getBoundingClientRect(), v = dt * 0.62, a = this.aim, k = Math.hypot(l.x, l.y);
     a.x = Math.max(0.005, Math.min(0.995, a.x + (l.x * k + (P.held('Right') ? 0.4 : 0) - (P.held('Left') ? 0.4 : 0)) * v)); a.y = Math.max(0.005, Math.min(0.995, a.y + (l.y * k + (P.held('Down') ? 0.4 : 0) - (P.held('Up') ? 0.4 : 0)) * v));

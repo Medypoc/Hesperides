@@ -185,8 +185,8 @@ export class Bay {
   }
 
   // ---------- правая половина ----------
-  /** На посту фракции страниц меньше, чем в городе: машины продают только в городах. */
-  private pages() { const f = holder(this.h.g.state); return f ? PAGES.filter(([p]) => p === 'work' || p === 'stash' || (CFG.hold.page[f] as string[]).includes(p)) : PAGES; }
+  /** На посту фракции страниц меньше, чем в городе. Машины есть на каждом: это трофеи Братства. */
+  private pages() { const f = holder(this.h.g.state); return f ? PAGES.filter(([p]) => p === 'work' || p === 'stash' || p === 'cars' || (CFG.hold.page[f] as string[]).includes(p)) : PAGES; }
   market(t: TownId): string {
     if (!this.pages().some(([p]) => p === this.page)) this.page = this.pages()[0]![0];
     return `<div class="yard">${this.left()}<section class="right"><div class="swap pages">${this.pages().map(([p, n]) => btn(`page:${p}`, p === 'stash' && this.h.g.state.stash.length ? `${n} (${this.h.g.state.stash.length})` : n, false, this.page === p ? 'on' : '')).join('')}</div>${this.page === 'work' ? '' : this.about()}<div class="shelf">${this[this.page](t)}</div></section></div>`;
@@ -208,14 +208,14 @@ export class Bay {
   private cars(t: TownId) {
     const s = this.h.g.state, here = E.makesAt(s, t), own = MAKES.filter((k) => !here.includes(k) && s.garage.some((c) => c.kind === k));
     const row = (l: VehicleKind[]) => `<div class="tiles big">${l.map((k) => { const i = s.garage.findIndex((c) => c.kind === k), p = E.vehiclePrice(s, k), L = i < 0 ? E.carLock(s, k) : null; return this.tile(`car:${k}`, this.picture('car', k, active(s)), VEHICLES[k].name, i === s.active ? 'вы за рулём' : i >= 0 ? 'в гараже' : `${p} $`, i === s.active, i < 0 && s.money < p, L ? (L.left ? `ещё ${L.left}` : 'закрыто') : ''); }).join('')}</div>`;
-    return `${row([...OWN, ...own])}${here.length ? `<h3>Машины фракций</h3>${row(here)}<p class="note">Их продают только в городе своей фракции, тем, кто побывал на Красном нагорье и заслужил репутацию ${CFG.feud.tech}.</p>` : ''}`;
+    return `${row([...OWN, ...own])}${here.length ? `<h3>${holder(s) ? 'Трофейные машины бандитов' : 'Машины фракций'}</h3>${row(here)}<p class="note">${holder(s) ? 'Машины бандитов продают только на взятых базах' : 'Их продают только в городе своей фракции'}, тем, кто побывал на Красном нагорье и заслужил ${holder(s) ? 'у хозяев базы ' : ''}репутацию ${CFG.feud.tech}.</p>` : ''}`;
   }
   /** Почему машину фракции не продадут. */
   private barred(k: VehicleKind): string[] { const L = E.carLock(this.h.g.state, k); return L ? [...(L.far ? ['Продают тем, кто уже побывал на Красном нагорье'] : []), ...(L.left ? [this.needs(L.who, L.need)] : [])] : []; }
   private work(t: TownId) { return `<div class="chips">${JOBS.map(([k, n]) => btn(`job:${k}`, n, false, this.job === k ? 'on' : '')).join('')}</div>${this[this.job](t)}`; }
   /** Чем живёт рынок: новости, заказ и редкость дня. */
   private deals(t: TownId) {
-    if (holder(this.h.g.state)) return '<p class="note">Товар сюда привозят каждый день. Машины, редкости и особые заказы ищите в городах.</p>';
+    if (holder(this.h.g.state)) return '<p class="note">Товар сюда привозят каждый день. Редкости и особые заказы ищите в городах.</p>';
     const s = this.h.g.state, o = s.orders[t], r = s.rare[t], cards: string[] = [], news: string[] = [];
     for (const n of running(s)) { const N = NEWS[n.id]!; news.push(`<p>${esc(N.text)} <span>${TOWNS[N.town].name}, до дня ${n.until}: ${keys(N.shift).map((g) => `${GOODS[g].name.toLowerCase()} <b class="${N.shift[g]! > 0 ? 'good' : 'bad'}">${N.shift[g]! > 0 ? '+' : '−'}${Math.abs(Math.round(N.shift[g]! * 100))} %</b>`).join(', ')}</span></p>`); }
     if (o) { const n = Math.min(o.n, count(s, o.good)); cards.push(`<div class="card"><div class="pic">${art(o.good)}</div><div><small>Особый заказ, до дня ${o.until}</small><b>${GOODS[o.good].name}, ${o.n} шт.</b><p>В багажнике ${n} из ${o.n}</p></div>${btn('order', `Сдать за ${o.pay} $`, n < o.n, 'main')}</div>`); }

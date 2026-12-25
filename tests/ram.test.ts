@@ -23,7 +23,8 @@ describe('таран насмерть', () => {
     for (const id of keys(BOSSES)) {
       const g = make(), s = g.state; s.level = 10; const Q = BOSSES[id].quest; if (Q) { s.quests[Q] = { stage: 0, n: 0 }; s.marks.push(`met:${id}`); } const w = g.giants.where(id), c = g.clearSpot(w.x - 30, w.z + 20, 0, 1); g.player.place(c.x, c.z, 0, g.terrain); charge(g, 0.6, 0); const list = g.giants.cars(id); expect(list.length, id).toBe(BOSSES[id].cars.length);
       for (const n of list) for (const k of n.v.segs!) { k.hp = 0; } list[0]!.v.state.hp = 1; const v = list[0]!.v;
-      for (let i = 0; i < 12 && !v.dead; i++) { const q = v.toWorld({ x: v.half[0] + 7, y: 0, z: 0 }), yaw = Math.atan2(v.pos.x - q.x, v.pos.z - q.z); g.player.place(q.x, q.z, yaw, g.terrain); charge(g, 0.6, 0); charge(g, 0.8, 24); } expect(v.dead, id).toBe(true); expect(g.giants.cars(id)).toHaveLength(0); charge(g, 1, 0);
+      // Состав едет: целимся с упреждением, иначе удар придётся по вагону.
+      for (let i = 0; i < 12 && !v.dead; i++) { const lead = BOSSES[id].track ? 3 + i * 1.5 : 0, q = v.toWorld({ x: v.half[0] + 7, y: 0, z: lead }), side = v.toWorld({ x: 0, y: 0, z: lead }), yaw = Math.atan2(side.x - q.x, side.z - q.z); g.player.place(q.x, q.z, yaw, g.terrain); charge(g, 0.6, 0); charge(g, 0.8, 24); } expect(v.dead, id).toBe(true); expect(g.giants.cars(id)).toHaveLength(0); charge(g, 1, 0);
     }
   }, 60000);
   it('убранная машина не роняет физику', () => { const g = make(), n = g.spawnNpc('jackal', 'bandits', g.player.pos.x + 20, g.player.pos.z, 0, 'parked', 1, { tier: 0 }); g.drop(n); n.v.free(); expect(n.v.dead).toBe(true); expect(n.v.sync(1 / 60)).toBe(0); charge(g, 0.2, 0); });

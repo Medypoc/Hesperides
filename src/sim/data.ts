@@ -199,11 +199,11 @@ export interface Quest {
 }
 export const FACTIONS = factions as unknown as Record<FactionId, { name: string; short: string; color: string; perk: string; aid: string; tech: string; shop: TownId; foes: FactionId[]; /** Сюжетная ссора: при этой отметке деньгами её не уладить. */ feud?: { if: string; why: string } }>;
 /** След поступка: что изменилось и почему. */
-export interface Echo { id: string; if: string; title: string; text: string; town?: TownId; owner?: FactionId; about?: string; fx?: { goods?: Partial<Record<TownId, Partial<Record<GoodId, number>>>>; fuel?: Partial<Record<TownId, number>>; mix?: Record<string, number>; pay?: number; lure?: number; smuggle?: number; repair?: number; toll?: number } }
+export interface Echo { id: string; if: string; title: string; text: string; town?: TownId; owner?: FactionId; about?: string; fx?: { goods?: Partial<Record<TownId, Partial<Record<GoodId, number>>>>; fuel?: Partial<Record<TownId, number>>; mix?: Record<string, number>; pay?: number; lure?: number; smuggle?: number; repair?: number } }
 export const ECHOES = echoesRaw as unknown as Echo[];
 export const CHARS = characters as unknown as Record<CharId, Character>;
 export const QUESTS = quests as unknown as Record<QuestId, Quest>;
-export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; after?: TaleId; wait?: number; if?: string; look: 'people' | 'cart' | 'barrier' | 'crate' | 'camp'; label: string; notice: string; title: string; speaker: string; face?: string[]; text: Told; choices: Choice[] }
+export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; after?: TaleId; wait?: number; if?: string; look: 'people' | 'cart' | 'crate' | 'camp'; label: string; notice: string; title: string; speaker: string; face?: string[]; text: Told; choices: Choice[] }
 export const TALES = tales.tales as unknown as Record<TaleId, Tale>;
 export const RIDERS = tales.riders as unknown as Record<RiderId, Reward & { name: string; line: string; arrive: string }>;
 export const WILDS = wilds;

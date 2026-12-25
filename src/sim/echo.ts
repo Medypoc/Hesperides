@@ -4,7 +4,7 @@ import { changeRep, holds, keep, type GameState } from './state';
 
 /** Всё, что сейчас действует. Поздние записи важнее ранних. */
 export const echoes = (s: GameState): Echo[] => ECHOES.filter((e) => holds(s, e.if));
-type Flat = 'pay' | 'lure' | 'smuggle' | 'repair' | 'toll';
+type Flat = 'pay' | 'lure' | 'smuggle' | 'repair';
 export const echo = (s: GameState, key: Flat) => echoes(s).reduce((n, e) => n + (e.fx?.[key] ?? 0), 0);
 export const goodShift = (s: GameState, t: TownId, g: GoodId) => echoes(s).reduce((n, e) => n + (e.fx?.goods?.[t]?.[g] ?? 0), 0);
 export const fuelShift = (s: GameState, t: TownId) => echoes(s).reduce((n, e) => n + (e.fx?.fuel?.[t] ?? 0), 0);

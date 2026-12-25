@@ -7,7 +7,7 @@ import { AMMO, FIRST, BOSSES, CFG, FACTIONS, FORTS, GADGETS, POIS, PROLOGUE, QUE
 import { owner } from '../sim/echo';
 import { ROLE_NAME } from '../sim/gang';
 import { count, opened, stock, xpFor } from '../sim/state';
-import { LANDS, type LandId } from '../sim/lands';
+import { type LandId } from '../sim/lands';
 import { used } from '../sim/trunk';
 import { dist2, wrap } from '../sim/math';
 import { Route, length } from '../sim/route';
@@ -24,6 +24,8 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 const tone = (k: number) => (k > 0.7 ? '#cfc3a4' : k > 0.4 ? '#e0a03c' : '#d8452e');
 /** Точек на стороне нарисованной карты. */
 const PX = 1024;
+/** Во сколько раз большая карта шире локации: поля нужны, чтобы метки у края, вроде тоннелей, были видны целиком. */
+export const FRAME = 1.07;
 /** Основной сюжет жёлтый, и только он. Дополнительные задания и контракты фиолетовые. Путь синий, как и стрелка машины. */
 export const STORY = '#f3cf4a', SIDE = '#a458e8', WAY = '#2f86cf';
 /** Сколько секунд держится всплывшая табличка. */
@@ -103,8 +105,8 @@ export class Hud {
   }
   /** Рисует карту: малую вокруг машины или большую целиком. */
   draw(cv: HTMLCanvasElement, span: number) {
-    const x = cv.getContext('2d')!, W = cv.width, g = this.g, full = !span, p = full ? g.player.pos : this.view.at(g.player), T = g.terrain, cx = full ? T.cx : p.x, cz = full ? T.cz : p.z, k = W / (span || T.size), X = (v: number) => (v - cx) * k + W / 2, Z = (v: number) => (v - cz) * k + W / 2;
-    x.fillStyle = T.lay.sea && p.x < 0 ? '#2f5b5f' : '#4a3a30'; x.fillRect(0, 0, W, W); x.imageSmoothingEnabled = true; x.drawImage(full ? this.chart : this.map, X(T.x0), Z(T.z0), T.size * k, T.size * k); if (full) x.drawImage(this.shroud(W), 0, 0);
+    const x = cv.getContext('2d')!, W = cv.width, g = this.g, full = !span, p = full ? g.player.pos : this.view.at(g.player), T = g.terrain, cx = full ? T.cx : p.x, cz = full ? T.cz : p.z, k = W / (span || T.size * FRAME), X = (v: number) => (v - cx) * k + W / 2, Z = (v: number) => (v - cz) * k + W / 2;
+    x.fillStyle = full ? '#d8c69a' : T.lay.sea && p.x < 0 ? '#2f5b5f' : '#4a3a30'; x.fillRect(0, 0, W, W); x.imageSmoothingEnabled = true; x.drawImage(full ? this.chart : this.map, X(T.x0), Z(T.z0), T.size * k, T.size * k); if (full) { const a = X(T.x0), b = Z(T.z0), S = T.size * k; x.drawImage(this.shroud(W), a, b, S, S); x.lineWidth = 3; x.strokeStyle = '#6a4a36'; x.strokeRect(a, b, S, S); }
     const edge = (a: { x: number; z: number }) => { let u = X(a.x), v = Z(a.z); const m = full ? 8 : 12, out = u < m || v < m || u > W - m || v > W - m; if (out) { const dx = u - W / 2, dy = v - W / 2, s = (W / 2 - m) / Math.max(Math.abs(dx), Math.abs(dy)); u = W / 2 + dx * s; v = W / 2 + dy * s; } return [u, v, out] as const; };
     const dot = (a: { x: number; z: number }, c: string, r: number) => { const [u, v] = edge(a); x.beginPath(); x.arc(u, v, r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
     const mark = (u: number, v: number, r: number, c: string) => { x.save(); x.translate(u, v); x.rotate(Math.PI / 4); x.fillStyle = c; x.strokeStyle = '#1c2422'; x.lineWidth = 2.5; x.fillRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.strokeRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.restore(); };
@@ -129,7 +131,8 @@ export class Hud {
         rows.push([u, v, w]); late.push(() => { x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.lineWidth = 6; x.lineJoin = 'round'; x.strokeStyle = 'rgba(240,230,204,.92)'; x.fillStyle = c; x.strokeText(s, u, v); x.fillText(s, u, v); });
       };
       this.way = goal ? this.route.find(T, p, goal) : []; trail(6);
-      for (const q of T.gates) { if (!opened(g.state) && !g.fog.open(q)) continue; x.beginPath(); x.arc(X(q.x) - 4 * Math.sign(q.x - T.cx), Z(q.z), 13, 0, 7); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, opened(g.state) ? LANDS[q.to].name : `${LANDS[q.to].name}, закрыто`, 24, '#4a2c1c'); }
+      for (const id of T.towns) rows.push([X(TOWNS[id].x), Z(TOWNS[id].z) - 8, 34]); // Подписи не ложатся на домики городов.
+      for (const q of T.gates) { if (!opened(g.state) && !g.fog.open(q)) continue; x.beginPath(); const u = X(q.x), v = Z(q.z); x.moveTo(u - 14, v + 13); x.lineTo(u - 14, v - 2); x.arc(u, v - 2, 14, Math.PI, 0); x.lineTo(u + 14, v + 13); x.closePath(); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, `${q.to === 'high' ? 'На нагорье' : 'На побережье'}${opened(g.state) ? '' : ', закрыто'}`, 24, '#4a2c1c'); }
       for (const id of T.towns) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9, lord(id)); text(T, T.name, 36, '#2b2318', 20); }
       for (const b of g.forts.list()) if (g.fog.open(b)) { const who = g.forts.holder(b.fort!); if (who) { hut(X(b.x), Z(b.z), 1.6, FACTIONS[who].color); text(b, FORTS[b.fort!]!.name, 23); } else tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c'); if (b.watch && !g.forts.taken(b.fort!)) lookout(X(b.watch.x), Z(b.watch.z), 13, g.forts.spied(b.fort!)); }
       for (const id of T.places) { if (!g.fog.charted(id)) continue; const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
@@ -208,7 +211,7 @@ export class Hud {
       // Подпись стоит там же, где нарисована машина, а не где её посчитала физика, и не подпрыгивает вместе с рессорами.
       const v = n.v, at = this.view.at(v), up = at.y + v.half[1] + 2, R = this.rest.get(v.id) ?? { y: up, saw: -9 }; R.y += (up - R.y) * (1 - Math.exp(-dt * 7)); R.y = Math.min(up + 0.4, Math.max(up - 0.4, R.y)); if (this.clear.get(v.id)) R.saw = this.clock; this.rest.set(v.id, R);
       const p = this.view.project({ x: at.x, y: R.y, z: at.z }); ids.add(v.id); let el = this.bars.get(v.id);
-      if (!el) { el = document.createElement('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.hidden = true; el.innerHTML = `<div><span>${esc(n.brain.name ?? v.spec.name)}${!n.brain.name && v.faction === 'bandits' && n.brain.tier ? `, ${CFG.grade.names[n.brain.tier]}` : ''}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small></div>`; this.labels.append(el); this.bars.set(v.id, el); }
+      if (!el) { el = document.createElement('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.hidden = true; el.innerHTML = `<div><span>${esc(n.brain.name ?? v.spec.name)}${!n.brain.name && v.faction === 'bandits' && n.brain.tier ? `, ${CFG.grade.names[n.brain.tier]}` : ''}${n.brain.level && v.faction === 'bandits' ? `, ур. ${n.brain.level}` : ''}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small></div>`; this.labels.append(el); this.bars.set(v.id, el); }
       const calm = v.ally || (v.faction !== 'bandits' && !n.brain.provoked); const away = dist2(v.pos, g.player.pos), hot = v.id === lit, show = p.on && !v.segs && (hot || (v.state.kind !== 'gate' && this.clock - R.saw < 0.7 && away < (calm ? CALM : NEAR) + (el.hidden ? 0 : 8))); el.hidden = !show; const b = this.talk.get(v.id); if (b) { b.t -= dt; b.el.hidden = !p.on || away > 110; this.stick(b.el, p.x, p.y - 34); } if (!show) continue; el.classList.toggle('calm', !hot && !v.ally); el.classList.toggle('hot', hot); this.stick(el, p.x, p.y); (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
       const st = v.state.parts, note = v.surrendered ? 'сдаётся' : v.fire > 0 ? 'горит' : n.brain.mood === 'flee' ? 'уходит' : st.gun <= 0.12 ? 'орудие разбито' : Math.min(st.wheelL, st.wheelR) < 0.4 ? 'пробито колесо' : st.engine < 0.4 ? 'двигатель повреждён' : ''; const s = el.querySelector('small')!; if (s.textContent !== note) s.textContent = note;
       const d = Math.hypot(p.x - mx, p.y - my); if (foe(n) && show && d < 330 && d < best) { best = d; aimed = n; }

@@ -11,7 +11,7 @@ const rich = () => { const s = newGame(1); s.money = 9000; s.marks.push('high:in
 describe('машины фракций', () => {
   it('у каждой фракции две своих машины, вторая тяжёлая', () => { for (const l of [MAKES.filter((k) => !tough(k)), HEAVY]) expect(l.map((k) => VEHICLES[k].maker).sort()).toEqual(Object.keys(FACTIONS).sort()); });
   it('стоят только в городах своей фракции, у Братства в форте', () => {
-    const s = newGame(1); expect(E.makesAt(s, 'port').sort()).toEqual(['inspector', 'magistrate']); expect(E.makesAt(s, 'wells').sort()).toEqual(['adit', 'mammoth']); expect(E.makesAt(s, 'crown').sort()).toEqual(['dreadnought', 'juggernaut', 'uhlan', 'viper']); expect(E.makesAt(s, 'evergreen').sort()).toEqual(['inspector', 'magistrate']);
+    const s = newGame(1); expect(E.makesAt(s, 'port').sort()).toEqual(['inspector', 'magistrate']); expect(E.makesAt(s, 'wells').sort()).toEqual(['adit', 'mammoth']); expect(E.makesAt(s, 'crown').sort()).toEqual(['dreadnought', 'uhlan']); expect(E.makesAt(s, 'evergreen').sort()).toEqual(['inspector', 'magistrate']);
   });
   it('продают после поездки на нагорье и с репутацией 60', () => {
     const s = rich(); s.marks = []; expect(visited(s)).toBe(false); expect(E.carLock(s, 'adit')).toMatchObject({ far: true, left: 0 }); expect(E.buyVehicle(s, 'adit', 'wells')).toBe(false);

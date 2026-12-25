@@ -57,7 +57,7 @@ describe('въезд на нагорье по сюжету', () => {
     expect(high[0]!).toBeGreaterThan(3); expect(high[0]!).toBeLessThan(5); expect(high[0]! / coast[0]!).toBeGreaterThan(1.9); expect(high[1]!).toBeLessThan(10); expect(high[2]!).toBeLessThan(coast[2]! * 0.8); expect(L.high.gap).toBeGreaterThanOrEqual(1.5); g.world.free();
   });
   it('на нагорье бандиты сильнее, а внутри локации место ничего не решает', () => {
-    const s = free(); s.level = 6; const g = make(s), mean = (x: number, z: number) => { let n = 0; for (let i = 0; i < 4000; i++) n += g.grade({ x, z }); return n / 4000; }, coast = mean(-800, 700), hp = () => { const p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 30, p.z, 0, 'fight', 1, { tier: 1, role: 'flank' }), h = n.v.spec.hp; g.drop(n); return h; }, some = () => { let n = 0; for (let i = 0; i < 80; i++) n += hp(); return n; }, soft = some();
+    const s = free(); s.level = 6; const g = make(s), mean = (x: number, z: number) => { let n = 0; for (let i = 0; i < 4000; i++) n += g.grade({ x, z }); return n / 4000; }, coast = mean(-800, 700), hp = () => { const p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 30, p.z, 0, 'fight', 1, { tier: 1, role: 'flank' }), h = n.v.spec.hp; g.drop(n); return h; }, some = () => { const lv = s.level; s.level = 1; let n = 0; for (let i = 0; i < 80; i++) n += hp(); s.level = lv; return n; }, soft = some();
     g.cross(g.terrain.gates[0]!); expect(mean(8800, -900)).toBeGreaterThan(coast + 0.4); expect(Math.abs(mean(8800, -900) - mean(10400, 1400))).toBeLessThan(0.1); expect(Math.abs(some() / soft - CFG.grade.land.high.hp)).toBeLessThan(0.15);
   });
 });

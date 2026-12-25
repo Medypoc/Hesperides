@@ -100,14 +100,6 @@ describe('правки 0.4', () => {
   it('добить сдавшегося до разговора: репутация та же, добыча обычная', () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const p = g.player.pos, n = g.spawnNpc('jackal', 'bandits', p.x + 40, p.z, 0, 'surrender', 1); n.v.surrendered = true; g.surrendered(n.v); const rep = { ...g.state.rep }, k = g.state.stats.kills; shoot(g, n); expect(g.state.rep).toEqual(rep); expect(g.state.stats.kills).toBe(k + 1); expect(g.things.some((t) => t.kind === 'wreck')).toBe(true); expect(g.state.deeds.betray).toBeUndefined();
   });
-  it('пост Компании бывает только на мосту', () => {
-    const g = new Game(RAPIER, newGame(5), 5), T = g.terrain; let posts = 0, none = 0;
-    for (const road of T.roads) for (let i = 30; i < road.pts.length - 30; i += 9) for (const dir of [1, -1]) {
-      const a = road.pts[i]!, b = road.pts[i + dir]!; g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), T); g.things = g.things.filter((t) => t.kind !== 'checkpoint'); g.director.fire('checkpoint');
-      const t = g.things.find((x) => x.kind === 'checkpoint'); if (!t) { none++; continue; } posts++; expect(Math.min(...T.bridges.map((m) => Math.hypot(m.x - t.x, m.z - t.z)))).toBeLessThan(6);
-    }
-    expect(posts).toBeGreaterThan(5); expect(none).toBeGreaterThan(5);
-  });
   it('в начале открыт один контракт и ни одного дела, дальше больше', () => {
     const g = new Game(RAPIER, newGame(5), 5), s = g.state; g.refreshOffers(); const free = () => keys(QUESTS).filter((id) => g.quests.status(id) === 'available' && !QUESTS[id].lvl && !isPlace(QUESTS[id].giver));
     expect(E.openOffers(s, 'port')).toHaveLength(1); expect(E.openOffers(s, 'port')[0]!.item).toBeTruthy(); expect(free()).toEqual([]); expect(g.quests.working('port')).toHaveLength(0);

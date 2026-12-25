@@ -13,7 +13,7 @@ export class Tales {
       const prev = T.after === undefined ? 0 : s.tales[T.after]; return seen === undefined && prev !== undefined && s.day >= prev + (T.wait ?? 0); });
   }
   /** Ставит историю у дороги впереди. Люди и тележки ждут на обочине, а не на полотне. */
-  place(id: TaleId, at = this.g.director.spot(TALES[id].look === 'barrier' || TALES[id].look === 'crate' ? 0.5 : 10)): Thing {
+  place(id: TaleId, at = this.g.director.spot(TALES[id].look === 'crate' ? 0.5 : 10)): Thing {
     const g = this.g, T = TALES[id]; this.last = id; const t = g.addThing({ kind: 'tale', look: T.look, x: at.x, z: at.z, yaw: at.yaw, r: 13, label: T.label, event: true, life: 150 });
     g.note(T.notice); t.use = () => this.tell(id, t); return t;
   }
