@@ -8,7 +8,7 @@ const U = 40, ink = '#1d1a14';
 const ART = {
   ...GUN_ART,
   tins: [12, 32, 52].map((x) => `<rect x="${x}" y="11" width="15" height="19" rx="2" fill="#dfe6df"/><rect x="${x}" y="16" width="15" height="7" fill="#a8432e"/>`).join(''),
-  tools: `<rect x="8" y="14" width="104" height="19" rx="2" fill="#3f646d"/><path d="M44 14c0-8 32-8 32 0" fill="none" stroke="#c9cfca" stroke-width="4"/><path d="M16 21h52" stroke="#d9dfdc" stroke-width="5"/><path d="M64 16h9v10h-9z" fill="#c9cfca"/><path d="M82 27h22" stroke="#7a4a2a" stroke-width="5"/><path d="M82 20h22" stroke="#d9a441" stroke-width="4"/>`,
+  tools: `<rect x="5" y="16" width="30" height="17" rx="2" fill="#3f646d"/><path d="M13 16c0-9 14-9 14 0" fill="none" stroke="#c9cfca" stroke-width="3.5"/><path d="M5 22h30" stroke="#2b464d" stroke-width="2"/><path d="M17 19h6v7h-6z" fill="#d9a441"/><path d="M9 29h9" stroke="#d9dfdc" stroke-width="3"/><path d="M23 29h8" stroke="#7a4a2a" stroke-width="3"/>`,
   oil: `<rect x="9" y="9" width="62" height="22" rx="9" fill="#23211d"/><path d="M26 9v22M54 9v22" stroke="#8b8375" stroke-width="4"/><circle cx="40" cy="20" r="5" fill="#d9a441"/>`,
   copper: [10, 47, 84].map((x) => `<path d="M${x} 29l5-17h16l5 17z" fill="#e39a6c"/><path d="M${x + 5} 12h16l-3 6h-10z" fill="#f6c39b"/>`).join(''),
   whiskey: [13, 33, 53].map((x) => `<path d="M${x + 4} 12h6v14l4 7v33H${x}V33l4-7z" fill="#d08a35"/><rect x="${x}" y="42" width="14" height="13" fill="#efe5ca"/>`).join(''),

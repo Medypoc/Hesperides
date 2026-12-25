@@ -51,8 +51,8 @@ export class Director {
     return this.lurk > CFG.lurk && this.ambush(undefined, { x: p.x, z: p.z, r0: 110, r1: 230 });
   }
 
-  /** Чуют ли бандиты виски или контрабанду в кузове. С двойным дном не чуют. */
-  scent(): boolean { const s = this.g.state; return !has(s, 'bottom') && (count(s, 'whiskey') > 0 || s.contracts.some((c) => c.type === 'smuggle' && !c.lost)); }
+  /** Чуют ли бандиты виски или контрабанду в кузове. */
+  scent(): boolean { const s = this.g.state; return count(s, 'whiskey') > 0 || s.contracts.some((c) => c.type === 'smuggle' && !c.lost); }
 
   /** На нагорье бандиты встречаются реже. Кто взял охоту, тот ищет их сам и ждёт как обычно. */
   private gap() { const s = this.g.state; return s.contracts.some((c) => c.type === 'hunt' && c.progress! < c.need!) ? 1 : this.g.harsh.gap * (this.g.early ? CFG.early.gap : 1); }
@@ -124,7 +124,7 @@ export class Director {
       title: 'Течёт бак', face: 'none', speaker: 'Приборная доска',
       text: 'Стрелка топлива падает быстрее, чем вы едете. За кормой блестит дорожка, по которой вас найдёт кто угодно.',
       options: [
-        { label: 'Залатать сейчас', hint: '−1 запчасть', disabled: !count(s, 'part'), run: () => { take(s, 'part'); g.refit(); g.gainXp(10); g.note('Заплата держится. Топливо больше не течёт.', 'good'); } },
+        { label: 'Залатать сейчас', hint: g.mender === 'part' ? '−1 запчасть' : '−1 инструменты', disabled: !g.mender, run: () => { take(s, g.mender!); g.refit(); g.gainXp(10); g.note('Заплата держится. Топливо больше не течёт.', 'good'); } },
         { label: 'Дотянуть до города', hint: 'Расход топлива втрое выше', run: () => { s.leak = true; g.note('Бак течёт. Ремонт в гараже закроет пробоину.', 'bad'); } },
       ],
     });

@@ -55,18 +55,25 @@ describe('глушь', () => {
     const g = make(5); g.state.level = 5; const t = g.things.find((k) => k.kind === 'vein')!; g.player.place(t.x + 6, t.z, 0, g.terrain); g.state.garage[0]!.hp = 1e5; g.player.spec = { ...g.player.spec, hp: 1e5 }; run(g, 1, parked); g.interact(); expect(g.wilds.dig).not.toBeNull(); let foes = 0; for (let k = 0; k < 60 && g.wilds.dig; k++) { g.state.garage[0]!.hp = 180; run(g, 1, parked); foes = Math.max(foes, g.npcs.length); if (g.mode !== 'drive') g.answer(0); }
     const got = count(g.state, 'copper'); expect(got).toBeGreaterThan(0); expect(got).toBeLessThanOrEqual(3); expect(foes > 0).toBe(got > 1); expect(g.wilds.rest(0)).toBe(WILDS.dig.rest); expect(keys(TOWNS)).toHaveLength(5);
   });
+  it('со «Старателем» жила даёт вдвое больше', () => {
+    const dig = (picks: string[]) => { const g = make(5), s = g.state; s.level = 5; s.skills.trade = 2; s.picks = picks; s.trunk = []; const t = g.things.find((k) => k.kind === 'vein')!; g.player.place(t.x + 6, t.z, 0, g.terrain); run(g, 1, parked); g.interact(); g.wilds.dig!.all = 2; for (let k = 0; k < 40 && g.wilds.dig; k++) { s.garage[0]!.hp = 180; run(g, 1, parked); if (g.mode !== 'drive') g.answer(0); } return count(s, 'copper'); };
+    expect(dig(['contracts'])).toBe(2); expect(dig(['miner'])).toBe(4);
+  });
 });
 describe('починка в дороге', () => {
-  const hurt = () => { const g = make(); g.state.trunk = []; keep(g.state, 'part'); g.state.garage[0]!.hp = 60; run(g, 1, parked); g.state.garage[0]!.hp = 60; return g; };
-  it('длится три секунды и берёт запчасть только в конце', () => {
-    const g = hurt(); g.fieldRepair(); run(g, CFG.fix.sec - 0.2); expect(g.state.garage[0]!.hp).toBe(60); expect(count(g.state, 'part')).toBe(1); g.fieldRepair(); run(g, 0.4); expect(g.state.garage[0]!.hp).toBe(60 + CFG.fix.hp); expect(count(g.state, 'part')).toBe(0); expect(g.fixing).toBeNull(); expect(CFG.fix.sec).toBe(3);
+  const hurt = () => { const g = make(); g.state.trunk = []; keep(g.state, 'tools'); g.state.garage[0]!.hp = 60; run(g, 1, parked); g.state.garage[0]!.hp = 60; return g; };
+  it('длится три секунды и берёт инструменты только в конце', () => {
+    const g = hurt(); g.fieldRepair(); run(g, CFG.fix.sec - 0.2); expect(g.state.garage[0]!.hp).toBe(60); expect(count(g.state, 'tools')).toBe(1); g.fieldRepair(); run(g, 0.4); expect(g.state.garage[0]!.hp).toBe(60 + CFG.fix.hp); expect(count(g.state, 'tools')).toBe(0); expect(g.fixing).toBeNull(); expect(CFG.fix.sec).toBe(3);
     g.fieldRepair(); expect(g.fixing).toBeNull();
   });
-  it('срывается от попадания, газа и выстрела, запчасть остаётся', () => {
-    const hit = hurt(); hit.fieldRepair(); run(hit, 2); hit.wound(hit.player, 10, 'rear', { x: 0, y: 0, z: -2 }, 1, null, { ...hit.player.pos }); expect(hit.fixing).toBeNull(); run(hit, 2); expect(count(hit.state, 'part')).toBe(1); expect(hit.state.garage[0]!.hp).toBeLessThan(60);
-    for (const c of [{ throttle: 1 }, { fire: true }]) { const g = hurt(); g.fieldRepair(); run(g, 2); run(g, 0.1, c); expect(g.fixing).toBeNull(); run(g, 2, parked); expect(count(g.state, 'part')).toBe(1); expect(g.state.garage[0]!.hp).toBe(60); }
+  it('срывается от попадания, газа и выстрела, инструменты остаются', () => {
+    const hit = hurt(); hit.fieldRepair(); run(hit, 2); hit.wound(hit.player, 10, 'rear', { x: 0, y: 0, z: -2 }, 1, null, { ...hit.player.pos }); expect(hit.fixing).toBeNull(); run(hit, 2); expect(count(hit.state, 'tools')).toBe(1); expect(hit.state.garage[0]!.hp).toBeLessThan(60);
+    for (const c of [{ throttle: 1 }, { fire: true }]) { const g = hurt(); g.fieldRepair(); run(g, 2); run(g, 0.1, c); expect(g.fixing).toBeNull(); run(g, 2, parked); expect(count(g.state, 'tools')).toBe(1); expect(g.state.garage[0]!.hp).toBe(60); }
   });
-  it('тушит горящую машину: огонь починку не срывает', () => { const g = hurt(); g.state.garage[0]!.hp = 100; g.ignite(g.player, 9, null); g.fieldRepair(); run(g, 3.1); expect(g.player.fire).toBe(0); expect(count(g.state, 'part')).toBe(0); });
+  it('тушит горящую машину: огонь починку не срывает', () => { const g = hurt(); g.state.garage[0]!.hp = 100; g.ignite(g.player, 9, null); g.fieldRepair(); run(g, 3.1); expect(g.player.fire).toBe(0); expect(count(g.state, 'tools')).toBe(0); });
+  it('запчастями чинят только с ремкомплектом и только без инструментов', () => {
+    const g = hurt(), s = g.state; s.trunk = []; keep(s, 'part'); g.fieldRepair(); expect(g.fixing).toBeNull(); s.garage[0]!.gadget = 'patch'; keep(s, 'tools'); g.fieldRepair(); run(g, 3.1); expect([count(s, 'tools'), count(s, 'part')]).toEqual([0, 1]); s.garage[0]!.hp = 60; g.fieldRepair(); run(g, 3.1); expect(count(s, 'part')).toBe(0); expect(s.garage[0]!.hp).toBe(60 + CFG.fix.hp);
+  });
   it('металлолом из старого сохранения становится запчастями, лишнее деньгами', () => {
     const old = (scrap: number) => { const s = JSON.parse(JSON.stringify(newGame(1))); s.trunk = []; s.scrap = scrap; s.contracts = [{ id: 90, type: 'salvage', from: 'port', to: 'wells', title: 'Металл для верфи', text: 'Привезти 5 металлолома в любой город.', pay: 30, xp: 40, need: 5 }]; return loadGame(s)!; };
     const a = old(9); expect(count(a, 'part')).toBe(3); expect(stock(a, 'part')).toBe(5); expect('scrap' in a).toBe(false); expect(a.contracts[0]!.need).toBe(3); expect(a.contracts[0]!.title).toBe('Запчасти для верфи'); expect(stock(loadGame(JSON.parse(JSON.stringify(a)))!, 'part')).toBe(5);

@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from '../src/sim/game';
 import { FIRST, CFG, RIVALS, TOWNS, VEHICLES, WEAPONS, keys, type GunId, type RivalId } from '../src/sim/data';
 import { damage } from '../src/sim/combat';
-import { active, count, give, loadGame, newGame } from '../src/sim/state';
+import { active, give, has, loadGame, newGame } from '../src/sim/state';
 import * as E from '../src/sim/economy';
 import { idle } from '../src/sim/vehicle';
 import { dist2 } from '../src/sim/math';
@@ -64,9 +64,10 @@ describe('грязь', () => {
   });
 });
 describe('контрабанда и трофейные машины', () => {
-  it('двойное дно прячет груз от бандитов и спасает его после поражения', () => {
-    const g = make(4), s = g.state; expect(g.director.scent()).toBe(false); give(s, 'whiskey'); expect(g.director.scent()).toBe(true); s.skills.trade = 2; s.picks.push('bottom'); expect(g.director.scent()).toBe(false); expect(E.defeat(s, 0, 0).lostGoods).toBe(0); expect(count(s, 'whiskey')).toBe(1); s.picks.pop(); s.picks.push('contracts'); expect(E.defeat(s, 0, 0).lostGoods).toBeGreaterThan(0); g.world.free();
+  it('бандиты чуют виски, а после поражения остаются запчасти и инструменты', () => {
+    const g = make(4), s = g.state; s.trunk = []; expect(g.director.scent()).toBe(false); for (const id of ['whiskey', 'part', 'tools'] as const) give(s, id); expect(g.director.scent()).toBe(true); expect(E.defeat(s, 0, 0).lostGoods).toBe(1); expect(s.trunk.map((i) => i.id)).toEqual(['part', 'tools']); g.world.free();
   });
+  it('«Двойное дно» из старого сохранения становится «Старателем»', () => { const s = JSON.parse(JSON.stringify(newGame(1))); s.skills.trade = 2; s.picks = ['bottom']; const l = loadGame(s)!; expect(l.picks).toEqual(['miner']); expect(has(l, 'miner')).toBe(true); });
   it('машины бандитов продают только на взятой базе, кому бы её ни отдали', () => {
     for (const f of ['company', 'bandits', 'british', 'prospectors'] as const) {
       const s = newGame(1); s.money = 9999; s.marks.push('high:in'); s.rep.bandits = s.rep[f] = 80; for (const t of keys(TOWNS)) { expect(E.makesAt(s, t).some((k) => VEHICLES[k].maker === 'bandits')).toBe(false); expect(E.buyVehicle(s, 'viper', t)).toBe(false); }

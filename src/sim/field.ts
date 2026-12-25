@@ -17,14 +17,12 @@ export class Field {
 
   /** Оснастка на клавише Q. Возвращает правду, если сработала. */
   use(v: Vehicle, cool = 0): boolean {
-    const g = this.g, id = v.state.gadget as GadgetId, G = GADGETS[id], own = v === g.player, a = G.ammo; if (id === 'boost') { const ok = v.kick(); if (ok && own) g.emit({ type: 'sound', name: 'boost' }); return ok; } if (!a || v.mineCool > 0) return false;
+    const g = this.g, id = v.state.gadget as GadgetId, G = GADGETS[id], own = v === g.player, a = G.ammo; if (id === 'boost') { const ok = v.kick(); if (ok && own) g.emit({ type: 'sound', name: 'boost' }); return ok; } if (v.mineCool > 0) return false; if (id === 'patch' && own) { v.mineCool = 0.6; g.note('Ремкомплект нужен для починки запчастями: остановитесь и нажмите [R]'); } if (!a) return false;
     if (v.state.ammo[a] <= 0) { if (own) { v.mineCool = 0.6; g.note(`${G.name}: запас кончился`, 'bad'); g.emit({ type: 'sound', name: 'empty' }); } return false; }
-    if (id === 'patch' && own && v.fire <= 0 && v.state.hp >= v.spec.hp * 0.98 && Math.min(...PARTS.map((p) => v.state.parts[p])) > 0.95) { v.mineCool = 0.6; g.note('Чинить нечего'); return false; }
     const spare = own && has(g.state, 'stocky'); if (!spare || g.rng.chance(0.5)) v.state.ammo[a]--; v.mineCool = (cool || G.cool) * (spare ? 0.67 : 1); const q = v.toWorld({ x: 0, y: 0, z: -v.half[2] - 1 }), pos = { x: q.x, y: g.terrain.height(q.x, q.z), z: q.z };
     if (id === 'mines') g.layMine(v, pos);
     if (id === 'smoke') { for (const [x, z] of [[0, 0], [5, 3], [-5, 3], [0, 7]] as const) { const s = v.toWorld({ x, y: 0, z }); this.spill('smoke', { x: s.x, y: g.terrain.height(s.x, s.z), z: s.z }, 7.5, 8); } g.emit({ type: 'sound', name: 'smoke' }); }
     if (id === 'oil') { this.spill('oil', pos, 4.6, 26); g.emit({ type: 'sound', name: 'oil' }); }
-    if (id === 'patch') { const p = v.state.parts; v.state.hp = Math.min(v.spec.hp, v.state.hp + v.spec.hp * 0.2); for (const k of PARTS) p[k] = Math.min(1, p[k] + 0.4); v.fire = 0; g.emit({ type: 'sound', name: 'repair' }); if (own) g.note(`Заплата держится. Прочность ${Math.round(v.state.hp)}`, 'good'); }
     return true;
   }
   spill(kind: Spill['kind'], pos: V3, r: number, life: number) { this.spills.push({ id: this.ids++, kind, pos, r, life, max: life }); if (this.spills.length > 60) this.spills.shift(); }

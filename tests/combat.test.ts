@@ -50,7 +50,7 @@ describe('0.11: оснастка', () => {
   it('масло лишает сцепления и загорается', () => {
     const { g, n, run } = arena({ gadget: 'oil' }, 'jackal', 26); run(1 / 60, { device: true }); expect(active(g.state).ammo.oil).toBe(199); const s = g.field.spills[0]!; s.pos = { ...n.v.pos, y: s.pos.y }; run(1.2, { handbrake: true }); expect(n.v.slick).toBeGreaterThan(0); g.field.spark(s.pos); run(1, { handbrake: true }); expect(n.v.fire).toBeGreaterThan(0);
   });
-  it('ремкомплект чинит на ходу и тушит', () => { const { g, run } = arena({ gadget: 'patch' }, 'jackal', 60); g.player.state.hp = 60; g.player.fire = 5; g.player.state.parts.wheelL = 0.2; run(1 / 60, { device: true, throttle: 1 }); expect(g.player.state.hp).toBeGreaterThan(80); expect(g.player.fire).toBe(0); expect(g.player.state.parts.wheelL).toBeGreaterThan(0.5); });
+  it('ремкомплект на ходу не чинит', () => { const { g, run } = arena({ gadget: 'patch' }, 'jackal', 60); g.player.state.hp = 60; run(1 / 60, { device: true, throttle: 1 }); expect(g.player.state.hp).toBeLessThanOrEqual(60); });
   it('старый миноукладчик из сохранения переезжает в новое гнездо', async () => { const { loadGame } = await import('../src/sim/state'); const s = JSON.parse(JSON.stringify(newGame(1))); s.garage[0].kit = 'mines'; delete s.garage[0].gadget; const l = loadGame(s)!; expect(active(l).gadget).toBe('mines'); expect(active(l).kit).toBe('none'); });
 });
 

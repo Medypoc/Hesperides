@@ -1,6 +1,6 @@
 {
   "tins": {"name": "Консервы", "shape": ["XX"], "color": "#b9c4bd", "kind": "good", "stack": 3},
-  "tools": {"name": "Инструменты", "shape": ["XXX"], "color": "#5b8a94", "kind": "good", "stack": 3},
+  "tools": {"name": "Инструменты", "shape": ["X"], "color": "#5b8a94", "kind": "good", "stack": 3},
   "oil": {"name": "Нефть", "shape": ["XX"], "color": "#4a453f", "kind": "good", "stack": 3},
   "copper": {"name": "Медь", "shape": ["XXX"], "color": "#c0714a", "kind": "good", "stack": 3},
   "whiskey": {"name": "Виски", "shape": ["XX", "XX"], "color": "#8e4a2c", "kind": "good", "stack": 3},

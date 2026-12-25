@@ -5,7 +5,7 @@ import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
 import { GRAVITY, Vehicle, idle, type Controls, type Eye, type Faction, type R } from './vehicle';
-import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, opened, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
+import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, opened, specOf, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
 import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, ready, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
@@ -671,25 +671,27 @@ export class Game {
   // ---------- игрок ----------
   gainXp(n: number) { this.levelUp(addXp(this.state, n)); }
   levelUp(ups: number) { if (ups > 0) { this.emit({ type: 'level', level: this.state.level }); this.note(`Уровень ${this.state.level}. Есть очко навыка: кнопка [K]`, 'good'); } }
+  /** Чем сейчас чинить машину в дороге: инструментами, а с ремкомплектом и запчастью. null, если нечем. */
+  get mender(): 'tools' | 'part' | null { const s = this.state; return count(s, 'tools') ? 'tools' : this.player.state.gadget === 'patch' && count(s, 'part') ? 'part' : null; }
   fieldRepair() {
     const s = this.state, v = this.player.state, sp = this.player.spec, p = v.parts;
     if (this.mode !== 'drive') return;
     if (this.fixing !== null) return;
-    if (!count(s, 'part')) return this.note(stock(s, 'part') ? 'Все запчасти на складе, в багажнике ни одной' : 'Нет запчастей для починки', 'bad');
+    if (!this.mender) return this.note(count(s, 'part') ? 'Нет инструментов для починки. Запчастями чинят только с ремкомплектом' : 'Нет инструментов для починки', 'bad');
     if (Math.abs(this.player.speed) > 2) return this.note('Для ремонта нужно остановиться');
     if (this.player.fire <= 0 && v.hp >= sp.hp && Math.min(p.engine, p.wheelL, p.wheelR, p.gun) >= 1) return this.note('Чинить нечего');
     this.fixing = CFG.fix.sec; this.emit({ type: 'sound', name: 'repair' });
   }
-  /** Починка идёт, пока машина стоит и в неё не попадают. Газ или выстрел её прерывают, запчасть уходит только в конце. */
+  /** Починка идёт, пока машина стоит и в неё не попадают. Газ или выстрел её прерывают, инструменты уходят только в конце. */
   private mend(c: Controls): Controls {
     if (Math.abs(this.player.speed) > 2 || Math.abs(c.throttle) > 0.15 || c.fire || c.fire2 || c.device) { this.dropFix('Починка прервана'); return c; }
     const was = this.fixing!; this.fixing = was - DT; if (this.fixing > 0) { if (Math.ceil(this.fixing) < Math.ceil(was)) this.emit({ type: 'sound', name: 'repair' }); } else this.patch();
     return { ...c, throttle: 0, handbrake: true };
   }
-  private dropFix(why: string) { this.fixing = null; this.note(`${why}. Запчасть цела.`, 'bad'); }
+  private dropFix(why: string) { this.fixing = null; this.note(`${why}. ${this.mender === 'part' ? 'Запчасть цела' : 'Инструменты целы'}.`, 'bad'); }
   private patch() {
-    const s = this.state, v = this.player.state, sp = this.player.spec, p = v.parts, k = has(s, 'field') ? 2 : 1; this.fixing = null; if (!count(s, 'part')) return;
-    take(s, 'part'); this.refit(); this.prologue.seen('repair'); v.hp = Math.min(sp.hp, v.hp + CFG.fix.hp * k); this.player.fire = 0;
+    const s = this.state, v = this.player.state, sp = this.player.spec, p = v.parts, k = has(s, 'field') ? 2 : 1, by = this.mender; this.fixing = null; if (!by) return;
+    take(s, by); this.refit(); this.prologue.seen('repair'); v.hp = Math.min(sp.hp, v.hp + CFG.fix.hp * k); this.player.fire = 0;
     for (const q of keys(p)) p[q] = Math.min(1, p[q] + CFG.fix.part * k);
     this.emit({ type: 'sound', name: 'repair' }); this.note(`Починка: прочность ${Math.round(v.hp)}`, 'good');
   }

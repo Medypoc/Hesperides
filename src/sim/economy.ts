@@ -444,7 +444,7 @@ export function makeJob(s: GameState, who: CharId, rng: Rng): Contract {
   const base = { id: s.nextId++, from: c.town, to, giver: who, faction: c.faction };
   switch (c.job) {
     case 'delivery': { const l = rng.pick(LOADS); return { ...base, type: 'delivery', title: l[0], text: l[1], item: 'long', pay: pay(rng.int(78, 90)), xp: Math.round(60 * far) }; }
-    case 'smuggle': return { ...base, type: 'smuggle', title: 'Груз без накладной', text: 'Виски под видом микстуры. Бандиты знают о таком грузе и нападают чаще.', item: 'crate', pay: Math.round(pay(rng.int(96, 112)) * (1 + echo(s, 'smuggle')) * (has(s, 'bottom') ? 1.6 : 1) * (1 + trait(s, 'smuggle'))), xp: Math.round(70 * far) };
+    case 'smuggle': return { ...base, type: 'smuggle', title: 'Груз без накладной', text: 'Виски под видом микстуры. Бандиты знают о таком грузе и нападают чаще.', item: 'crate', pay: Math.round(pay(rng.int(96, 112)) * (1 + echo(s, 'smuggle')) * (1 + trait(s, 'smuggle'))), xp: Math.round(70 * far) };
     case 'hunt': { const need = s.level >= 3 ? 2 : 1; return { ...base, type: 'hunt', title: need > 1 ? 'Зачистка дороги' : 'Одним бандитом меньше', text: `Подбить или заставить сдаться: ${need}. Награда ждёт в любом городе.`, pay: pay(CFG.pay.target * need), xp: 50 * need, need, progress: 0 }; }
     case 'raid': return { ...base, type: 'raid', title: 'Привет Компании', text: 'Остановить один грузовик или патруль Компании. Компания этого не забудет.', pay: pay(rng.int(92, 106)), xp: 70, need: 1, progress: 0 };
     case 'courier': return { ...base, type: 'express', title: 'Письмо, которое не читали', text: 'Довезти быстро и не заглядывать. Опоздание съедает половину оплаты.', item: 'packet', pay: pay(rng.int(80, 94)), xp: Math.round(65 * far), timeLeft: Math.round(58 * far) * 5 };
@@ -510,8 +510,8 @@ export function settle(s: GameState, t: TownId, id?: number): { done: Settled[];
 /** Поражение: груз остаётся на месте боя, ремонт оплачивается, машина и детали сохраняются. */
 export function defeat(s: GameState, x: number, z: number): { town: TownId; cost: number; lostGoods: number } {
   const town = townNear({ x, z });
-  // Запчасти и вещи по заданиям остаются у вас, остальное лежит на месте боя. В двойном дне груз не нашли.
-  const left = has(s, 'bottom') ? [] : s.trunk.filter((i) => i.quest === undefined && ITEMS[i.id].kind !== 'part'), lostGoods = left.reduce((n, i) => n + qty(i), 0);
+  // Запчасти, инструменты и вещи по заданиям остаются у вас, остальное лежит на месте боя.
+  const left = s.trunk.filter((i) => i.quest === undefined && ITEMS[i.id].kind !== 'part' && i.id !== 'tools'), lostGoods = left.reduce((n, i) => n + qty(i), 0);
   if (lostGoods) {
     // Старая потерянная поклажа пропадает: на карте лежит только последняя.
     if (s.pile) dropPile(s);

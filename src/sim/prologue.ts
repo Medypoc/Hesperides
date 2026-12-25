@@ -28,7 +28,7 @@ export class Prologue {
     if (this.hush < -16 && S.id !== 'fight' && this.chatter < PROLOGUE.chat.length) this.say(PROLOGUE.chat[this.chatter++]!);
     if (this.check(S.id, c, dt)) this.next();
   }
-  private enter(id: string) { const g = this.g; if (id === 'shoot') this.target(); if (id === 'repair') { if (!count(g.state, 'part')) give(g.state, 'part'); g.player.state.hp = Math.min(g.player.state.hp, g.player.spec.hp - 20); } if (id === 'repair' || id === 'trunk' || id === 'loot') this.done.delete(id); }
+  private enter(id: string) { const g = this.g; if (id === 'shoot') this.target(); if (id === 'repair') { if (!count(g.state, 'tools')) give(g.state, 'tools'); g.player.state.hp = Math.min(g.player.state.hp, g.player.spec.hp - 20); } if (id === 'repair' || id === 'trunk' || id === 'loot') this.done.delete(id); }
   private check(id: string, c: Controls, dt: number): boolean {
     const g = this.g, p = g.player, fast = Math.abs(p.speed) > 5;
     switch (id) {
@@ -38,7 +38,7 @@ export class Prologue {
       case 'brake': return (this.sum += c.handbrake && Math.abs(p.speed) > 4 ? dt : 0) > 0.35 || this.lone > 40;
       case 'shoot': { const t = g.npcs.find((n) => n.brain.tag === 'lesson'); if (t && dist2(t.v.pos, p.pos) < 400) return false; if (g.things.some((q) => q.kind === 'wreck')) return true; this.target(); return false; }
       case 'loot': return this.done.has('loot') || !g.things.some((t) => t.kind === 'wreck' && dist2(t, p.pos) < 400);
-      case 'repair': return this.done.has('repair') || !count(g.state, 'part') || p.state.hp >= p.spec.hp;
+      case 'repair': return this.done.has('repair') || !count(g.state, 'tools') || p.state.hp >= p.spec.hp;
       case 'trunk': return this.done.has('trunk') || this.lone > 40;
       case 'fight': if (g.npcs.some((n) => n.brain.tag === 'lesson')) return this.lone > 150; if (this.sum) return true; if (this.lone > 1) this.sum = this.foe() ? 1 : 0; return this.lone > 30 && !this.sum;
       default: return false;

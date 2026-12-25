@@ -58,7 +58,7 @@ export function newGame(seed: number): GameState {
   return {
     version: SAVE_VERSION, seed, money: CFG.startMoney,
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], muted: [], found: [], paints: ['ochre'],
-    rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], depots: {}, sold: [], wrecks: [], owned: [], apples: 0,
+    rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'tools', x: 0, y: 0, rot: 0 }], stash: [], depots: {}, sold: [], wrecks: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
     pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, pile: null, leak: false, holds: {}, post: null, tasks: {}, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, high: false, rush: true, seen: {}, drove: [], news: [], orders: {}, rare: {}, arms: {},
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
@@ -79,8 +79,10 @@ export function loadGame(raw: unknown): GameState | null {
   s.trunk = gather(s.trunk); s.stash = gather(s.stash);
   // До 0.34 товары лежали на общем складе. Теперь они остаются в городе, где игрок был последним, а что не вошло, в следующих.
   s.depots ??= {}; for (const i of s.stash.filter((k) => ITEMS[k.id].kind === 'good')) if ([s.lastTown, ...keys(TOWNS)].some((t) => TOWNS[t] && stow((s.depots[t] ??= []), DEPOT, i))) s.stash.splice(s.stash.indexOf(i), 1);
+  // В 0.35 «Двойное дно» стало «Старателем».
+  s.picks = (s.picks ?? []).map((p) => (p === 'bottom' ? 'miner' : p));
   // Раньше ветка состояла из трёх ступеней без развилок: берём первый вариант.
-  s.picks ??= []; for (const k of keys(SKILLS)) SKILLS[k].steps.forEach((o, i) => { if (o.length > 1 && i < (s.skills[k] ?? 0) && !o.some((p) => s.picks.includes(p.id))) s.picks.push(o[0]!.id); });
+  for (const k of keys(SKILLS)) SKILLS[k].steps.forEach((o, i) => { if (o.length > 1 && i < (s.skills[k] ?? 0) && !o.some((p) => s.picks.includes(p.id))) s.picks.push(o[0]!.id); });
   // Нагорье меняло размер: до 1.14 сторона была 5376 м, в 1.14 2688 м, с 1.14.1 3840 м. Точки из старого сохранения сдвигаем вокруг середины карты.
   if (s.lands !== 3) { const L = LANDS.high, k = (L.cells * CELL) / (s.lands === 2 ? 2688 : 5376), fit = <T extends { x: number; z: number }>(p: T): T => (p.x > L.x / 2 ? { ...p, x: L.x + (p.x - L.x) * k, z: L.z + (p.z - L.z) * k } : p), [m, x, z] = s.track?.split(':') ?? []; s.lands = 1; s.pos = fit(s.pos); if (s.pile) s.pile = fit(s.pile); if (m === 'm') { const p = fit({ x: Number(x), z: Number(z) }); s.track = `m:${Math.round(p.x)}:${Math.round(p.z)}`; } }
   // Ускорение раньше давал навык. Кто его изучил, получает ускоритель на все свои машины.

@@ -2,7 +2,7 @@
 import type { Game, Thing } from './game';
 import { WILDS, type GoodId } from './data';
 import { DT } from './game';
-import { give } from './state';
+import { give, has } from './state';
 import { dist2 } from './math';
 
 export class Wilds {
@@ -21,6 +21,8 @@ export class Wilds {
     return best;
   }
   private name(i: number, t: Thing) { const d = WILDS.digs[i]!; t.label = this.rest(i) ? `${d.name}: пока пусто` : `${d.name}: начать добычу, будет шумно`; }
+  /** Сколько единиц даёт одна порция. */
+  private get load() { return has(this.g.state, 'miner') ? 2 : 1; }
   /** Сколько дней ещё ждать. */
   rest(i: number) { const s = this.g.state, day = s.dug[i]; return day === undefined ? 0 : Math.max(0, day + WILDS.dig.rest - s.day); }
   start(i: number, t: Thing) {
@@ -30,12 +32,12 @@ export class Wilds {
   private stop(why: string, ok: boolean) { const d = this.dig!; this.dig = null; if (d.got) this.g.state.dug[d.i] = this.g.state.day; this.name(d.i, d.thing); this.g.note(why, ok ? 'good' : 'bad'); this.g.emit({ type: 'save' }); }
   step() {
     const g = this.g, d = this.dig; if (g.tick % 120 === 0) for (const t of g.things) if (t.kind === 'vein') { const i = WILDS.digs.findIndex((k) => dist2(k, t) < 140); if (i >= 0) this.name(i, t); }
-    if (!d) return; const D = WILDS.digs[d.i]!, W = WILDS.dig; d.thing.label = `${D.name}: насос работает, добыто ${d.got}`;
+    if (!d) return; const D = WILDS.digs[d.i]!, W = WILDS.dig; d.thing.label = `${D.name}: насос работает, добыто ${d.got * this.load}`;
     if (dist2(d.thing, g.player.pos) > W.reach) { if ((d.away += DT) > 9) this.stop('Вы уехали, и насос захлебнулся.', false); return; } d.away = 0;
     if (g.tick % 75 === 0) g.emit({ type: 'sound', name: 'pump' }); if ((d.t -= DT) > 0) return; d.t = W.sec;
-    if (!give(g.state, D.kind as GoodId)) return this.stop('Багажник полон. Насос заглушили.', d.got > 0); d.got++; g.refit(); g.gainXp(12); g.emit({ type: 'sound', name: 'loot' });
+    let n = 0; while (n < this.load && give(g.state, D.kind as GoodId)) n++; if (!n) return this.stop('Багажник полон. Насос заглушили.', d.got > 0); d.got++; g.refit(); g.gainXp(12); g.emit({ type: 'sound', name: 'loot' });
     if (W.waves.includes(d.got) && d.got < d.all) { const p = g.player.pos; if (g.director.ambush(undefined, { x: p.x, z: p.z, r0: 90, r1: 210, from: 'на шум' })) g.emit({ type: 'sound', name: 'alarm' }); }
-    if (d.got >= d.all) this.stop(`Место выбрано до дна: ${D.kind === 'oil' ? 'нефть' : 'медь'}, ${d.got}. Через ${W.rest} дня наберётся снова.`, true);
+    if (d.got >= d.all) this.stop(`Место выбрано до дна: ${D.kind === 'oil' ? 'нефть' : 'медь'}, ${d.got * this.load}. Через ${W.rest} дня наберётся снова.`, true);
   }
   clear() { if (this.dig) { if (this.dig.got) this.g.state.dug[this.dig.i] = this.g.state.day; this.dig = null; } }
 }
