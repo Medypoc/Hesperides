@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Rng } from '../sim/rng';
 import { yard, type P2, type Terrain } from '../sim/terrain';
 import { smooth } from '../sim/math';
-import { CANOPY } from './surface';
+import { CANOPY, ORDER } from './surface';
 import { oilify } from './oil';
 import { COLS, L, LEAF_GLSL, LEAVES, ROWS } from './sprigs';
 
@@ -28,6 +28,8 @@ lawn.onBeforeCompile = (s) => {
     // Вдали пучок плавно уходит в землю, под машиной игрока трава примята.
     .replace('#include <begin_vertex>', `float far = distance(spot.xz, cameraPosition.xz) / reached, grown = 1. - smoothstep(form.z * .78, form.z, far); vec2 off = spot.xz - car.xz; grown *= mix(.25, 1., smoothstep(1.4, 2.6, length(off)));
 float c = cos(spot.w), n = sin(spot.w), at = wind * 1.7 + spot.x * .21 + spot.z * .17; vec3 q = vec3(position.x * c - position.z * n, position.y, position.x * n + position.z * c) * vec3(form.x, form.y * grown, form.x);
+// Дальше 45 м хватает двух картинок из трёх: третья сжимается в точку.
+if (gl_VertexID > 11 && far > 45.) q = vec3(0.);
 vec3 transformed = spot.xyz + q + vec3(sin(at) + sin(at * 2.3) * .4, 0., cos(at * .8)) * q.y * position.y * .11;
 float cell = tint.w; vLeaf = vec2((mod(cell, ${COLS}.) + .5 + across * .494) / ${COLS}., (${ROWS - 1}. - floor(cell / ${COLS}.) + .004 + position.y * .99) / ${ROWS}.); vTint = tint.rgb * mix(.72, form.w, position.y);`);
   oilify(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vLeaf; varying vec3 vTint;\n${LEAF_GLSL}`)
@@ -42,7 +44,7 @@ export class Meadow {
   private frustum = new THREE.Frustum(); private m = new THREE.Matrix4(); private ball = new THREE.Sphere(new THREE.Vector3(), 13); private streets = new Map<number, { x: number; z: number; w: number }[]>();
   constructor(private t: Terrain, root: THREE.Group, /** Цвет земли в точке, возвращает долю травы. */ private paint: Paint) {
     this.buf.setUsage(THREE.DynamicDrawUsage); (['spot', 'tint', 'form'] as const).forEach((n, i) => this.geo.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4))); this.geo.instanceCount = 0;
-    this.mesh = new THREE.Mesh(this.geo, lawn); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; root.add(this.mesh);
+    this.mesh = new THREE.Mesh(this.geo, lawn); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.renderOrder = ORDER.lawn; root.add(this.mesh);
     for (const w of t.ways) for (const p of along(w.pts)) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const k = this.key(Math.floor(p.x / TILE) + a, Math.floor(p.z / TILE) + b), l = this.streets.get(k), s = { x: p.x, z: p.z, w: w.w / 2 + 0.9 }; if (l) l.push(s); else this.streets.set(k, [s]); }
   }
   private key(i: number, j: number) { return (i + 4096) * 8192 + j + 4096; }
@@ -66,7 +68,7 @@ export class Meadow {
   }
   step(cam: THREE.PerspectiveCamera, time: number) {
     LEAVES.wind.value = time; const { x, z } = cam.position, k = this.range / REACH; REACHED.value = k || 1; this.mesh.visible = this.range > 0; if (!this.range) return;
-    const i0 = Math.floor(x / TILE), j0 = Math.floor(z / TILE), R = Math.ceil(this.range / TILE), leap = Math.hypot(this.last.x - x, this.last.z - z) > 60; let spare = leap ? 1e9 : 2, key = 0; const pick: [Tile, number][] = [];
+    const i0 = Math.floor(x / TILE), j0 = Math.floor(z / TILE), R = Math.ceil(this.range / TILE), leap = Math.hypot(this.last.x - x, this.last.z - z) > 60; let spare = leap ? 1e9 : 1, key = 0; const pick: [Tile, number][] = [];
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
       const d = Math.max(0, Math.hypot((i0 + a + 0.5) * TILE - x, (j0 + b + 0.5) * TILE - z) - 12); if (d > this.range) continue; const id = this.key(i0 + a, j0 + b); let t = this.tiles.get(id);

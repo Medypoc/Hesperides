@@ -14,6 +14,8 @@ const GLOSS = each({ [S.paint]: 0.55, [S.plate]: 0.4, [S.iron]: 0.6, [S.brass]: 
 const RUSTY = each({ [S.paint]: 1, [S.plate]: 1, [S.iron]: 0.8 });
 /** Полная потёртость: дробная часть номера слоя в вершине. */
 export const WEAR = 0.45;
+/** Очередь рисования: сначала сплошное, потом листва и трава с прозрачным фоном, потом небо. Закрытое ближним видеокарта не считает. */
+export const ORDER = { crown: 1, lawn: 2, sky: 3 };
 /** Номер вместо слоя у веточек с прозрачным фоном: их картинка в sprigs.ts. */
 export const LEAF = 40;
 
@@ -52,7 +54,7 @@ export const CANOPY = { eye: { value: new THREE.Vector3() }, car: { value: new T
 /** Листья чуть качает ветер, чем дальше от земли, тем сильнее. */
 const SWAY = `
 attribute vec2 leaf; varying vec2 vLeaf; uniform float wind;
-void sway(inout vec3 p) { vLeaf = leaf; if (leaf.x <= 0.) return; float at = wind * 1.5 + p.x * .8 + p.z * .7;
+void sway(inout vec3 p) { vLeaf = vec2(leaf.x, leaf.y > 1.5 ? leaf.y - 2. : leaf.y); if (leaf.x <= 0.) return; float at = wind * 1.5 + p.x * .8 + p.z * .7;
 #ifdef USE_INSTANCING
   at += instanceMatrix[3].x * .13 + instanceMatrix[3].z * .11;
 #endif
@@ -60,7 +62,7 @@ void sway(inout vec3 p) { vLeaf = leaf; if (leaf.x <= 0.) return; float at = win
 /** Тень от листвы тоже с просветами. */
 function lace(): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, LEAVES);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${SWAY}`).replace('#include <project_vertex>', 'sway(transformed);\n#include <project_vertex>');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${SWAY}`).replace('#include <project_vertex>', 'sway(transformed); if (leaf.y > 1.5) transformed = vec3(0.);\n#include <project_vertex>');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; uniform sampler2D sprigs;').replace('void main() {', 'void main() {\nif (vLeaf.x > 0. && texture2D(sprigs, vLeaf).a < .4) discard;'); }; return m;
 }
 /** Модели: слой лежит в вершинах (`mat`), мазки ложатся по грани в метрах модели. grime темнит у земли, crown это деревья. Дома и деревья это фон, мазки на них слабые, машины и вещи (hull) главные. */
@@ -95,7 +97,7 @@ if (gloss > 0.) { vec3 eyeward = normalize(vViewPosition), back = reflect(-eyewa
 }
 /** cladding постройки, cliffs обрывы, hull машины и вещи, crown деревья, char сгоревшие машины. */
 export const cladding = clad({ grime: true }), cliffs = clad({ grime: true, side: THREE.DoubleSide }), hull = clad(), crown = clad({ grime: true, crown: true, side: THREE.DoubleSide }), char = clad({ color: 0x6b645d });
-crown.userData.depth = lace();
+crown.userData.depth = lace(); crown.userData.order = ORDER.crown;
 /** Земля: четыре доли (трава, почва, песок, скала), остаток гравий. Это фон: мазок еле заметен и вдали пропадает. */
 export const ground = new THREE.MeshLambertMaterial({ vertexColors: true });
 ground.onBeforeCompile = (s) => { wire(s, 'attribute vec4 kind; varying vec4 vKind; varying vec3 vAt;', 'vKind = kind; vAt = position;', 'varying vec4 vKind; varying vec3 vAt;', `

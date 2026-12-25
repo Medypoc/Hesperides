@@ -1,13 +1,14 @@
 /** Небо мягкого света: у горизонта цвет дымки, выше гуще, вокруг солнца сияние, поверху облака. Ничего не стоит по скорости. */
 import * as THREE from 'three';
-import { SKIN } from './surface';
+import { ORDER, SKIN } from './surface';
 import { OIL, OIL_GLSL } from './oil';
 
 export class Sky {
   mesh: THREE.Mesh; private u = { haze: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, day: { value: 1 }, gray: { value: 0 }, clock: { value: 0 }, surf: SKIN.surf, ...OIL };
   constructor() {
-    const m = new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-      vertexShader: 'varying vec3 way; void main() { way = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); gl_Position = p; }',
+    // Небо рисуем последним и на самой дальней глубине: видеокарта считает его только там, где ничего не стоит.
+    const m = new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false,
+      vertexShader: 'varying vec3 way; void main() { way = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); p.z = p.w * .999999; gl_Position = p; }',
       fragmentShader: `precision highp sampler2DArray; varying vec3 way; uniform vec3 haze, glow, sun; uniform float day, gray, clock; uniform sampler2D surf;
 ${OIL_GLSL}
 void main() {
@@ -21,7 +22,7 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }` });
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); this.mesh.renderOrder = -100; this.mesh.frustumCulled = false;
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); this.mesh.renderOrder = ORDER.sky; this.mesh.frustumCulled = false;
   }
   step(haze: THREE.Color, sun: THREE.Color, power: number, at: THREE.Vector3, day: number, gray: number, clock: number) { const u = this.u; u.haze.value.copy(haze); u.glow.value.copy(sun).multiplyScalar(Math.min(1, power / 2.5)); u.sun.value.copy(at).normalize(); u.day.value = day; u.gray.value = gray; u.clock.value = clock; }
 }

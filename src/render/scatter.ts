@@ -33,7 +33,7 @@ export class Scatter {
     const n = list.length, order = list.map((p, i) => [Eyes.cell(p.x, p.z), i] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]), m = new THREE.Matrix4(), c = new THREE.Color();
     this.at = new Int32Array(n); this.mats = new Float32Array(n * 16); this.cols = new Float32Array(n * 3); this.range = o.range ?? 1e4; this.swap = o.swap ?? 100; this.shadow = o.shadow ?? true;
     order.forEach(([cell, i], k) => { this.at[i] = k; put(i, m, c); m.toArray(this.mats, k * 16); c.toArray(this.cols, k * 3); const last = this.cells[this.cells.length - 1]; if (last?.[0] === cell) last[2]++; else this.cells.push([cell, k, 1]); });
-    const make = (g: THREE.BufferGeometry, cast: boolean) => { const im = new THREE.InstancedMesh(g, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = cast; if (cast && mat.userData.depth) im.customDepthMaterial = mat.userData.depth; im.receiveShadow = true; im.count = 0; im.visible = false; root.add(im); return im; };
+    const make = (g: THREE.BufferGeometry, cast: boolean) => { const im = new THREE.InstancedMesh(g, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = cast; im.renderOrder = mat.userData.order ?? 0; if (cast && mat.userData.depth) im.customDepthMaterial = mat.userData.depth; im.receiveShadow = true; im.count = 0; im.visible = false; root.add(im); return im; };
     this.near = make(geo, this.shadow); this.far = make(o.far ?? geo, false);
   }
   dispose() { for (const m of [this.near, this.far]) { m.removeFromParent(); m.dispose(); } }
@@ -47,11 +47,12 @@ export class Scatter {
       if (d < this.swap) { if ((all && d < CLOSE) || e.seen[c]) { NEAR[a++] = k; ha = (ha * 31 + k + 1) | 0; } } else if (e.seen[c]) { FAR[b++] = k; hb = (hb * 31 + k + 1) | 0; }
     }
     const t = Math.round(this.thin * 100); ha = ha * 101 + t; hb = hb * 101 + t;
-    if (ha !== this.keys[0]) { this.keys[0] = ha; this.fill(this.near, pick[0]!, a); }
-    if (hb !== this.keys[1]) { this.keys[1] = hb; this.fill(this.far, pick[1]!, b); }
+    if (ha !== this.keys[0]) { this.keys[0] = ha; this.fill(this.near, pick[0]!.subarray(0, a), e.dist); }
+    if (hb !== this.keys[1]) { this.keys[1] = hb; this.fill(this.far, pick[1]!.subarray(0, b), e.dist); }
   }
-  private fill(im: THREE.InstancedMesh, pick: Int32Array, n: number) {
-    const m = im.instanceMatrix, c = im.instanceColor!; let o = 0;
+  private fill(im: THREE.InstancedMesh, pick: Int32Array, dist: Float32Array) {
+    // Ближние первыми: то, что они закрыли, видеокарта пропускает.
+    pick.sort((a, b) => dist[this.cells[a]![0]]! - dist[this.cells[b]![0]]!); const m = im.instanceMatrix, c = im.instanceColor!, n = pick.length; let o = 0;
     for (let i = 0; i < n; i++) { const [, from, count] = this.cells[pick[i]!]!, k = this.thin < 1 ? Math.ceil(count * this.thin) : count; m.array.set(this.mats.subarray(from * 16, (from + k) * 16), o * 16); c.array.set(this.cols.subarray(from * 3, (from + k) * 3), o * 3); o += k; }
     im.count = o; im.visible = o > 0; if (!o) return;
     m.clearUpdateRanges(); m.addUpdateRange(0, o * 16); m.needsUpdate = true; c.clearUpdateRanges(); c.addUpdateRange(0, o * 3); c.needsUpdate = true;

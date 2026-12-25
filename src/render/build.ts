@@ -85,6 +85,8 @@ export class Builder {
     for (let i = 0; i < p.length; i += 9) cut([0, 3, 6].flatMap((o) => [p[i + o]!, p[i + o + 1]!, p[i + o + 2]!, n[i + o]!, n[i + o + 1]!, n[i + o + 2]!]), i, 0);
     g.dispose(); const out = new THREE.BufferGeometry(); for (const [name, v] of [['position', P], ['normal', N], ['color', K]] as const) out.setAttribute(name, new THREE.Float32BufferAttribute(v, 3)); out.setAttribute('mat', new THREE.Float32BufferAttribute(M, 1)); return out;
   }
-  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); if (this.hues.some((h) => h.leaf)) for (const p of this.parts) if (!p.hasAttribute('leaf')) p.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 2), 2)); const g = mergeGeometries(this.parts); for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
+  /** В густой кроне каждая вторая веточка не бросает тень: тень та же, а рисовать вдвое меньше. Помечена она лишней двойкой в развёртке, читает её `lace()` (surface.ts). */
+  private sparse() { const cards = this.parts.filter((_, i) => this.hues[i]!.leaf); if (cards.length > 40) cards.forEach((g, i) => { const uv = g.getAttribute('leaf'); if (i % 2) for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) + 2); }); }
+  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); if (this.hues.some((h) => h.leaf)) for (const p of this.parts) if (!p.hasAttribute('leaf')) p.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 2), 2)); this.sparse(); const g = mergeGeometries(this.parts); for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
   mesh(shadow = true): THREE.Mesh { const m = new THREE.Mesh(this.geo(), hull); m.castShadow = shadow; m.receiveShadow = true; return m; }
 }
