@@ -28,7 +28,7 @@ export class Rivals {
     if (!at) return null; const g = this.g, R = RIVALS[id], lvl = g.state.level, build = this.build(id), n = g.addNpc(R.kind, 'bandits', at.x, at.z, at.yaw + Math.PI, 'travel', build);
     n.v.power = (0.85 + lvl * 0.035) * g.harsh.post; Object.assign(n.brain, { rival: id, tag: 'rival', name: R.name, decided: true, role: R.role, tier: Math.min(3, Math.floor(lvl / 4)), road: at.road, roadI: at.i - at.dir * 2, roadDir: -at.dir, cruise: 11, mines: 5 }); return n;
   }
-  private look(id: RivalId) { return { title: RIVALS[id].name, speaker: this.of(id).met ? 'Старый знакомый' : 'Незнакомец на дороге', face: 'none' as const, look: RIVALS[id].look }; }
+  private look(id: RivalId) { return { title: RIVALS[id].name, speaker: this.of(id).met ? 'Старый знакомый' : 'Незнакомец на дороге', face: 'none' as const, look: RIVALS[id].look, who: id }; }
   private meet(n: Npc) {
     const g = this.g, id = n.brain.rival!, R = RIVALS[id], r = this.of(id), s = g.state, fee = 10 + s.level * 5, stake = R.stake + s.level * 5, text = r.lost > r.beat ? R.won : r.beat ? R.lost : r.met ? R.again : R.hello, mad = r.beat > 0 || r.met >= 2; r.met++;
     const pass = () => { n.brain.tag = 'rival'; r.day = s.day + 1; };

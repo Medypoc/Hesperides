@@ -1,0 +1,16 @@
+/** Живописные портреты: файлы public/portraits/имя-эмоция.webp, список в src/data/portraits.json, готовит их tools/portrait.mjs. */
+import { PORTRAITS, type Feel } from '../sim/data';
+
+/** Какую картинку взять: нужную эмоцию, а если её ещё нет, спокойное лицо. Нет и его, значит портрета нет совсем. */
+export function pick(who?: string, feel: Feel = 'normal'): string | null {
+  const has = who ? PORTRAITS[who] : undefined; return has?.includes('normal') ? `${who}-${has.includes(feel) ? feel : 'normal'}` : null;
+}
+/** Загруженные картинки держим здесь, чтобы лицо в разговоре менялось без мигания. Пока картинки нет, рисуем лицо из граней. */
+const ready = new Map<string, HTMLImageElement>();
+const url = (name: string) => `./portraits/${name}.webp`;
+export function loadPortraits() {
+  for (const [who, feels] of Object.entries(PORTRAITS)) for (const f of feels ?? []) { const n = `${who}-${f}`, i = new Image(); i.onload = () => ready.set(n, i); i.onerror = () => console.warn(`Портрет не загрузился: ${n}`); i.src = url(n); }
+}
+export function painting(who?: string, feel?: Feel): string | null {
+  const n = [pick(who, feel), pick(who)].find((k) => k && ready.has(k)); return n ? `<img class="oil" src="${url(n)}" alt="" decoding="sync" draggable="false">` : null;
+}

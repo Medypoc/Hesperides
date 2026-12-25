@@ -1,5 +1,7 @@
 /** Портреты и панорамы складываются из треугольных граней, как и сам мир игры. */
 import { face, hex, lit, mesher, random, type P } from './face';
+import { painting } from './paint';
+import type { Feel } from '../sim/data';
 
 export type Face = 'smith' | 'trader' | 'traveler' | 'guard' | 'bandit' | 'none';
 /** Безымянные лица: [фон, кожа, тень, одежда, волосы, приметы]. */
@@ -23,8 +25,8 @@ function road(): string {
   const s = p('#c98a52', '0,0 160,0 160,120 0,120') + p('#f0c878', '92,26 108,20 122,30 124,46 112,58 96,56 86,42') + p('#5e6f78', '0,104 34,62 58,82 92,50 130,86 160,70 160,130 0,130') + p('#a88a4a', '0,112 60,100 160,114 160,200 0,200') + p('#6d563f', '48,200 78,108 86,108 126,200') + p('#3a2a22', '20,150 23,72 27,72 30,150') + p('#8b7355', '8,82 44,78 45,86 8,90') + p('#6a4a30', '12,98 40,96 40,103 12,105');
   view = `<svg viewBox="0 0 160 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`; return view;
 }
-/** look приходит из данных персонажа, f выбирает безымянное лицо. */
-export const portrait = (f: Face, look?: string[]): string => (look ? face(look) : f === 'none' ? road() : face(F[f]));
+/** Живописный портрет, если он нарисован. Иначе лицо из граней: look приходит из данных персонажа, f выбирает безымянное лицо. */
+export const portrait = (f: Face, look?: string[], who?: string, feel?: Feel): string => painting(who, feel) ?? (look ? face(look) : f === 'none' ? road() : face(F[f]));
 const scenes = new Map<string, string>();
 type TownId = import('../sim/data').TownId;
 /** Пост фракции: забор, ворота и флаг хозяина. */
