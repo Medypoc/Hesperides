@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from '../src/sim/game';
 import { newGame } from '../src/sim/state';
-import { MUSIC, Mood, foesNear, placeIn } from '../src/platform/music';
+import { MUSIC, Mood, foesNear, gainOf, placeIn } from '../src/platform/music';
 beforeAll(async () => { await RAPIER.init(); });
 const run = (m: Mood, sec: number, foes: boolean) => { for (let t = 0; t < sec; t += 0.05) m.step(0.05, foes); return m.theme; };
 
@@ -26,5 +26,11 @@ describe('музыка', () => {
       expect(T.loop[1]! - T.loop[0]!, name).toBeGreaterThan(20); const f = `public/music/${name}.js`; expect(existsSync(f), f).toBe(true);
       const s = readFileSync(f, 'utf8'); expect(s.length).toBeLessThan(3e6); expect(s.startsWith(`(window.hesperidaMusic??={})["${name}"]="`)).toBe(true); expect(Buffer.from(s.split('"')[3]!.slice(0, 8), 'base64').toString('latin1').startsWith('OggS')).toBe(true);
     }
+  });
+});
+
+describe('громкость', () => {
+  it('ползунок от нуля до ста: ноль это тишина, сто полная сила, между ними только растёт', () => {
+    expect(gainOf(0)).toBe(0); expect(gainOf(100)).toBe(1); expect(gainOf(140)).toBe(1); for (let v = 5; v <= 100; v += 5) expect(gainOf(v)).toBeGreaterThan(gainOf(v - 5)); for (const v of Object.values(MUSIC.volume)) expect(v % 5).toBe(0);
   });
 });
