@@ -4,6 +4,7 @@ import { Rng } from '../sim/rng';
 import { yard, type P2, type Terrain } from '../sim/terrain';
 import { smooth } from '../sim/math';
 import { CANOPY } from './surface';
+import { oilify } from './oil';
 import { COLS, L, LEAF_GLSL, LEAVES, ROWS } from './sprigs';
 
 /** Сторона участка, пучков на участок при полной густоте, дальность в метрах, чисел на пучок. */
@@ -29,8 +30,8 @@ lawn.onBeforeCompile = (s) => {
 float c = cos(spot.w), n = sin(spot.w), at = wind * 1.7 + spot.x * .21 + spot.z * .17; vec3 q = vec3(position.x * c - position.z * n, position.y, position.x * n + position.z * c) * vec3(form.x, form.y * grown, form.x);
 vec3 transformed = spot.xyz + q + vec3(sin(at) + sin(at * 2.3) * .4, 0., cos(at * .8)) * q.y * position.y * .11;
 float cell = tint.w; vLeaf = vec2((mod(cell, ${COLS}.) + .5 + across * .494) / ${COLS}., (${ROWS - 1}. - floor(cell / ${COLS}.) + .004 + position.y * .99) / ${ROWS}.); vTint = tint.rgb * mix(.72, form.w, position.y);`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vLeaf; varying vec3 vTint;\n${LEAF_GLSL}`)
-    .replace('#include <color_fragment>', 'vec4 leafage = sprig(vLeaf, vTint); if (leafage.a < .3) discard; diffuseColor = vec4(leafage.rgb, clamp((leafage.a - .5) / max(fwidth(leafage.a), 1e-3) + .5, 0., 1.));')
+  oilify(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vLeaf; varying vec3 vTint;\n${LEAF_GLSL}`)
+    .replace('#include <color_fragment>', 'vec4 leafage = sprig(vLeaf, vTint); if (leafage.a < .3) discard; /* Цветы это фон: красный мак не должен спорить с врагом и добычей. */ gForce = .15; leafage.rgb = mix(leafage.rgb, vTint, .34); diffuseColor = vec4(mix(vec3(dot(leafage.rgb, vec3(.3, .55, .15))), leafage.rgb, .88), clamp((leafage.a - .5) / max(fwidth(leafage.a), 1e-3) + .5, 0., 1.));')
     .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);');
 };
 lawn.customProgramCacheKey = () => 'lawn';
@@ -56,7 +57,7 @@ export class Meadow {
       if (luck > mix((k) => thick[k]!)) continue; const s = t.surface(x, z); if (s !== 'grass' && s !== 'mud') continue; if (streets?.some((p) => Math.hypot(p.x - x, p.z - z) < p.w)) continue; if (camp && Math.hypot(camp.x - x, camp.z - z) < yard(camp) * 0.8 && luck > 0.12) continue;
       // Высокая трава и цветы растут полянами, а не поштучно.
       const tall = t.noise(x / 38, z / 38 + 60), red = t.noise(x / 27 + 70, z / 27), blue = t.noise(x / 31, z / 31 - 140), lawnish = !!streets, bloom = !high && !lawnish;
-      const cell = bloom && pick < (red > 0.36 ? 0.12 : 0.006) ? L.poppy : bloom && pick > (blue > 0.36 ? 0.87 : 0.994) ? L.bell : !lawnish && r.next() < smooth(-0.15, 0.45, tall) * 0.7 + (high ? 0.2 : 0) ? L.seed : L.grass;
+      const cell = bloom && pick < (red > 0.36 ? 0.07 : 0.006) ? L.poppy : bloom && pick > (blue > 0.36 ? 0.87 : 0.994) ? L.bell : !lawnish && r.next() < smooth(-0.15, 0.45, tall) * 0.7 + (high ? 0.2 : 0) ? L.seed : L.grass;
       const h = (lawnish ? 0.28 : cell === L.grass ? 0.5 + smooth(-0.2, 0.5, tall) * 0.22 : cell === L.seed ? 0.92 : 0.78) * size, rgb = (o: number) => mix((k) => col[k * 3 + o]!) * light;
       list.push({ fade: cell === L.grass ? far : Math.min(REACH, far + 14), v: [x, t.height(x, z) - 0.04, z, turn, rgb(0), rgb(1), rgb(2), cell, (lawnish ? 0.9 : 1.15) * size, h, 0, r.range(0.86, 1.08)] });
     }

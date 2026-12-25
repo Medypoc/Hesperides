@@ -9,10 +9,10 @@ export const COLS = 4, ROWS = 3; const CELL = 512;
 const gray = (v: number) => `rgb(${Math.round(v * 1.02)},${Math.round(v)},${Math.round(v * 0.93)})`;
 type Ctx = CanvasRenderingContext2D;
 
+/** Лист одним ударом кисти: рваный прямоугольник в два тона. */
 function leaf(c: Ctx, x: number, y: number, len: number, w: number, a: number, v: number) {
-  c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = gray(v); c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(w, -len * 0.25, w * 0.9, -len * 0.75, 0, -len); c.bezierCurveTo(-w * 0.9, -len * 0.75, -w, -len * 0.25, 0, 0); c.fill();
-  // Одна половина листа светлее: так виден сгиб по жилке.
-  c.fillStyle = gray(v * 1.16); c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(w, -len * 0.25, w * 0.9, -len * 0.75, 0, -len); c.closePath(); c.fill(); c.restore();
+  const W = Math.max(w * 0.95, 5), L2 = len * 1.05, q = (n: number) => Math.sin(x * 12.9 + y * 7.3 + n * 4.1) * W * 0.28, tone = 70 + Math.round((v - 78) / 28) * 32; c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = gray(tone); c.beginPath(); c.moveTo(-W + q(1), 0); c.lineTo(W + q(2), -L2 * 0.06); c.lineTo(W * 0.9 + q(3), -L2 * 0.94); c.lineTo(-W * 0.85 + q(4), -L2); c.closePath(); c.fill();
+  c.fillStyle = gray(tone * 1.12); c.beginPath(); c.moveTo(W + q(2), -L2 * 0.06); c.lineTo(W * 0.9 + q(3), -L2 * 0.94); c.lineTo(W * 0.5 + q(3), -L2 * 0.94); c.lineTo(W * 0.62 + q(2), -L2 * 0.06); c.fill(); c.restore();
 }
 function line(c: Ctx, x0: number, y0: number, x1: number, y1: number, w: number, color: string, bow = 0) { c.strokeStyle = color; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2 + bow, (y0 + y1) / 2, x1, y1); c.stroke(); }
 /** Стебель травы: сужается к концу и гнётся в сторону. Корни на разной высоте, иначе пучок стоит на земле ровной линейкой. */

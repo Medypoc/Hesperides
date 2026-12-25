@@ -1,17 +1,22 @@
 /** Небо мягкого света: у горизонта цвет дымки, выше гуще, вокруг солнца сияние, поверху облака. Ничего не стоит по скорости. */
 import * as THREE from 'three';
 import { SKIN } from './surface';
+import { OIL, OIL_GLSL } from './oil';
 
 export class Sky {
-  mesh: THREE.Mesh; private u = { haze: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, day: { value: 1 }, gray: { value: 0 }, clock: { value: 0 }, surf: SKIN.surf };
+  mesh: THREE.Mesh; private u = { haze: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, day: { value: 1 }, gray: { value: 0 }, clock: { value: 0 }, surf: SKIN.surf, ...OIL };
   constructor() {
     const m = new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
       vertexShader: 'varying vec3 way; void main() { way = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); gl_Position = p; }',
-      fragmentShader: `precision highp sampler2DArray; varying vec3 way; uniform vec3 haze, glow, sun; uniform float day, gray, clock; uniform highp sampler2DArray surf;
+      fragmentShader: `precision highp sampler2DArray; varying vec3 way; uniform vec3 haze, glow, sun; uniform float day, gray, clock; uniform sampler2D surf;
+${OIL_GLSL}
 void main() {
   vec3 d = normalize(way); float up = max(0., d.y), near = max(0., dot(d, sun)); vec3 deep = mix(haze * .55, haze * vec3(.42, .62, .86), day);
   vec3 col = mix(haze, deep, (1. - exp(-up * 3.6)) * (1. - gray * .8)); col += glow * (pow(near, 6.) * .16 + pow(near, 90.) * .5) * (1. - gray);
-  if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * .16 + clock * .0006; float c = textureLod(surf, vec3(p, 0.), 1.).r * .65 + textureLod(surf, vec3(p * 2.7 + .4, 0.), 1.).r * .35; col = mix(col, mix(haze * 1.12, glow * .8 + haze * .5, .35 + .3 * near), smoothstep(.54, .72, c) * smoothstep(.015, .16, d.y) * .55 * (1. - gray)); }
+  if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * .16 + clock * .0006; float c = textureLod(surf, p, 1.).r * .65 + textureLod(surf, p * 2.7 + .4, 1.).r * .35; col = mix(col, mix(haze * 1.12, glow * .8 + haze * .5, .35 + .3 * near), smoothstep(.54, .72, c) * smoothstep(.015, .16, d.y) * .55 * (1. - gray)); }
+  { float az = atan(d.x, d.z) / 6.28318; vec2 at = vec2(az * 5., asin(clamp(d.y, -1., 1.)) * 1.15 + .3); vec4 s = textureGrad(dabs, vec3(at, 0.), vec2(.0012, 0.), vec2(0., .0012)), b = textureGrad(dabs, vec3(at * vec2(2., 1.7) + .37, 0.), vec2(.002, 0.), vec2(0., .002));
+    float lift = clamp(up * 1.7 + (s.g - .5) * .2, 0., 1.); vec3 low = haze * vec3(1.16, .86, .5), high = haze * vec3(.36, .62, .8), c = mix(mix(low, haze * vec3(1.12, 1.02, .84), smoothstep(.06, .3, lift)), high, smoothstep(.16, .7, lift)); c = mix(c, haze * vec3(1.25, 1.16, .98), step(.8, b.b) * step(.62, s.b) * smoothstep(.02, .12, up) * .3); c = mix(c, haze * vec3(.4, .34, .72), step(.84, s.b) * .12 * smoothstep(.1, .3, up)); c = mix(c, haze * vec3(1.35, .6, .24), (1. - step(.16, s.b)) * .16 * (1. - smoothstep(.1, .3, up)));
+    c += glow * smoothstep(.93, .985, near + (s.g - .5) * .05) * .3; c *= .955 + s.r * .09; col = mix(col, c, (1. - gray * .5) * clamp(day * 1.3, .25, 1.)); }
   gl_FragColor = vec4(col, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
