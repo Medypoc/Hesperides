@@ -5,7 +5,7 @@ import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
 import { GRAVITY, Vehicle, idle, type Controls, type Eye, type Faction, type R } from './vehicle';
-import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, opened, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState } from './state';
+import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, opened, specOf, stock, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
 import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, ready, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
@@ -52,7 +52,7 @@ export interface Option { label: string; hint: string; disabled?: boolean; /** �
 export interface Said { who: string; name: string; text: string }
 export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; /** Чей живописный портрет показать и с каким выражением. */ who?: string; feel?: Feel; /** Выражение лица героя на его портрете. */ mine?: Feel; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
 export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'debris' | 'claim' | 'outpost';
-export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; body?: RAPIER.RigidBody; use?: () => void }
+export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; /** Деньги в обломках и чьи они. */ money?: number; name?: string; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
 const PLAIN = keys(GOODS).filter((k) => k !== 'tools');
@@ -107,7 +107,7 @@ export class Game {
     (w as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => {}; return w;
   }
   /** Места, жилы, ящики и потерянный груз этой локации. */
-  private furnish() { this.reveal(); if (!opened(this.state)) for (const g of this.terrain.gates) this.placeBar(g); this.wilds.plant(); this.crates.plant(); this.ruins.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); }
+  private furnish() { this.reveal(); if (!opened(this.state)) for (const g of this.terrain.gates) this.placeBar(g); this.wilds.plant(); this.crates.plant(); this.ruins.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); for (const w of this.state.wrecks) this.remains(w); this.state.wrecks = []; }
 
   /** Ставит на землю места, о которых герой уже знает. */
   reveal() { for (const id of this.terrain.places) if (this.quests.known(id) && !this.things.some((t) => t.poi === id)) this.placePoi(id); }
@@ -636,16 +636,22 @@ export class Game {
     const burnt = v.fire > 0; if (burnt) { for (let i = ids.length; i-- > 0;) if (rng.chance(0.55)) ids.splice(i, 1); money = Math.round(money * 0.5); }
     ids.unshift(...extra); if (v.state.kind === 'cargowagon') for (let i = 0; i < L.wagon; i++) ids.push(this.swag());
     money = Math.round(money * k * this.wealth(lv) * (1 + trait(this.state, 'ransom') * (trait(this.state, 'pay') < 0 ? 1 : 0)));
-    const t = this.addThing({ kind: 'wreck', x: v.pos.x, z: v.pos.z, yaw: v.yaw, r: 11, label: `${burnt ? 'Обгоревшие обломки' : 'Обломки'}: ${v.spec.name}`, life: L.life, vehicle: v.state.kind, build: v.state, items: this.bundle(ids) });
+    this.remains({ x: v.pos.x, z: v.pos.z, yaw: v.yaw, label: `${burnt ? 'Обгоревшие обломки' : 'Обломки'}: ${v.spec.name}`, name: v.spec.name, life: L.life, build: v.state, items: this.bundle(ids), money });
     // Старые обломки уступают место новым, но не на глазах.
     const old = this.things.filter((q) => q.kind === 'wreck'); if (old.length > L.most) { const far = old.find((q) => dist2(q, this.player.pos) > 60); if (far) this.removeThing(far); }
+  }
+  /** Кладёт обломки на землю: сразу после боя или из сохранения. */
+  private remains(w: Wreck) {
+    const t = this.addThing({ kind: 'wreck', r: 11, vehicle: w.build.kind, ...w });
     t.use = () => {
-      const s = this.state;
-      if (money) { s.money += money; this.gainXp(8); this.note(`Снято: ${money} $`, 'good'); this.emit({ type: 'sound', name: 'loot' }); money = 0; }
+      const s = this.state, money = t.money;
+      if (money) { s.money += money; this.gainXp(8); this.note(`Снято: ${money} $`, 'good'); this.emit({ type: 'sound', name: 'loot' }); t.money = 0; }
       for (const i of t.items!) this.praise(i);
-      if (t.items!.length) this.openLoot(t, `Обломки: ${v.spec.name}`, 'Хозяину уже не нужно. Вам, может быть, тоже, но это выяснится в городе.'); else this.removeThing(t);
+      if (t.items!.length) this.openLoot(t, `Обломки: ${w.name}`, 'Хозяину уже не нужно. Вам, может быть, тоже, но это выяснится в городе.'); else this.removeThing(t);
     };
   }
+  /** Состояние для сохранения: вместе с обломками, которые лежат вокруг. */
+  snapshot(): GameState { this.state.wrecks = this.things.filter((t) => t.kind === 'wreck').map((t) => ({ x: t.x, z: t.z, yaw: t.yaw, label: t.label, name: t.name!, life: t.life!, build: t.build!, items: t.items!, money: t.money! })); return this.state; }
   private huntDone() { for (const c of this.state.contracts) if (c.type === 'hunt' && c.progress! < c.need!) { c.progress!++; this.note('Охота выполнена. Сдайте контракт в городе, в баре.', 'good'); break; } }
   surrendered(v: Vehicle) {
     const n = this.npcs.find((k) => k.v === v); if (n) n.brain.gaveUp = true;
@@ -715,7 +721,7 @@ export class Game {
   }
   enterTown(t: TownId, towed = false) {
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
-    this.fixing = null; this.player.fire = 0; this.town = t; this.state.post = null; this.mode = 'town'; this.state.lastTown = t; if (this.state.trail.at(-1) !== t) this.state.trail = [...this.state.trail, t].slice(-8); this.bar = null; this.clearField();
+    this.fixing = null; this.player.fire = 0; this.town = t; this.state.post = null; this.state.sold = []; this.mode = 'town'; this.state.lastTown = t; if (this.state.trail.at(-1) !== t) this.state.trail = [...this.state.trail, t].slice(-8); this.bar = null; this.clearField();
     this.tales.arrive(); this.prologue.arrive(); this.quests.chain(); this.quests.arrive(t);
     this.refreshOffers(); this.refit();
     this.parkIn(t); this.emit({ type: 'save' });
@@ -727,7 +733,7 @@ export class Game {
   /** Пост фракции на взятой базе: тот же город, только маленький. Товар ему возят из города хозяина. */
   enterPost(n: number) {
     const f = this.state.holds[n]; if (!f) return; if (this.hostiles().length) return this.note('Ворота закрыты, пока за вами погоня', 'bad'); if (Math.abs(this.player.speed) > 9) return this.note('Сначала остановитесь');
-    this.fixing = null; this.player.fire = 0; this.town = FACTIONS[f].shop as TownId; this.state.post = n; this.mode = 'town'; this.bar = null; this.clearField(); this.tales.arrive(); this.refreshOffers(); this.refit(); this.parkAt(n); this.emit({ type: 'save' });
+    this.fixing = null; this.player.fire = 0; this.town = FACTIONS[f].shop as TownId; this.state.post = n; this.state.sold = []; this.mode = 'town'; this.bar = null; this.clearField(); this.tales.arrive(); this.refreshOffers(); this.refit(); this.parkAt(n); this.emit({ type: 'save' });
   }
   private parkAt(n: number) { const b = this.forts.list().find((k) => k.fort === n); if (!b) return; const p = this.forts.at(b, 0, 30); this.player.place(p.x, p.z, b.yaw, this.terrain); this.state.pos = { ...p, yaw: b.yaw }; }
   atGate(t: TownId) { this.parkIn(t); }
@@ -737,7 +743,7 @@ export class Game {
     this.state.pos = { x: a.x, z: a.z, yaw: this.player.yaw };
   }
   leaveTown() {
-    this.refit(); if (this.state.post !== null) { this.parkAt(this.state.post); this.state.post = null; } else this.parkIn(this.town); this.mode = 'drive'; this.crew.say('start'); this.spared = false; this.traffic.leg();
+    this.state.sold = []; if (!active(this.state).guns.some((g) => g)) this.note('На машине нет орудия', 'bad'); this.refit(); if (this.state.post !== null) { this.parkAt(this.state.post); this.state.post = null; } else this.parkIn(this.town); this.mode = 'drive'; this.crew.say('start'); this.spared = false; this.traffic.leg();
     this.director.toEvent = Math.min(this.director.toEvent, 40); this.emit({ type: 'save' });
   }
   private clearField() {

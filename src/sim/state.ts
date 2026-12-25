@@ -27,11 +27,15 @@ export interface Contract {
 export interface CargoPile { x: number; z: number; items: Item[]; hours: number }
 /** Что соперник помнит: встречи, победы над ним и его победы, день следующей встречи. */
 export interface RivalState { met: number; beat: number; lost: number; day: number }
+/** Обломки с добычей, которые ещё лежат на дороге. */
+export interface Wreck { x: number; z: number; yaw: number; label: string; name: string; life: number; build: VehicleState; items: Item[]; money: number }
+/** Проданное, которое можно вернуть до отъезда. `drop` это насколько продажа сбила цену товара. */
+export interface Sold { item: Item; price: number; drop: number }
 export interface GameState {
   version: number; seed: number; money: number;
   day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Черты, которые игрок выключил. */ muted: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; paints: PaintId[];
   rep: Record<FactionId, number>;
-  garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на оба города. */ stash: Item[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; apples: number;
+  garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на все города. Товаров на ней нет. */ stash: Item[]; /** Товары, оставленные в каждом городе и на каждом посту. */ depots: Record<string, Item[]>; /** Проданное за эту стоянку. */ sold: Sold[]; wrecks: Wreck[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; apples: number;
   contracts: Contract[]; offers: Record<TownId, Contract[]>; offersDay: number; nextId: number;
   market: Record<TownId, Partial<Record<GoodId, number>>>;
   /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; /** Последние города, через которые вы проехали: по ним контора решает, где вас давно не было. */ trail: TownId[]; pile: CargoPile | null; leak: boolean; lastTown: TownId;
@@ -54,7 +58,7 @@ export function newGame(seed: number): GameState {
   return {
     version: SAVE_VERSION, seed, money: CFG.startMoney,
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], muted: [], found: [], paints: ['ochre'],
-    rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], owned: [], apples: 0,
+    rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0 }], stash: [], depots: {}, sold: [], wrecks: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
     pois: [], marks: [], ending: null, quests: {}, track: null, jobs: {}, pile: null, leak: false, holds: {}, post: null, tasks: {}, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, high: false, rush: true, seen: {}, drove: [], news: [], orders: {}, rare: {}, arms: {},
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
@@ -73,6 +77,8 @@ export function loadGame(raw: unknown): GameState | null {
   for (const v of s.garage) v.trims?.forEach(renew); for (const i of [...s.trunk, ...s.stash, ...(s.pile?.items ?? []), ...Object.values(s.rare ?? {})]) renew(i?.trim);
   // До 1.5.6 каждая вещь лежала отдельно: собираем одинаковые в стопки.
   s.trunk = gather(s.trunk); s.stash = gather(s.stash);
+  // До 0.34 товары лежали на общем складе. Теперь они остаются в городе, где игрок был последним, а что не вошло, в следующих.
+  s.depots ??= {}; for (const i of s.stash.filter((k) => ITEMS[k.id].kind === 'good')) if ([s.lastTown, ...keys(TOWNS)].some((t) => TOWNS[t] && stow((s.depots[t] ??= []), DEPOT, i))) s.stash.splice(s.stash.indexOf(i), 1);
   // Раньше ветка состояла из трёх ступеней без развилок: берём первый вариант.
   s.picks ??= []; for (const k of keys(SKILLS)) SKILLS[k].steps.forEach((o, i) => { if (o.length > 1 && i < (s.skills[k] ?? 0) && !o.some((p) => s.picks.includes(p.id))) s.picks.push(o[0]!.id); });
   // Нагорье меняло размер: до 1.14 сторона была 5376 м, в 1.14 2688 м, с 1.14.1 3840 м. Точки из старого сохранения сдвигаем вокруг середины карты.
@@ -121,6 +127,12 @@ function melt(s: GameState & { scrap?: number }) {
 export const active = (s: GameState) => s.garage[s.active]!;
 
 export const STASH: Size = [10, 6];
+/** Место под товары, своё в каждом городе. */
+export const DEPOT: Size = [10, 4];
+/** Товары, которые лежат там, где игрок сейчас или был последним. */
+export const depot = (s: GameState): Item[] => (s.depots[s.post !== null ? `post:${s.post}` : s.lastTown] ??= []);
+/** Кладёт на склад: товар остаётся в этом городе, остальное доступно в любом. */
+export const store = (s: GameState, it: Item): boolean => (ITEMS[it.id].kind === 'good' ? stow(depot(s), DEPOT, it) : stow(s.stash, STASH, it));
 
 /** Изучен ли навык. На развилке действует только выбранный. */
 export function has(s: { skills: Record<SkillId, number>; picks: string[] }, id: string): boolean { const p = PERKS[id]!; return s.skills[p.skill] > p.step && (!p.fork || s.picks.includes(id)); }
@@ -174,14 +186,14 @@ export function give(s: GameState, id: ItemId, extra: Pick<Item, 'contract' | 'q
   return stow(s.trunk, specOf(s).grid, { uid: s.nextId++, id, x: 0, y: 0, rot: 0, ...extra });
 }
 /** Кладёт в багажник, а если там тесно, отправляет на полку в гараж. */
-export const keep = (s: GameState, id: ItemId, trim?: Trim) => (give(s, id, trim ? { trim } : {}) ? 'trunk' : stow(s.stash, STASH, { uid: s.nextId++, id, x: 0, y: 0, rot: 0, ...(trim ? { trim } : {}) }) ? 'stash' : null);
+export const keep = (s: GameState, id: ItemId, trim?: Trim) => (give(s, id, trim ? { trim } : {}) ? 'trunk' : store(s, { uid: s.nextId++, id, x: 0, y: 0, rot: 0, ...(trim ? { trim } : {}) }) ? 'stash' : null);
 export function take(s: GameState, id: ItemId, n = 1): boolean {
   if (stock(s, id) < n) return false;
-  for (const list of [s.trunk, s.stash]) for (let i = list.length - 1; i >= 0 && n > 0; i--) { const it = list[i]!; if (it.id !== id || tied(it)) continue; const k = Math.min(n, qty(it)); n -= k; if (k === qty(it)) list.splice(i, 1); else it.n = qty(it) - k; }
+  for (const list of [s.trunk, s.stash, depot(s)]) for (let i = list.length - 1; i >= 0 && n > 0; i--) { const it = list[i]!; if (it.id !== id || tied(it)) continue; const k = Math.min(n, qty(it)); n -= k; if (k === qty(it)) list.splice(i, 1); else it.n = qty(it) - k; }
   return true;
 }
 /** Сколько всего: в багажнике и на полке. */
-export const stock = (s: GameState, id: ItemId) => count(s, id) + s.stash.reduce((n, i) => n + (i.id === id ? qty(i) : 0), 0);
+export const stock = (s: GameState, id: ItemId) => count(s, id) + [...s.stash, ...depot(s)].reduce((n, i) => n + (i.id === id ? qty(i) : 0), 0);
 
 // ---------- память о поступках ----------
 /** Условие вида «a&!b»: a было, b не было. Имя с «q:» спрашивает о законченном деле. */

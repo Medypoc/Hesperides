@@ -4,8 +4,7 @@ import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, WEAPONS, isPlace, ke
 import { hearNews } from './ledger';
 import { arenaOf } from './arenas';
 import { itemName } from './gear';
-import { stow } from './trunk';
-import { STASH, active, count, give, holds, keep, mark as remember, room, skilled, stock, take, tied, within, type Contract, type QuestState } from './state';
+import { active, count, give, holds, keep, mark as remember, room, skilled, stock, store, take, tied, within, type Contract, type QuestState } from './state';
 import { favor } from './echo';
 import { credit, feud, jobHint, jobSlots, makePeace, openOffers, peacePrice, questFee, ready, refuse, settle, takeContract, takeJob, type Settled } from './economy';
 import type { Vehicle } from './vehicle';
@@ -114,7 +113,7 @@ export class Quests {
   /** Груз по сюжету едет обязательно: если тесно, вещи по одной уезжают на склад. Чужой груз не трогаем, а если на складе нет места, едем без ящика: заданию он не мешает. */
   private load(id: QuestId, box: ItemId) {
     const s = this.s; let moved = 0;
-    while (!give(s, box, { quest: id })) { const i = s.trunk.findIndex((k) => !tied(k)); if (i < 0 || !stow(s.stash, STASH, { ...s.trunk[i]! })) break; s.trunk.splice(i, 1); moved++; }
+    while (!give(s, box, { quest: id })) { const i = s.trunk.findIndex((k) => !tied(k)); if (i < 0 || !store(s, { ...s.trunk[i]! })) break; s.trunk.splice(i, 1); moved++; }
     if (moved) this.g.note(`Багажник был полон. На склад уехало вещей: ${moved}`);
   }
   private advance(id: QuestId) {

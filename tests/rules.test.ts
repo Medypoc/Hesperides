@@ -60,7 +60,7 @@ describe('экономика', () => {
   });
   it('грузовик продаётся без второго орудия, оно ставится отдельно', () => {
     const s = newGame(1); s.money = E.vehiclePrice(s, 'medium') + E.gunPrice(s, 'cannon'); expect(mountGun(s, 1, 'cannon')).toBe(false);
-    expect(buyVehicle(s, 'medium')).toBe(true); expect(s.garage).toHaveLength(2); expect(active(s).guns).toEqual(['lewis', null]); expect(mountGun(s, 1, 'cannon')).toBe(true); expect(s.money).toBe(0);
+    expect(buyVehicle(s, 'medium')).toBe(true); expect(s.garage).toHaveLength(2); expect(active(s).guns).toEqual([null, null]); expect(E.moveArms(s, E.donor(s))).toBe(true); expect(active(s).guns).toEqual(['lewis', null]); expect(mountGun(s, 1, 'cannon')).toBe(true); expect(s.money).toBe(0);
   });
 });
 describe('сохранение', () => {

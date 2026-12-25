@@ -34,7 +34,7 @@ async function boot() {
   const podium = new Podium(); podium.soft = card.soft; const sound = new Sound(), toasts = new Toasts(), hud = new Hud(g, view); let savedOk = true, stopped = false;
   // В 0.27 у музыки были четыре ступени: переводим их в проценты.
   for (const d of Object.keys(DIALS) as Dial[]) { const kept = storage.pref(`vol.${d}`) ?? (d === 'music' ? { off: '0', low: '55', mid: '80', high: '100' }[storage.pref('music') ?? ''] : null); if (kept && isFinite(+kept)) sound.tune(d, +kept); }
-  const save = () => { if (!stopped) void storage.save(g.state).then((ok) => { savedOk = ok; }); };
+  const save = () => { if (!stopped) void storage.save(g.snapshot()).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => location.reload()); },

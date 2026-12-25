@@ -51,21 +51,32 @@ export function buyItem(s: GameState, t: TownId, id: ItemId, at?: Place): boolea
   if (s.money < p || (at ? !fits(s.trunk, size, id, at.x, at.y, at.rot) && !under(s.trunk, { uid: -2, id, ...at }, at.x, at.y, at.rot) : !canStow(s.trunk, size, id))) return false;
   if (!at) give(s, id); else if (fits(s.trunk, size, id, at.x, at.y, at.rot)) s.trunk.push({ uid: s.nextId++, id, ...at }); else { const to = under(s.trunk, { uid: -2, id, ...at }, at.x, at.y, at.rot)!; to.n = qty(to) + 1; }
   s.money -= p;
-  if (ITEMS[id].kind === 'good') { const g = id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) + sway(s), -0.6, 0.6); }
+  // Купили такой же товар: проданный раньше уже не вернуть, иначе на разнице цен можно было бы заработать.
+  if (ITEMS[id].kind === 'good') { const g = id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) + sway(s), -0.6, 0.6); s.sold = s.sold.filter((k) => k.item.id !== id); }
   return true;
 }
 /** Продаёт стопку целиком или n штук из неё. Каждая штука сбивает цену следующей. */
 export function sellItem(s: GameState, t: TownId, uid: number, n = Infinity): boolean {
   const i = s.trunk.findIndex((x) => x.uid === uid), it = s.trunk[i]; if (!it || tied(it) || n < 1) return false;
-  const k = Math.min(n, qty(it)); for (let j = 0; j < k; j++) {
+  const k = Math.min(n, qty(it)), good = ITEMS[it.id].kind === 'good', was = s.money, level = good ? s.market[t][it.id as GoodId] ?? 0 : 0; for (let j = 0; j < k; j++) {
     const p = bidPrice(s, t, it.id, it.trim); s.money += p; s.stats.earned += p;
     if (ITEMS[it.id].kind === 'good') { const g = it.id as GoodId; s.market[t][g] = clamp((s.market[t][g] ?? 0) - sway(s), -0.6, 0.6); }
   }
   if (k === qty(it)) s.trunk.splice(i, 1); else it.n = qty(it) - k;
+  const price = s.money - was, drop = good ? level - s.market[t][it.id as GoodId]! : 0, last = s.sold[0];
+  if (last && last.item.id === it.id && !it.trim && !last.item.trim && qty(last.item) + k <= (ITEMS[it.id].stack ?? 1)) { last.item.n = qty(last.item) + k; last.price += price; last.drop += drop; }
+  else s.sold = [{ item: { ...it, uid: s.nextId++, x: 0, y: 0, rot: 0, n: k }, price, drop }, ...s.sold].slice(0, 20);
+  return true;
+}
+/** Возвращает проданное за те же деньги, пока игрок не уехал. Цена товара встаёт на прежнее место. */
+export function buyBack(s: GameState, t: TownId, uid: number): boolean {
+  const k = s.sold.find((x) => x.item.uid === uid); if (!k || s.money < k.price) return false;
+  if (!stow(s.trunk, specOf(s).grid, { ...k.item, uid: s.nextId++ })) return false;
+  s.money -= k.price; s.stats.earned -= k.price; s.sold = s.sold.filter((x) => x !== k); if (k.drop) { const g = k.item.id as GoodId; s.market[t][g] = (s.market[t][g] ?? 0) + k.drop; }
   return true;
 }
 /** Сколько дадут за всю стопку: тем же счётом, что и при продаже. */
-export function bidStack(s: GameState, t: TownId, it: Item): number { const c = { ...s, trunk: [{ ...it }], stats: { ...s.stats }, market: { ...s.market, [t]: { ...s.market[t] } } }, was = s.money; return sellItem(c, t, it.uid) ? c.money - was : 0; }
+export function bidStack(s: GameState, t: TownId, it: Item): number { const c = { ...s, trunk: [{ ...it }], sold: [], stats: { ...s.stats }, market: { ...s.market, [t]: { ...s.market[t] } } }, was = s.money; return sellItem(c, t, it.uid) ? c.money - was : 0; }
 /** Перекладывает предмет внутри сетки или между багажником и полкой. */
 export function moveItem(from: Item[], to: Item[], size: Size, uid: number, at?: Place): boolean {
   const i = from.findIndex((x) => x.uid === uid), it = from[i]; if (!it) return false;
@@ -274,10 +285,10 @@ export function buyVehicle(s: GameState, k: VehicleKind, t: TownId = s.lastTown)
   if (s.money < p || s.garage.some((v) => v.kind === k) || !sold(s, t, k)) return false;
   s.money -= p; addVehicle(s, k); return true;
 }
-/** Ставит новую машину в гараж и сажает вас за руль. */
+/** Ставит новую машину в гараж и сажает вас за руль. Орудий и патронов на ней нет. */
 export function addVehicle(s: GameState, k: VehicleKind) {
-  const v = newVehicle(k);
-  v.ammo.mg = 160; v.fuel = Math.min(v.fuel, 30); while (v.guns.length < buildSpec(v).guns) v.guns.push(null);
+  const v = newVehicle(k, []);
+  v.fuel = Math.min(v.fuel, 30); while (v.guns.length < buildSpec(v).guns) v.guns.push(null);
   if (v.paint && !s.paints.includes(v.paint)) s.paints.push(v.paint);
   s.garage.push(v);
   switchVehicle(s, s.garage.length - 1);
@@ -289,6 +300,40 @@ export function switchVehicle(s: GameState, i: number): boolean {
   const trunk = repackIf(s.trunk, buildSpec(v, perks(s)).grid); if (!trunk) return false;
   s.trunk = trunk; s.active = i;
   return true;
+}
+
+/** Машина в гараже, с которой можно переставить орудия на пустые места этой. */
+export function donor(s: GameState): number { return active(s).guns.includes(null) ? s.garage.findIndex((v, i) => i !== s.active && v.guns.some((g) => g)) : -1; }
+/** Переставляет орудия и патроны к ним с другой машины. Что не вошло, остаётся на ней. */
+export function moveArms(s: GameState, from: number): boolean {
+  const v = active(s), old = s.garage[from]; if (!old || old === v) return false; let done = false;
+  v.guns.forEach((g, i) => {
+    const j = g ? -1 : old.guns.findIndex((x) => x); if (j < 0) return; const [gun, trim] = strip(old, j), a = WEAPONS[gun!].ammo; arm(v, i, gun!, trim ?? undefined); done = true;
+    const n = Math.min(old.ammo[a], ammoMax(a) - v.ammo[a]); if (n > 0) { v.ammo[a] += n; old.ammo[a] -= n; }
+  });
+  return done;
+}
+/** Сколько дадут за машину из гаража: доля цены её самой, купленных к ней деталей и улучшений, минус ремонт. */
+export function carWorth(s: GameState, i: number): number {
+  const v = s.garage[i]!, k = v.kind, own = s.owned.filter((o) => o.startsWith(`${k}:`)).reduce((n, o) => { const [, what, id] = o.split(':') as [string, Slot, PartId]; return n + (partList(k, what).includes(id) ? partDef(k, what, id).price : 0); }, 0);
+  const ups = keys(UPGRADES).reduce((n, u) => n + UPGRADES[u].money.slice(0, v.upgrades[u]).reduce((a, b) => a + b, 0), 0), P = v.parts;
+  const hurt = Math.max(0, buildSpec(v, perks(s)).hp - v.hp) * CFG.repairPerHp + [P.engine, P.wheelL, P.wheelR, P.gun].reduce((n, x) => n + (1 - x) * CFG.partRepair, 0);
+  return Math.max(10, Math.round((VEHICLES[k].price + own + ups) * CFG.carResale - hurt));
+}
+/** Почему машину не продать: за рулём, нужна по заданию или снятое некуда положить. null, если можно. */
+export function carStuck(s: GameState, i: number): 'wheel' | 'floor' | 'room' | null {
+  const v = s.garage[i]; if (!v || i === s.active) return 'wheel'; if (VEHICLES[v.kind].flaw && !holds(s, 'q:floor|amos:dead')) return 'floor';
+  return unload({ ...s, trunk: [...s.trunk], stash: [...s.stash] }, v) ? null : 'room';
+}
+/** Снимает с машины орудия и приборы: на склад, а если там тесно, в багажник. */
+function unload(s: GameState, v: VehicleState): boolean {
+  const put = (id: ItemId, trim?: Trim | null) => { const it = { uid: s.nextId++, id, x: 0, y: 0, rot: 0, ...(trim ? { trim } : {}) }; return stow(s.stash, STASH, it) || stow(s.trunk, specOf(s).grid, it); };
+  return v.guns.every((g, i) => !g || put(g, v.trims?.[i])) && (v.dash ?? []).every((d) => put(d.id, d.trim));
+}
+/** Продаёт машину из гаража вместе с купленными к ней деталями. Орудия и приборы остаются у игрока. */
+export function sellVehicle(s: GameState, i: number): boolean {
+  if (carStuck(s, i)) return false; const v = s.garage[i]!, p = carWorth(s, i); unload(s, v); s.money += p; s.stats.earned += p;
+  s.owned = s.owned.filter((o) => !o.startsWith(`${v.kind}:`)); s.garage.splice(i, 1); if (s.active > i) s.active--; return true;
 }
 
 /** Смена дня: рынок остывает. */
@@ -344,7 +389,7 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
     if (halt) list.push(base({ type: 'delivery', to: at(0), via: halt, title: why[0], text: `${why[1]} Заехать: ${POIS[halt].name}.`, item: 'crate', pay: pay(rng.int(80, 92)), xp: 65 }));
     list.push(base({ type: 'express', to: at(1), title: 'Срочный пакет', text: `Довезти в ${TOWNS[at(1)].name} до истечения времени. Опоздание съедает половину оплаты.`, item: 'packet', pay: pay(rng.int(78, 90)), xp: 65, timeLeft: 300 }));
     list.push(rng.chance(0.55)
-      ? base({ type: 'hunt', to: t, title: 'Охота на бандита', text: 'Подбить или заставить сдаться одну бандитскую машину. Награда ждёт в любом городе.', pay: pay(rng.int(CFG.pay.hunt[0]!, CFG.pay.hunt[1]!)), xp: 55, need: 1, progress: 0 })
+      ? base({ type: 'hunt', to: t, title: 'Охота на бандита', text: 'Подбить или заставить сдаться одну бандитскую машину. Награда ждёт в любом городе.', pay: pay(rng.int(CFG.pay.hunt[0]!, CFG.pay.hunt[1]!) * (landAt(TOWNS[t].x, TOWNS[t].z) === 'high' ? CFG.pay.bounty : 1)), xp: 55, need: 1, progress: 0 })
       : base({ type: 'salvage', to: t, title: 'Запчасти для верфи', text: 'Привезти 3 запчасти в любой город. Они лежат там, где кому-то не повезло.', pay: pay(rng.int(110, 120)), xp: 40, need: 3 }));
   }
   // Работа под машину: где-то пролезет только лёгкая, где-то вытянет только тяжёлая.
