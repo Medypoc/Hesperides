@@ -34,6 +34,12 @@ export class Builder {
   cyl(r1: number, r2: number, h: number, x: number, y: number, z: number, c: number, seg = 8, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.CylinderGeometry(r1, r2, h, seg), x, y, z, c, rx, ry, rz); }
   cone(r: number, h: number, x: number, y: number, z: number, c: number, seg = 6, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.ConeGeometry(r, h, seg), x, y, z, c, rx, ry, rz); }
   ball(r: number, x: number, y: number, z: number, c: number, sx = 1, sy = 1, sz = 1, d = 0) { const g = new THREE.IcosahedronGeometry(r, d); g.scale(sx, sy, sz); return this.put(g, x, y, z, c); }
+  /** Валун: шар, обтёсанный крупными неровными гранями. seed меняет форму. */
+  boulder(r: number, x: number, y: number, z: number, c: number, sx = 1, sy = 1, sz = 1, seed = 0, ry = 0) {
+    const g = new THREE.IcosahedronGeometry(1, 1), p = g.getAttribute('position'), v = new THREE.Vector3(), cuts = Array.from({ length: 9 }, (_, i) => { const a = i * 2.4 + seed * 1.7, h = Math.sin(i * 1.9 + seed * 2.3); return new THREE.Vector4(Math.cos(a) * Math.sqrt(1 - h * h), h, Math.sin(a) * Math.sqrt(1 - h * h), 0.66 + (Math.sin(i * 5.1 + seed * 3.7) * 0.5 + 0.5) * 0.24); });
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + Math.sin(v.x * 4.1 + seed) * Math.sin(v.y * 3.3 + v.z * 2.7 + seed) * 0.12); for (const q of cuts) { const d = v.x * q.x + v.y * q.y + v.z * q.z - q.w; if (d > 0) v.set(v.x - q.x * d, v.y - q.y * d, v.z - q.z * d); } p.setXYZ(i, v.x * r * sx, v.y * r * sy, v.z * r * sz); }
+    g.computeVertexNormals(); return this.put(g, x, y, z, c, 0, ry);
+  }
   /** Прут из точки в точку: ствол, ветка, побег. Торцы открыты, их не видно. */
   rod(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, c: number, seg = 5) { const d = b.clone().sub(a), l = d.length(), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(l))), m = a.clone().add(b).multiplyScalar(0.5); return this.put(new THREE.CylinderGeometry(r1, r0, l * 1.04, seg, 1, true), m.x, m.y, m.z, c, e.x, e.y, e.z); }
   /** Веточка с прозрачным фоном: растёт из точки at вдоль up, ширина по side. cell это клетка картинки в sprigs.ts, bend клонит конец вниз. */

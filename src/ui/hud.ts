@@ -65,6 +65,7 @@ export class Hud {
       <div id="chat" aria-live="polite"></div>
       <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="hint"></div><div id="prompt"></div><div id="guns"></div>`;
     this.unfold();
+    void document.fonts?.load('700 20px "PT Sans Narrow"', 'Карта'); // Холст сам шрифт не подгружает, и первая карта выходила бы чужим шрифтом.
     for (let i = 0; i < 26; i++) { const e = document.createElement('div'); e.className = 'pop'; this.labels.append(e); this.pool.push(e); }
     for (let i = 0; i < 14; i++) { const e = document.createElement('div'); e.className = 'seg'; e.innerHTML = '<i></i><span></span>'; e.hidden = true; this.labels.append(e); this.segs.push(e); }
     this.reticle = document.createElement('div'); this.reticle.className = 'ret'; this.lead = document.createElement('div'); this.lead.className = 'lead'; this.barrel = document.createElement('div'); this.barrel.className = 'barrel'; this.labels.append(this.reticle, this.lead, this.barrel);
@@ -126,12 +127,18 @@ export class Hud {
     const goal = g.goal(), veins = g.things.filter((t) => t.kind === 'vein' && (g.state.dug[WILDS.digs.findIndex((d) => dist2(d, t) < 140)] !== undefined || dist2(t, p) < 260));
     if (full) {
       // Подписаны города, цель и места, где вы уже были. Остальное пустые кружки. Встречных машин здесь нет.
-      const late: (() => void)[] = [], rows: [number, number, number][] = [], text = (a: { x: number; z: number }, s: string, px: number, c = '#2b2318', low = 0) => {
-        x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.textAlign = 'center'; const w = x.measureText(s).width / 2 + 8, u = Math.min(W - w, Math.max(w, X(a.x))), v = [...(low ? [Z(a.z) + low + px * 0.8] : []), Z(a.z) - 18, Z(a.z) + 18 + px * 0.8, Z(a.z) - 46].find((y) => !rows.some(([p, q, r]) => Math.abs(p - u) < r + w && Math.abs(q - y) < px)) ?? Z(a.z) - 18;
-        rows.push([u, v, w]); late.push(() => { x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.lineWidth = 6; x.lineJoin = 'round'; x.strokeStyle = 'rgba(240,230,204,.92)'; x.fillStyle = c; x.strokeText(s, u, v); x.fillText(s, u, v); });
+      const late: (() => void)[] = [], rows: [u: number, v: number, w: number, h: number][] = [], keep = (a: { x: number; z: number }, r: number, dy = 0) => { rows.push([X(a.x), Z(a.z) + dy, r, r]); };
+      // Подпись встаёт на первое свободное место вокруг точки, а если тесно со всех сторон, то туда, где задевает соседей меньше всего.
+      const text = (a: { x: number; z: number }, s: string, px: number, c = '#2b2318', low = 0) => {
+        x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.textAlign = 'center'; const w = x.measureText(s).width / 2 + 5, h = px * 0.5, at = X(a.x), m = Z(a.z), side = Math.max(low, 24) + w;
+        const spots: [number, number][] = [...(low ? [[at, m + low + h] as [number, number]] : []), [at, m - 16 - h - low * 0.8], [at, m + 16 + h + low * 0.3], [at + side, m], [at - side, m], [at + side * 0.7, m - 18 - h], [at - side * 0.7, m - 18 - h], [at + side * 0.7, m + 18 + h], [at - side * 0.7, m + 18 + h]];
+        let best: [number, number] = spots[0]!, least = Infinity;
+        for (const [p, v] of spots) { const u = Math.min(W - w, Math.max(w, p)); let over = 0; for (const [q, r, a, b] of rows) over += Math.max(0, w + a - Math.abs(u - q)) * Math.max(0, h + b - Math.abs(v - r)); if (over < least) { least = over; best = [u, v]; } if (!over) break; }
+        const [u, v] = best; rows.push([u, v, w, h]); late.push(() => { x.font = `700 ${px}px "PT Sans Narrow",sans-serif`; x.textAlign = 'center'; x.lineWidth = 6; x.lineJoin = 'round'; x.strokeStyle = 'rgba(240,230,204,.92)'; x.fillStyle = c; x.strokeText(s, u, v + px * 0.32); x.fillText(s, u, v + px * 0.32); });
       };
       this.way = goal ? this.route.find(T, p, goal) : []; trail(6);
-      for (const id of T.towns) rows.push([X(TOWNS[id].x), Z(TOWNS[id].z) - 8, 34]); // Подписи не ложатся на домики городов.
+      // Значки занимают места первыми: подписи их не закрывают.
+      for (const id of T.towns) keep(TOWNS[id], 30, -6); for (const q of T.gates) if (opened(g.state) || g.fog.open(q)) keep(q, 16); for (const b of g.forts.list()) if (g.fog.open(b)) keep(b, 12); for (const id of T.places) if (g.fog.charted(id)) keep(POIS[id], 9);
       for (const q of T.gates) { if (!opened(g.state) && !g.fog.open(q)) continue; x.beginPath(); const u = X(q.x), v = Z(q.z); x.moveTo(u - 14, v + 13); x.lineTo(u - 14, v - 2); x.arc(u, v - 2, 14, Math.PI, 0); x.lineTo(u + 14, v + 13); x.closePath(); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, `${q.to === 'high' ? 'На нагорье' : 'На побережье'}${opened(g.state) ? '' : ', закрыто'}`, 24, '#4a2c1c'); }
       for (const id of T.towns) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9, lord(id)); text(T, T.name, 36, '#2b2318', 20); }
       for (const b of g.forts.list()) if (g.fog.open(b)) { const who = g.forts.holder(b.fort!); if (who) { hut(X(b.x), Z(b.z), 1.6, FACTIONS[who].color); text(b, FORTS[b.fort!]!.name, 23); } else tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c'); if (b.watch && !g.forts.taken(b.fort!)) lookout(X(b.watch.x), Z(b.watch.z), 13, g.forts.spied(b.fort!)); }

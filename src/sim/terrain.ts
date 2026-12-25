@@ -6,12 +6,15 @@ import { CFG, FORTS, TOWNS, POIS, QUESTS, WILDS, keys, type PoiId, type TownId }
 import { layTown } from './streets';
 import { RUINS, RUIN_R, layRuins } from './ruins';
 import { ARENAS, layArena } from './arenas';
+import { layDecor } from './decor';
 import { PLANS, type Plan } from './yards';
 import { LANDS, type Gate, type LandId, type Layout } from './lands';
 
 /** Сторона клетки земли, метры. */
 export const CELL = 6.4;
 /** Грязь: ближе near метров от интересного её нет, level это порог шума, чем он ниже, тем пятна больше. */
+/** Старая техника и крупные камни: вокруг них земля сухая, на них приятно посмотреть. */
+const SIGHTS = new Set<PropKind>(['boulder', 'menhir', 'roller', 'portable', 'thresher', 'plough', 'shovel']);
 const BOG = { near: 90, far: 110, level: 0.35 };
 export type Surface = 'road' | 'track' | 'grass' | 'sand' | 'mud' | 'water';
 export interface P2 { x: number; z: number }
@@ -26,11 +29,12 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'terrace' | 'clocktower' | 'cargo' | 'boat' | 'falsefront' | 'pumpjack' | 'cottage' | 'barrack' | 'rampart' | 'bastion' | 'cannon' | 'adobe' | 'smelter' | 'slag' | 'trolley' | 'villa' | 'hedge' | 'topiary' | 'gazebo' | 'glasshouse'
   | 'bench' | 'laundry' | 'trough' | 'sentry' | 'picket' | 'planter' | 'survey' | 'level'
   | 'husk' | 'halfhouse' | 'crushed' | 'steeple' | 'cistern' | 'rubble' | 'vault' | 'stomp' | 'spoil' | 'blocks'
-  | 'coop' | 'pen' | 'hens';
+  | 'coop' | 'pen' | 'hens'
+  | 'boulder' | 'menhir' | 'roller' | 'portable' | 'thresher' | 'plough' | 'shovel';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
 export interface Find { x: number; z: number; yaw: number; by: PropKind; /** Постоянный номер: по нему в сохранении помнят открытый ящик. */ n: number }
-export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number; /** Который из домов этого вида, см. houses.json. */ v?: number }
+export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number; /** Который из домов этого вида, см. houses.json, или вид предмета, см. KINDS в decor.ts. */ v?: number; /** Что написано на указателе и куда он смотрит. */ say?: { text: string; yaw: number }[] }
 /** Улица или дорожка внутри города. Езде не мешает и дорогой не считается. */
 export interface Way { town: TownId; w: number; pts: P2[]; walk?: boolean }
 
@@ -85,7 +89,7 @@ const FINDS: Record<LandId, { by: PropKind; box: [number, number]; set: Piece[] 
   ],
   high: [
     { by: 'shell', box: [0.5, 4.5], set: [['shell', 0, -3, 0, 4.4], ['windpump', 8.5, -4, 0, 1.4], ['ruin', -8.5, 1, 1.2, 3], ['skull', -6, 6, 0.4, 0.5], ['barrels', 6, 2, 0.4, 1]] },
-    { by: 'totem', box: [0, -2.6], set: [['totem', -4, 0, 0.6, 1], ['totem', 4, 0, -0.6, 1], ['totem', 0, -7, 0, 1], ['campfire', 0, 2, 0, 1], ['skull', 7, -5, -0.8, 0.5]] },
+    { by: 'totem', box: [2.6, -2.6], set: [['cairn', -5, 0, 0.6, 1], ['cairn', 5, 0, -0.6, 1], ['totem', 0, -5, 0, 1, 1.25], ['campfire', 0, 2, 0, 1], ['skull', 7, -5, -0.8, 0.5]] },
     { by: 'steamtank', box: [-4.5, 2], set: [['steamtank', 0, -2, 0.7, 3.4], ['flag', 3.6, 1.5, 0, 0.3], ['sandbags', 0, 5, 0, 1.5], ['bones', 5, -4, 1, 0], ['hulk', 8, -6, 2.1, 2]] },
     { by: 'hoodoo', box: [0, 1], set: [['hoodoo', -5.5, -3, 0, 2.8, 1.2], ['hoodoo', 5.5, -5, 1, 2.8, 1], ['cairn', 5, 4, 0, 1], ['bones', -4, 5, 0.6, 0]] },
     { by: 'cart', box: [2.8, 0.5], set: [['cart', 0, 0, 0.8, 1.6], ['tent', -6, -4, 0.7, 1.8], ['lookout', 3, -9, 0, 2], ['skull', 7, 3, 0.4, 0.5], ['barrels', -5, 3, 0, 1]] },
@@ -138,6 +142,7 @@ export class Terrain {
     for (const a of ARENAS) if (a.land === land) { const off = (p: P2) => dist2(p, a) > a.r + 2, keep = this.props.filter((p) => off(p) || p.kind === 'pole' || p.kind === 'milestone'); this.props.length = 0; for (const p of keep) this.props.push(p); this.finds = this.finds.filter(off); this.spots[a.place] = POIS[a.place]; layArena(this, a, new Rng(seed + 101), (k, x, z, rot, s, r, tint) => this.add(k, x, z, rot, s, r, tint)); }
     if (L.ledge) this.layLedge(L.ledge);
     for (const b of this.bases) if (planOf(b)) this.layWatch(b);
+    layDecor(this, new Rng(seed + 157), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
     this.dullness();
   }
 
@@ -312,7 +317,7 @@ export class Terrain {
   private dullness() {
     const f = new Float32Array(this.n * this.n).fill(BOG.far), near = (p: P2, own: number) => { if (!this.outside(p.x, p.z, -BOG.far)) this.eachNear(p.x, p.z, BOG.far + own, (k, d) => { if (d - own < f[k]!) f[k] = Math.max(0, d - own); }); };
     for (const r of this.roads) { const gap = Math.max(1, Math.round(14 / r.step)); r.pts.forEach((p, i) => { if (i % gap === 0) near(p, 0); }); }
-    for (const t of this.towns) near(TOWNS[t], 150); for (const g of this.gates) near(g, 60); for (const b of this.bases) near(b, yard(b)); for (const c of this.finds) near(c, 20); for (const p of this.places) near(POIS[p], 60); for (const p of Object.values(this.spots)) near(p, 30); for (const c of this.fields) near(c, 40);
+    for (const t of this.towns) near(TOWNS[t], 150); for (const g of this.gates) near(g, 60); for (const b of this.bases) near(b, yard(b)); for (const c of this.finds) near(c, 20); for (const p of this.places) near(POIS[p], 60); for (const p of Object.values(this.spots)) near(p, 30); for (const c of this.fields) near(c, 40); for (const p of this.props) if (SIGHTS.has(p.kind)) near(p, 20);
     for (const a of ARENAS) if (a.land === this.land) near(a, a.r); for (const d of WILDS.digs) near(d, 30); for (const q of keys(QUESTS)) for (const st of QUESTS[q].stages) { if (st.x !== undefined && st.z !== undefined) near({ x: st.x, z: st.z }, 30); for (const s of st.spots ?? []) near(s, 30); }
     this.idle = f;
   }
@@ -444,6 +449,8 @@ export class Terrain {
     }
   }
 
+  /** Дорога или обочина не шире gap метров. Поле у дороги обрывается, а не ложится на неё. */
+  verge(x: number, z: number, gap: number) { const r = this.nearestRoad(x, z); return !!r && r.d < r.road.width / 2 + gap; }
   private farms(rng: Rng) {
     const crops = [0xb9a03e, 0x8b8f3a, 0xa8743a];
     this.farmland.forEach(([fx, fz, rot], n) => {
@@ -454,8 +461,8 @@ export class Terrain {
         const [x, z] = at(side * 21, 32), w = 34, d = 30;
         if ([[0, 0], [-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]].some(([a, b]) => { const c = at(side * 21 + a!, 32 + b!); return !this.clear(c[0], c[1], 3, 22); })) continue;
         const color = crops[(n + k) % 3]!; this.fields.push({ x, z, w, d, rot, color });
-        for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const c = at(side * 21 + (i - 4) * 3.6, 32 + (j - 4) * 3.2); this.props.push({ kind: 'crop', x: c[0], z: c[1], y: this.height(c[0], c[1]), rot, s: rng.range(0.85, 1.2), r: 0, tint: (n + k) % 3 === 1 ? 0.15 : 0.7 }); }
-        this.add('scarecrow', x, z, rot + 0.3); for (let i = -2; i <= 2; i++) { const c = at(side * 21 + i * 6.2, 32 + d / 2 + 2); this.add('fence', c[0], c[1], rot); }
+        for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const c = at(side * 21 + (i - 4) * 3.6, 32 + (j - 4) * 3.2); const s = rng.range(0.85, 1.2); if (!this.verge(c[0], c[1], 3.2)) this.props.push({ kind: 'crop', x: c[0], z: c[1], y: this.height(c[0], c[1]), rot, s, r: 0, tint: (n + k) % 3 === 1 ? 0.15 : 0.7 }); }
+        this.add('scarecrow', x, z, rot + 0.3); for (let i = -2; i <= 2; i++) { const c = at(side * 21 + i * 6.2, 32 + d / 2 + 2); if (!this.verge(c[0], c[1], 4)) this.add('fence', c[0], c[1], rot); }
       }
       for (let i = 0; i < 3; i++) put('cow', rng.range(20, 34), rng.range(2, 12), rng.range(0, 6), 1, 0.9);
     });

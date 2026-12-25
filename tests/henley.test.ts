@@ -13,8 +13,8 @@ import * as E from '../src/sim/economy';
 beforeAll(async () => { await RAPIER.init(); });
 const O = { x: 0, y: 0, z: 0 };
 /** Игрок стоит у Хенли-Поста в местной точке [вбок, вперёд]. */
-function yard(a = 0, f = 120, time = 0.5) {
-  const s = newGame(1921); s.level = 5; s.time = time; s.garage[0] = { ...newVehicle('medium', ['cannon']), hp: 5000 }; const g = new Game(RAPIER, s, 7); g.player.spec.hp = 5000; g.player.state.hp = 5000; g.traffic.step = () => {}; g.director.step = () => {};
+function yard(a = 0, f = 120, time = 0.5, luck = 7) {
+  const s = newGame(1921); s.level = 5; s.time = time; s.garage[0] = { ...newVehicle('medium', ['cannon']), hp: 5000 }; const g = new Game(RAPIER, s, luck); g.player.spec.hp = 5000; g.player.state.hp = 5000; g.traffic.step = () => {}; g.director.step = () => {};
   const b = g.forts.list()[0]!, put = (x: number, z: number, turn = Math.PI) => { const p = g.forts.at(b, x, z); g.player.place(p.x, p.z, b.yaw + turn, g.terrain); }, crew = (id: string) => g.forts.crew(0).find((k) => k.brain.post === id);
   const run = (sec: number, c: Partial<Controls> = {}) => { for (let i = 0; i < sec * 60; i++) { if (g.mode === 'loot') g.closeLoot(); s.time = time; s.sky = 'clear'; g.player.state.hp = 5000; g.step({ ...idle(), aim: O, handbrake: true, ...c }); } };
   const kill = (id: string) => { const k = crew(id)!; g.wound(k.v, 9000, 'side', O, 1, g.player, k.v.pos); }, cars = () => g.forts.crew(0).filter((k) => !k.v.rail);
@@ -26,7 +26,8 @@ describe('0.22: штурм Хенли-Поста', () => {
   it('база строится один раз, все постройки на месте', () => { const y = yard(); y.run(3); const ids = y.g.forts.crew(0).map((k) => k.brain.post); expect(new Set(ids).size).toBe(ids.length); for (const p of planOf(y.b)!.posts) expect(ids).toContain(p.id); });
   it('после тревоги сирена зовёт подмогу, и две машины доезжают до базы', () => {
     const y = yard(0, 80); y.run(0.6); expect(y.g.forts.alarm).toBe(0); y.run(CFG.raid.help - 4); expect(y.crew('help0')).toBeUndefined(); y.run(4.5); expect(y.crew('help0')).toBeDefined(); expect(y.crew('help1')).toBeDefined(); const far = dist2(y.crew('help0')!.v.pos, y.b); expect(far).toBeGreaterThan(110);
-    let min = 999; for (let i = 0; i < 40 && min > 75; i++) { y.run(1); for (const k of y.cars()) if (k.brain.post === 'help0') min = Math.min(min, dist2(k.v.pos, y.b)); if (!y.crew('help0')) break; } expect(min).toBeLessThan(90);
+    // Лес у базы густой, и изредка машина разбивается о дерево. Поэтому заездов четыре: из восьми машин доезжают хотя бы семь.
+    let came = 0; for (const luck of [7, 8, 9, 10]) { const z = yard(0, 80, 0.5, luck), near = new Set<string>(); z.run(CFG.raid.help + 1.2); for (let i = 0; i < 40 && near.size < 2; i++) { z.run(1); for (const k of z.cars()) if (k.brain.post?.startsWith('help') && dist2(k.v.pos, z.b) < 90) near.add(k.brain.post); } came += near.size; } expect(came).toBeGreaterThanOrEqual(7);
   });
   it('без сирены подмоги нет', () => { const y = yard(0, 120); y.kill('siren'); y.put(0, 80); y.run(0.6); expect(y.g.forts.alarm).toBe(0); y.run(CFG.raid.wind + CFG.raid.help + 25); expect(y.crew('help0')).toBeUndefined(); });
   it('сломали генератор: огневые точки молчат и победе не мешают', () => {

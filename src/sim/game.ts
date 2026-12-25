@@ -21,6 +21,7 @@ import { Camps } from './camps';
 import { Sight } from './aim';
 import { Rivals } from './rivals';
 import { Crew } from './crew';
+import { BOARD_SIZE } from './decor';
 import { Brittle } from './brittle';
 import { Fog } from './fog';
 import { Ruins } from './ruins';
@@ -61,14 +62,15 @@ export interface Npc { v: Vehicle; brain: Brain }
 
 /** Дом коменданта, лавка и мастерская на посту, от середины его площадки. */
 const POST_WALLS = [[-19, 1.6, 2, 3, 1.8, 2.4], [19, 1.6, 3, 3.2, 1.8, 2.4]];
-const SOLID: Partial<Record<PropKind, (s: number) => [number, number, number]>> = {
+const SOLID: Partial<Record<PropKind, (s: number, v: number) => [number, number, number]>> = {
+  boulder: (s, v) => { const q = [[2.8, 1.5, 2.3], [2.6, 1, 1.9], [3, 1.9, 2.5], [2.1, 3, 2]][v]!; return [q[0]! * s, q[1]! * s, q[2]! * s]; }, menhir: (s, v) => (v === 2 ? [2.2 * s, 0.7, 0.9 * s] : [0.9 * s, 2.4 * s, 0.7 * s]), roller: () => [1.6, 1.8, 3.4], portable: () => [1.2, 1.6, 2.3], thresher: () => [1.3, 1.8, 3.6], plough: () => [1.2, 1, 2.8], shovel: () => [1.8, 2.2, 3],
   pine: (s) => [0.35 * s, 3, 0.35 * s], tree: (s) => [0.4 * s, 3, 0.4 * s], rock: (s) => [1.0 * s, 0.9 * s, 0.9 * s],
   house: (s) => [4 * s, 3.2, 3.2 * s], shed: (s) => [2.6 * s, 2, 2.2 * s], warehouse: (s) => [6 * s, 3.4, 4 * s], tank: (s) => [3 * s, 3, 3 * s],
   derrick: () => [2.2, 6, 2.2], crane: () => [1.8, 6, 1.8], lighthouse: () => [3, 10, 3], barn: () => [5, 3.4, 4], tent: () => [1.6, 1.4, 1.6], goldtree: () => [0.6, 3, 0.6], airship: () => [4.6, 5, 14],
   tower: (s) => [2.4 * s, 6, 2.4 * s], church: () => [4, 6, 7], saloon: () => [6, 4, 4.5], fountain: () => [2.6, 1, 2.6], stall: () => [1.7, 1.3, 1.1], crates: () => [1.3, 1, 1.1], barrels: () => [1, 0.8, 0.8], lamp: () => [0.18, 2.5, 0.18], pole: () => [0.2, 4, 0.2],
-  hay: () => [1.2, 0.9, 1.2], windpump: () => [1, 5, 1], ruin: () => [3.2, 1.2, 0.5], cow: () => [0.4, 0.7, 0.9], sign: () => [0.2, 1.5, 0.2], billboard: () => [2.8, 3, 0.25], cart: () => [1, 0.8, 1.7], mill: () => [3, 6, 3], chapel: () => [2.6, 4, 4], sandbags: () => [3.4, 0.6, 0.6],
+  hay: () => [1.2, 0.9, 1.2], windpump: () => [1, 5, 1], ruin: () => [3.2, 1.2, 0.5], cow: () => [0.4, 0.7, 0.9], sign: () => [0.2, 1.5, 0.2], billboard: (_, v) => BOARD_SIZE[v]!, cart: () => [1, 0.8, 1.7], mill: () => [3, 6, 3], chapel: () => [2.6, 4, 4], sandbags: () => [3.4, 0.6, 0.6],
   fir: (s) => [0.6 * s, 5, 0.6 * s], oak: (s) => [0.85 * s, 5, 0.85 * s], deadtree: () => [0.4, 3, 0.4], stump: () => [0.9, 0.7, 0.9], log: () => [4.4, 0.8, 0.7], crag: (s) => [2.7 * s, 4.5 * s, 2.5 * s], cairn: () => [0.9, 1.2, 0.8], totem: () => [0.7, 3, 0.7], traction: () => [1.4, 1.7, 2.6],
-  saguaro: (s) => [0.55 * s, 4, 0.55 * s], acacia: (s) => [0.45 * s, 3, 0.45 * s], baobab: (s) => [2 * s, 5, 2 * s], palm: (s) => [0.35 * s, 4, 0.35 * s], termite: (s) => [1 * s, 1.8 * s, 1 * s], hoodoo: (s) => [2.4 * s, 5 * s, 2.4 * s],
+  saguaro: (s) => [0.55 * s, 4, 0.55 * s], acacia: (s) => [0.45 * s, 3, 0.45 * s], baobab: (s) => [3.7 * s, 8, 3.7 * s], palm: (s) => [0.35 * s, 4, 0.35 * s], termite: (s) => [1 * s, 1.8 * s, 1 * s], hoodoo: (s) => [2.4 * s, 5 * s, 2.4 * s],
   terrace: () => [3.95, 5, 3.6], clocktower: () => [2.6, 9, 2.6], cargo: () => [2.4, 1.9, 1.3], boat: () => [1.1, 0.9, 2.9], falsefront: () => [3.9, 3, 4.6], pumpjack: () => [1.1, 2.5, 3.5], cottage: () => [3.8, 3.4, 3.2], barrack: () => [7.6, 2.8, 3.6], rampart: () => [6.1, 2.9, 1.2], bastion: () => [3.8, 5, 3.8], cannon: () => [0.9, 0.8, 1.6],
   adobe: (s) => [3.9 * s, 3, 3.3 * s], smelter: () => [7.6, 4, 4], slag: (s) => [4 * s, 1.8, 3.2 * s], trolley: () => [0.8, 0.9, 3.6], villa: () => [4.2, 4, 3.4], gazebo: () => [3.2, 2.6, 3.2], glasshouse: () => [6.1, 2.5, 3.1],
   bench: () => [0.9, 0.5, 0.35], trough: () => [1.1, 0.5, 0.45], sentry: () => [0.7, 1.3, 0.7], planter: () => [0.7, 0.5, 0.7],
@@ -162,8 +164,8 @@ export class Game {
       this.world.createCollider(A.ColliderDesc.trimesh(new Float32Array(rows.flat(2)), new Uint32Array(tri)).setFriction(0.6));
     }
     for (let k = 0; k < t.props.length; k++) {
-      const p = t.props[k]!, h = houseOf(p.kind, p.v), f = h ? (s: number): [number, number, number] => [(h.w / 2) * s, Math.min(6.5, (h.n * h.f) / 2 + 0.6), (h.d / 2) * s] : SOLID[p.kind]; if (!f) { this.brittle.add(k, p); continue; }
-      const [a, b, c] = f(p.s);
+      const p = t.props[k]!, h = houseOf(p.kind, p.v), f = h ? (s: number, _v: number): [number, number, number] => [(h.w / 2) * s, Math.min(6.5, (h.n * h.f) / 2 + 0.6), (h.d / 2) * s] : SOLID[p.kind]; if (!f) { this.brittle.add(k, p); continue; }
+      const [a, b, c] = f(p.s, p.v ?? 0);
       this.brittle.add(k, p, this.world.createCollider(A.ColliderDesc.cuboid(a, b, c).setTranslation(p.x, p.y + b - 0.3, p.z).setRotation(yawQuat(p.rot)).setFriction(0.2)));
     }
     const w = (x: number, z: number, hx: number, hz: number) => this.world.createCollider(A.ColliderDesc.cuboid(hx, 90, hz).setTranslation(t.cx + x, 0, t.cz + z).setFriction(0));
