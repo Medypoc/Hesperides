@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CAST, CHARS, GUNNERS, PORTRAITS, POSTS, POIS, QUESTS, RIVALS, moodOf, type Say } from '../src/sim/data';
+import { CAST, CHARS, GUNNERS, PORTRAITS, POSTS, POIS, QUESTS, RIVALS, TOWNS, keys, moodOf, type Say } from '../src/sim/data';
 import { Game } from '../src/sim/game';
 import { newGame } from '../src/sim/state';
-import { heroic, pick, speaks } from '../src/ui/paint';
+import { COVER, SCENE, heroic, pick, speaks } from '../src/ui/paint';
 beforeAll(async () => { await RAPIER.init(); });
 const FEELS = ['normal', 'angry', 'sad', 'scared', 'sly'];
 
@@ -30,6 +30,9 @@ describe('живописные портреты', () => {
     expect(speaks({ look, log: l('', 'amos'), fresh: 0 })).toBe('them'); expect(speaks({ look, log: l('amos', 'you', 'amos'), fresh: 1 })).toBe('them');
     expect(speaks({ look, log: l('amos', 'you', ''), fresh: 1 })).toBe('you'); expect(speaks({ look })).toBe('them'); expect(speaks({ log: l(''), fresh: 0 })).toBe('you');
     expect(heroic({ label: '«Поехали»' })).toBe(true); expect(heroic({ label: 'Дальше' })).toBe(false); expect(heroic({ label: 'Пропустить разговор', kind: 'skip' })).toBe(false);
+  });
+  it('у каждого города, поста и главного меню есть картина', () => {
+    for (const n of [COVER, ...[...keys(TOWNS), 'post'].map(SCENE)]) { const raw = readFileSync(`public/${n}`); expect(raw.toString('latin1', 8, 12), n).toBe('WEBP'); expect(raw.length, n).toBeLessThan(400e3); }
   });
   it('эмоции стоят и у слов в баре, и у ответов героя', () => {
     const bad: string[] = [], n = { mood: 0, feel: 0 }; const walk = (o: unknown): void => { if (!o || typeof o !== 'object') return; const r = o as Record<string, unknown>; for (const k of ['mood', 'feel'] as const) if (r[k] !== undefined && !Array.isArray(o)) { n[k]++; if (!FEELS.includes(r[k] as string)) bad.push(String(r[k])); } Object.values(o).forEach(walk); };

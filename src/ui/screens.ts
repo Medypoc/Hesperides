@@ -7,7 +7,7 @@ import { used, type Size } from '../sim/trunk';
 import { about as townAbout, echoes, owner } from '../sim/echo';
 import { Drag } from './cells';
 import { Bay, btn, pips } from './bay';
-import { panorama, portrait, postScene } from './art';
+import { backdrop, portrait } from './art';
 import { COVER, heroic, painting, speaks } from './paint';
 import { SKY_NAME } from '../sim/weather';
 import { SIDE, STORY, WAY, esc, type Hud } from './hud';
@@ -133,9 +133,9 @@ export class Screens {
 
   private title() {
     const s = this.g.state, played = s.stats.seconds > 5;
-    return `<img class="pano art" src="${COVER}" alt="" draggable="false"><div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
+    return `<img class="pano" src="${COVER}" alt="" draggable="false"><div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.31.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.31.1.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   /** Ползунок сдвинули: экран не перерисовываем, иначе он выскользнет из-под мыши. */
   private dial(e: HTMLInputElement) {
@@ -249,7 +249,7 @@ export class Screens {
   /** Длинный разговор: лицо того, кто говорит, вся беседа по ролям, а внизу ответы. */
   private scene(d: Dialog) {
     const say = (t: string) => esc(t).replace(/\(([^()]*)\)/g, '<i>($1)</i>'), from = d.fresh ?? 0, me = this.me(d);
-    return `${this.g.back === 'town' ? panorama(this.g.town) : ''}<div class="talk paper long${me && ` duo ${this.was(d)}`}">${d.look ? `<div class="face">${portrait('none', d.look, d.who, d.feel)}<b>${esc(d.speaker)}</b></div>` : ''}${me}<div class="say"><h2>${esc(d.title)}</h2>
+    return `${this.g.back === 'town' ? backdrop(this.g.town) : ''}<div class="talk paper long${me && ` duo ${this.was(d)}`}">${d.look ? `<div class="face">${portrait('none', d.look, d.who, d.feel)}<b>${esc(d.speaker)}</b></div>` : ''}${me}<div class="say"><h2>${esc(d.title)}</h2>
       <div class="log" aria-live="polite">${d.log!.map((l, i) => `<p class="${l.who === 'you' ? 'me' : l.who ? '' : 'aside'}${i === from ? ' now' : ''}${i < from ? ' past' : ''}">${l.who ? `<b>${esc(l.name)}:</b> ` : ''}${say(l.text)}</p>`).join('')}</div>
       <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${o.kind ?? ''}"${heroic(o) ? ` data-me="${o.feel ?? 'normal'}"` : ''}${o.disabled ? ' disabled' : ''}>${o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div></div></div>`;
   }
@@ -272,7 +272,7 @@ export class Screens {
   /** Экран поста на взятой базе. */
   private post(n: number) {
     const g = this.g, s = g.state, f = s.holds[n]!, F = FACTIONS[f], v = active(s), sp = specOf(s), fix = E.serviceCost(s, g.town), rep = repTier(s.rep[f]);
-    return `${postScene(F.color)}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${FORTS[n]!.name}</h1><p>${POSTS[f].about}</p></div><div class="wallet"><b>${s.money} $</b><span class="boss"><i class="sw" style="background:${F.color}"></i>Базу держат: ${F.short}. Вы для них ${WARM[rep.name]} (${s.rep[f]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
+    return `${backdrop('post')}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${FORTS[n]!.name}</h1><p>${POSTS[f].about}</p></div><div class="wallet"><b>${s.money} $</b><span class="boss"><i class="sw" style="background:${F.color}"></i>Базу держат: ${F.short}. Вы для них ${WARM[rep.name]} (${s.rep[f]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
       <nav>${TABS.map(([id, t]) => `<button data-act="tab:${id}" aria-pressed="${this.tab === id}">${id === 'bar' ? 'Комендант' : t}</button>`).join('')}${btn('rest', nightAt(s.time) ? 'Ждать утра' : 'Ждать ночи')}${btn('journalOpen', 'Журнал')}${btn('skillsOpen', `Навыки${s.points ? ` (${s.points})` : ''}`)}</nav>
       <div class="panel${this.tab === 'market' ? ' flush' : ''}">${this.tab === 'market' ? this.bay.market(g.town) : this.desk(n)}</div>
       <footer><span>Прочность <b>${Math.round(v.hp)}/${sp.hp}</b></span><span>Топливо <b class="${v.fuel < 9 ? 'bad' : ''}">${v.fuel.toFixed(0)}/${sp.tank} л</b></span><span>Багажник <b>${used(s.trunk)}/${cellsOf(sp.grid)}</b></span><span>Запчасти <b>${stock(s, 'part')}</b></span>${fix ? btn('service', s.money >= fix ? `Обслужить всё за ${fix} $` : 'Обслужить на все деньги', s.money < 1, 'svc') : '<span class="ok">Машина готова</span>'}${btn('leave', 'Выехать на дорогу', false, 'main')}</footer></div>`;
@@ -280,7 +280,7 @@ export class Screens {
   private town() {
     if (this.g.state.post !== null) return this.post(this.g.state.post);
     const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), fix = E.serviceCost(s, t), here = g.quests.present(t), done = here.flatMap((c) => g.quests.due(t, c).map((k) => ({ who: CHARS[c].name, title: k.title }))), news = done.length > 0 || here.some((c) => g.quests.mark(c));
-    return `${panorama(t)}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${T.name}</h1><p>${townAbout(s, t) ?? T.about}</p></div><div class="wallet"><b>${s.money} $</b><span class="boss"><i class="sw" style="background:${FACTIONS[boss].color}"></i>Город держат: ${FACTIONS[boss].short}. Вы для них ${WARM[rep.name]} (${s.rep[boss]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
+    return `${backdrop(t)}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${T.name}</h1><p>${townAbout(s, t) ?? T.about}</p></div><div class="wallet"><b>${s.money} $</b><span class="boss"><i class="sw" style="background:${FACTIONS[boss].color}"></i>Город держат: ${FACTIONS[boss].short}. Вы для них ${WARM[rep.name]} (${s.rep[boss]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
       ${done.length ? `<div class="report">${done.map((d) => `<p>Контракт «${esc(d.title)}» выполнен. Чтобы получить деньги, сдайте его в баре: <b>${esc(d.who)}</b></p>`).join('')}</div>` : ''}
       ${s.quests.lesson && !s.quests.lesson.done && t === 'port' ? '<div class="report"><p>Амос ждёт вас в баре. Поговорите с ним: он заплатит за рейс и расскажет, что делать дальше.</p></div>' : ''}
       <nav>${TABS.map(([id, n]) => `<button data-act="tab:${id}" aria-pressed="${this.tab === id}">${n}${id === 'bar' && news ? ' <em>!</em>' : ''}</button>`).join('')}${btn('rest', nightAt(s.time) ? 'Ждать утра' : 'Ждать ночи')}${btn('journalOpen', 'Журнал')}${btn('skillsOpen', `Навыки${s.points ? ` (${s.points})` : ''}`)}</nav>

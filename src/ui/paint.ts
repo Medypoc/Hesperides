@@ -1,5 +1,5 @@
 /** Живописные портреты: файлы public/portraits/имя-эмоция.webp, список в src/data/portraits.json, готовит их tools/portrait.mjs. */
-import { PORTRAITS, type Feel } from '../sim/data';
+import { PORTRAITS, TOWNS, keys, type Feel } from '../sim/data';
 import type { Dialog, Option } from '../sim/game';
 
 /** Какую картинку взять: нужную эмоцию, а если её ещё нет, спокойное лицо. Нет и его, значит портрета нет совсем. */
@@ -11,8 +11,9 @@ const ready = new Map<string, HTMLImageElement>();
 const url = (name: string) => `./portraits/${name}.webp`;
 /** Картина главного меню: слева светлое место под название и кнопки. */
 export const COVER = './title.webp';
+export const SCENE = (id: string) => `./scenes/${id}.webp`;
 export function loadPortraits() {
-  new Image().src = COVER;
+  for (const src of [COVER, ...[...keys(TOWNS), 'post'].map(SCENE)]) new Image().src = src;
   for (const [who, feels] of Object.entries(PORTRAITS)) for (const f of feels ?? []) { const n = `${who}-${f}`, i = new Image(); i.onload = () => ready.set(n, i); i.onerror = () => console.warn(`Портрет не загрузился: ${n}`); i.src = url(n); }
 }
 export function painting(who?: string, feel?: Feel): string | null {
