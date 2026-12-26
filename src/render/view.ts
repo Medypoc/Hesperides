@@ -190,7 +190,7 @@ export class View {
   private camera(a: number, dt: number) {
     const v = this.g.player, x = lerp(v.prevPos.x, v.pos.x, a), y = lerp(v.prevPos.y, v.pos.y, a), z = lerp(v.prevPos.z, v.pos.z, a), k = this.first ? 1 : 1 - Math.exp(-dt * 2.6);
     const lead = this.chase ? 0 : 0.55; this.look.lerp(new THREE.Vector3(v.vel.x * lead, 0, v.vel.z * lead), k);
-    this.focus.set(x + this.look.x, y, z + this.look.z); this.shake = Math.max(0, this.shake - dt * 2.4); const s = this.shake * this.shake, r = () => (Math.random() - 0.5) * s;
+    this.focus.set(x + this.look.x, y, z + this.look.z); this.shake = Math.max(0, this.shake - dt * 2.4); const s = this.shake * this.shake, r = () => (dt ? (Math.random() - 0.5) * s : 0); // Под открытым окном время стоит (dt = 0): камера не дрожит.
     if (this.chase) {
       // Камера крутится мышью вокруг машины. Стены и холмы придвигают её ближе.
       const d = this.gaze(), [, tall, long] = v.spec.size as [number, number, number], py = y + 1.55 + tall * 0.55, want = 3 + this.zoom * 0.06 + long * 0.52 + Math.max(0, long - 6) * 1.1, w = this.g.world, big = (c: { halfExtents(): { x: number; z: number } | null }) => { const e = c.halfExtents(); return !e || Math.max(e.x, e.z) > 1.7; };

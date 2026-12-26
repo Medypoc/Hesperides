@@ -163,13 +163,15 @@ export class Game {
       const rows = t.ledge.strip((x, z) => t.height(x, z)).rows, W = rows[0]!.length, tri: number[] = []; for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < W; j++) { const a = i * W + j; tri.push(a, a + W, a + W + 1, a, a + W + 1, a + 1); }
       this.world.createCollider(A.ColliderDesc.trimesh(new Float32Array(rows.flat(2)), new Uint32Array(tri)).setFriction(0.6));
     }
-    for (let k = 0; k < t.props.length; k++) {
-      const p = t.props[k]!, h = houseOf(p.kind, p.v), f = h ? (s: number, _v: number): [number, number, number] => [(h.w / 2) * s, Math.min(6.5, (h.n * h.f) / 2 + 0.6), (h.d / 2) * s] : SOLID[p.kind]; if (!f) { this.brittle.add(k, p); continue; }
-      const [a, b, c] = f(p.s, p.v ?? 0);
-      this.brittle.add(k, p, this.world.createCollider(A.ColliderDesc.cuboid(a, b, c).setTranslation(p.x, p.y + b - 0.3, p.z).setRotation(yawQuat(p.rot)).setFriction(0.2)));
-    }
+    for (let k = 0; k < t.props.length; k++) this.place(k);
     const w = (x: number, z: number, hx: number, hz: number) => this.world.createCollider(A.ColliderDesc.cuboid(hx, 90, hz).setTranslation(t.cx + x, 0, t.cz + z).setFriction(0));
     w(HALF - 8, 0, 4, HALF); w(0, HALF - 8, HALF, 4); w(0, -HALF + 8, HALF, 4); w(t.lay.sea ? -HALF + 60 : -HALF + 8, 0, 4, HALF);
+  }
+  /** Ставит предмету с номером k твёрдое тело, если оно ему нужно. */
+  place(k: number) {
+    const p = this.terrain.props[k]!, h = houseOf(p.kind, p.v), f = h ? (s: number, _v: number): [number, number, number] => [(h.w / 2) * s, Math.min(6.5, (h.n * h.f) / 2 + 0.6), (h.d / 2) * s] : SOLID[p.kind]; if (!f) { this.brittle.add(k, p); return; }
+    const [a, b, c] = f(p.s, p.v ?? 0);
+    this.brittle.add(k, p, this.world.createCollider(this.api.ColliderDesc.cuboid(a, b, c).setTranslation(p.x, p.y + b - 0.3, p.z).setRotation(yawQuat(p.rot)).setFriction(0.2)), [a, c]);
   }
   private makePlayer(x: number, z: number, yaw: number) { return new Vehicle(this.api, this.world, this.terrain, specOf(this.state), active(this.state), 'player', x, z, yaw); }
   /** Пересобирает машину после покупки, смены груза или навыка. */
@@ -469,6 +471,12 @@ export class Game {
   // ---------- бой ----------
   /** Сколько выстрелов в магазине игрока и сколько секунд он его меняет. */
   magazine(w: Weapon) { return Math.round(w.mag * (has(this.state, 'cool') ? 1.25 : 1)); }
+  /** Игрок меняет магазины сам, не дожидаясь последнего патрона. */
+  swapNow() {
+    if (this.mode !== 'drive') return; const v = this.player; let any = false;
+    v.state.guns.forEach((id, i) => { if (!id) return; const w = weaponOf(id, v.state.trims?.[i]); if (w.mag && v.spent[i]! > 0 && !v.swap[i]) { v.swap[i] = this.reload(w); any = true; } });
+    if (any) this.emit({ type: 'sound', name: 'jam' });
+  }
   reload(w: Weapon) { return (w.load * (has(this.state, 'frugal') ? 0.7 : 1)) / (1 + trait(this.state, 'reload')); }
   private guns_(v: Vehicle, c: Controls) {
     v.mineCool = Math.max(0, v.mineCool - DT);
@@ -479,7 +487,7 @@ export class Game {
       // Магазины есть только у игрока: бандиты и так стреляют очередями с передышкой. Молчащее орудие заряжают без команды.
       if (mag && !v.swap[i]) { v.hush[i] = (v.hush[i] ?? 0) + DT; if (v.spent[i]! > 0 && v.hush[i]! > this.reload(w) + 0.8) v.spent[i] = 0; }
       if (!(mine && i ? c.fire2 : c.fire) || v.cool[i]! > 0) continue; // У водителей под управлением ИИ один спуск на все орудия.
-      if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: остановитесь и нажмите [R], или гараж в городе.', 'bad'); continue; }
+      if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: остановитесь и нажмите [Q], или гараж в городе.', 'bad'); continue; }
       if (v.swap[i]! > 0) continue;
       if (fam === 'harpoon' && this.field.release(v)) { v.cool[i] = 1.2; continue; }
       const off = v.off(c.aim, i); if (slow && mine && off > w.wait) continue; // Тяжёлое орудие ждёт, пока башня довернётся.
@@ -722,6 +730,8 @@ export class Game {
     if (this.near?.auto && this.near.use && !this.pending) { const t = this.near; this.pending = true; p.body.setLinvel({ x: p.vel.x * 0.15, y: 0, z: p.vel.z * 0.15 }, true); p.grace = 0.3; t.auto = false; t.use!(); this.pending = false; }
     let near = 14; this.captive = null; for (const n of this.npcs) { const d = dist2(n.v.pos, p.pos); if (n.brain.mood === 'surrender' && !n.brain.ransomed && d < near) { near = d; this.captive = n; } }
   }
+  /** Есть ли рядом то, с чем можно что-то сделать: на геймпаде одна кнопка и действует, и меняет магазин. */
+  get busy() { return this.stuck > 3 || !!this.captive || !!this.near?.use || !!this.atTown; }
   interact() {
     if (this.mode !== 'drive') return;
     if (this.stuck > 3) return this.winch();
@@ -794,12 +804,13 @@ export class Game {
     return null;
   }
   /** Метки на карте: жёлтые у основного сюжета, фиолетовые у дополнительных заданий и контрактов. */
-  errands(): { key: string; x: number; z: number; label: string; story: boolean }[] {
-    const s = this.state, out = this.quests.targets().map((t, i, l) => ({ key: `q:${t.id}${t.spot !== undefined && l[i - 1]?.id === t.id ? `:${t.spot}` : ''}`, x: t.x, z: t.z, label: t.label, story: t.story }));
+  errands(): { key: string; x: number; z: number; label: string; story: boolean; /** Потерянный груз: на карте это черепок. */ lost?: boolean }[] {
+    const s = this.state, out: ReturnType<Game['errands']> = this.quests.targets().map((t, i, l) => ({ key: `q:${t.id}${t.spot !== undefined && l[i - 1]?.id === t.id ? `:${t.spot}` : ''}`, x: t.x, z: t.z, label: t.label, story: t.story }));
     for (const c of s.contracts) {
-      if (c.lost) { if (s.pile) out.push({ key: `c:${c.id}`, x: s.pile.x, z: s.pile.z, label: `${c.title}: потерянный груз`, story: false }); continue; } const home = c.giver ? CHARS[c.giver].town : c.from, p = c.item ? (c.via && !c.seen ? POIS[c.via] : TOWNS[c.to]) : ready(s, home, c) ? TOWNS[home] : null;
+      if (c.lost) { if (s.pile) out.push({ key: `c:${c.id}`, x: s.pile.x, z: s.pile.z, label: `${c.title}: потерянный груз`, story: false, lost: true }); continue; } const home = c.giver ? CHARS[c.giver].town : c.from, p = c.item ? (c.via && !c.seen ? POIS[c.via] : TOWNS[c.to]) : ready(s, home, c) ? TOWNS[home] : null;
       if (p) out.push({ key: `c:${c.id}`, x: p.x, z: p.z, label: `${c.title}: ${p.name}`, story: false });
     }
+    if (s.pile && !out.some((e) => e.lost)) out.push({ key: 'pile', x: s.pile.x, z: s.pile.z, label: 'Потерянный груз', story: false, lost: true });
     return out;
   }
   /** Куда ехать: цель активного контракта или потерянный груз. */

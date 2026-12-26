@@ -118,6 +118,14 @@ export class Hud {
     const dot = (a: { x: number; z: number }, c: string, r: number) => { const [u, v] = edge(a); x.beginPath(); x.arc(u, v, r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
     const mark = (u: number, v: number, r: number, c: string) => { x.save(); x.translate(u, v); x.rotate(Math.PI / 4); x.fillStyle = c; x.strokeStyle = '#1c2422'; x.lineWidth = 2.5; x.fillRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.strokeRect(-r / 1.4, -r / 1.4, r * 1.43, r * 1.43); x.restore(); };
     const tri = (u: number, v: number, r: number, c: string) => { x.beginPath(); x.moveTo(u, v - r); x.lineTo(u + r, v + r * 0.8); x.lineTo(u - r, v + r * 0.8); x.closePath(); x.fillStyle = c; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); };
+    // Черепок: здесь лежит груз, потерянный при поражении.
+    const skull = (u: number, v: number, r: number, c: string) => {
+      x.save(); x.translate(u, v); x.scale(r / 10, r / 10); x.lineWidth = 2.4; x.lineJoin = 'round'; x.strokeStyle = '#1c2422'; x.fillStyle = '#f4ecd8';
+      x.beginPath(); x.arc(0, -2, 9, Math.PI * 0.8, Math.PI * 0.2); x.lineTo(5, 5); x.lineTo(5, 10); x.lineTo(-5, 10); x.lineTo(-5, 5); x.closePath(); x.fill(); x.stroke();
+      x.fillStyle = c; for (const s of [-1, 1]) { x.beginPath(); x.arc(s * 3.8, -1.5, 2.7, 0, 7); x.fill(); x.lineWidth = 1; x.stroke(); }
+      x.fillStyle = '#1c2422'; x.beginPath(); x.moveTo(0, 1.6); x.lineTo(1.6, 4.4); x.lineTo(-1.6, 4.4); x.closePath(); x.fill(); x.lineWidth = 1.3; for (const d of [-2, 0.7]) { x.beginPath(); x.moveTo(d + 0.6, 6.4); x.lineTo(d + 0.6, 10); x.stroke(); } x.restore();
+    };
+    const badge = (u: number, v: number, r: number, t: { story: boolean; lost?: boolean }) => (t.lost ? skull(u, v, r * 1.25, SIDE) : mark(u, v, r, t.story ? STORY : SIDE));
     const lord = (id: TownId) => FACTIONS[owner(g.state, id)].color;
     // Домики вместо значка: город узнаётся сразу, а цвет у него один, цвет хозяина.
     const town = (u: number, v: number, k: number, c: string) => {
@@ -129,7 +137,7 @@ export class Hud {
     const lookout = (u: number, v: number, r: number, done: boolean) => { x.beginPath(); x.moveTo(u - r, v); x.quadraticCurveTo(u, v - r * 1.1, u + r, v); x.quadraticCurveTo(u, v + r * 1.1, u - r, v); x.closePath(); x.fillStyle = done ? '#b9b09a' : '#f4ecd8'; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); x.beginPath(); x.arc(u, v, r * 0.34, 0, 7); x.fillStyle = '#1c2422'; x.fill(); };
     const trail = (w: number) => { if (this.way.length < 2) return; x.lineCap = x.lineJoin = 'round'; for (const [c, k] of [['#f4ecd8', w + 4], [WAY, w]] as const) { x.strokeStyle = c; x.lineWidth = k; x.beginPath(); this.way.forEach((q, i) => (i ? x.lineTo(X(q.x), Z(q.z)) : x.moveTo(X(q.x), Z(q.z)))); x.stroke(); } };
     // Несколько меток в одном месте встают рядом.
-    const flags = () => { const rows = new Map<string, { x: number; z: number; story: boolean }[]>(); for (const e of g.errands()) { const q = full ? e : g.here(e); if (full && g.away(e)) continue; const k = `${Math.round(q.x / 30)}:${Math.round(q.z / 30)}`, l = rows.get(k) ?? []; if (!l.some((o) => o.story === e.story)) l.push({ x: q.x, z: q.z, story: e.story }); rows.set(k, l); } return [...rows.values()].map((l) => l.sort((a, b) => +a.story - +b.story)); };
+    const flags = () => { const rows = new Map<string, { x: number; z: number; story: boolean; lost?: boolean }[]>(); for (const e of g.errands()) { const q = full ? e : g.here(e); if (full && g.away(e)) continue; const k = `${Math.round(q.x / 30)}:${Math.round(q.z / 30)}`, l = rows.get(k) ?? []; if (!l.some((o) => o.story === e.story && o.lost === e.lost)) l.push({ x: q.x, z: q.z, story: e.story, lost: e.lost }); rows.set(k, l); } return [...rows.values()].map((l) => l.sort((a, b) => +a.story - +b.story)); };
     const goal = g.goal(), veins = g.things.filter((t) => t.kind === 'vein' && (g.state.dug[WILDS.digs.findIndex((d) => dist2(d, t) < 140)] !== undefined || dist2(t, p) < 260));
     if (full) {
       // Подписаны города, цель и места, где вы уже были. Остальное пустые кружки. Встречных машин здесь нет.
@@ -151,7 +159,7 @@ export class Hud {
       for (const id of T.places) { if (!g.fog.charted(id)) continue; const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
       for (const t of veins) { if (!g.fog.open(t)) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#2b2318'; x.lineWidth = 2; x.beginPath(); x.rect(X(t.x) - 6, Z(t.z) - 6, 12, 12); x.fill(); x.stroke(); }
       for (const id of keys(BOSSES)) if (g.giants.known(id) && !g.giants.done(id)) { const w = g.giants.where(id); if (!g.fog.open(w)) continue; tri(X(w.x), Z(w.z), 14, '#4a4038'); text(w, BOSSES[id].name, 23, '#2b2318'); }
-      for (const l of flags()) l.forEach((t, i) => late.push(() => mark(X(t.x) + (i - (l.length - 1) / 2) * 30, Z(t.z) - (T.towns.some((k) => dist2(TOWNS[k], t) < 40) ? 42 : 0), 13, t.story ? STORY : SIDE)));
+      for (const l of flags()) l.forEach((t, i) => late.push(() => badge(X(t.x) + (i - (l.length - 1) / 2) * 30, Z(t.z) - (T.towns.some((k) => dist2(TOWNS[k], t) < 40) ? 42 : 0), 13, t)));
       if (goal) { x.strokeStyle = WAY; x.lineWidth = 5; x.beginPath(); x.arc(X(goal.x), Z(goal.z), T.towns.some((k) => dist2(TOWNS[k], goal) < 40) ? 38 : 21, 0, 7); x.stroke(); if (!keys(TOWNS).some((t) => dist2(TOWNS[t], goal) < 40) && !keys(POIS).some((k) => g.state.pois.includes(k) && dist2(POIS[k], goal) < 40)) text(goal, goal.name, 25, '#17507f'); }
       for (const f of late) f(); for (const b of g.forts.list()) if (planOf(b) && g.forts.spied(b.fort!) && !g.forts.taken(b.fort!) && (dist2(b, g.player.pos) < 700 || g.state.track === `w:fort:${b.fort}`)) this.plan(x, W, b, X(b.x) < W / 2);
     } else {
@@ -172,8 +180,8 @@ export class Hud {
         if (g.forts.taken(n)) continue; if (b.watch && !g.forts.spied(n)) { const w = near(b.watch); if (w && dist2(b.watch, p) < 260) lookout(...w, 9, false); }
         if (plan && g.forts.spied(n)) for (const s of spots(b, plan)) { const w = near(g.forts.at(b, s.a, s.f)); if (w && !g.forts.broken(n, s.id)) sign(x, w[0], w[1], 8, s); }
       }
-      for (const l of flags()) l.forEach((t, i) => { const [u, v] = edge(t); mark(u + (i - (l.length - 1) / 2) * 15, v, 8, t.story ? STORY : SIDE); });
-      for (const t of g.things) if ((t.event || t.kind === 'pile') && near(t)) dot(t, t.event ? '#ffffff' : '#c9a15c', 6);
+      for (const l of flags()) l.forEach((t, i) => { const [u, v] = edge(t); badge(u + (i - (l.length - 1) / 2) * 15, v, 8, t); });
+      for (const t of g.things) if ((t.event || (t.kind === 'pile' && dist2(t, g.state.pile ?? { x: 1e9, z: 0 }) > 3)) && near(t)) dot(t, t.event ? '#ffffff' : '#c9a15c', 6);
       for (const n of g.npcs) { if (!near(n.v.pos)) continue; const bad = n.v.faction === 'bandits' || n.brain.provoked; if (n.v.rail && !n.v.state.guns[0]) continue; if (bad && n.brain.mood !== 'fight' && !this.clear.get(n.v.id)) continue; dot(n.v.pos, bad ? '#e5533a' : n.v.faction === 'civil' ? '#d8d2c0' : FACTIONS[n.v.faction as FactionId].color, bad ? 6 : 5); }
       if (goal) { const [u, v] = edge(goal); x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(u, v, 13, 0, 7); x.stroke(); }
     }
@@ -276,7 +284,7 @@ export class Hud {
     const q = g.quests.active().filter(([id]) => s.track?.split(':').slice(0, 2).join(':') !== `q:${id}`).slice(0, 2); const html = jobs + q.map(([id]) => `<div class="quest${QUESTS[id].kind === 'story' ? ' main' : ''}">${esc(g.quests.goalText(id))}</div>`).join(''); this.set('jobs', html);
     // Срочная доставка держит табличку на виду: там идёт время.
     const rush = s.contracts.some((c) => c.type === 'express' && !c.lost); this.tag('tJobs', rush ? 'rush' : html, rush); if (!html) $('tJobs').classList.remove('on');
-    const t = g.near; this.set('prompt', g.fixing !== null ? `<i class="fix" style="--k:${(1 - g.fixing / CFG.fix.sec).toFixed(2)}"></i>Чиним машину, не двигайтесь: ${Math.ceil(g.fixing)} с` : g.stuck > 3 ? '<kbd>E</kbd> Застряли: вытащить машину лебёдкой' : g.captive ? `<kbd>E</kbd> ${esc(g.captive.v.spec.name)} сдаётся: поговорить` : t && t.use ? `<kbd>E</kbd> ${esc(t.label)}` : g.atTown ? `<kbd>E</kbd> Въехать в ${esc(TOWNS[g.atTown].name)}` : v.fuel <= 0 ? 'Топливо кончилось' : v.hp < sp.hp * 0.35 && g.mender ? `<kbd>R</kbd> Остановитесь и почините машину: ${g.mender === 'part' ? 'одна запчасть' : 'одни инструменты'}, ${CFG.fix.sec} секунды` : '');
+    const t = g.near; this.set('prompt', g.fixing !== null ? `<i class="fix" style="--k:${(1 - g.fixing / CFG.fix.sec).toFixed(2)}"></i>Чиним машину, не двигайтесь: ${Math.ceil(g.fixing)} с` : g.stuck > 3 ? '<kbd>E</kbd> Застряли: вытащить машину лебёдкой' : g.captive ? `<kbd>E</kbd> ${esc(g.captive.v.spec.name)} сдаётся: поговорить` : t && t.use ? `<kbd>E</kbd> ${esc(t.label)}` : g.atTown ? `<kbd>E</kbd> Въехать в ${esc(TOWNS[g.atTown].name)}` : v.fuel <= 0 ? 'Топливо кончилось' : v.hp < sp.hp * 0.35 && g.mender ? `<kbd>Q</kbd> Остановитесь и почините машину: ${g.mender === 'part' ? 'одна запчасть' : 'одни инструменты'}, ${CFG.fix.sec} секунды` : '');
     this.hints();
   }
   /** Подсказки появляются по одному разу и только к месту. */

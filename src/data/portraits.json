@@ -76,5 +76,6 @@
   "accountant": ["normal"],
   "stranded": ["normal"],
   "captive": ["normal"],
-  "tow": ["normal"]
+  "tow": ["normal"],
+  "nan": ["normal"]
 }

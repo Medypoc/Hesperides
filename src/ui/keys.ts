@@ -2,7 +2,7 @@
 export const device = { /** Игрок держит геймпад. */ pad: false };
 export type PadKey = 'A' | 'B' | 'X' | 'Y' | 'LB' | 'RB' | 'LT' | 'RT' | 'LS' | 'RS' | 'L3' | 'R3' | 'View' | 'Menu' | 'Up' | 'Down' | 'Left' | 'Right' | 'Dpad';
 /** Какая кнопка геймпада делает то же, что клавиша. */
-const SAME: Record<string, PadKey> = { E: 'X', R: 'Y', Shift: 'B', Пробел: 'A', ЛКМ: 'RB', ПКМ: 'LB', W: 'RT', S: 'LT', M: 'View', Esc: 'Menu', V: 'R3', L: 'Up', I: 'Right', K: 'Down', J: 'Left', Tab: 'L3' };
+const SAME: Record<string, PadKey> = { E: 'X', Q: 'Y', R: 'X', Shift: 'B', Пробел: 'A', ЛКМ: 'RB', ПКМ: 'LB', W: 'RT', S: 'LT', M: 'View', Esc: 'Menu', V: 'R3', L: 'Up', I: 'Right', K: 'Down', J: 'Left', Tab: 'L3' };
 const NAMES: Partial<Record<PadKey, string>> = { LS: 'левый стик', RS: 'правый стик', L3: 'нажать левый стик', R3: 'нажать правый стик', View: 'кнопка View', Menu: 'кнопка Menu', Up: 'крестовина вверх', Down: 'крестовина вниз', Left: 'крестовина влево', Right: 'крестовина вправо', Dpad: 'крестовина' };
 const svg = (x: string) => `<svg viewBox="0 0 20 20" aria-hidden="true">${x}</svg>`;
 const ARM: Partial<Record<PadKey, string>> = { Up: 'M7 1h6v6H7z', Down: 'M7 13h6v6H7z', Left: 'M1 7h6v6H1z', Right: 'M13 7h6v6h-6z', Dpad: '' };
@@ -15,7 +15,7 @@ function face(k: PadKey): string {
 export const pad = (k: PadKey) => `<kbd class="pb p${k}" role="img" aria-label="${NAMES[k] ?? k}">${face(k)}</kbd>`;
 /** Подставляет в готовую разметку значки нужного устройства. */
 export function caps(html: string): string {
-  if (html.includes('[')) html = html.replace(/\[(E|R|B|K|Shift)\]/g, '<kbd>$1</kbd>');
+  if (html.includes('[')) html = html.replace(/\[(E|Q|R|B|K|Shift)\]/g, '<kbd>$1</kbd>');
   if (!device.pad || !html.includes('<kbd>')) return html;
   // Подкуп на геймпаде требует удержания, а номера ответов не нужны: ответ выбирают стиком.
   return html.replace(/<kbd>([^<]*)<\/kbd>/g, (m, k: string) => (k === 'B' ? `${pad('X')} (удерживать)` : /^\d$/.test(k) ? '' : SAME[k] ? pad(SAME[k]!) : m));

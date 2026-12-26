@@ -57,7 +57,7 @@ async function boot() {
     if (a === 'journal') { if (screens.open === 'journal') screens.escape(); else if (!screens.open || screens.open === 'town') screens.show('journal'); return; }
     if (a === 'trunk') { if (screens.open === 'trunk') screens.escape(); else if (!screens.open) { g.prologue.seen('trunk'); screens.show('trunk'); } return; }
     if (screens.open) return;
-    if (a === 'lights') g.weather.toggle(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
+    if (a === 'lights') g.weather.toggle(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'reload') g.swapNow(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
   };
   const input = new Input(canvas, act, () => { if (screens.open || g.mode !== 'drive' || performance.now() - shut < 1500) return; paused = performance.now(); screens.show('menu'); }, () => grab());
   const pad = input.gp, nav = new PadNav(pad, screens, g, (a) => podium.spin(a)); let hold = 0, face: string | null = 'title';
@@ -77,7 +77,7 @@ async function boot() {
   };
   /** Кнопки геймпада в дороге. Газ, руль и огонь читает Input. */
   const padDrive = (dt: number) => {
-    if (pad.hit('X')) act('interact'); else if (pad.hit('Y')) act('repair'); else if (pad.hit('View')) act('map'); else if (pad.hit('Menu')) act('menu'); else if (pad.hit('Up')) act('lights'); else if (pad.hit('Right')) act('trunk'); else if (pad.hit('Left')) act('journal'); else if (pad.hit('Down')) act('skills');
+    if (pad.hit('X')) act(g.busy ? 'interact' : 'reload'); else if (pad.hit('Y')) act('repair'); else if (pad.hit('View')) act('map'); else if (pad.hit('Menu')) act('menu'); else if (pad.hit('Up')) act('lights'); else if (pad.hit('Right')) act('trunk'); else if (pad.hit('Left')) act('journal'); else if (pad.hit('Down')) act('skills');
     // Правый стик: нажал и отпустил, враг в захвате. Держишь, камера ходит по кругу.
     if (pad.held('R3')) { const was = press; press += dt; if (was < 0.5 && press >= 0.5) orbit(); } else { if (press > 0 && press < 0.5) grip(); press = 0; }
     if (g.sight.lock) { const x = pad.right.x; if (Math.abs(x) > 0.7 && !flick) { flick = true; g.sight.next(-Math.sign(x)); } else if (Math.abs(x) < 0.3) flick = false; }
@@ -126,7 +126,7 @@ async function boot() {
     const fresh = input.poll(); if (g.leaving || veil) { pad.swallow(); return; }
     turnover(); if (input.pad) { if (pad.any) sound.wake(); if (fresh && screens.open) pad.swallow(); if (screens.open) nav.step(dt); else if (g.mode === 'drive') padDrive(dt); if (!screens.open) nav.rest(); turnover(); }
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
-    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') left = true; was = running; if (!input.pad) g.sight.lock = null; if (running && view.chase) { const k = input.pad && (look.yaw || look.pitch) ? sticky() : 1; if (!(input.pad && guide(dt, look))) view.turn(look.yaw * k, look.pitch * k); }
+    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') { left = true; view.shake = 0; } was = running; if (!input.pad) g.sight.lock = null; if (running && view.chase) { const k = input.pad && (look.yaw || look.pitch) ? sticky() : 1; if (!(input.pad && guide(dt, look))) view.turn(look.yaw * k, look.pitch * k); }
     controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };
     if (running) { controls.eye = view.eye(); quality.frame(dt); acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
     for (const e of g.drain()) {
@@ -148,7 +148,7 @@ async function boot() {
         case 'break': view.smash(e.i); view.fx.chips(e.pos, e.vel, e.kind); break;
         case 'model': view.dirty = true; break;
         case 'save': save(); break;
-        case 'defeat': screens.lose(e.text); break;
+        case 'defeat': view.shake = 0; screens.lose(e.text); break;
         case 'ending': input.clear(); screens.show('ending'); break;
         case 'gate': tunnel(); break;
         case 'clear': view.smash(e.i); break;

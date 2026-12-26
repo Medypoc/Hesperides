@@ -4,8 +4,8 @@ import type { V3 } from '../sim/math';
 import type { Controls } from '../sim/vehicle';
 import { device } from '../ui/keys';
 import { Pad } from './pad';
-export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk' | 'lights' | 'bribe';
-const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyR: 'repair', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk', KeyL: 'lights', KeyB: 'bribe' };
+export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'reload' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk' | 'lights' | 'bribe';
+const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyQ: 'repair', KeyR: 'reload', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk', KeyL: 'lights', KeyB: 'bribe' };
 export class Input {
   nx = 0; ny = 0; /** Где курсор был при прошлом повороте взгляда. */ private old: number | null = null; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; /** Захвата ждём: его снял браузер или ещё нажат Esc. Вернём чуть позже или со следующей клавишей. */ private later = false; private hush = 0; /** Состояние геймпада. */ readonly gp = new Pad(); /** Игрок сменил клавиатуру на геймпад или обратно. */ flip = () => {}; private nudge = 0; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private stick = { x: 0, y: -0.4 };
   constructor(private canvas: HTMLElement, act: (a: Action) => void, private lost: () => void, /** Захватить курсор снова, если игра идёт. */ private back: () => void) {
