@@ -1,7 +1,7 @@
 /** Чистые правила торговли, ремонта и контрактов. Проверяются тестами без графики. */
 import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, FIRST, MAKES, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
 import { landAt, span, stepAt } from './lands';
-import { STASH, active, addXp, ammoMax, buildSpec, deed, give, has, holds, keep, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
+import { STASH, active, addXp, ammoMax, buildSpec, deed, give, has, holds, keep, mark, OTHER, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
 import { quality, rollArm, trimWorth, type Trim } from './gear';
 import { clamp } from './math';
@@ -26,12 +26,14 @@ export function midPrice(s: GameState, t: TownId, g: GoodId): number {
   return good.base * good[t] * (1 + (s.market[t][g] ?? 0)) * (1 + goodShift(s, t, g)) * running(s).reduce((n, k) => n * (NEWS[k.id]!.town === t ? 1 + (NEWS[k.id]!.shift[g] ?? 0) : 1), 1);
 }
 /** На посту фракции товар дешевле, и берут его там тоже дешевле: заработать на перепродаже на месте нельзя. */
-const cheap = (s: GameState, g: GoodId) => bonus(s, 'goods') * (g === 'tools' ? bonus(s, 'part') : 1);
+const cheap = (s: GameState) => bonus(s, 'goods');
+/** Инструменты всюду стоят одинаково (`shelf`): ни город, ни скидки, ни события цену покупки не меняют. */
 export function buyPrice(s: GameState, t: TownId, g: GoodId): number {
-  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s, g) * (1 + CFG.spread) * (has(s, 'haggle') ? 0.96 : 1) * Math.max(1, discount(s))));
+  const flat = GOODS[g].shelf; if (flat) return flat;
+  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s) * (1 + CFG.spread) * (has(s, 'haggle') ? 0.96 : 1) * Math.max(1, discount(s))));
 }
 export function sellPrice(s: GameState, t: TownId, g: GoodId): number {
-  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s, g) * (1 - CFG.spread) * (has(s, 'haggle') ? 1.04 : 1)));
+  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s) * (1 - CFG.spread) * (has(s, 'haggle') ? 1.04 : 1)));
 }
 /** Цена любого предмета в магазине: товары зависят от города, детали и орудия нет. */
 export function askPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
@@ -290,7 +292,7 @@ export function addVehicle(s: GameState, k: VehicleKind) {
   const v = newVehicle(k, []);
   v.fuel = Math.min(v.fuel, 30); while (v.guns.length < buildSpec(v).guns) v.guns.push(null);
   if (v.paint && !s.paints.includes(v.paint)) s.paints.push(v.paint);
-  s.garage.push(v);
+  s.garage.push(v); mark(s, OTHER);
   switchVehicle(s, s.garage.length - 1);
   if (k === 'medium' && !s.stats.secondsToMule) s.stats.secondsToMule = s.stats.seconds;
 }
@@ -321,8 +323,8 @@ export function carWorth(s: GameState, i: number): number {
   return Math.max(10, Math.round((VEHICLES[k].price + own + ups) * CFG.carResale - hurt));
 }
 /** Почему машину не продать: за рулём, нужна по заданию или снятое некуда положить. null, если можно. */
-export function carStuck(s: GameState, i: number): 'wheel' | 'floor' | 'room' | null {
-  const v = s.garage[i]; if (!v || i === s.active) return 'wheel'; if (VEHICLES[v.kind].flaw && !holds(s, 'q:floor|amos:dead')) return 'floor';
+export function carStuck(s: GameState, i: number): 'wheel' | 'room' | null {
+  const v = s.garage[i]; if (!v || i === s.active) return 'wheel';
   return unload({ ...s, trunk: [...s.trunk], stash: [...s.stash] }, v) ? null : 'room';
 }
 /** Снимает с машины орудия и приборы: на склад, а если там тесно, в багажник. */

@@ -102,6 +102,7 @@ export function loadGame(raw: unknown): GameState | null {
   if (!s.quests.grave) { const old = new Set(['doe:gone', 'grist:shut', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).flatMap((c) => [c.mark, c.also])]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
   // До 0.20.2 снимки для журнала делали по порядку, каждый своим этапом.
   const P = s.quests.photos; if (P && !P.done && !P.shot) { P.shot = [0, 1, 2].slice(0, P.stage); P.stage = P.stage > 2 ? 1 : 0; }
+  if (s.garage.length > 1) { s.marks ??= []; mark(s, OTHER); }
   if (!s.seen) { s.seen = {}; s.drove = visited({ ...base, ...s }) ? ['home', 'high'] : ['home']; }
   return { ...base, ...s, skills: { ...base.skills, ...s.skills }, rep: { ...base.rep, ...s.rep }, stats: { ...base.stats, ...s.stats }, offers: { ...base.offers, ...s.offers }, market: { ...base.market, ...s.market } };
 }
@@ -202,6 +203,8 @@ export const stock = (s: GameState, id: ItemId) => count(s, id) + [...s.stash, .
 export function holds(s: GameState, rule?: string): boolean {
   return !rule || rule.split('|').some((alt) => alt.split('&').every((r) => { const no = r[0] === '!', k = no ? r.slice(1) : r; return (k.startsWith('q:') ? !!s.quests[k.slice(2) as QuestId]?.done : k.startsWith('a:') ? !!s.quests[k.slice(2) as QuestId] : s.marks.includes(k)) !== no; }));
 }
+/** Отметка: игрок купил вторую машину. Задание про ремонт первой ему больше не дают. */
+export const OTHER = 'car:other';
 export const mark = (s: GameState, m?: string) => { if (m && !s.marks.includes(m)) s.marks.push(m); };
 
 /** Первые пять уровней быстрые, дальше каждый следующий заметно длиннее. */

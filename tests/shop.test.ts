@@ -53,7 +53,10 @@ describe('машины', () => {
   it('если снятое некуда положить, машину не продать и ничего не теряется', () => {
     const s = two(); while (keep(s, 'part')); const n = s.stash.length + s.trunk.length; expect(E.carStuck(s, 0)).toBe('room'); expect(E.sellVehicle(s, 0)).toBe(false); expect(s.garage).toHaveLength(2); expect(s.garage[0]!.guns).toEqual(['lewis']); expect(s.stash.length + s.trunk.length).toBe(n);
   });
-  it('машину отца не продать, пока в ней дыра', () => { const s = two(); delete s.quests.floor; expect(E.carStuck(s, 0)).toBe('floor'); s.marks.push('amos:dead'); expect(E.carStuck(s, 0)).toBeNull(); });
+  it('машину отца можно продать и с дырой: чинить её после покупки другой машины не просят', () => { const s = two(); expect(s.marks).toContain('car:other'); expect(E.carStuck(s, 0)).toBeNull(); });
+  it('инструменты стоят 100 $ в любом городе, скупают их дешевле, а особых заказов на них нет', () => {
+    const s = start(); s.rep.company = 60; for (const t of ['port', 'wells', 'crown', 'copper', 'evergreen'] as const) { expect(E.buyPrice(s, t, 'tools'), t).toBe(100); expect(E.sellPrice(s, t, 'tools'), t).toBeLessThan(50); }
+  });
 });
 describe('обломки', () => {
   it('добыча и деньги лежат на месте и после загрузки', () => {

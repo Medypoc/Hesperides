@@ -1080,7 +1080,7 @@
     "mood": "scared"
    },
    {
-    "if": "q:grave&!a:floor",
+    "if": "q:grave&!a:floor&!car:other",
     "text": "«Садись. Я тебе кое-что должен, хочу расплатиться».",
     "mood": "sad"
    }

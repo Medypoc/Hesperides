@@ -214,7 +214,7 @@ export class Bay {
     const s = this.h.g.state; return `<div class="deals">${s.sold.map(({ item: i, price }) => `<div class="card"><div class="pic">${art(i.id)}</div><div><b class="${tint(i)}">${itemName(i)}${qty(i) > 1 ? `, ${qty(i)} шт.` : ''}</b>${ITEMS[i.id].kind === 'gun' ? `<p class="facts">${this.gunFacts(i.id as GunId, i.trim)}</p>` : i.trim ? `<p class="facts">${this.trims(i.trim)}</p>` : ''}</div>${btn(`back:${i.uid}`, `Вернуть за ${price} $`, s.money < price, 'main')}</div>`).join('')}</div><p class="note">Вернуть вещь можно, пока вы не уехали. Если купить здесь такой же товар, проданный уже не вернут.</p>`;
   }
   /** Почему машину из гаража не продать. */
-  private stuck(i: number): string | null { const no = E.carStuck(this.h.g.state, i); return no && { wheel: 'Сначала пересядьте в другую машину', floor: 'Это машина мистера Хейла. Сначала отремонтируйте в ней пол', room: 'Орудия и приборы с этой машины некуда положить: на складе и в багажнике нет места' }[no]; }
+  private stuck(i: number): string | null { const no = E.carStuck(this.h.g.state, i); return no && { wheel: 'Сначала пересядьте в другую машину', room: 'Орудия и приборы с этой машины некуда положить: на складе и в багажнике нет места' }[no]; }
   private fit([w, h]: Size, html: string) { return `<div class="fit" data-w="${w}" data-h="${h}">${html}</div>`; }
   private ask(t: TownId) { const s = this.h.g.state; return (i: Item): Mark => { const p = E.askPrice(s, t, i.id, i.trim), L = E.lock(s, t, i); return { price: `${p} $`, off: s.money < p, lock: L?.left }; }; }
   /** Почему орудие не продадут: не хватает репутации у хозяина города. */
@@ -311,7 +311,7 @@ export class Bay {
   private itemText(i: Item): string {
     const s = this.h.g.state, d = ITEMS[i.id], c = s.contracts.find((k) => k.id === i.contract); if (tied(i)) return c ? `По контракту «${c.title}». Везём в ${TOWNS[c.to].name}.` : `По заданию «${QUESTS[i.quest as QuestId].title}».`;
     if (i.trim?.named) return NAMED[i.trim.named].story; if (d.kind === 'gun') return WEAPONS[i.id as GunId].about; if (d.kind === 'gear') return 'Ставится в розетку «Прибор» на машине.'; if (d.kind === 'part') return 'Нужна для улучшений, доработок и заданий. С ремкомплектом ею можно чинить машину в дороге.';
-    const G = GOODS[i.id as GoodId]; return `${i.id === 'tools' ? 'Ими чинят машину в дороге. ' : ''}Обычно около ${G.base} $.${(G as { illegal?: boolean }).illegal ? ' Контрабанда: пост Компании может изъять.' : ''}`;
+    const G = GOODS[i.id as GoodId]; return `${i.id === 'tools' ? 'Ими чинят машину в дороге. ' : ''}${G.shelf ? `Новые стоят ${G.shelf} $ в любом городе, скупают их примерно за ${G.base} $.` : `Обычно около ${G.base} $.`}${(G as { illegal?: boolean }).illegal ? ' Контрабанда: пост Компании может изъять.' : ''}`;
   }
   private prices(i: Item): string {
     const s = this.h.g.state, t = this.h.g.town; if (!this.h.town || tied(i)) return ''; const ask = E.askPrice(s, t, i.id, i.trim), far = ITEMS[i.id].kind === 'good' ? keys(TOWNS).filter((o) => o !== t && within(s, TOWNS[o])).map((o) => { const p = E.sellPrice(s, o, i.id as GoodId); return `, ${TOWNS[o].name} даст <b class="${p > ask ? 'good' : ''}">${p} $</b>`; }).join('') : '';

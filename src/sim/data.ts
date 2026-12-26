@@ -87,7 +87,7 @@ export interface Weapon { /** В какой по счёту локации ор�
 }
 export interface Cab { name: string; about: string; price: number; hp: number; armor: number; vmax: number; accel: number; mass: number }
 export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number }
-export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; color: string; illegal?: boolean }
+export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; /** Цена покупки, одна на все города и дни. */ shelf?: number; color: string; illegal?: boolean }
 /** Место с собственной историей: хозяин, его слова и дело. */
 export interface Poi { name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Картограф: сколько стоит его карта этой локации. Место спрятано, на карте его нет, пока вы его не нашли. */ map?: number; hid?: boolean; /** Вопросы хозяину и его ответы. */ asks?: [string, string, string?][]; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string; /** Хозяев здесь несколько, и пока условие верно, слова без имени говорит один из них. Потом говорят все вместе, а подпись под именем меняется на `then`. */ solo?: { if: string; who: string; then: string }; /** После этой отметки люди отсюда уходят. Место без людей с самого начала: условие с «!». */ empty?: string }
 export interface Line { if?: string; text: string; /** Лицо говорящего на портрете. */ mood?: Feel }
@@ -194,8 +194,8 @@ export interface Stage {
 }
 export type QuestKind = 'lesson' | 'story' | 'branch' | 'place' | 'side';
 export interface Quest {
-  title: string; kind: QuestKind; giver: Who; after: QuestId | null; /** Сколько дел нужно закончить, чтобы это появилось. */ need?: number; /** Сколько глав в ветвях героев. */ branches?: number;
-  if?: string; /** С этой отметкой взятое задание закрывается: возможность упущена. */ until?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; /** Сколько обычных доставок стоит задание. Без поля действует общее правило из `pay.quest`, 0 значит без платы сверх `reward`. */ fee?: number; xp: number; ending?: boolean; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
+  title: string; kind: QuestKind; giver: Who; /** Кто даёт задание, если `giver` ушёл насовсем. */ heir?: Who; after: QuestId | null; /** Сколько дел нужно закончить, чтобы это появилось. */ need?: number; /** Сколько глав в ветвях героев. */ branches?: number;
+  if?: string; /** С этой отметкой взятое задание закрывается: возможность упущена. */ until?: string; /** Что сказать игроку, когда оно закрылось. */ over?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; /** Сколько обычных доставок стоит задание. Без поля действует общее правило из `pay.quest`, 0 значит без платы сверх `reward`. */ fee?: number; xp: number; ending?: boolean; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
 }
 export const FACTIONS = factions as unknown as Record<FactionId, { name: string; short: string; color: string; perk: string; aid: string; tech: string; shop: TownId; foes: FactionId[]; /** Сюжетная ссора: при этой отметке деньгами её не уладить. */ feud?: { if: string; why: string } }>;
 /** След поступка: что изменилось и почему. */

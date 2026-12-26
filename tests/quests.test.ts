@@ -4,7 +4,7 @@ import { DT, Game } from '../src/sim/game';
 import { depot, give, holds, keep, loadGame, newGame, specOf, trait, xpFor } from '../src/sim/state';
 import { CFG, CHARS, EPILOGUE, POIS, QUESTS, TOWNS, isPlace, keys, type QuestId, type Who } from '../src/sim/data';
 import { idle } from '../src/sim/vehicle';
-import { makeJob, openOffers, takeContract, takeJob, settle } from '../src/sim/economy';
+import { addVehicle, makeJob, openOffers, takeContract, takeJob, settle } from '../src/sim/economy';
 import { Rng } from '../src/sim/rng';
 import { Bot } from './bot';
 import { followRoad } from '../src/sim/ai';
@@ -41,7 +41,7 @@ function converse(g: Game, id: QuestId, what: string | number) {
 }
 /** Проходит задание целиком через те же разговоры, дороги и бои, что и человек. */
 function run(g: Game, id: QuestId, choice: string | number) {
-  const Q = QUESTS[id], s = g.state; s.trunk = s.trunk.filter((i) => i.quest || i.contract); if (Q.lvl) { s.level = Math.max(s.level, Q.lvl); g.quests.chain(); } else { if (id === 'lesson') s.quests.lesson = { stage: 0, n: 0 }; else { approach(g, Q.giver); press(g, id, Q.title); if (g.dialog?.log && s.quests[id]) { converse(g, id, choice); leave(g); } else press(g, id, 'Взяться'); } } expect(g.quests.status(id), id).toBe('active');
+  const Q = QUESTS[id], s = g.state; s.trunk = s.trunk.filter((i) => i.quest || i.contract); if (Q.lvl) { s.level = Math.max(s.level, Q.lvl); g.quests.chain(); } else { if (id === 'lesson') s.quests.lesson = { stage: 0, n: 0 }; else { approach(g, g.quests.giver(id)); press(g, id, Q.title); if (g.dialog?.log && s.quests[id]) { converse(g, id, choice); leave(g); } else press(g, id, 'Взяться'); } } expect(g.quests.status(id), id).toBe('active');
   for (let guard = 0; g.quests.status(id) === 'active' && guard < 14; guard++) {
     const at = s.quests[id]!.stage, st = Q.stages[at]!, last = at === Q.stages.length - 1, mine = () => g.npcs.filter((n) => n.brain.quest === id && !n.v.ally);
     if (st.people) { for (const p of [...st.people].reverse()) if (holds(s, p.if)) { approach(g, p.who); press(g, id, Q.title); converse(g, id, choice); leave(g); } expect(s.quests[id]!.done || s.quests[id]!.stage > at, `${id}: свидетели`).toBe(true); continue; }
@@ -168,9 +168,15 @@ describe('дыра в полу', () => {
     run(g, 'floor', 'Взять деньги'); expect(s.marks).toContain('floor:fixed'); const seen = (id: QuestId, word: RegExp) => QUESTS[id].stages.flatMap((k) => k.talk?.lines ?? []).filter((l) => word.test(l[1]) && holds(s, l[2])).map((l) => l[1]);
     expect(seen('deadwater', /дыр/)).toHaveLength(1); expect(seen('deadwater', /дыр/)[0]).toContain('новый лист'); expect(seen('passage', /[Дд]ыру в полу/)).toHaveLength(1); expect(seen('passage', /обещал рассказать/)).toHaveLength(1);
   });
-  it('если Амос уже погиб в старом сохранении, задания нет, а сюжет говорит о дыре по-прежнему', () => {
+  it('если Амос погиб раньше ремонта, задание даёт Осип, а сюжет до ремонта говорит о дыре по-прежнему', () => {
     const g = new Game(RAPIER, newGame(1921), 5), s = g.state; for (const k of ['grave', 'well', 'price', 'offer', 'shards', 'ledgerbook', 'passage'] as const) s.quests[k] = { stage: 0, n: 0, done: true }; s.marks.push('amos:dead');
-    expect(g.quests.present('port')).not.toContain('amos'); expect(g.quests.status('floor')).toBe('locked'); expect(QUESTS.deadwater.stages.flatMap((k) => k.talk?.lines ?? []).filter((l) => /дыру в полу/.test(l[1]) && holds(s, l[2]))).toHaveLength(1);
+    expect(g.quests.present('port')).not.toContain('amos'); expect(g.quests.status('floor')).toBe('available'); expect(g.quests.giver('floor')).toBe('osip'); expect(QUESTS.deadwater.stages.flatMap((k) => k.talk?.lines ?? []).filter((l) => /дыру в полу/.test(l[1]) && holds(s, l[2]))).toHaveLength(1);
+    run(g, 'floor', 'Взять деньги'); expect(s.marks).toContain('floor:fixed');
+  });
+  it('купил другую машину: задание пропадает, и взятое, и невзятое, и в старом сохранении', () => {
+    const s = newGame(1921), g = new Game(RAPIER, s, 5); s.quests.grave = { stage: 0, n: 0, done: true }; expect(g.quests.status('floor')).toBe('available'); expect(g.quests.accept('floor')).toBeNull();
+    addVehicle(s, 'medium'); g.quests.chain(); expect(s.quests.floor).toBeUndefined(); expect(g.quests.status('floor')).toBe('locked'); g.quests.sit('amos'); expect(g.bar!.line).not.toContain('должен');
+    const old = JSON.parse(JSON.stringify(s)); old.marks = []; old.quests.floor = { stage: 1, n: 0 }; const b = new Game(RAPIER, loadGame(old)!, 5); b.quests.chain(); expect(b.state.quests.floor).toBeUndefined();
   });
 });
 describe('«Три свидетеля»', () => {

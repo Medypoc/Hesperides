@@ -27,7 +27,7 @@ export function turnPage(s: GameState, rng: Rng) {
   }
   for (const t of keys(TOWNS)) {
     const o = s.orders[t]; if (o && o.until < s.day) delete s.orders[t];
-    if (!s.orders[t] && has(s, 'orders') && rng.chance(0.75)) { const good = rng.pick(keys(GOODS)), n = rng.int(3, 5); s.orders[t] = { good, n, pay: Math.round(midPrice(s, t, good) * n * CFG.order.pay), until: s.day + CFG.order.days }; }
+    if (!s.orders[t] && has(s, 'orders') && rng.chance(0.75)) { const good = rng.pick(keys(GOODS).filter((k) => !GOODS[k].shelf)), n = rng.int(3, 5); s.orders[t] = { good, n, pay: Math.round(midPrice(s, t, good) * n * CFG.order.pay), until: s.day + CFG.order.days }; }
     s.rare[t] = has(s, 'rare') ? oddity(s, t, rng) : undefined;
   }
   s.arms = {};

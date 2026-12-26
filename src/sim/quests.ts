@@ -31,12 +31,14 @@ export class Quests {
   doneCount(kind?: string) { return keys(this.s.quests).filter((k) => this.s.quests[k]!.done && k !== 'lesson' && (!kind || QUESTS[k].kind === kind)).length; }
 
   status(id: QuestId): 'locked' | 'available' | 'active' | 'done' {
-    const q = this.s.quests[id], Q = QUESTS[id];
+    const q = this.s.quests[id], Q = QUESTS[id], from = this.giver(id);
     if (q) return q.done ? 'done' : 'active';
-    if (Q.lvl ? this.s.level < Q.lvl : !within(this.s, this.home(Q.giver)) || this.absent(Q.giver) || (!isPlace(Q.giver) && !this.familiar(Q.giver))) return 'locked';
+    if (Q.lvl ? this.s.level < Q.lvl : !within(this.s, this.home(from)) || this.absent(from) || (!isPlace(from) && !this.familiar(from))) return 'locked';
     if ((Q.after && !this.s.quests[Q.after]?.done) || (Q.need && this.doneCount() < Q.need) || (Q.branches && this.doneCount('branch') < Q.branches) || !holds(this.s, Q.if)) return 'locked';
     return 'available';
   }
+  /** Кто сейчас даёт задание: если его хозяин ушёл насовсем, то наследник. */
+  giver(id: QuestId): Who { const Q = QUESTS[id]; return Q.heir && this.absent(Q.giver) ? Q.heir : Q.giver; }
   /** Ушёл ли человек из города насовсем. */
   private absent(w: Who) { return !isPlace(w) && !!CHARS[w].gone && holds(this.s, CHARS[w].gone); }
   /** Нужен ли человек прямо сейчас: ждёт разговора по начатому делу или должен заплатить. */
@@ -63,7 +65,7 @@ export class Quests {
     for (const [id, q, st] of this.active()) { if (!st.who || !this.absent(st.who)) continue; if (QUESTS[id].lvl) { q.stage--; this.next(id); } else { delete this.s.quests[id]; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); this.g.note(`${QUESTS[id].title}: ${this.name(st.who)} больше здесь не бывает`, 'bad'); } }
     // До 0.20.2 игра не пропускала последний этап, даже если он не для вас: тот же разговор ждал ещё и у второго человека.
     for (const [id, q, st] of this.active()) if (q.stage && st.if && !holds(this.s, st.if)) { if (this.ends(id)) { this.finish(id); return; } this.next(id); }
-    for (const [id, q, st] of this.active()) { if (st.people && !this.unmet(id).length) { this.advance(id); return; } if (QUESTS[id].until && !q.done && holds(this.s, QUESTS[id].until)) { delete this.s.quests[id]; if (this.s.track?.startsWith(`q:${id}`)) this.s.track = null; this.g.note(`${QUESTS[id].title}: уже не успеть`); } }
+    for (const [id, q, st] of this.active()) { if (st.people && !this.unmet(id).length) { this.advance(id); return; } if (QUESTS[id].until && !q.done && holds(this.s, QUESTS[id].until)) { delete this.s.quests[id]; if (this.s.track?.startsWith(`q:${id}`)) this.s.track = null; this.g.note(`${QUESTS[id].title}: ${QUESTS[id].over ?? 'уже не успеть'}`); } }
     const id = keys(QUESTS).find((k) => QUESTS[k].lvl && this.status(k) === 'available'); if (!id) return;
     const track = this.s.track; this.accept(id); if (track) this.s.track = track; this.g.reveal(); this.g.note(`Глава: «${QUESTS[id].title}». ${QUESTS[id].stages[0]!.goal}`, 'good'); this.g.emit({ type: 'sound', name: 'quest' }); this.g.emit({ type: 'save' });
   }
@@ -77,7 +79,7 @@ export class Quests {
     const q = this.s.quests[id]!, st = QUESTS[id].stages[q.stage]!;
     if (q.ask) return `Решить в разговоре: ${this.name(st.who!)}`;
     if (st.type === 'shots') return `${st.goal}: ${q.shot?.length ?? 0} из ${st.spots!.length}. Осталось: ${this.unshot(id).map((k) => st.spots![k]!.name).join(', ')}`;
-    if (st.people) { const l = this.unmet(id), n = q.met?.length ?? 0; return `${st.goal}: ${n} из ${n + l.length}. Осталось: ${l.map((p) => p.name).join('; ')}`; }
+    if (st.people) { const l = this.unmet(id), n = q.met?.length ?? 0; if (l.length === 1 && !n) return l[0]!.goal; return `${st.goal}: ${n} из ${n + l.length}. Осталось: ${l.map((p) => p.name).join('; ')}`; }
     return st.goal + (st.type === 'kill' && st.enemies!.length > 1 ? ` ${q.n}/${st.enemies!.length}` : st.type === 'bring' ? ` ${Math.min(this.have(), st.n!)}/${st.n}` : st.type === 'race' ? ` ${q.n}/${st.points!.length}${q.n ? `, ${Math.ceil(q.timer ?? 0)} с` : ''}` : '');
   }
   /** Какие точки ещё не сняты, ближайшая первая. */
@@ -313,7 +315,7 @@ export class Quests {
     this.s.quests[id]!.done = true; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); delete this.s.quests[id]!.ask; if (this.s.track?.startsWith(`q:${id}`)) this.s.track = null; if (id !== 'lesson') this.s.stats.trips++;
     this.g.gainXp(Q.xp); this.g.refit(); this.g.emit({ type: 'save' }); if (Q.ending) { this.s.ending = this.s.marks.filter((m) => m.startsWith('act2:')).at(-1) ?? null; }
     this.g.reveal(); this.chain();
-    for (const k of this.open()) if (!was.includes(k) && QUESTS[k].kind !== 'place') this.g.note(`Новое дело: ${this.name(QUESTS[k].giver)}${isPlace(QUESTS[k].giver) ? '' : `, бар в ${TOWNS[CHARS[QUESTS[k].giver as CharId].town].name}`}`, 'good');
+    for (const k of this.open()) if (!was.includes(k) && QUESTS[k].kind !== 'place') this.g.note(`Новое дело: ${this.name(this.giver(k))}${isPlace(this.giver(k)) ? '' : `, бар в ${TOWNS[CHARS[this.giver(k) as CharId].town].name}`}`, 'good');
   }
 
   // ---------- разговор ----------
@@ -323,7 +325,7 @@ export class Quests {
   mark(c: Who): '' | '!' | '?' {
     if (this.asks().some(([id, q, st]) => st.who === c && st.type !== 'goto' && (q.stage || !QUESTS[id].lvl))) return '?';
     if (this.asks().some(([, , st]) => st.who === c && st.type !== 'goto')) return '!';
-    return keys(QUESTS).some((id) => QUESTS[id].giver === c && !QUESTS[id].lvl && this.status(id) === 'available') ? '!' : '';
+    return keys(QUESTS).some((id) => this.giver(id) === c && !QUESTS[id].lvl && this.status(id) === 'available') ? '!' : '';
   }
   /** Чем вас встречают: самое свежее из того, что о вас помнят, иначе обычные слова. */
   greet(c: Who, first: boolean): string {
@@ -401,8 +403,8 @@ export class Quests {
         this.finish(id);
       } });
     }
-    for (const id of keys(QUESTS)) if (QUESTS[id].giver === c && !QUESTS[id].lvl && this.status(id) === 'available') { const Q = QUESTS[id];
-      out.push({ label: title(KIND[Q.kind], Q.title, 'взять'), hint: this.prize(id), run: () => { /* Длинный разговор сам и есть предложение. */ if (Q.stages[0]!.talk && Q.stages[0]!.who === c) { this.accept(id); this.converse(id); return; } bar.offer = id; say(this.told(Q.intro)); } }); }
+    for (const id of keys(QUESTS)) if (this.giver(id) === c && !QUESTS[id].lvl && this.status(id) === 'available') { const Q = QUESTS[id];
+      out.push({ label: title(KIND[Q.kind], Q.title, 'взять'), hint: this.prize(id), run: () => { /* Длинный разговор сам и есть предложение. */ const one = Q.stages[0]!, st = one.people?.find((p) => p.who === c && holds(s, p.if)) ?? one; if (st.talk && st.who === c) { this.accept(id); this.converse(id, c); return; } bar.offer = id; say(this.told(Q.intro)); } }); }
     return out;
   }
   /** Сколько запчастей при себе: для подсказок. */
