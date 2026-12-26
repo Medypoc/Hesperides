@@ -9,7 +9,7 @@ import type { Role } from '../src/sim/gang';
 beforeAll(async () => { await RAPIER.init(); });
 /** Поле у большой дороги: игрок и один соперник в d метрах впереди. */
 function arena(car: Partial<VehicleState> & { kind?: OwnKind }, foe: VehicleKind, d: number, o: { role?: Role; mood?: 'fight' | 'parked' | 'travel'; faction?: 'bandits' | 'company' } = {}) {
-  const s = newGame(5); s.garage[0] = { ...newVehicle(car.kind ?? 'light'), ...car }; for (const k of Object.keys(s.garage[0].ammo) as (keyof VehicleState['ammo'])[]) s.garage[0].ammo[k] = 200;
+  const s = newGame(5); s.garage[0] = { ...newVehicle(car.kind ?? 'light'), ...car };
   const g = new Game(RAPIER, s, 7); g.bandits = false; const r = g.terrain.roads[0]!.pts, a = r[300]!, b = r[300 + Math.round(d / 4)]!, yaw = Math.atan2(b.x - a.x, b.z - a.z); g.player.place(a.x, a.z, yaw, g.terrain);
   const n = g.spawnNpc(foe, o.faction ?? 'bandits', a.x + Math.sin(yaw) * d, a.z + Math.cos(yaw) * d, yaw, o.mood ?? 'parked', 1, { tier: 0, role: o.role });
   const run = (sec: number, c: Partial<Controls> | (() => Partial<Controls>)) => { for (let i = 0; i < sec * 60; i++) { if (g.dialog) g.answer(g.dialog.options.length - 1); g.step({ ...idle(), aim: { ...n.v.pos }, ...(typeof c === 'function' ? c() : c) }); } };
@@ -36,9 +36,9 @@ describe('0.11: новые орудия', () => {
 
 describe('1.5.4: у каждого орудия свой спуск', () => {
   it('ЛКМ стреляет из первого, ПКМ из второго, а бандит из всех сразу', () => {
-    const { g, run } = arena({ guns: ['mg', 'shotgun'], kind: 'medium' }, 'jackal', 24), a = active(g.state).ammo, spent = (c: Partial<Controls>) => { const was = { ...a }; run(1.2, { handbrake: true, ...c }); return [was.mg - a.mg, was.shotgun - a.shotgun]; };
+    const { g, run } = arena({ guns: ['mg', 'shotgun'], kind: 'medium' }, 'jackal', 24), p = g.player, spent = (c: Partial<Controls>) => { p.spent = [0, 0]; p.cool = [0, 0]; run(1.2, { handbrake: true, ...c }); return [p.spent[0]!, p.cool[1]! > 0 ? 1 : 0]; };
     let [one, two] = spent({ fire: true }); expect(one).toBeGreaterThan(0); expect(two).toBe(0); [one, two] = spent({ fire2: true }); expect(one).toBe(0); expect(two).toBeGreaterThan(0); [one, two] = spent({ fire: true, fire2: true }); expect(one).toBeGreaterThan(0); expect(two).toBeGreaterThan(0);
-const E = arena({}, 'jackal', 24, { mood: 'fight' }), seen = new Set<string>(); E.n.v.state.guns = ['mg', 'shotgun']; E.n.v.state.ammo.mg = E.n.v.state.ammo.shotgun = 200;
+const E = arena({}, 'jackal', 24, { mood: 'fight' }), seen = new Set<string>(); E.n.v.state.guns = ['mg', 'shotgun'];
     for (let i = 0; i < 900; i++) { E.g.player.state.hp = E.g.player.spec.hp; E.run(1 / 60, { handbrake: true }); for (const s of E.g.shots) if (s.owner === E.n.v) seen.add(s.gun); } expect([...seen].sort()).toEqual(['mg', 'shotgun']);
   });
 });
@@ -48,7 +48,7 @@ describe('0.11: оснастка', () => {
     const { g, n, run } = arena({ gadget: 'smoke' }, 'jackal', 26, { mood: 'fight', role: 'flank' }); run(1 / 60, { device: true, handbrake: true }); expect(g.field.spills.length).toBeGreaterThan(2); run(0.6, { handbrake: true }); expect(g.field.smoked(n.v.pos, g.player.pos)).toBe(true); const hp = g.player.state.hp; g.shots = []; run(3, { handbrake: true }); expect(g.player.state.hp).toBeGreaterThan(hp - 8); run(9, { handbrake: true }); expect(g.field.spills).toHaveLength(0);
   });
   it('масло лишает сцепления и загорается', () => {
-    const { g, n, run } = arena({ gadget: 'oil' }, 'jackal', 26); run(1 / 60, { device: true }); expect(active(g.state).ammo.oil).toBe(199); const s = g.field.spills[0]!; s.pos = { ...n.v.pos, y: s.pos.y }; run(1.2, { handbrake: true }); expect(n.v.slick).toBeGreaterThan(0); g.field.spark(s.pos); run(1, { handbrake: true }); expect(n.v.fire).toBeGreaterThan(0);
+    const { g, n, run } = arena({ gadget: 'oil' }, 'jackal', 26); run(1 / 60, { device: true }); expect(g.player.mineCool).toBeGreaterThan(5); const s = g.field.spills[0]!; s.pos = { ...n.v.pos, y: s.pos.y }; run(1.2, { handbrake: true }); expect(n.v.slick).toBeGreaterThan(0); g.field.spark(s.pos); run(1, { handbrake: true }); expect(n.v.fire).toBeGreaterThan(0);
   });
   it('ремкомплект на ходу не чинит', () => { const { g, run } = arena({ gadget: 'patch' }, 'jackal', 60); g.player.state.hp = 60; run(1 / 60, { device: true, throttle: 1 }); expect(g.player.state.hp).toBeLessThanOrEqual(60); });
   it('старый миноукладчик из сохранения переезжает в новое гнездо', async () => { const { loadGame } = await import('../src/sim/state'); const s = JSON.parse(JSON.stringify(newGame(1))); s.garage[0].kit = 'mines'; delete s.garage[0].gadget; const l = loadGame(s)!; expect(active(l).gadget).toBe('mines'); expect(active(l).kit).toBe('none'); });

@@ -42,9 +42,9 @@ describe('скупка', () => {
 });
 describe('машины', () => {
   const two = () => { const s = start(); s.money = 5000; s.quests.floor = { stage: 0, n: 0, done: true }; expect(E.buyVehicle(s, 'medium')).toBe(true); return s; };
-  it('новая машина без орудий и патронов, свои переставляют одной кнопкой', () => {
-    const s = two(), old = s.garage[0]!, mg = old.ammo.mg; expect(active(s).guns).toEqual([null, null]); expect(active(s).ammo.mg).toBe(0); old.trims = [{ tunes: ['charge'] }];
-    expect(E.donor(s)).toBe(0); expect(E.moveArms(s, 0)).toBe(true); expect(active(s).guns).toEqual(['lewis', null]); expect(active(s).trims![0]).toEqual({ tunes: ['charge'] }); expect(active(s).ammo.mg).toBe(mg); expect(old.guns).toEqual([null]); expect(E.donor(s)).toBe(-1);
+  it('новая машина без орудий, свои переставляют одной кнопкой', () => {
+    const s = two(), old = s.garage[0]!; expect(active(s).guns).toEqual([null, null]); old.trims = [{ tunes: ['charge'] }];
+    expect(E.donor(s)).toBe(0); expect(E.moveArms(s, 0)).toBe(true); expect(active(s).guns).toEqual(['lewis', null]); expect(active(s).trims![0]).toEqual({ tunes: ['charge'] }); expect(old.guns).toEqual([null]); expect(E.donor(s)).toBe(-1);
   });
   it('за машину дают половину, орудия и приборы остаются, купленные детали уходят вместе с ней', () => {
     const s = two(); active(s); s.garage[0]!.hp = 1e4; const bare = E.carWorth(s, 0); expect(bare).toBe(Math.round(VEHICLES.light.price * CFG.carResale)); s.owned.push('light:wheels:field'); expect(E.carWorth(s, 0)).toBeGreaterThan(bare); s.garage[0]!.dash = [{ id: 'gizmo', trim: { affix: 'swift' } }] as never;

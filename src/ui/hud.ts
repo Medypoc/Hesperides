@@ -3,8 +3,9 @@ import { SIDE as FOG_SIDE, type Fog } from '../sim/fog';
 import type { Game, Out } from '../sim/game';
 import { planOf, type Base } from '../sim/terrain';
 import type { Plan } from '../sim/yards';
-import { AMMO, FIRST, BOSSES, CFG, FACTIONS, FORTS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId, type TownId } from '../sim/data';
+import { FIRST, BOSSES, CFG, FACTIONS, FORTS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId, type TownId } from '../sim/data';
 import { owner } from '../sim/echo';
+import { weaponOf } from '../sim/gear';
 import { ROLE_NAME } from '../sim/gang';
 import { count, opened, stock, xpFor } from '../sim/state';
 import { type LandId } from '../sim/lands';
@@ -69,6 +70,11 @@ export class Hud {
     for (let i = 0; i < 26; i++) { const e = document.createElement('div'); e.className = 'pop'; this.labels.append(e); this.pool.push(e); }
     for (let i = 0; i < 14; i++) { const e = document.createElement('div'); e.className = 'seg'; e.innerHTML = '<i></i><span></span>'; e.hidden = true; this.labels.append(e); this.segs.push(e); }
     this.reticle = document.createElement('div'); this.reticle.className = 'ret'; this.lead = document.createElement('div'); this.lead.className = 'lead'; this.barrel = document.createElement('div'); this.barrel.className = 'barrel'; this.labels.append(this.reticle, this.lead, this.barrel);
+  }
+  /** Чем заряжено орудие i: выстрелов в магазине, сколько осталось и какую долю зарядки ещё ждать. */
+  private pack(i: number): { mag: number; left: number; swap: number } {
+    const g = this.g, p = g.player, w = weaponOf(p.state.guns[i]!, p.state.trims?.[i]), mag = w.mag ? g.magazine(w) : 0, swap = mag ? (p.swap[i] ?? 0) / g.reload(w) : (p.cool[i] ?? 0) / w.interval;
+    return { mag, left: swap > 0 && mag ? 0 : Math.max(0, mag - (p.spent[i] ?? 0)), swap: Math.min(1, Math.max(0, swap)) };
   }
   private set(id: string, v: string) { v = caps(v); const e = $(id); if (e.dataset.v !== v) { e.dataset.v = v; e.innerHTML = v; return true; } return false; }
   /** Табличка появляется, когда меняется её смысл (key), и сама прячется. */
@@ -226,8 +232,8 @@ export class Hud {
     for (const [id, el] of this.bars) if (!ids.has(id)) { el.remove(); this.bars.delete(id); this.rest.delete(id); }
     for (const [id, b] of this.talk) if (b.t <= 0 || !ids.has(id)) { b.el.remove(); this.talk.delete(id); }
         const pl = g.player, live = pl.state.guns.map((k, i) => (k ? i : -1)).filter((i) => i >= 0), lead = live[0] ?? 0, off = pl.off(g.aim, lead);
-    this.reticle.style.transform = `translate(${mx}px,${my}px)`; const hot = live.length > 0 && live.every((i) => (pl.jammed[i] ?? 0) > 0), heat = Math.max(0, ...live.map((i) => pl.heat[i] ?? 0));
-    this.reticle.className = `ret${held ? ' lock' : ''}${hot ? ' hot' : off < 0.08 ? ' on' : ''}`; this.reticle.style.setProperty('--heat', String(hot ? 1 : Math.min(1, heat)));
+    this.reticle.style.transform = `translate(${mx}px,${my}px)`; const packs = live.map((i) => this.pack(i)), hot = live.length > 0 && packs.every((p) => p.swap > 0), heat = hot ? Math.min(...packs.map((p) => p.swap)) : 0;
+    this.reticle.className = `ret${held ? ' lock' : ''}${hot ? ' hot' : off < 0.08 ? ' on' : ''}`; this.reticle.style.setProperty('--heat', heat.toFixed(2));
     // В виде от третьего лица отдельная метка показывает, куда уже довернулась башня.
     const R = Math.max(12, dist2(g.aim, pl.pos)), yaw = pl.yaw + (pl.swing[lead] ?? 0), gp = this.view.project({ x: pl.pos.x + Math.sin(yaw) * R, y: g.aim.y, z: pl.pos.z + Math.cos(yaw) * R }); this.barrel.hidden = !this.view.chase || !gp.on || off < 0.03; this.barrel.style.transform = `translate(${gp.x}px,${gp.y}px)`;
     this.lead.hidden = !aimed || !!held; if (aimed && !held) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
@@ -261,9 +267,9 @@ export class Hud {
     const plate = $('aA'); plate.style.strokeWidth = String(2 + sp.armor * 1.1); plate.style.stroke = g.lastDamage ? '#ff5a3c' : '#b98d3e';
     for (const [id, k] of [['pE', v.parts.engine], ['pG', v.parts.gun], ['pL1', v.parts.wheelL], ['pL2', v.parts.wheelL], ['pR1', v.parts.wheelR], ['pR2', v.parts.wheelR]] as const) $(id).style.fill = tone(k);
     this.set('stock', `<span>Багажник <b>${full}/${room}</b></span><span>Инструменты <b>${tools}</b></span><span>Запчасти <b>${parts}</b></span>${s.apples ? `<span class="gold">Золотое яблоко <b>${s.apples}</b></span>` : ''}`); this.tag('tStock', `${full}:${room}:${parts}:${tools}:${s.apples}`);
-    // Орудия: рисунок, остаток патронов числом и столбиком, перегрев или перезарядка темнит рисунок снизу вверх.
-    const cell = (key: string, pic: string, n: number, max: number, low: number, cool: number, on: boolean) => `<div class="gun${on ? '' : ' off'}${n < low ? ' low' : ''}"><kbd>${key}</kbd><span class="ico">${pic}<i style="height:${Math.round(Math.min(1, cool) * 100)}%"></i></span><b>${n}</b><u style="--k:${Math.min(1, n / max).toFixed(2)}"></u></div>`;
-    const G = GADGETS[v.gadget]; this.set('guns', v.guns.map((k, i) => { if (!k) return ''; const w = WEAPONS[k], A = AMMO[w.ammo], jam = (g.player.jammed[i] ?? 0) > 0; return cell(i ? 'ПКМ' : 'ЛКМ', art(k), v.ammo[w.ammo], A.max, A.low, w.heat ? (jam ? 1 : g.player.heat[i] ?? 0) : (g.player.cool[i] ?? 0) / w.interval, true); }).join('') + (G.ammo ? cell('Shift', GEAR[G.ammo] ?? '', v.ammo[G.ammo], AMMO[G.ammo].max, 1, g.player.mineCool / G.cool, v.ammo[G.ammo] > 0) : '') + (v.gadget === 'boost' ? `<div class="gun rush${g.player.boost > 0 ? ' go' : ''}"><kbd>Shift</kbd><span class="ico"><svg viewBox="0 0 50 32"><path d="M6 6l10 10L6 26h7l10-10L13 6zM22 6l10 10-10 10h7l10-10L29 6z" fill="#2b2318"/></svg><i style="height:${Math.round(Math.min(1, g.player.boostCool / g.player.boostWait) * 100)}%"></i></span>${g.player.boostCool > 0 ? `<b>${Math.ceil(g.player.boostCool)}</b>` : ''}</div>` : ''));
+    // Орудия: рисунок, остаток магазина числом и столбиком. Пока орудие заряжают, рисунок затемнён, и тень спадает сверху вниз. У орудий на один выстрел числа нет.
+    const cell = (key: string, pic: string, text: string, left: number, wait: number, low = false) => `<div class="gun${low ? ' low' : ''}"><kbd>${key}</kbd><span class="ico">${pic}<i style="height:${Math.round(Math.min(1, wait) * 100)}%"></i></span>${text ? `<b>${text}</b>` : ''}<u style="--k:${left.toFixed(2)}"></u></div>`;
+    const G = GADGETS[v.gadget], mine = g.player.mineCool; this.set('guns', v.guns.map((k, i) => { if (!k) return ''; const p = this.pack(i); return cell(i ? 'ПКМ' : 'ЛКМ', art(k), p.mag ? String(p.left) : '', p.mag ? p.left / p.mag : 1 - p.swap, p.swap, p.mag > 0 && p.left <= p.mag * 0.2); }).join('') + (G.drop ? cell('Shift', GEAR[G.drop] ?? '', mine > 0 ? `${Math.ceil(mine)} с` : '', 1 - Math.min(1, mine / G.cool), mine / G.cool) : '') + (v.gadget === 'boost' ? `<div class="gun rush${g.player.boost > 0 ? ' go' : ''}"><kbd>Shift</kbd><span class="ico"><svg viewBox="0 0 50 32"><path d="M6 6l10 10L6 26h7l10-10L13 6zM22 6l10 10-10 10h7l10-10L29 6z" fill="#2b2318"/></svg><i style="height:${Math.round(Math.min(1, g.player.boostCool / g.player.boostWait) * 100)}%"></i></span>${g.player.boostCool > 0 ? `<b>${Math.ceil(g.player.boostCool)}</b>` : ''}</div>` : ''));
     const goal = g.goal(); this.way = goal ? this.route.find(g.terrain, g.player.pos, goal) : []; const far = (a: { x: number; z: number }) => { const d = a === goal ? length(this.way) : dist2(a, g.player.pos); return d < 1000 ? `${Math.round(d / 10) * 10} м` : `${(d / 1000).toFixed(1).replace('.', ',')} км`; }; this.set('goal', goal ? `<b>${far(goal)}</b>${esc(goal.name)}` : '');
     const home = keys(TOWNS).sort((a, b) => dist2(TOWNS[a], g.player.pos) - dist2(TOWNS[b], g.player.pos))[0]!; this.set('town', goal && dist2(goal, TOWNS[home]) < 40 ? '' : `<b>${far(TOWNS[home])}</b>${TOWNS[home].name}`);
     const jobs = s.contracts.map((c) => `<div>${esc(c.title)}${c.lost ? ', груз потерян' : c.type === 'express' ? ` <b class="${c.timeLeft! < 40 ? 'bad' : ''}">${c.timeLeft! > 0 ? `${Math.floor(c.timeLeft! / 60)}:${String(Math.floor(c.timeLeft! % 60)).padStart(2, '0')}` : 'опоздал'}</b>` : c.need && c.progress !== undefined ? ` ${c.progress}/${c.need}` : c.type === 'salvage' ? ` ${Math.min(stock(s, 'part'), c.need!)}/${c.need}` : ''}</div>`).join('');

@@ -10,7 +10,7 @@ import { dist2 } from '../src/sim/math';
 import { idle, type Vehicle } from '../src/sim/vehicle';
 beforeAll(async () => { await RAPIER.init(); });
 const A = ARENAS[0]!, P = postOf(A), id = 'hive' as const;
-const start = (guns: GunId[] = ['lewis'], kind: 'light' | 'medium' = 'light'): GameState => { const s = newGame(1921); s.level = 4; s.garage[0] = { ...newVehicle(kind, guns), hp: 9999 }; for (const k of Object.keys(s.garage[0].ammo)) (s.garage[0].ammo as Record<string, number>)[k] = 900; s.garage[0].fuel = 25; s.pos = { x: 1200, z: -864, yaw: 1.6 }; return s; };
+const start = (guns: GunId[] = ['lewis'], kind: 'light' | 'medium' = 'light'): GameState => { const s = newGame(1921); s.level = 4; s.garage[0] = { ...newVehicle(kind, guns), hp: 9999 }; s.garage[0].fuel = 25; s.pos = { x: 1200, z: -864, yaw: 1.6 }; return s; };
 const make = (s: GameState) => { const g = new Game(RAPIER, s, 5); g.bandits = false; g.traffic.step = () => {}; g.director.step = () => {}; g.player.state.hp = g.player.spec.hp; return g; };
 const run = (g: Game, sec: number) => { for (let i = 0; i < sec * 60; i++) g.step({ ...idle(), handbrake: true }); };
 const call = (s: GameState) => { s.quests.passage = { stage: 0, n: 0 }; return s; };
@@ -22,7 +22,7 @@ function duel(guns: GunId[], kind: 'light' | 'medium', sec = 400, A = ARENAS[0]!
     if (g.mode === 'dialog') { g.answer(0); continue; } if (g.mode === 'loot') { g.closeLoot(); continue; }
     g.player.state.hp = full; Object.assign(g.player.state.parts, { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }); const v = g.giants.cars(id)[0]?.v, wasp = g.npcs.find((n) => n.brain.tag === 'wasp' && dist2(n.v.pos, g.player.pos) < 45)?.v; if (!v) { g.step(idle()); continue; }
     const p = g.player, a = Math.atan2(p.pos.x - v.pos.x, p.pos.z - v.pos.z) + 0.7, c = steerTo(g, p, b, v.pos.x + Math.sin(a) * 34, v.pos.z + Math.cos(a) * 34, 13, DT), seg = v.segs!.filter((s) => s.hp > 0).map((s) => v.toWorld(s.at)).sort((m, n) => dist2(m, p.pos) - dist2(n, p.pos))[0] ?? v.pos, e = Math.sin(g.tick / 23) * 0.9 + Math.sin(g.tick / 71);
-    const aim = wasp ? wasp.pos : seg; c.aim = { x: aim.x + e, y: aim.y, z: aim.z - e }; c.fire = c.fire2 = (p.heat[0] ?? 0) < 0.8; g.step(c); for (const k of g.drain()) if (k.type === 'hit' && k.own) got += k.dmg;
+    const aim = wasp ? wasp.pos : seg; c.aim = { x: aim.x + e, y: aim.y, z: aim.z - e }; c.fire = c.fire2 = true; g.step(c); for (const k of g.drain()) if (k.type === 'hit' && k.own) got += k.dmg;
   }
   return { done: g.giants.done(id), sec: t / 60, taken: got / full, g };
 }

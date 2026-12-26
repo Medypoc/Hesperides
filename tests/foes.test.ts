@@ -11,7 +11,7 @@ import { Rng } from '../src/sim/rng';
 
 beforeAll(async () => { await RAPIER.init(); });
 function world(level = 12) {
-  const s = newGame(1921); s.level = level; s.garage[0] = { ...newVehicle('medium', ['cannon']), hp: 5000 }; for (const k of keys(s.garage[0].ammo)) s.garage[0].ammo[k] = 900;
+  const s = newGame(1921); s.level = level; s.garage[0] = { ...newVehicle('medium', ['cannon']), hp: 5000 };
   const g = new Game(RAPIER, s, 7); g.player.spec.hp = 5000; g.player.state.hp = 5000; g.traffic.step = () => {}; g.director.step = () => {};
   const run = (sec: number, c: Partial<Controls> | (() => Partial<Controls>) = {}, pick = 0) => { for (let i = 0; i < sec * 60; i++) { if (g.mode === 'dialog') { g.answer(pick); continue; } if (g.mode === 'loot') g.closeLoot(); g.player.state.hp = Math.max(g.player.state.hp, 3000); g.step({ ...idle(), aim: { x: 0, y: 0, z: 0 }, handbrake: true, ...(typeof c === 'function' ? c() : c) }); } };
   return { g, s, run };
@@ -51,7 +51,7 @@ describe('1.0: соперники', () => {
   for (const id of keys(RIVALS) as RivalId[]) it(`${RIVALS[id].name}: уходит в первый раз и сдаётся во второй`, () => {
     const { g, s, run } = world(), r = g.terrain.roads[0]!.pts, put = () => { g.player.place(r[300]!.x, r[300]!.z, Math.atan2(r[301]!.x - r[300]!.x, r[301]!.z - r[300]!.z), g.terrain); return g.rivals.ride(id, { ...r[318]!, yaw: Math.atan2(r[319]!.x - r[318]!.x, r[319]!.z - r[318]!.z), dir: 1, i: 318, road: g.terrain.roads[0]! })!; };
     let n = put(); run(9); expect(g.rivals.of(id).met).toBe(1); expect(n.brain.mood).toBe('fight'); const hp1 = n.v.spec.hp; const m = s.money; g.wound(n.v, n.v.spec.hp * 0.8, 'side', { x: 0, y: 0, z: 0 }, 0, g.player, n.v.pos); expect(n.brain.mood).toBe('flee'); expect(s.money).toBeGreaterThan(m); expect(g.rivals.ready()).not.toContain(id);
-    for (const k of [...g.npcs]) g.drop(k); s.day += 3; s.level = 16; n = put(); expect(n.v.spec.hp).toBeGreaterThan(hp1); run(9); g.wound(n.v, n.v.spec.hp * 0.8, 'side', { x: 0, y: 0, z: 0 }, 0, g.player, n.v.pos); expect(n.brain.mood).toBe('surrender'); g.rivals.parley(n); g.answer(0);
+    for (const k of [...g.npcs]) g.drop(k); s.day += 3; n = put(); expect(n.v.spec.hp).toBeGreaterThan(hp1); run(9); g.wound(n.v, n.v.spec.hp * 0.8, 'side', { x: 0, y: 0, z: 0 }, 0, g.player, n.v.pos); expect(n.brain.mood).toBe('surrender'); g.rivals.parley(n); g.answer(0);
     expect(g.rivals.done(id)).toBe(true); expect(s.marks).toContain(`friend:${id}`); expect(g.things.some((t) => t.items?.some((i) => i.trim?.named && NAMED[i.trim.named].from === `rival:${id}`))).toBe(true);
   });
   it('помнит, что победил', () => { const { g } = world(); const r = g.terrain.roads[0]!.pts; g.player.place(r[300]!.x, r[300]!.z, 0, g.terrain); const n = g.rivals.ride('tailor', { ...r[310]!, yaw: 0, dir: 1, i: 310, road: g.terrain.roads[0]! })!; g.rivals.fight(n); g.rivals.won(); expect(g.rivals.of('tailor').lost).toBe(1); });

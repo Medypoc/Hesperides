@@ -25,11 +25,11 @@ describe('захват цели', () => {
   it('по захваченному врагу попадает примерно три четверти выстрелов', () => {
     let shots = 0, hits = 0; const by: string[] = [];
     for (const gun of ['lewis', 'mg', 'hmg', 'cannon'] as const) for (const d of [25, 50]) {
-      const { g, yaw, foe } = range(gun), n = foe(d, 0); let s = 0, h = 0; g.sight.toggle(yaw); const hp = n.v.state.hp;
+      const { g, yaw, foe } = range(gun), n = foe(d, 0); let s = 0, h = 0; g.sight.toggle(yaw); const hp = n.v.state.hp = n.v.spec.hp = 1e5;
       for (let i = 0; i < 26 / DT; i++) {
         // Враг ездит вправо и влево, как в бою: 10 м/с, разворот раз в три секунды.
         const way = Math.floor(i * DT / 3) % 2 ? 1 : -1, k = ((i * DT) % 3) - 1.5, q = g.player.toWorld({ x: way * k * 7, y: 0, z: d }); n.v.place(q.x, q.z, yaw + (way * Math.PI) / 2, g.terrain); n.v.sync(DT); n.v.vel = { x: Math.sin(yaw + Math.PI / 2) * 7 * way, y: 0, z: Math.cos(yaw + Math.PI / 2) * 7 * way };
-        n.v.state.hp = hp; g.player.state.hp = g.player.spec.hp; g.player.state.ammo[WEAPONS[gun].ammo] = 99; g.player.state.parts.gun = 1; g.player.heat[0] = 0; n.v.state.guns = []; g.step({ ...idle(), aim: g.aim, fire: i > 1 / DT });
+        n.v.state.hp = hp; g.player.state.hp = g.player.spec.hp; g.player.state.parts.gun = 1; g.player.spent[0] = g.player.swap[0] = 0; n.v.state.guns = []; g.step({ ...idle(), aim: g.aim, fire: i > 1 / DT });
         for (const e of g.drain()) { if (e.type === 'shot' && e.own) s++; if (e.type === 'hit' && !e.own && n.v.state.hp < hp) h++; }
       }
       by.push(`${gun} ${d} м: ${h}/${s}`); shots += s; hits += h; g.world.free();

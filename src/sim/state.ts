@@ -1,5 +1,5 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
-import { AMMO, FIRST, BEDS, CABS, CFG, MAKES, OWN, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type AmmoId, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { FIRST, BEDS, CABS, CFG, MAKES, OWN, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { renew, trimFx, type Fx, type Trim } from './gear';
 import { LANDS, landAt, type LandId } from './lands';
 import { CELL } from './terrain';
@@ -16,7 +16,7 @@ export interface Parts { engine: number; wheelL: number; wheelR: number; gun: nu
 export type Kit = 'none' | 'tank' | 'rack';
 export interface VehicleState {
   kind: VehicleKind; hp: number; parts: Parts; fuel: number; /** Пустой слот хранит null. */ guns: (GunId | null)[]; cab: CabId; bed: BedId; wheels: WheelId; engine: EngineId; ram: RamId; gadget: GadgetId; paint?: PaintId; emblem?: EmblemId; trophy?: TrophyId; /** Свойства стоящих орудий, по одному на слот. */ trims?: (Trim | null)[]; /** Доработки деталей: «cab:swift». */ tunes?: Record<string, TuneId[]>; /** Приборная доска: приборы и обереги. */ dash?: { id: ItemId; trim: Trim }[]; /** На какой раме собрана чужая машина. */ frame?: OwnKind;
-  ammo: Record<AmmoId, number>; upgrades: Record<UpgradeId, number>; kit: Kit;
+  upgrades: Record<UpgradeId, number>; kit: Kit;
 }
 export type ContractType = 'delivery' | 'express' | 'hunt' | 'salvage' | 'duty' | 'smuggle' | 'raid';
 export interface QuestState { stage: number; n: number; ask?: boolean; done?: boolean; timer?: number; /** Какие точки этапа `shots` уже сняты. */ shot?: number[]; /** С кем уже поговорили на этапе `people`. */ met?: string[] }
@@ -47,14 +47,13 @@ export interface GameState {
   stats: { trips: number; kills: number; defeats: number; earned: number; seconds: number; secondsToMule: number };
 }
 
-export const noAmmo = () => Object.fromEntries(keys(AMMO).map((k) => [k, 0])) as Record<AmmoId, number>;
 export function newVehicle(kind: VehicleKind, guns: (GunId | null)[] = [FIRST]): VehicleState {
   const s = VEHICLES[kind];
-  return { kind, hp: s.hp, parts: { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }, fuel: s.tank, guns: guns.slice(0, s.guns), cab: 'stock', bed: 'stock', ...(STOCK[kind as OwnKind] ?? { wheels: s.wheels ?? 'road', engine: s.engine ?? 'steam' }), ...(s.paint ? { paint: s.paint } : {}), ram: s.ram ?? 'none', gadget: 'none', ammo: noAmmo(), upgrades: { engine: 0, armor: 0 }, kit: 'none' };
+  return { kind, hp: s.hp, parts: { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }, fuel: s.tank, guns: guns.slice(0, s.guns), cab: 'stock', bed: 'stock', ...(STOCK[kind as OwnKind] ?? { wheels: s.wheels ?? 'road', engine: s.engine ?? 'steam' }), ...(s.paint ? { paint: s.paint } : {}), ram: s.ram ?? 'none', gadget: 'none', upgrades: { engine: 0, armor: 0 }, kit: 'none' };
 }
 export function newGame(seed: number): GameState {
   const car = newVehicle('light');
-  car.ammo.mg = 200; car.fuel = 16; car.hp = 176;
+  car.fuel = 16; car.hp = 176;
   return {
     version: SAVE_VERSION, seed, money: CFG.startMoney,
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], muted: [], found: [], paints: ['ochre'],
@@ -71,7 +70,7 @@ export function loadGame(raw: unknown): GameState | null {
   if (!s.garage.every((v) => v && v.kind in VEHICLES && Number.isFinite(v.hp))) return null;
   const base = newGame(s.seed);
   // Новые детали появляются в старых сохранениях со значениями по умолчанию.
-  s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ammo: { ...noAmmo(), ...v.ammo }, ...((v.kit as string) === 'mines' ? { kit: 'none' as Kit, gadget: 'mines' as GadgetId } : {}) })); s.stash ??= [];
+  s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ...((v.kit as string) === 'mines' ? { kit: 'none' as Kit, gadget: 'mines' as GadgetId } : {}) })); for (const v of s.garage) delete (v as { ammo?: unknown }).ammo; /* До 0.36 патроны кончались. */ s.stash ??= [];
   for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!, (p) => p === 'haggle' && s.skills.trade > 0).grid)) if (!stow(s.stash, STASH, i) && tied(i)) s.trunk.push(i);
   mend(s.stash, STASH);
   for (const v of s.garage) v.trims?.forEach(renew); for (const i of [...s.trunk, ...s.stash, ...(s.pile?.items ?? []), ...Object.values(s.rare ?? {})]) renew(i?.trim);
@@ -230,5 +229,4 @@ export function repTier(r: number): { name: string; price: number; contracts: bo
   if (r < 60) return { name: 'Союзник', price: 0.9, contracts: true };
   return { name: 'Свой', price: 0.8, contracts: true };
 }
-export const ammoMax = (id: AmmoId) => AMMO[id].max;
 export const upgradeIds = keys(UPGRADES);

@@ -2,15 +2,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
 import { newGame, newVehicle } from '../src/sim/state';
-import { CFG, QUESTS, WEAPONS, keys, type QuestId } from '../src/sim/data';
+import { CFG, QUESTS, keys, type QuestId } from '../src/sim/data';
 import { dist2, wrap } from '../src/sim/math';
 import { idle, type Controls } from '../src/sim/vehicle';
-const AMMO = WEAPONS.hmg.ammo;
 beforeAll(async () => { await RAPIER.init(); });
 
 /** Ровное место на дороге, никого вокруг. */
 function range(kind: 'medium' | 'inspector' = 'medium') {
-  const s = newGame(1921); s.garage = [{ ...newVehicle(kind), guns: ['hmg', 'hmg'] }]; s.garage[0]!.ammo[AMMO] = 500;
+  const s = newGame(1921); s.garage = [{ ...newVehicle(kind), guns: ['hmg', 'hmg'] }];
   const g = new Game(RAPIER, s, 3); g.bandits = false; g.traffic.step = () => {}; g.director.step = () => {}; const r = g.terrain.roads[0]!.pts, a = r[Math.floor(r.length / 2)]!, b = r[Math.floor(r.length / 2) + 8]!;
   g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); const run = (sec: number, c: Partial<Controls>) => { for (let t = 0; t < sec; t += DT) g.step({ ...idle(), handbrake: true, aim: g.aim, ...c }); }; run(1, {}); return { g, run };
 }
@@ -26,7 +25,7 @@ describe('орудия', () => {
     run(3, { aim: p.toWorld({ x: 14, y: 0, z: 0 }) }); expect(Math.abs(wrap(p.swing[0]! - p.swing[1]!))).toBeGreaterThan(0.08);
   });
   it('обе кнопки вместе: оба орудия бьют очередью', () => {
-    const { g, run } = range(), was = g.player.state.ammo[AMMO]; run(1, { fire: true }); const one = was - g.player.state.ammo[AMMO]; run(2, {}); const mid = g.player.state.ammo[AMMO]; run(1, { fire: true, fire2: true }); expect(mid - g.player.state.ammo[AMMO]).toBeGreaterThan(one * 1.7);
+    const { g, run } = range(), p = g.player, shot = () => p.spent[0]! + p.spent[1]!; run(1, { fire: true }); const one = shot(); p.spent = [0, 0]; run(1, { fire: true, fire2: true }); expect(shot()).toBeGreaterThan(one * 1.7);
   });
   it('мина взрывается от попадания и бьёт врага рядом', () => {
     const { g, run } = range(), p = g.player, at = p.toWorld({ x: 0, y: 0, z: 24 }); at.y = g.terrain.height(at.x, at.z); const q = p.toWorld({ x: 3.5, y: 0, z: 27 }), n = g.spawnNpc('hauler', 'bandits', q.x, q.z, p.yaw, 'parked', 1); run(1, {});

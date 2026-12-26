@@ -1,10 +1,10 @@
 /** Машина и вещи: слева слоты и багажник, справа торговля, добыча или склад. Один и тот же экран в городе и в дороге. */
 import type { Game } from '../sim/game';
-import { AMMO, CFG, EMBLEMS, ENGINES, FACTIONS, GOODS, MAKES, NAMED, NEWS, OWN, PAINTS, QUESTS, RAMS, TOWNS, TROPHIES, TUNES, UPGRADES, VEHICLES, WEAPONS, WHEELS, keys, type AmmoId, type EmblemId, type EngineId, type FactionId, type GoodId, type GunId, type NamedId, type PaintId, type QuestId, type RamId, type TownId, type TrophyId, type TuneId, type UpgradeId, type VehicleKind, type WheelId } from '../sim/data';
+import { CFG, EMBLEMS, ENGINES, FACTIONS, GOODS, MAKES, NAMED, NEWS, OWN, PAINTS, QUESTS, RAMS, TOWNS, TROPHIES, TUNES, UPGRADES, VEHICLES, WEAPONS, WHEELS, keys, type EmblemId, type EngineId, type FactionId, type GoodId, type GunId, type NamedId, type PaintId, type QuestId, type RamId, type TownId, type TrophyId, type TuneId, type UpgradeId, type VehicleKind, type WheelId } from '../sim/data';
 import { dps } from '../sim/combat';
 import * as E from '../sim/economy';
 import { gunText, itemName, quality, trimText, weaponOf, type Trim } from '../sim/gear';
-import { DEPOT, STASH, active, ammoMax, buildSpec, count, depot, holds, newVehicle, perks, specOf, stock, tied, trophies, within, type Kit, type VehicleState } from '../sim/state';
+import { DEPOT, STASH, active, buildSpec, count, depot, holds, newVehicle, perks, specOf, stock, tied, trophies, within, type Kit, type VehicleState } from '../sim/state';
 import { ITEMS, fits, qty, repack, spin, turns, used, type Item, type ItemId, type Size } from '../sim/trunk';
 import { buyRare, fillOrder, running } from '../sim/ledger';
 import { holder, buyTech, makerOf, techAt } from '../sim/echo';
@@ -152,7 +152,6 @@ export class Bay {
       case 'tidy': ok = E.tidy(s) ? null : false; this.sel = null; return ok;
       case 'repair': { const r = E.repair(s); if (r === 'part') g.note('Починили на все деньги, но не до конца'); return r !== 'no'; }
       case 'fuel': return E.refuel(s, t) > 0;
-      case 'ammo': return E.buyAmmo(s, x as AmmoId);
       case 'up': ok = E.buyUpgrade(s, x as UpgradeId); g.refit(); return ok;
       case 'kit': ok = E.setKit(s, x as Kit); if (!ok) g.note('Не хватает денег, или груз не поместится', 'bad'); g.refit(); return ok;
       case 'cab': case 'bed': case 'wheels': case 'engine': case 'ram': case 'gadget': { const p = E.bodyPrice(s, cmd, x as E.PartId); if (active(s)[cmd] === x) return null; ok = E.setBody(s, cmd, x as E.PartId); if (!ok) g.note(s.money < p ? 'Не хватает денег' : 'Груз не поместится. Сначала освободите багажник', 'bad'); else if (!p) ok = null; g.refit(); return ok; }
@@ -271,8 +270,7 @@ export class Bay {
   private service(t: TownId) {
     const s = this.h.g.state, v = active(s), sp = specOf(s), cost = E.repairCost(s), need = sp.tank - v.fuel, fp = E.fuelPrice(s, t), fuel = Math.min(s.money, Math.ceil(need * fp));
     return `<div class="card"><div><b>Ремонт</b><p>${cost ? (s.money < cost ? 'Починят на те деньги, что есть' : 'Корпус, двигатель, колёса и орудия') : 'Чинить нечего'}</p></div>${btn('repair', cost ? `${cost} $` : 'Цела', !cost || s.money < 1)}</div>
-      <div class="card"><div><b>Топливо</b><p>${v.fuel.toFixed(0)} из ${sp.tank} л, на рейс уходит около ${Math.max(1, Math.round(this.way() * sp.burn * 1.15))} л</p></div>${btn('fuel', need < 0.5 ? 'Полный' : `${Math.max(1, fuel)} $`, need < 0.5 || s.money < 1)}</div>
-      ${keys(AMMO).map((k) => { const A = AMMO[k], p = E.ammoPrice(s, k), use = E.usesAmmo(v, k); return use ? `<div class="card"><div><b>${A.name}</b><p>${v.ammo[k]} из ${ammoMax(k)}, пачка ${A.pack}</p></div>${btn(`ammo:${k}`, `${p} $`, s.money < p || v.ammo[k] >= ammoMax(k))}</div>` : ''; }).join('')}`;
+      <div class="card"><div><b>Топливо</b><p>${v.fuel.toFixed(0)} из ${sp.tank} л, на рейс уходит около ${Math.max(1, Math.round(this.way() * sp.burn * 1.15))} л</p></div>${btn('fuel', need < 0.5 ? 'Полный' : `${Math.max(1, fuel)} $`, need < 0.5 || s.money < 1)}</div>`;
   }
 
   /** Добыча: справа то, что лежит у обломков. */
@@ -282,7 +280,7 @@ export class Bay {
   /** Багажник в дороге: справа запасы машины. */
   trunk(): string {
     const s = this.h.g.state, v = active(s), sp = specOf(s), row = (n: string, a: number, b: number, u = '') => `<div class="stock"><span>${n}</span><i class="bar"><i style="width:${Math.min(100, (a / b) * 100)}%"></i></i><b>${Math.round(a)} из ${b}${u}</b></div>`, P = v.parts, pc = (x: number) => x * 100;
-    return `<div class="sheet yardbox"><header><h2>Машина и багажник</h2><p>День ${s.day}. ${s.money} $</p>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel"><div class="yard">${this.left()}<section class="right">${this.about()}<div class="shelf"><h3>Состояние</h3>${row('Прочность', v.hp, sp.hp)}${row('Топливо', v.fuel, sp.tank, ' л')}${row('Двигатель', pc(P.engine), 100, ' %')}${row('Колёса', pc(Math.min(P.wheelL, P.wheelR)), 100, ' %')}${row('Орудия', pc(P.gun), 100, ' %')}<h3>Запасы</h3>${keys(AMMO).filter((k) => E.usesAmmo(v, k)).map((k) => row(AMMO[k].name, v.ammo[k], ammoMax(k))).join('') || '<p class="note">Стрелять не из чего, патроны не нужны.</p>'}<p class="note">Инструменты: ${count(s, 'tools')}, запчасти: ${count(s, 'part')}. Чтобы починить машину в дороге, остановитесь и нажмите [R]: уйдут одни инструменты и ${CFG.fix.sec} секунды. Запчастями чинят, когда на машине стоит ремкомплект.</p><p class="note">Орудия и приборы из багажника можно переставить прямо здесь. Кабины, кузова и колёса меняют только в городе.</p></div></section></div></div></div>`;
+    return `<div class="sheet yardbox"><header><h2>Машина и багажник</h2><p>День ${s.day}. ${s.money} $</p>${btn('close', 'Закрыть', false, 'main')}</header><div class="panel"><div class="yard">${this.left()}<section class="right">${this.about()}<div class="shelf"><h3>Состояние</h3>${row('Прочность', v.hp, sp.hp)}${row('Топливо', v.fuel, sp.tank, ' л')}${row('Двигатель', pc(P.engine), 100, ' %')}${row('Колёса', pc(Math.min(P.wheelL, P.wheelR)), 100, ' %')}${row('Орудия', pc(P.gun), 100, ' %')}<h3>Запасы</h3><p class="note">Инструменты: ${count(s, 'tools')}, запчасти: ${count(s, 'part')}. Чтобы починить машину в дороге, остановитесь и нажмите [R]: уйдут одни инструменты и ${CFG.fix.sec} секунды. Запчастями чинят, когда на машине стоит ремкомплект.</p><p class="note">Орудия и приборы из багажника можно переставить прямо здесь. Кабины, кузова и колёса меняют только в городе.</p></div></section></div></div></div>`;
   }
 
   // ---------- карточка выбранного ----------
@@ -290,7 +288,7 @@ export class Bay {
   private gunFacts(k: GunId, trim?: Trim, versus = true): string {
     const w = weaponOf(k, trim), v = active(this.h.g.state), i = this.freeGun(), at = v.guns[i] ? i : v.guns.findIndex((x) => x), cur = versus && at >= 0 ? weaponOf(v.guns[at]!, v.trims?.[at]) : null, thick = VEHICLES.bull.armor;
     const row = (name: string, f: (x: typeof w) => number, unit = '') => { const n = Math.round(f(w)), d = cur ? n - Math.round(f(cur)) : 0; return `${name} ${n}${unit}${d ? ` <i class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</i>` : ''}`; };
-    return `<span><b class="q${quality(trim)}">${CFG.arms.names[quality(trim)]}</b>, ${w.type}</span><span>${row('урон', (x) => x.power * x.pellets)}</span><span>${row('в секунду', (x) => dps(x))}</span><span>${row('по броне', (x) => dps(x, thick))}</span><span>${row('дальность', (x) => x.range, ' м')}</span>${gunText(trim).map((x) => `<span class="${x.good ? 'good' : 'bad'}">${x.text}</span>`).join('')}`;
+    return `<span><b class="q${quality(trim)}">${CFG.arms.names[quality(trim)]}</b>, ${w.type}</span><span>${row('урон', (x) => x.power * x.pellets)}</span><span>${row('в секунду', (x) => dps(x))}</span><span>${row('по броне', (x) => dps(x, thick))}</span><span>${row('дальность', (x) => x.range, ' м')}</span>${w.mag ? `<span>${row('магазин', (x) => x.mag)}</span><span>смена магазина ${w.load.toFixed(1).replace('.', ',')} с</span>` : `<span>зарядка ${w.interval.toFixed(1).replace('.', ',')} с после выстрела</span>`}${gunText(trim).map((x) => `<span class="${x.good ? 'good' : 'bad'}">${x.text}</span>`).join('')}`;
   }
   private trims(trim?: Trim) { return trimText(trim).map((x) => `<span class="good">${x}</span>`).join('') + this.dull(trim?.named); }
   /** Прибор даёт броню, которой машине уже некуда расти. Тот, что стоит на ней сейчас, не считаем. */

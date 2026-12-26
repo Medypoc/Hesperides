@@ -1,7 +1,7 @@
 /** Чистые правила торговли, ремонта и контрактов. Проверяются тестами без графики. */
-import { AMMO, BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, FIRST, MAKES, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, townNear, type AmmoId, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
+import { BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, FIRST, MAKES, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, townNear, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
 import { landAt, span, stepAt } from './lands';
-import { STASH, active, addXp, ammoMax, buildSpec, deed, give, has, holds, keep, mark, OTHER, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
+import { STASH, active, addXp, buildSpec, deed, give, has, holds, keep, mark, OTHER, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
 import { quality, rollArm, trimWorth, type Trim } from './gear';
 import { clamp } from './math';
@@ -129,13 +129,6 @@ export function refuel(s: GameState, t: TownId): number {
   s.money -= cost; v.fuel += litres;
   return cost;
 }
-export const ammoPrice = (s: GameState, id: AmmoId) => Math.max(1, Math.round(AMMO[id].price * discount(s)));
-export function buyAmmo(s: GameState, id: AmmoId): boolean {
-  const v = active(s), p = ammoPrice(s, id);
-  if (s.money < p || v.ammo[id] >= ammoMax(id)) return false;
-  s.money -= p; v.ammo[id] = Math.min(ammoMax(id), v.ammo[id] + AMMO[id].pack);
-  return true;
-}
 export function upgradeCost(s: GameState, id: UpgradeId): { money: number; parts: number } | null {
   const lvl = active(s).upgrades[id], u = UPGRADES[id];
   if (lvl >= u.max) return null;
@@ -186,7 +179,6 @@ export const bodyPrice = (s: GameState, what: Slot, id: PartId) => (ownsBody(s, 
 export function setBody(s: GameState, what: Slot, id: PartId): boolean {
   const cost = bodyPrice(s, what, id); if (active(s)[what] === id || s.money < cost || !partList(active(s).kind, what).includes(id)) return false;
   if (!rebuild(s, { [what]: id })) return false;
-  if (what === 'gadget') { const v = active(s), a = GADGETS[id as GadgetId].ammo; if (a) v.ammo[a] = Math.max(v.ammo[a], 2); }
   s.money -= cost; if (!ownsBody(s, what, id)) s.owned.push(bodyKey(s, what, id));
   return true;
 }
@@ -236,15 +228,13 @@ export function mountItem(s: GameState, slot: number, uid: number, lists: Item[]
   return false;
 }
 export function unmount(s: GameState, slot: number, where: Where = 'any', at?: Place): boolean { const v = active(s), g = v.guns[slot]; if (!g || !lay(s, { id: g, trim: v.trims?.[slot] ?? undefined }, where, at)) return false; strip(v, slot); return true; }
-/** Нужны ли машине эти заряды. */
-export const usesAmmo = (v: VehicleState, k: AmmoId) => GADGETS[v.gadget].ammo === k || v.guns.some((g) => g && WEAPONS[g].ammo === k);
 /** Что можно доработать: орудия по слотам и четыре детали. */
 export type TuneSpot = `gun:${number}` | 'cab' | 'bed' | 'wheels' | 'engine';
 const tunesOf = (v: VehicleState, spot: TuneSpot): TuneId[] => (spot.startsWith('gun') ? v.trims?.[+spot.slice(4)]?.tunes : v.tunes?.[`${spot}:${v[spot as 'cab']}`]) ?? [];
 export const tuneRoom = (s: GameState) => (has(s, 'tuner') ? 3 : 2);
 export function tuneList(s: GameState, spot: TuneSpot): { id: TuneId; on: boolean; money: number; parts: number }[] {
   const v = active(s), gun = spot.startsWith('gun') ? v.guns[+spot.slice(4)] : null, on = tunesOf(v, spot); if (spot.startsWith('gun') && !gun) return [];
-  return keys(TUNES).filter((k) => TUNES[k].for === (gun ? 'gun' : spot) && !(gun && TUNES[k].skip?.includes(famOf(gun))) && !(k === 'cooling' && gun && !WEAPONS[gun].heat)).map((id) => ({ id, on: on.includes(id), money: Math.round(TUNES[id].money * discount(s)), parts: Math.ceil(TUNES[id].parts * (has(s, 'tuner') ? 0.5 : 1)) }));
+  return keys(TUNES).filter((k) => TUNES[k].for === (gun ? 'gun' : spot) && !(gun && TUNES[k].skip?.includes(famOf(gun))) && !(k === 'cooling' && gun && !WEAPONS[gun].mag)).map((id) => ({ id, on: on.includes(id), money: Math.round(TUNES[id].money * discount(s)), parts: Math.ceil(TUNES[id].parts * (has(s, 'tuner') ? 0.5 : 1)) }));
 }
 /** Доработка за запчасти и деньги. Остаётся на детали навсегда. */
 export function tune(s: GameState, spot: TuneSpot, id: TuneId): boolean {
@@ -265,13 +255,12 @@ export function dropDash(s: GameState, i: number, where: Where = 'any', at?: Pla
 export const partFits = (s: GameState, change: Partial<VehicleState>) => !!repackIf(s.trunk, buildSpec({ ...active(s), ...change }, perks(s)).grid);
 export const paintPrice = (s: GameState, p: PaintId) => (s.paints.includes(p) ? 0 : PAINTS[p].price);
 export function setPaint(s: GameState, p: PaintId): boolean { const c = paintPrice(s, p); if (s.money < c || (active(s).paint ?? 'ochre') === p) return false; s.money -= c; if (!s.paints.includes(p)) s.paints.push(p); active(s).paint = p; return true; }
-/** Полное обслуживание на свои деньги: ремонт, бак и патроны для стоящих орудий. */
+/** Полное обслуживание на свои деньги: ремонт и бак. */
 export function serviceCost(s: GameState, t: TownId): number { const c = JSON.parse(JSON.stringify({ ...s, money: 1e6 })) as GameState; service(c, t); return 1e6 - c.money; }
 export function service(s: GameState, t: TownId): boolean {
-  const was = s.money, v = active(s), cost = repairCost(s);
+  const was = s.money, cost = repairCost(s);
   if (cost && s.money >= cost) repair(s);
   refuel(s, t);
-  for (const k of keys(AMMO)) if (usesAmmo(v, k)) while (buyAmmo(s, k));
   return s.money < was;
 }
 export const vehiclePrice = (s: GameState, k: VehicleKind) => Math.round(VEHICLES[k].price * discount(s));
@@ -287,7 +276,7 @@ export function buyVehicle(s: GameState, k: VehicleKind, t: TownId = s.lastTown)
   if (s.money < p || s.garage.some((v) => v.kind === k) || !sold(s, t, k)) return false;
   s.money -= p; addVehicle(s, k); return true;
 }
-/** Ставит новую машину в гараж и сажает вас за руль. Орудий и патронов на ней нет. */
+/** Ставит новую машину в гараж и сажает вас за руль. Орудий на ней нет. */
 export function addVehicle(s: GameState, k: VehicleKind) {
   const v = newVehicle(k, []);
   v.fuel = Math.min(v.fuel, 30); while (v.guns.length < buildSpec(v).guns) v.guns.push(null);
@@ -306,12 +295,11 @@ export function switchVehicle(s: GameState, i: number): boolean {
 
 /** Машина в гараже, с которой можно переставить орудия на пустые места этой. */
 export function donor(s: GameState): number { return active(s).guns.includes(null) ? s.garage.findIndex((v, i) => i !== s.active && v.guns.some((g) => g)) : -1; }
-/** Переставляет орудия и патроны к ним с другой машины. Что не вошло, остаётся на ней. */
+/** Переставляет орудия с другой машины. Что не вошло, остаётся на ней. */
 export function moveArms(s: GameState, from: number): boolean {
   const v = active(s), old = s.garage[from]; if (!old || old === v) return false; let done = false;
   v.guns.forEach((g, i) => {
-    const j = g ? -1 : old.guns.findIndex((x) => x); if (j < 0) return; const [gun, trim] = strip(old, j), a = WEAPONS[gun!].ammo; arm(v, i, gun!, trim ?? undefined); done = true;
-    const n = Math.min(old.ammo[a], ammoMax(a) - v.ammo[a]); if (n > 0) { v.ammo[a] += n; old.ammo[a] -= n; }
+    const j = g ? -1 : old.guns.findIndex((x) => x); if (j < 0) return; const [gun, trim] = strip(old, j); arm(v, i, gun!, trim ?? undefined); done = true;
   });
   return done;
 }

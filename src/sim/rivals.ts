@@ -14,7 +14,7 @@ export class Rivals {
   of(id: RivalId): RivalState { return (this.g.state.rivals[id] ??= { met: 0, beat: 0, lost: 0, day: 0 }); }
   done(id: RivalId) { return this.g.state.marks.includes(`rival:${id}`); }
   /** На нагорье соперники и друзья крепче и злее, иначе они слабее обычного бандита. */
-  private build(id: RivalId) { const X = CFG.foe.elite, b = assembleAs(RIVALS[id], this.level(id)); b.spec.hp = Math.round(b.spec.hp * this.g.harsh.post * X.hp); b.spec.armor += X.armor; return b; }
+  private build(id: RivalId) { const X = CFG.foe.elite, b = assembleAs(RIVALS[id], this.level(id)); b.spec.armor += X.armor; b.spec.hp = this.g.vigor(RIVALS[id].kind, this.level(id), b.spec.armor, true); return b; }
   /** Уровень соперника: выше игрока на один, а после первого поражения на два. */
   private level(id: RivalId) { return this.g.eliteLevel(CFG.foe.elite.over[this.of(id).beat ? 1 : 0]!); }
   /** Деньги соперника растут с его уровнем. */

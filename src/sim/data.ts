@@ -1,7 +1,6 @@
 /** Типизированный доступ к JSON. Весь баланс лежит в src/data. */
 import vehicles from '../data/vehicles.json';
 import weapons from '../data/weapons.json';
-import ammo from '../data/ammo.json';
 import goods from '../data/goods.json';
 import upgrades from '../data/upgrades.json';
 import skills from '../data/skills.json';
@@ -65,7 +64,6 @@ export type RivalId = keyof typeof rivals;
 export type GunnerId = keyof typeof gunners;
 export type TaleId = keyof typeof tales.tales;
 export type RiderId = keyof typeof tales.riders;
-export type AmmoId = keyof typeof ammo;
 export type GoodId = keyof typeof goods;
 export type UpgradeId = keyof typeof upgrades;
 export type SkillId = keyof typeof skills;
@@ -80,8 +78,8 @@ export interface Spec {
   hp: number; /** Одна броня на всю машину. */ armor: number; /** Предел брони этой машины и сколько набралось бы без него. */ cap?: number; plates?: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number; /** Насколько выше обычного стоят орудия: у машин с высокой крышей. */ lift?: number;
 }
 export interface Weapon { /** В какой по счёту локации орудие продают: 1 побережье, 2 нагорье, 3 следующая. */ step?: number;
-  name: string; /** Семейство: повадки, звук и заряды у моделей общие. */ fam: Fam; type: string; fem: boolean; /** С какого уровня попадается. */ lvl: number; about: string; price: number; power: number; interval: number; speed: number; range: number;
-  spread: number; heat: number; partMul: number; ammo: AmmoId; blast: number; /** Сила того же орудия в чужих руках, если она другая. */ foe?: number; /** Доля бесплатных выстрелов, сила троса и огня. */ save?: number; tear?: number; fire?: number;
+  name: string; /** Семейство: повадки и звук у моделей общие. */ fam: Fam; type: string; fem: boolean; /** С какого уровня попадается. */ lvl: number; about: string; price: number; power: number; interval: number; speed: number; range: number;
+  spread: number; /** Выстрелов в магазине и сколько секунд его меняют. 0: орудие заряжают после каждого выстрела, и время зарядки это `interval`. */ mag: number; load: number; partMul: number; blast: number; /** Сила того же орудия в чужих руках, если она другая. */ foe?: number; /** Сила троса и огня. */ tear?: number; fire?: number;
   /** Снарядов за выстрел, отдача, и насколько башня должна довернуться до выстрела (0: не ждёт). */
   pellets: number; kick: number; wait: number;
 }
@@ -112,7 +110,7 @@ export const PAINTS = paints as Record<PaintId, { name: string; main: string; da
 /** Таран: во сколько раз больнее чужому и своему борту. */
 export interface Ram { name: string; about: string; price: Record<OwnKind, number>; deal: number; take: number; part: number; push: number; mass: number; vmax: number }
 /** Оснастка на клавише Shift, на машине стоит только один прибор. */
-export interface Gadget { name: string; about: string; price: Record<OwnKind, number>; ammo: AmmoId | null; cool: number }
+export interface Gadget { name: string; about: string; price: Record<OwnKind, number>; /** Что сбрасывает: запаса нет, только перезарядка `cool`. */ drop?: 'mine' | 'smoke' | 'oil'; cool: number }
 export const RAMS = rams as Record<RamId, Ram>;
 export const GADGETS = gadgets as Record<GadgetId, Gadget>;
 /** С чем машину продают. */
@@ -127,7 +125,6 @@ export const famOf = (g: WeaponId): Fam => WEAPONS[g].fam;
 export const stepOf = (g: WeaponId) => WEAPONS[g].step ?? 1;
 /** Модели одного семейства от простой к лучшей. */
 export const models = (f: Fam) => GUNS.filter((k) => WEAPONS[k].fam === f).sort((a, b) => WEAPONS[a].lvl - WEAPONS[b].lvl);
-export const AMMO = ammo;
 export const GOODS = goods as Record<GoodId, Good>;
 export const UPGRADES = upgrades;
 /** Ветка навыков: шесть ступеней, на трёх из них выбор одного из двух. */

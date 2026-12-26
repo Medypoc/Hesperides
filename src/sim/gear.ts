@@ -16,7 +16,7 @@ const memo = new WeakMap<Trim, Weapon & Fx>();
 export function weaponOf(gun: GunId, t?: Trim | null): Weapon {
   if (!t) return WEAPONS[gun]; const old = memo.get(t); if (old) return old;
   const w = { ...WEAPONS[gun] } as Weapon & Fx, f = trimFx(t); for (const [k, n] of Object.entries(f)) (w as Fx)[k] = k in WEAPONS[gun] ? (WEAPONS[gun] as unknown as Fx)[k]! * (1 + n) : n;
-  memo.set(t, w); return w;
+  if (w.mag) w.mag = Math.round(w.mag); else if (f.load) w.interval *= 1 + f.load; /* Орудие на один выстрел: зарядка и есть промежуток между выстрелами. */ memo.set(t, w); return w;
 }
 
 // ---------- редкость ----------
@@ -47,9 +47,9 @@ export function itemName(i: { id: ItemId; trim?: Trim }): string {
   const of = (slot: string) => t.mods!.map(([k]) => AFFIXES[k]).find((a) => a.slot === slot), a = of('pre'), b = of('suf'), fem = WEAPONS[i.id as GunId].fem; return `${a ? `${fem ? a.f : a.m} ` : ''}${name}${b ? ` ${b.tail}` : ''}`;
 }
 /** Свойства орудия словами. Знак плюс не всегда хорош, поэтому рядом лежит, к добру ли это. */
-const WORDS: Record<string, [string, 1 | -1]> = { power: ['урон', 1], spread: ['разброс', -1], range: ['дальность', 1], speed: ['скорость снаряда', 1], heat: ['нагрев', -1], partMul: ['урон деталям', 1], tear: ['сила рывка троса', 1], fire: ['сила огня', 1] };
+const WORDS: Record<string, [string, 1 | -1]> = { power: ['урон', 1], spread: ['разброс', -1], range: ['дальность', 1], speed: ['скорость снаряда', 1], mag: ['магазин', 1], partMul: ['урон деталям', 1], tear: ['сила рывка троса', 1], fire: ['сила огня', 1] };
 export function gunText(t?: Trim | null): { text: string; good: boolean }[] {
-  if (!t) return []; const { tunes: _, ...bare } = t, out = Object.entries(trimFx(bare)).map(([k, n]) => { const p = Math.round(Math.abs(n) * 100), s = n > 0 ? '+' : '−'; if (k === 'interval') return { text: `стреляет на ${p} % ${n < 0 ? 'чаще' : 'реже'}`, good: n < 0 }; if (k === 'save') return { text: `${p} % выстрелов бесплатны`, good: true }; const w = WORDS[k]!; return { text: `${w[0]} ${s}${p} %`, good: n * w[1] > 0 }; });
+  if (!t) return []; const { tunes: _, ...bare } = t, out = Object.entries(trimFx(bare)).map(([k, n]) => { const p = Math.round(Math.abs(n) * 100), s = n > 0 ? '+' : '−'; if (k === 'interval') return { text: `стреляет на ${p} % ${n < 0 ? 'чаще' : 'реже'}`, good: n < 0 }; if (k === 'load') return { text: `заряжается на ${p} % ${n < 0 ? 'быстрее' : 'медленнее'}`, good: n < 0 }; const w = WORDS[k]!; return { text: `${w[0]} ${s}${p} %`, good: n * w[1] > 0 }; });
   return [...out, ...(t.tunes ?? []).map((k) => ({ text: `${TUNES[k].name.toLowerCase()}: ${TUNES[k].text}`, good: true }))];
 }
 /** Строки о свойствах для карточки прибора. */

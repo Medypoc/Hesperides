@@ -2,7 +2,7 @@
 import { DT, type Game } from '../src/sim/game';
 import { followRoad, newBrain, steerTo, type Brain } from '../src/sim/ai';
 import { active, learn } from '../src/sim/state';
-import { buyAmmo, buyItem, buyPrice, buyUpgrade, buyVehicle, donor, mountGun, moveArms, openOffers, refuel, repair, sellItem, sellPrice, takeContract } from '../src/sim/economy';
+import { buyItem, buyPrice, buyUpgrade, buyVehicle, donor, mountGun, moveArms, openOffers, refuel, repair, sellItem, sellPrice, takeContract } from '../src/sim/economy';
 import { dist2 } from '../src/sim/math';
 import type { Road, Terrain } from '../src/sim/terrain';
 import { GOODS, TOWNS, keys, otherTown, type GoodId, type TownId } from '../src/sim/data';
@@ -39,13 +39,13 @@ head(t: TownId) {
     const foes = g.hostiles().sort((a, b) => dist2(a.v.pos, p.pos) - dist2(b.v.pos, p.pos)), foe = foes[0];
     if (!foe && this.lost) { this.lost = false; const r = this.b.road!.pts; let m = 1e9; r.forEach((q, i) => { const d = dist2(q, p.pos); if (d < m) { m = d; this.b.roadI = i; } }); }
     let c = followRoad(g, p, this.b, p.spec.vmax / 3.6 * 0.85, DT);
-    if (foe && p.state.ammo.mg > 0) {
+    if (foe) {
       this.fight += DT; const d = dist2(foe.v.pos, p.pos), t = d / 150;
       const a = Math.atan2(p.pos.x - foe.v.pos.x, p.pos.z - foe.v.pos.z) + 0.8;
       if (d < 90) c = steerTo(g, p, this.b, foe.v.pos.x + Math.sin(a) * 24, foe.v.pos.z + Math.cos(a) * 24, 14, DT);
       // Человек целится хуже машины: добавляем медленно гуляющую ошибку.
       const e = Math.sin(g.tick / 23) * 1.3 + Math.sin(g.tick / 71) * 1.4;
-      c.aim = { x: foe.v.pos.x + foe.v.vel.x * t + e, y: foe.v.pos.y, z: foe.v.pos.z + foe.v.vel.z * t - e }; c.fire = c.fire2 = d < 60 && (p.heat[0] ?? 0) < 0.8;
+      c.aim = { x: foe.v.pos.x + foe.v.vel.x * t + e, y: foe.v.pos.y, z: foe.v.pos.z + foe.v.vel.z * t - e }; c.fire = c.fire2 = d < 60;
       this.lost = true;
     } else {
       if (this.fight > 2) this.fights.push(this.fight); this.fight = 0;
@@ -63,10 +63,9 @@ head(t: TownId) {
     for (const i of [...s.trunk]) if (i.id !== 'part') sellItem(s, t, i.uid);
     repair(s); for (const c of g.quests.present(t)) for (const k of g.quests.due(t, c)) g.quests.hand(k.id);
     if (!s.garage.some((v) => v.kind === 'medium')) { if (buyVehicle(s, 'medium')) moveArms(s, donor(s)); }
-    if (active(s).kind === 'medium') { if (s.money > 110) mountGun(s, 1, 'cannon'); while (active(s).guns.includes('cannon') && active(s).ammo.cannon < 12 && buyAmmo(s, 'cannon')); for (const u of ['armor', 'engine'] as const) if (s.money > 110) buyUpgrade(s, u); }
+    if (active(s).kind === 'medium') { if (s.money > 110) mountGun(s, 1, 'cannon'); for (const u of ['armor', 'engine'] as const) if (s.money > 110) buyUpgrade(s, u); }
     // BRANCH=trade и так далее: бот учит только одну ветку, так ветки сравнивают между собой.
     const only = process.env.BRANCH; for (const k of ['drive', 'shoot', 'mech', 'trade'] as const) if (!only || only === k) while (learn(s, k) && only);
-    while (active(s).ammo.mg < 240 && buyAmmo(s, 'mg'));
     refuel(s, t);
     // Груз берут самый выгодный, без заездов, и едут, куда он велит. Поручения без груза берут по дороге.
     const list = openOffers(s, t).sort((a, b) => b.pay - a.pay), only2 = process.env.HOME_ONLY, box = list.find((c) => c.item && !c.via && !(only2 && this.g.away(TOWNS[c.to])) && takeContract(s, t, c.id) === null), to = box?.to ?? s.contracts.find((c) => c.item && !c.lost)?.to ?? otherTown(t);

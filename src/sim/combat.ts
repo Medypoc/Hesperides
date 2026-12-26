@@ -1,7 +1,6 @@
 /** Формула урона и повреждение частей. */
 import type { Rng } from './rng';
 import type { Parts } from './state';
-import { CFG } from './data';
 export type Side = 'front' | 'side' | 'rear';
 /** Урон = max(доля·A, A − B): слабое оружие слабеет, но не становится бесполезным. По игроку доля выше (`CFG.bite`): неуязвимой его машина быть не может. */
 export const damage = (power: number, armor: number, floor = 0.15) => Math.max(floor * power, power - armor);
@@ -17,9 +16,10 @@ export function hitPart(side: Side, lx: number, ly: number, lz: number, half: nu
 /** Доля прочности части, которую снимает попадание. */
 export const partDamage = (dmg: number, maxHp: number, mul: number) => (dmg / maxHp) * 2.6 * mul;
 
-type Barrel = { power: number; pellets: number; interval: number; heat: number };
-/** Урон в секунду при долгой стрельбе по такой броне. Перегрев уже учтён: горячее орудие часть времени молчит. */
+type Barrel = { power: number; pellets: number; interval: number; mag: number; load: number };
+/** Урон в секунду, пока магазин не пуст. */
+export const burst = (w: Barrel, armor = 0) => (damage(w.power, armor) * w.pellets) / w.interval;
+/** Урон в секунду при долгой стрельбе по такой броне. Смена магазина уже учтена. */
 export function dps(w: Barrel, armor = 0): number {
-  const gain = w.heat / w.interval - CFG.heat.cool, fire = gain > 0 ? (CFG.heat.jam * CFG.heat.cool) / gain : 1;
-  return (damage(w.power, armor) * w.pellets) / w.interval * (gain > 0 ? fire / (fire + CFG.heat.jam) : 1);
+  const fire = w.mag * w.interval; return burst(w, armor) * (w.mag ? fire / (fire + w.load) : 1);
 }

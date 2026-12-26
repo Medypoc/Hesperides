@@ -1,17 +1,17 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { FIRST, BOSSES, CFG, famOf, models, stepOf, type Fam, type Feel, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, WEAPONS, WHEELS, keys, houseOf, townNear, NAMED, TRAITS, type TraitId, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
+import { FIRST, BOSSES, CFG, famOf, models, stepOf, type Fam, type Feel, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, VEHICLES, WEAPONS, WHEELS, type Weapon, keys, houseOf, townNear, NAMED, TRAITS, type TraitId, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate } from './lands';
 import { GRAVITY, Vehicle, idle, type Controls, type Eye, type Faction, type R } from './vehicle';
-import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, noAmmo, opened, specOf, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
+import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, opened, specOf, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
 import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, ready, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
 import { Traffic } from './traffic';
 import { CHARS, FACTIONS } from './data';
-import { damage, hitPart, partDamage, type Side } from './combat';
+import { burst, damage, hitPart, partDamage, type Side } from './combat';
 import { ROLE, assemble, type Role } from './gang';
 import { Field } from './field';
 import { Giants } from './giants';
@@ -180,7 +180,7 @@ export class Game {
       this.bodyBed = `${v.bed}${v.wheels}`; const o = this.player, yaw = o.yaw; o.free(); this.player = this.makePlayer(o.pos.x, o.pos.z, yaw);
     }
     this.player.spec = sp; const P = this.player;
-    P.gripBonus = p('drift') ? 1.35 : 1; P.gripMul = 1 + (f.grip ?? 0); P.wheelTough = 1 + (f.tough ?? 0); P.partTough = p('tough') ? 1.67 : 1; P.boostWait = CFG.boost.gap[p('wind') ? 1 : 0]! * (p('stocky') ? 0.67 : 1); P.boostTime = CFG.boost.sec[p('wind') ? 1 : 0]!; P.feel = p('feel'); P.agile = true; P.tops = [p('asphalt') ? 1.1 : 1, p('mudder') ? 1.2 : 1];
+    P.gripBonus = p('drift') ? 1.35 : 1; P.gripMul = 1 + (f.grip ?? 0); P.wheelTough = 1 + (f.tough ?? 0); P.partTough = p('tough') ? 1.67 : 1; P.boostWait = CFG.boost.gap[p('wind') ? 1 : 0]! * (p('stocky') ? 0.6 : 1); P.boostTime = CFG.boost.sec[p('wind') ? 1 : 0]!; P.feel = p('feel'); P.agile = true; P.tops = [p('asphalt') ? 1.1 : 1, p('mudder') ? 1.2 : 1];
     this.player.setLoad(heft(s.trunk, CFG.stackWeight) * this.player.spec.cargoMass + v.fuel * 0.8); this.player.setMass();
     v.hp = Math.min(v.hp, this.player.spec.hp); v.fuel = Math.min(v.fuel, this.player.spec.tank);
     this.emit({ type: 'model' });
@@ -332,6 +332,14 @@ export class Game {
   foeLevel(tier: number): number { const F = CFG.foe, [lo, hi] = this.harsh.level; return clamp(this.state.level - F.lag[tier]! - this.rng.int(0, F.jitter), lo!, hi!); }
   /** Уровень именного врага: выше игрока на over, а предел локации ему можно превысить на столько же. */
   eliteLevel(over: number): number { const [lo, hi] = this.harsh.level; return clamp(this.state.level, lo!, hi!) + over; }
+  /** Прочность врага: столько, чтобы обычное для этого уровня орудие подбило равного за `ttk.sec` секунд, а каждый уровень разницы менял это время на 20 %. Слабым орудием дольше, но не больше чем вдвое. Тяжёлые машины крепче, именные враги держатся ещё дольше. */
+  vigor(kind: VehicleKind, lv: number, armor: number, elite = false): number {
+    const T = CFG.ttk, own = this.state.level, big = clamp(VEHICLES[kind].hp / VEHICLES.jackal.hp, 1, T.heavy), sec = elite ? T.elite[0]! + T.elite[1]! * big : T.sec * big, gap = Math.pow(T.step, lv - own);
+    const norm = T.norm[Math.min(own, T.norm.length) - 1]! * this.harsh.pair * (damage(T.gun, armor) / damage(T.gun, 1)), v = active(this.state), real = v.guns.reduce((n, k, i) => n + (k ? burst(weaponOf(k, v.trims?.[i]), armor) : 0), 0), most = elite ? sec * T.most : T.sec * T.most;
+    // Тяжёлым снарядом врага почти своего уровня с одного попадания не подбить: иначе пушка кончала бы бой раньше, чем он начался.
+    const shot = v.guns.reduce((n, k, i) => { const w = k ? weaponOf(k, v.trims?.[i]) : null; return Math.max(n, w ? damage(w.power, armor) * w.pellets : 0); }, 0) * (own - lv <= T.near ? T.two : 0);
+    return Math.round(Math.max(shot, Math.min(norm * sec, Math.max(real, T.least) * most) * gap));
+  }
   /** Во сколько раз уровень сверх начального для локации меняет число. */
   byLevel(lv: number, k: number): number { return 1 + k * Math.max(0, lv - this.harsh.level[0]!); }
   /** Выучка для орудия и его редкости: с уровнем попадаются вещи получше. */
@@ -346,13 +354,14 @@ export class Game {
   }
   spawnNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, orbit: number, o: { gun?: GunId; tough?: number; tier?: number; role?: Role; /** Именной враг: крепче обычного и выше игрока уровнем. */ elite?: boolean } = {}): Npc {
     const war = faction === 'bandits' || mood === 'fight', tier = o.tier ?? (war ? this.grade({ x, z }) : 0), D = CFG.grade, F = CFG.foe, lv = !war ? 0 : o.elite ? this.eliteLevel(F.elite.over[0]!) : this.foeLevel(tier), fine = this.rich(tier, lv), role = o.role ?? (kind === 'jackal' && war && this.rng.chance(0.25) ? 'ram' : ROLE[kind] ?? 'flank'), { st, spec } = assemble(kind, faction, tier, o.gun ?? this.model(role === 'far' ? (tier > 1 ? this.rng.pick(['hmg', 'rocket'] as const) : 'mg') : this.armOf(kind, tier), fine, lv || undefined), this.rng, role);
-    const up = this.harsh; if (war) { spec.hp = Math.round(spec.hp * D.hp[tier]! * up.hp * (o.tough ?? 1) * this.byLevel(lv, F.hp) * (o.elite ? F.elite.hp : 1)); spec.armor += up.armor + (o.elite ? F.elite.armor : 0); } else spec.hp = Math.round(spec.hp * up.power); /* Мирные держатся под усиленным огнём столько же. */ if (tier >= 3) spec.armor++;
+    const up = this.harsh; if (war) { spec.armor += up.armor + (o.elite ? F.elite.armor : 0) + (tier >= 3 ? 1 : 0); spec.hp = Math.round(this.vigor(kind, lv, spec.armor, o.elite) * (o.tough ?? 1)); } else spec.hp = Math.round(spec.hp * up.power); /* Мирные держатся под усиленным огнём столько же. */
     const n = this.addNpc(kind, faction, x, z, yaw, mood, { st, spec }); n.brain.orbit = orbit;
+    if (war) n.v.frail = Math.min(1, spec.hp / VEHICLES[kind].hp);
     n.v.power = war ? D.power[tier]! * up.power * this.byLevel(lv, F.power) : 1; n.brain.tier = tier; if (war) n.brain.level = lv; n.brain.role = role; if (st.gadget === 'smoke') n.brain.mines = 1; return n;
   }
   /** Ставит в мир готовую машину. */
   addNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, { st, spec }: { st: VehicleState; spec: Spec }): Npc {
-    st.kind = kind; st.hp = spec.hp; for (const k of keys(st.ammo = noAmmo())) st.ammo[k] = 9999;
+    st.kind = kind; st.hp = spec.hp; 
     const n: Npc = { v: new Vehicle(this.api, this.world, this.terrain, spec, st, faction, x, z, yaw), brain: newBrain(mood) }; n.v.cool[0] = 1.5; this.npcs.push(n); return n;
   }
   /** Убирает машину без взрыва и добычи. */
@@ -458,20 +467,24 @@ export class Game {
   }
 
   // ---------- бой ----------
+  /** Сколько выстрелов в магазине игрока и сколько секунд он его меняет. */
+  magazine(w: Weapon) { return Math.round(w.mag * (has(this.state, 'cool') ? 1.25 : 1)); }
+  reload(w: Weapon) { return (w.load * (has(this.state, 'frugal') ? 0.7 : 1)) / (1 + trait(this.state, 'reload')); }
   private guns_(v: Vehicle, c: Controls) {
     v.mineCool = Math.max(0, v.mineCool - DT);
     for (let i = 0; i < v.state.guns.length; i++) {
-      v.cool[i] = Math.max(0, (v.cool[i] ?? 0) - DT); v.heat[i] = Math.max(0, (v.heat[i] ?? 0) - DT * CFG.heat.cool); v.jammed[i] = Math.max(0, (v.jammed[i] ?? 0) - DT);
+      v.cool[i] = Math.max(0, (v.cool[i] ?? 0) - DT); if (v.swap[i]! > 0 && (v.swap[i]! -= DT) <= 0) { v.swap[i] = 0; v.spent[i] = 0; if (v === this.player) this.emit({ type: 'sound', name: 'ready' }); }
       const gun = v.state.guns[i], mine = v === this.player; if (!gun) continue; const fam = famOf(gun);
-      const w = weaponOf(gun, v.state.trims?.[i]), slow = w.wait > 0, P = (id: string) => mine && has(this.state, id);
+      const w = weaponOf(gun, v.state.trims?.[i]), slow = w.wait > 0, P = (id: string) => mine && has(this.state, id), mag = mine && w.mag ? this.magazine(w) : 0;
+      // Магазины есть только у игрока: бандиты и так стреляют очередями с передышкой. Молчащее орудие заряжают без команды.
+      if (mag && !v.swap[i]) { v.hush[i] = (v.hush[i] ?? 0) + DT; if (v.spent[i]! > 0 && v.hush[i]! > this.reload(w) + 0.8) v.spent[i] = 0; }
       if (!(mine && i ? c.fire2 : c.fire) || v.cool[i]! > 0) continue; // У водителей под управлением ИИ один спуск на все орудия.
       if (v.state.parts.gun <= 0.12) { if (mine && this.tick % 60 === 0) this.note('Орудие разбито. Почините его: остановитесь и нажмите [R], или гараж в городе.', 'bad'); continue; }
-      if (v.jammed[i]! > 0) continue;
-      if (v.state.ammo[w.ammo] <= 0) { if (mine) { v.cool[i] = 0.6; this.emit({ type: 'sound', name: 'empty' }); } continue; }
+      if (v.swap[i]! > 0) continue;
       if (fam === 'harpoon' && this.field.release(v)) { v.cool[i] = 1.2; continue; }
       const off = v.off(c.aim, i); if (slow && mine && off > w.wait) continue; // Тяжёлое орудие ждёт, пока башня довернётся.
-      if (!this.rng.chance((w.save ?? 0) + (P('frugal') ? 0.2 : 0))) v.state.ammo[w.ammo]--; v.cool[i] = (w.interval * (P('cool') ? 0.92 : 1) * (P('volley') && v.state.guns.filter(Boolean).length > 1 ? 0.85 : 1)) / (0.5 + 0.5 * v.state.parts.gun) / (mine ? 1 + trait(this.state, 'reload') : 1);
-      if (w.heat && mine) { v.heat[i]! += w.heat * (P('cool') ? 0.75 : 1); if (v.heat[i]! >= 1) { v.jammed[i] = CFG.heat.jam; this.emit({ type: 'sound', name: 'jam' }); } }
+      v.cool[i] = (w.interval * (mag ? 1 : (P('cool') ? 0.92 : 1) * (P('frugal') ? 0.9 : 1)) * (P('volley') && v.state.guns.filter(Boolean).length > 1 ? 0.85 : 1)) / (0.5 + 0.5 * v.state.parts.gun) / (mine ? 1 + trait(this.state, 'reload') : 1);
+      if (mag) { v.hush[i] = 0; if (++v.spent[i]! >= mag) { v.swap[i] = this.reload(w); this.emit({ type: 'sound', name: 'jam' }); } }
       const pos = v.muzzle(i), m = v.gunMount(i), turn = v.swing[i] ?? 0, sure = mine && off < 0.2 && fam !== 'flamer' ? this.sight.shot(pos, w) : null, f = sure ?? (v.mounts ? c.aim : v.toWorld({ x: m.x + Math.sin(turn) * 30, y: m.y, z: m.z + Math.cos(turn) * 30 }));
       const to = sure ?? c.aim, flat = Math.max(3, dist2(pos, to)), dy = clamp((to.y - pos.y) / flat, -0.6, 0.4), wide = w.spread * (sure && w.pellets < 2 ? CFG.lock.spread : 1) * (mine ? 1.2 : w.pellets > 1 ? 1.4 : slow ? 2.5 : 3);
       let first: V3 | null = null;
@@ -528,7 +541,7 @@ export class Game {
   /** Попадание. Детали бьются только у машин: у ворот, турелей и громадин их нет. */
   wound(v: Vehicle, power: number, side: Side, l: V3, partMul: number, by: Vehicle | null, pos: V3, cause: 'shot' | 'mine' | 'crash' = 'shot') {
     if (v.dead) return;
-    const raw = damage(power, v.spec.armor * (1 - (cause === 'crash' ? 0 : by?.pierce ?? 0)), v === this.player ? CFG.bite : undefined), dmg = v.segs ? this.giants.hit(v, raw, l, by, pos) : raw, part = v.segs || v.rail ? null : hitPart(side, l.x, l.y, l.z, v.half, this.rng);
+    const raw = damage(power, v.spec.armor * (1 - (cause === 'crash' ? 0 : by?.pierce ?? 0)), v === this.player ? CFG.bite : undefined) * (cause === 'crash' ? v.frail : 1), dmg = v.segs ? this.giants.hit(v, raw, l, by, pos) : raw, part = v.segs || v.rail ? null : hitPart(side, l.x, l.y, l.z, v.half, this.rng);
     if (!v.segs) v.state.hp -= dmg;
     let broke: string | undefined;
     if (part) {

@@ -17,9 +17,8 @@ export class Field {
 
   /** Оснастка на клавише Q. Возвращает правду, если сработала. */
   use(v: Vehicle, cool = 0): boolean {
-    const g = this.g, id = v.state.gadget as GadgetId, G = GADGETS[id], own = v === g.player, a = G.ammo; if (id === 'boost') { const ok = v.kick(); if (ok && own) g.emit({ type: 'sound', name: 'boost' }); return ok; } if (v.mineCool > 0) return false; if (id === 'patch' && own) { v.mineCool = 0.6; g.note('Ремкомплект нужен для починки запчастями: остановитесь и нажмите [R]'); } if (!a) return false;
-    if (v.state.ammo[a] <= 0) { if (own) { v.mineCool = 0.6; g.note(`${G.name}: запас кончился`, 'bad'); g.emit({ type: 'sound', name: 'empty' }); } return false; }
-    const spare = own && has(g.state, 'stocky'); if (!spare || g.rng.chance(0.5)) v.state.ammo[a]--; v.mineCool = (cool || G.cool) * (spare ? 0.67 : 1); const q = v.toWorld({ x: 0, y: 0, z: -v.half[2] - 1 }), pos = { x: q.x, y: g.terrain.height(q.x, q.z), z: q.z };
+    const g = this.g, id = v.state.gadget as GadgetId, G = GADGETS[id], own = v === g.player, a = G.drop; if (id === 'boost') { const ok = v.kick(); if (ok && own) g.emit({ type: 'sound', name: 'boost' }); return ok; } if (v.mineCool > 0) return false; if (id === 'patch' && own) { v.mineCool = 0.6; g.note('Ремкомплект нужен для починки запчастями: остановитесь и нажмите [R]'); } if (!a) return false;
+    v.mineCool = (cool || G.cool) * (own && has(g.state, 'stocky') ? 0.6 : 1); const q = v.toWorld({ x: 0, y: 0, z: -v.half[2] - 1 }), pos = { x: q.x, y: g.terrain.height(q.x, q.z), z: q.z };
     if (id === 'mines') g.layMine(v, pos);
     if (id === 'smoke') { for (const [x, z] of [[0, 0], [5, 3], [-5, 3], [0, 7]] as const) { const s = v.toWorld({ x, y: 0, z }); this.spill('smoke', { x: s.x, y: g.terrain.height(s.x, s.z), z: s.z }, 7.5, 8); } g.emit({ type: 'sound', name: 'smoke' }); }
     if (id === 'oil') { this.spill('oil', pos, 4.6, 26); g.emit({ type: 'sound', name: 'oil' }); }

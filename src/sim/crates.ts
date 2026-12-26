@@ -1,8 +1,7 @@
 /** Ящики с добычей. Лежат у находок в стороне от больших дорог (Terrain.finds). На карте их нет: они награда тому, кто свернул посмотреть. */
 import type { Game, Thing } from './game';
-import { AMMO, CFG, WEAPONS, type GunId, type ItemId } from './data';
+import { CFG, type ItemId } from './data';
 import { rollArm, type Trim } from './gear';
-import { active } from './state';
 import type { Find, PropKind } from './terrain';
 
 /** Возле чего люди оставляют вещи и что вы прочитаете, открыв ящик. */
@@ -31,8 +30,7 @@ export class Crates {
   }
   /** Что внутри: немного денег всегда, остальное по случаю. */
   private fillUp() {
-    const g = this.g, s = g.state, C = CFG.crates, ids: { id: ItemId; trim?: Trim }[] = [], add = (id: ItemId) => ids.push({ id }), cash = g.rng.int(C.money[0]!, C.money[1]!); s.money += cash; s.stats.earned += cash; g.gainXp(C.xp); let text = `В ящике ${cash} $`;
-    const v = active(s), gun = v.guns.find((k): k is GunId => !!k); if (gun && g.rng.chance(C.ammo)) { const a = WEAPONS[gun].ammo, n = Math.min(AMMO[a].pack, AMMO[a].max - v.ammo[a]); if (n > 0) { v.ammo[a] += n; text += ` и ${AMMO[a].name.toLowerCase()}: ${n}`; } }
-    g.note(text, 'good'); if (g.rng.chance(C.goods)) add(g.swag()); if (g.rng.chance(C.part)) add('part'); if (g.rng.chance(C.gun)) ids.push(rollArm(g.model(g.rng.pick(['mg', 'shotgun', 'hmg'] as const), Math.min(2, Math.floor(s.level / 5))), g.rng, CFG.arms.loot[1]!, s.found, CFG.arms.flaw)); return ids;
+    const g = this.g, s = g.state, C = CFG.crates, ids: { id: ItemId; trim?: Trim }[] = [], add = (id: ItemId) => ids.push({ id }), cash = g.rng.int(C.money[0]!, C.money[1]!); s.money += cash; s.stats.earned += cash; g.gainXp(C.xp);
+    g.note(`В ящике ${cash} $`, 'good'); if (g.rng.chance(C.goods)) add(g.swag()); if (g.rng.chance(C.part)) add('part'); if (g.rng.chance(C.gun)) ids.push(rollArm(g.model(g.rng.pick(['mg', 'shotgun', 'hmg'] as const), Math.min(2, Math.floor(s.level / 5))), g.rng, CFG.arms.loot[1]!, s.found, CFG.arms.flaw)); return ids;
   }
 }

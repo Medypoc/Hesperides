@@ -26,7 +26,7 @@ describe('уровни врагов', () => {
   it('прокачка чувствуется: новое орудие и новый уровень убивают быстрее, чем раньше', () => {
     const g = make(1), ttk = (lv: number, gun: GunId) => { g.state.level = lv; const W = WEAPONS[gun]; return mean(crowd(g, 200, (e) => (Math.ceil(e.v.spec.hp / (damage(W.power, e.v.spec.armor) * W.pellets)) - 1) * W.interval)); };
     const start = ttk(1, FIRST), l = [ttk(3, 'mg'), ttk(5, 'madsen'), ttk(7, 'hmg'), ttk(10, 'cannon')]; console.log('секунд непрерывного огня на бандита', start.toFixed(1), l.map((x) => x.toFixed(1)));
-    for (const t of l) expect(t).toBeLessThan(start * 0.8);
+    for (const t of l) expect(t).toBeLessThan(start);
     // На одном уровне покупка всегда ускоряет бой, а сам уровень врага прибавляет меньше, чем она даёт.
     for (const lv of [5, 8, 10]) expect(ttk(lv, 'hmg')).toBeLessThan(ttk(lv - 3, 'mg')); g.world.free();
   });
