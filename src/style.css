@@ -169,3 +169,7 @@ body.pad:has(#padbar:not([hidden])):not(:has(#screen.town:not([hidden]))) #toast
 /* Карта занимает весь экран и видна целиком: рисунок слева, подписи справа. */
 .sheet.atlas{zoom:1;--side:clamp(210px,20vw,300px);--map:min(100vh - var(--bar,0px) - 44px,100vw - var(--side) - 72px);flex-direction:row;gap:20px;width:auto;max-height:none;padding:14px 18px 14px 14px}.atlas canvas{flex:none;box-sizing:border-box;width:var(--map);height:var(--map);border-radius:2px;cursor:pointer;border:4px solid var(--paper)}.atlas .side{width:var(--side);height:var(--map);display:flex;flex-direction:column;min-height:0}.atlas header{display:block;padding:4px 0 14px}.atlas header h2{line-height:1.1}
 @media(min-width:2400px) and (min-height:1250px){.sheet.atlas{--side:420px;font-size:21px}}
+/* консоль */
+#console{position:fixed;left:0;right:0;top:0;z-index:55;max-height:46vh;display:flex;flex-direction:column;background:#14150ff2;border-bottom:2px solid var(--brass);box-shadow:0 6px 20px #000a;font:16px/1.5 Consolas,"DejaVu Sans Mono",monospace;padding:10px 16px}
+#console>div{overflow:auto;min-height:0}#console p{white-space:pre-wrap;overflow-wrap:anywhere}
+#console label{display:flex;gap:10px;color:var(--gold);margin-top:6px}#console input{flex:1;font:inherit;color:var(--bone);background:none;border:0;outline:0;padding:4px 0}#console input::placeholder{color:#8f8872}

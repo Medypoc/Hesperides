@@ -278,12 +278,15 @@ export function buyVehicle(s: GameState, k: VehicleKind, t: TownId = s.lastTown)
 }
 /** Ставит новую машину в гараж и сажает вас за руль. Орудий на ней нет. */
 export function addVehicle(s: GameState, k: VehicleKind) {
+  parkNew(s, k); switchVehicle(s, s.garage.length - 1);
+  if (k === 'medium' && !s.stats.secondsToMule) s.stats.secondsToMule = s.stats.seconds;
+}
+/** Ставит новую машину в гараж, за рулём остаётся прежняя. */
+export function parkNew(s: GameState, k: VehicleKind): VehicleState {
   const v = newVehicle(k, []);
   v.fuel = Math.min(v.fuel, 30); while (v.guns.length < buildSpec(v).guns) v.guns.push(null);
   if (v.paint && !s.paints.includes(v.paint)) s.paints.push(v.paint);
-  s.garage.push(v); mark(s, OTHER);
-  switchVehicle(s, s.garage.length - 1);
-  if (k === 'medium' && !s.stats.secondsToMule) s.stats.secondsToMule = s.stats.seconds;
+  s.garage.push(v); mark(s, OTHER); return v;
 }
 export function switchVehicle(s: GameState, i: number): boolean {
   const v = s.garage[i];

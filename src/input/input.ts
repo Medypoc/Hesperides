@@ -4,8 +4,8 @@ import type { V3 } from '../sim/math';
 import type { Controls } from '../sim/vehicle';
 import { device } from '../ui/keys';
 import { Pad } from './pad';
-export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'reload' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk' | 'lights' | 'bribe';
-const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyQ: 'repair', KeyR: 'reload', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk', KeyL: 'lights', KeyB: 'bribe' };
+export type Action = 'interact' | 'view' | 'map' | 'skills' | 'menu' | 'repair' | 'reload' | 'mute' | 'gun1' | 'gun2' | 'opt1' | 'opt2' | 'opt3' | 'opt4' | 'opt5' | 'opt6' | 'journal' | 'trunk' | 'lights' | 'bribe' | 'console';
+const KEYS: Record<string, Action> = { KeyE: 'interact', KeyV: 'view', KeyM: 'map', KeyK: 'skills', Escape: 'menu', KeyQ: 'repair', KeyR: 'reload', KeyN: 'mute', KeyJ: 'journal', KeyI: 'trunk', KeyL: 'lights', KeyB: 'bribe', Backquote: 'console' };
 export class Input {
   nx = 0; ny = 0; /** Где курсор был при прошлом повороте взгляда. */ private old: number | null = null; wheel = 0; turnX = 0; turnY = 0; locked = false; private asked = false; /** Захвата ждём: его снял браузер или ещё нажат Esc. Вернём чуть позже или со следующей клавишей. */ private later = false; private hush = 0; /** Состояние геймпада. */ readonly gp = new Pad(); /** Игрок сменил клавиатуру на геймпад или обратно. */ flip = () => {}; private nudge = 0; info = false; private down = new Set<string>(); private mouse = new Set<number>(); private stick = { x: 0, y: -0.4 };
   constructor(private canvas: HTMLElement, act: (a: Action) => void, private lost: () => void, /** Захватить курсор снова, если игра идёт. */ private back: () => void) {
@@ -13,6 +13,8 @@ export class Input {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       this.use(false);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)) e.preventDefault();
+      // Клавиша консоли не должна напечатать в ней свою букву.
+      if (e.code === 'Backquote') e.preventDefault();
       // Tab в дороге показывает все таблички, в меню работает как обычно.
       if (e.code === 'Tab' && document.body.classList.contains('driving')) { e.preventDefault(); this.info = true; }
       if (!e.repeat) { const a = KEYS[e.code]; if (e.code === 'Escape') this.down.add(e.code); if (a) act(a); const d = /^(?:Digit|Numpad)([1-6])$/.exec(e.code); if (d) act(`opt${d[1]}` as Action); }

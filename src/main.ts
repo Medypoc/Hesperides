@@ -12,6 +12,7 @@ import { DIALS, type Dial } from './platform/music';
 import * as storage from './platform/storage';
 import { Hud, Toasts } from './ui/hud';
 import { Screens } from './ui/screens';
+import { Console } from './ui/console';
 import { PadNav } from './ui/padnav';
 import { loadPortraits } from './ui/paint';
 import { idle } from './sim/vehicle';
@@ -43,9 +44,13 @@ async function boot() {
     tune: (d: Dial, v?: number) => { const n = sound.tune(d, v); if (v !== undefined) storage.pref(`vol.${d}`, `${n}`); return n; },
     gfx: (m?: Mode) => { if (m) { quality.set(m); storage.pref('gfx', m); } return { mode: quality.mode, fps: quality.fps }; },
   });
-  const grab = () => { if (view.chase && !input.pad && !screens.open && g.mode === 'drive') input.lock(); };
+  /** Команда консоли выполнена: город показывает новые числа, а уехавшим из города и в другую локацию консоль больше не нужна. Переезд начинаем сразу: кадр, увидев `leaving`, до событий не дойдёт. */
+  const term = new Console(g, () => { if (screens.open === 'town') { if (g.mode === 'town') screens.show('town'); else { screens.close(); term.hide(); } } sound.ui('coin'); if (g.leaving) { term.hide(); tunnel(); } });
+  const grab = () => { if (view.chase && !input.pad && !term.open && !screens.open && g.mode === 'drive') input.lock(); };
   /** Когда Esc закрыл экран и когда снятый захват открыл паузу. */ let shut = -1e4, paused = -1e4;
   const act = (a: Action) => {
+    if (term.open) { if (a === 'console' || a === 'menu') { if (a === 'menu') shut = performance.now(); term.hide(); } return; }
+    if (a === 'console') { if (veil || g.leaving || halted || (screens.open && screens.open !== 'town')) return; input.clear(); term.show(); return; }
     if (a.startsWith('opt') && screens.open) return screens.key(+a[3]! - 1);
     if (a === 'interact' && screens.open === 'loot') return screens.key(0);
     if (a === 'mute') { toasts.add(sound.toggle() ? 'Звук выключен' : 'Звук включён'); return; }
@@ -59,7 +64,7 @@ async function boot() {
     if (screens.open) return;
     if (a === 'lights') g.weather.toggle(); else if (a === 'bribe') g.collectors.bribe(); else if (a === 'interact') g.interact(); else if (a === 'repair') g.fieldRepair(); else if (a === 'reload') g.swapNow(); else if (a === 'view') { view.chase = !view.chase; view.faceCar(); storage.pref('cam', view.chase ? 'chase' : 'top'); if (view.chase) grab(); else input.unlock(); }
   };
-  const input = new Input(canvas, act, () => { if (screens.open || g.mode !== 'drive' || performance.now() - shut < 1500) return; paused = performance.now(); screens.show('menu'); }, () => grab());
+  const input = new Input(canvas, act, () => { if (term.open || screens.open || g.mode !== 'drive' || performance.now() - shut < 1500) return; paused = performance.now(); screens.show('menu'); }, () => grab());
   const pad = input.gp, nav = new PadNav(pad, screens, g, (a) => podium.spin(a)); let hold = 0, face: string | null = 'title';
   input.flip = () => { nav.rest(); screens.flip(); };
   addEventListener('gamepadconnected', () => { if (!input.pad) toasts.add('Геймпад подключён. Нажмите на нём любую кнопку', 'good'); });
@@ -124,9 +129,9 @@ async function boot() {
   };
   function advance(dt: number) {
     const fresh = input.poll(); if (g.leaving || veil) { pad.swallow(); return; }
-    turnover(); if (input.pad) { if (pad.any) sound.wake(); if (fresh && screens.open) pad.swallow(); if (screens.open) nav.step(dt); else if (g.mode === 'drive') padDrive(dt); if (!screens.open) nav.rest(); turnover(); }
+    turnover(); if (term.open) pad.swallow(); else if (input.pad) { if (pad.any) sound.wake(); if (fresh && screens.open) pad.swallow(); if (screens.open) nav.step(dt); else if (g.mode === 'drive') padDrive(dt); if (!screens.open) nav.rest(); turnover(); }
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
-    const running = !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') { left = true; view.shake = 0; } was = running; if (!input.pad) g.sight.lock = null; if (running && view.chase) { const k = input.pad && (look.yaw || look.pitch) ? sticky() : 1; if (!(input.pad && guide(dt, look))) view.turn(look.yaw * k, look.pitch * k); }
+    const running = !term.open && !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') { left = true; view.shake = 0; } was = running; if (!input.pad) g.sight.lock = null; if (running && view.chase) { const k = input.pad && (look.yaw || look.pitch) ? sticky() : 1; if (!(input.pad && guide(dt, look))) view.turn(look.yaw * k, look.pitch * k); }
     controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };
     if (running) { controls.eye = view.eye(); quality.frame(dt); acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
     for (const e of g.drain()) {

@@ -3,7 +3,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { FIRST, BOSSES, CFG, famOf, models, stepOf, type Fam, type Feel, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, VEHICLES, WEAPONS, WHEELS, type Weapon, keys, houseOf, townNear, NAMED, TRAITS, type TraitId, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId } from './data';
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
-import { LANDS, gateOf, landAt, type Gate } from './lands';
+import { LANDS, gateOf, landAt, type Gate, type LandId } from './lands';
 import { GRAVITY, Vehicle, idle, type Controls, type Eye, type Faction, type R } from './vehicle';
 import { active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, opened, specOf, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
 import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, ready, type Place } from './economy';
@@ -132,11 +132,18 @@ export class Game {
   /** Надписи в темноте, если переезд начался со взрыва. */ dark: string[] | null = null;
   /** Начинает переезд: точка входа закрывает экран и зовёт `cross()`. */
   travel(t: Gate, dark?: string[]) { this.leaving = t; this.dark = dark ?? null; this.emit({ type: 'gate' }); }
+  /** Город, у ворот которого машина окажется после переезда. */ private landing: TownId | null = null;
+  /** Команда консоли: перевозит к городу или в другую локацию. Тоннели после этого открыты, сюжет остаётся на прежнем месте. */
+  warp(land: LandId, town: TownId | null) {
+    this.prologue.skip(); if (this.mode === 'town') this.leaveTown(); if (land === 'high') this.state.high = true;
+    if (land !== this.terrain.land) { this.landing = town; this.travel(this.terrain.gates[0]!); return; }
+    if (!town) return; this.fixing = null; this.clearField(); this.sight.lock = null; this.cliff = new Cliff(this); this.stuck = 0; this.near = this.captive = null; this.atTown = null; this.eye = null; this.parkIn(town); this.traffic.leg(); this.emit({ type: 'save' });
+  }
   /** Въезжает в соседнюю локацию: старый мир разбирают, новый собирают, машина выезжает из того же тоннеля с другой стороны. */
   cross(g: Gate) {
     const s = this.state; if (g.to === 'high' && !s.marks.includes('high:in')) s.marks.push('high:in'); const to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);
     this.world.free(); this.terrain = new Terrain(s.seed, g.to); this.world = this.newWorld(); this.brittle = new Brittle(this); this.camps = new Camps(this); this.giants = new Giants(this); this.sight.lock = null; this.cliff = new Cliff(this); this.buildStatics();
-    s.pos = { x: to.x - Math.sin(to.yaw) * 46, z: to.z - Math.cos(to.yaw) * 46, yaw: to.yaw + Math.PI }; this.player = this.makePlayer(s.pos.x, s.pos.z, s.pos.yaw); this.bodyBed = `${active(s).bed}${active(s).wheels}`;
+    s.pos = { x: to.x - Math.sin(to.yaw) * 46, z: to.z - Math.cos(to.yaw) * 46, yaw: to.yaw + Math.PI }; this.player = this.makePlayer(s.pos.x, s.pos.z, s.pos.yaw); this.bodyBed = `${active(s).bed}${active(s).wheels}`; if (this.landing) this.parkIn(this.landing); this.landing = null;
     this.stuck = 0; this.near = this.captive = null; this.atTown = null; this.eye = null; this.fog = new Fog(this); this.furnish(); this.refit(); this.traffic.leg(); this.director.toEvent = Math.max(this.director.toEvent, 25);
     this.note(`${LANDS[g.to].name}. ${hot ? 'Погоня осталась за горой.' : LANDS[g.to].about}`, 'good'); this.emit({ type: 'save' });
   }
