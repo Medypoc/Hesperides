@@ -71,7 +71,7 @@ export function gunMesh(g: GunId) { const m = new THREE.Mesh(madeMesh(g, MADE[g]
 function body(l: Look): THREE.Mesh {
   const F = frameOf(l); if (F === 'light' || F === 'medium' || F === 'buggy') { const b = rig(l, F, ...paintOf(l)); if (l.kind !== F && !VEHICLES[l.kind].maker) spoils(b, l, F); return b.mesh(); }
   const [w, h, d] = VEHICLES[l.kind].size as [number, number, number], b = new Builder(), hw = w / 2, hh = h / 2, hd = d / 2, light = LIGHT.has(l.kind);
-  const [main, dark] = paintOf(l), u = l.upgrades, Y = (y: number) => y - hh, X = Math.PI / 2, primer = 0x8a5a42, tin = 0x8f918a, canvas = 0x9b8a66;
+  const [main, dark] = paintOf(l), u = { ...l.upgrades, engine: Math.min(3, l.upgrades.engine) }, Y = (y: number) => y - hh, X = Math.PI / 2, primer = 0x8a5a42, tin = 0x8f918a, canvas = 0x9b8a66;
   const salt = l.kind.length * 1.7 + l.faction.length, r = (i: number) => { const s = Math.sin(i * 91.7 + salt * 13.1) * 43758.5; return s - Math.floor(s); };
   const rivets = (x: number, y: number, z: number, n: number, step: number, side: boolean) => { for (let i = 0; i < n; i++) b.box(side ? 0.05 : 0.07, 0.07, side ? 0.07 : 0.05, x + (side ? 0 : (i - (n - 1) / 2) * step), y, z + (side ? (i - (n - 1) / 2) * step : 0), C.brass); };
   /** Заплата: лист другого цвета, прибитый чуть криво. */

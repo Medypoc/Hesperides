@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DT, Game } from '../src/sim/game';
 import { CFG, RIDERS, TALES, TOWNS, WILDS, keys } from '../src/sim/data';
-import { holds, loadGame, newGame } from '../src/sim/state';
+import { fixShare, holds, loadGame, newGame } from '../src/sim/state';
 import { settle } from '../src/sim/economy';
 import { count, keep, stock } from '../src/sim/state';
 import { idle } from '../src/sim/vehicle';
@@ -63,7 +63,7 @@ describe('глушь', () => {
 describe('починка в дороге', () => {
   const hurt = () => { const g = make(); g.state.trunk = []; keep(g.state, 'tools'); g.state.garage[0]!.hp = 60; run(g, 1, parked); g.state.garage[0]!.hp = 60; return g; };
   it('длится три секунды и берёт инструменты только в конце', () => {
-    const g = hurt(); g.fieldRepair(); run(g, CFG.fix.sec - 0.2); expect(g.state.garage[0]!.hp).toBe(60); expect(count(g.state, 'tools')).toBe(1); g.fieldRepair(); run(g, 0.4); expect(g.state.garage[0]!.hp).toBe(60 + CFG.fix.hp); expect(count(g.state, 'tools')).toBe(0); expect(g.fixing).toBeNull(); expect(CFG.fix.sec).toBe(3);
+    const g = hurt(); g.fieldRepair(); run(g, CFG.fix.sec - 0.2); expect(g.state.garage[0]!.hp).toBe(60); expect(count(g.state, 'tools')).toBe(1); g.fieldRepair(); run(g, 0.4); expect(g.state.garage[0]!.hp).toBe(60 + Math.round(g.player.spec.hp * fixShare(g.state.garage[0]!.kind))); expect(count(g.state, 'tools')).toBe(0); expect(g.fixing).toBeNull(); expect(CFG.fix.sec).toBe(3);
     g.fieldRepair(); expect(g.fixing).toBeNull();
   });
   it('срывается от попадания, газа и выстрела, инструменты остаются', () => {
@@ -72,7 +72,7 @@ describe('починка в дороге', () => {
   });
   it('тушит горящую машину: огонь починку не срывает', () => { const g = hurt(); g.state.garage[0]!.hp = 100; g.ignite(g.player, 9, null); g.fieldRepair(); run(g, 3.1); expect(g.player.fire).toBe(0); expect(count(g.state, 'tools')).toBe(0); });
   it('запчастями чинят только с ремкомплектом и только без инструментов', () => {
-    const g = hurt(), s = g.state; s.trunk = []; keep(s, 'part'); g.fieldRepair(); expect(g.fixing).toBeNull(); s.garage[0]!.gadget = 'patch'; keep(s, 'tools'); g.fieldRepair(); run(g, 3.1); expect([count(s, 'tools'), count(s, 'part')]).toEqual([0, 1]); s.garage[0]!.hp = 60; g.fieldRepair(); run(g, 3.1); expect(count(s, 'part')).toBe(0); expect(s.garage[0]!.hp).toBe(60 + CFG.fix.hp);
+    const g = hurt(), s = g.state; s.trunk = []; keep(s, 'part'); g.fieldRepair(); expect(g.fixing).toBeNull(); s.garage[0]!.gadget = 'patch'; keep(s, 'tools'); g.fieldRepair(); run(g, 3.1); expect([count(s, 'tools'), count(s, 'part')]).toEqual([0, 1]); s.garage[0]!.hp = 60; g.fieldRepair(); run(g, 3.1); expect(count(s, 'part')).toBe(0); expect(s.garage[0]!.hp).toBe(60 + Math.round(g.player.spec.hp * fixShare(g.state.garage[0]!.kind)));
   });
   it('металлолом из старого сохранения становится запчастями, лишнее деньгами', () => {
     const old = (scrap: number) => { const s = JSON.parse(JSON.stringify(newGame(1))); s.trunk = []; s.scrap = scrap; s.contracts = [{ id: 90, type: 'salvage', from: 'port', to: 'wells', title: 'Металл для верфи', text: 'Привезти 5 металлолома в любой город.', pay: 30, xp: 40, need: 5 }]; return loadGame(s)!; };

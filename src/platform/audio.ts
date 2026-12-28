@@ -55,7 +55,7 @@ export class Sound {
         else if (fam === 'flamer') { if (t - this.lastShot < 0.12) return; this.lastShot = t; this.hiss(0.32 * k, 0.32, 700, 'bandpass', 400); }
         else { this.hiss(0.8 * k, 0.5, 1100); this.tone(0.7 * k, 0.4, 120, 34); } break;
       }
-      case 'hit': { const k = near(e.pos); if (e.weak) this.tone(0.12 * k, 0.16, 1900, 900); else { this.tone(0.22 * k, 0.1, 420, 130, 'square'); this.hiss(0.16 * k, 0.08, 1800); } break; }
+      case 'hit': { const k = near(e.pos); if (e.crit) { this.tone(0.2 * k, 0.12, 1500, 700); this.tone(0.24 * k, 0.12, 380, 90, 'square'); this.hiss(0.22 * k, 0.12, 2400); } else if (e.weak) this.tone(0.12 * k, 0.16, 1900, 900); else { this.tone(0.22 * k, 0.1, 420, 130, 'square'); this.hiss(0.16 * k, 0.08, 1800); } break; }
       case 'boom': { const k = near(e.pos); this.hiss(1.1 * k, 1.1, 900, 'lowpass', 60); this.tone(0.9 * k, 0.7, 90, 26); break; }
       case 'stomp': { const k = near(e.pos); this.tone(1.1 * k, 0.55, 58, 22); this.hiss(0.7 * k, 0.5, 260, 'lowpass', 50); break; }
       case 'crash': { const k = near(e.pos) * clamp(e.power / 12, 0.15, 1); this.hiss(0.6 * k, 0.25, 700); this.tone(0.4 * k, 0.2, 160, 50, 'square'); break; }

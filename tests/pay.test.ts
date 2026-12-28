@@ -10,7 +10,7 @@ import { Rng } from '../src/sim/rng';
 beforeAll(() => RAPIER.init());
 
 /** Средняя добыча с бандита в деньгах, если всё продать в порту. */
-function spoils(g: Game, kind: VehicleKind, level: number, n = 260): number {
+function spoils(g: Game, kind: VehicleKind, level: number, n = 1500): number {
   const s = g.state; let sum = 0;
   for (let i = 0; i < n; i++) {
     s.level = level; s.money = 0; g.loot = null; g.mode = 'drive'; for (const t of g.things.filter((k) => k.kind === 'wreck')) g.removeThing(t);

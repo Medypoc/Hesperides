@@ -129,13 +129,15 @@ export function refuel(s: GameState, t: TownId): number {
   s.money -= cost; v.fuel += litres;
   return cost;
 }
-export function upgradeCost(s: GameState, id: UpgradeId): { money: number; parts: number } | null {
+/** Ступени выше `far` ставят только мастера нагорья. */
+export const farStep = (s: GameState, id: UpgradeId, t?: TownId) => { const n = active(s).upgrades[id], u = UPGRADES[id]; return n >= u.far && n < u.max && !(t && stepAt(TOWNS[t]) > 1); };
+export function upgradeCost(s: GameState, id: UpgradeId, t?: TownId): { money: number; parts: number } | null {
   const lvl = active(s).upgrades[id], u = UPGRADES[id];
-  if (lvl >= u.max) return null;
+  if (lvl >= u.max || farStep(s, id, t)) return null;
   return { money: Math.round(u.money[lvl]! * discount(s) * perk(s, id === 'engine' ? 'prospectors' : 'british') * bonus(s, id) * (heavy(active(s).kind) ? 1.3 : 1)), parts: u.parts[lvl]! };
 }
-export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
-  const c = upgradeCost(s, id);
+export function buyUpgrade(s: GameState, id: UpgradeId, t?: TownId): boolean {
+  const c = upgradeCost(s, id, t);
   if (!c || s.money < c.money || stock(s, 'part') < c.parts) return false;
   s.money -= c.money; take(s, 'part', c.parts); const v = active(s), k = v.hp / specOf(s).hp; v.upgrades[id]++; v.hp = Math.round(specOf(s).hp * k);
   return true;
@@ -192,7 +194,9 @@ export function mountGun(s: GameState, slot: number, g: GunId, trim?: Trim): boo
 /** Прилавок орудий. Раскладывается, когда на него впервые смотрят, и до утра не меняется. */
 export const RACK: Size = [10, 6];
 export function rack(s: GameState, t: TownId): Item[] {
-  const old = s.arms[t]; if (old) return old; const rng = new Rng(s.seed * 7 + s.day * 131 + keys(TOWNS).indexOf(t) * 17), A = CFG.arms, cap = stepAt(TOWNS[t]), all = GUNS.filter((g) => stepOf(g) === cap && g !== FIRST), ripe = all.filter((g) => WEAPONS[g].lvl <= s.level + 2), pool = ripe.length ? ripe : all.slice(0, 2), list: Item[] = [{ uid: s.nextId++, id: FIRST, x: 0, y: 0, rot: 0 }];
+  const old = s.arms[t]; if (old) return old; const rng = new Rng(s.seed * 7 + s.day * 131 + keys(TOWNS).indexOf(t) * 17), A = CFG.arms, cap = stepAt(TOWNS[t]), all = GUNS.filter((g) => stepOf(g) === cap && g !== FIRST && !WEAPONS[g].dear), ripe = all.filter((g) => WEAPONS[g].lvl <= s.level + 2), pool = ripe.length ? ripe : all.slice(0, 2), list: Item[] = [{ uid: s.nextId++, id: FIRST, x: 0, y: 0, rot: 0 }];
+  // Дорогие орудия нагорья лежат всегда, в каждом городе свои два: на них копят.
+  if (cap === 2) GUNS.filter((g) => WEAPONS[g].dear).filter((_, i) => i % 2 === keys(TOWNS).filter((k) => stepAt(TOWNS[k]) === 2).indexOf(t) % 2).forEach((g) => list.push({ uid: s.nextId++, id: g, x: 0, y: 0, rot: 0 }));
   // Одно редкое орудие лежит всегда: его видно, даже если вам его пока не продадут.
   // Модели не повторяются, пока есть из чего выбирать: на прилавок ходят смотреть, а не считать.
   for (let left = [...pool], i = 1; i < A.shelf; i++) { if (!left.length) left = [...pool]; const g = rng.pick(left); left = left.filter((k) => k !== g); list.push({ uid: s.nextId++, ...rollArm(g, rng, i === 1 ? [0, 0, 1, 0] : A.shop, s.found, 0, cap), x: 0, y: 0, rot: 0 }); }

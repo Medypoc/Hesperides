@@ -13,6 +13,13 @@ export function hitPart(side: Side, lx: number, ly: number, lz: number, half: nu
   if (rng.chance(0.2)) return 'gun';
   return null;
 }
+/** Куда именно попал игрок. Случая нет: двигатель это низ носа (решётка) и верх капота сбоку, орудие всё, что над кузовом, колёса низ борта. Выстрел просто в середину машины точным не считается. */
+export function aimedPart(side: Side, lx: number, ly: number, lz: number, half: number[]): keyof Parts | null {
+  const [w, h, l] = half as [number, number, number]; if (ly > h * 0.8 && Math.abs(lz) < l * 0.7) return 'gun';
+  if (side === 'side' && ly < -h * 0.15 && Math.abs(lz) > l * 0.35) return lx > 0 ? 'wheelL' : 'wheelR';
+  if (side === 'side' ? lz > l * 0.45 && ly > h * 0.45 : side === 'front' && ly < -h * 0.1 && Math.abs(lx) < w * 0.65) return 'engine';
+  return null;
+}
 /** Доля прочности части, которую снимает попадание. */
 export const partDamage = (dmg: number, maxHp: number, mul: number) => (dmg / maxHp) * 2.6 * mul;
 

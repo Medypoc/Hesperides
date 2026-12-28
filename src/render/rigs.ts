@@ -20,7 +20,7 @@ const lightFrame: Part = (b, { hw, hd, Y, d, look, dark }) => {
   }
   b.cyl(0.05, 0.05, 1.8, 0, wy, z, C.iron, 6, 0, 0, X).cyl(0.05, 0.05, 1.8, 0, wy, -z, C.iron, 6, 0, 0, X).cyl(0.15, 0.15, 0.3, 0, wy, -z, C.iron, 8, 0, 0, X);
   b.box(1.5, 0.11, 0.1, 0, Y(0.16), hd + 0.12, STEEL).box(1.4, 0.11, 0.1, 0, Y(0.16), -hd - 0.08, STEEL); b.cyl(0.06, 0.08, 1.2, hw * 0.5, Y(0.05), -hd * 0.62, C.rust, 7, X);
-  for (let i = 0; i < look.upgrades.engine; i++) b.cyl(0.055, 0.055, 1.3, hw * 0.8 + 0.02, Y(0.62 + i * 0.13), hd * 0.42, C.brass, 7, X, 0, 0).cyl(0.09, 0.09, 0.14, hw * 0.8 + 0.02, Y(0.62 + i * 0.13), hd * 0.1, PITCH, 7, X);
+  for (let i = 0; i < Math.min(3, look.upgrades.engine); i++) b.cyl(0.055, 0.055, 1.3, hw * 0.8 + 0.02, Y(0.62 + i * 0.13), hd * 0.42, C.brass, 7, X, 0, 0).cyl(0.09, 0.09, 0.14, hw * 0.8 + 0.02, Y(0.62 + i * 0.13), hd * 0.1, PITCH, 7, X);
 };
 const lightHood = (b: Builder, r: Rig, h: number, c: number, open: boolean) => {
   const { hd, Y } = r;
@@ -92,7 +92,7 @@ const mediumFrame: Part = (b, { hw, hd, Y, d, look, dark }) => {
   }
   for (const e of [-1, 1]) b.cyl(0.08, 0.08, 2.3, 0, wy, e * z, C.iron, 7, 0, 0, X).cyl(0.24, 0.24, 0.42, 0, wy, e * z, C.iron, 9, 0, 0, X);
   b.box(2.3, 0.24, 0.16, 0, Y(0.16), hd + 0.1, STEEL).box(2.2, 0.2, 0.14, 0, Y(0.16), -hd - 0.06, STEEL); for (const k of [-1, 1]) b.cyl(0.05, 0.05, 0.3, k * 0.7, Y(0.16), hd + 0.24, C.iron, 6, X).cyl(0.12, 0.12, 0.06, k * 0.7, Y(0.16), hd + 0.38, C.brass, 8, X);
-  for (let i = 0; i < look.upgrades.engine; i++) stack(b, (i % 2 ? 1 : -1) * hw * 0.92, Y(1.1), -0.12 - (i > 1 ? 0.36 : 0), 1.15 + i * 0.12, 0.11);
+  for (let i = 0; i < Math.min(3, look.upgrades.engine); i++) stack(b, (i % 2 ? 1 : -1) * hw * 0.92, Y(1.1), -0.12 - (i > 1 ? 0.36 : 0), 1.15 + i * 0.12, 0.11);
 };
 const mediumCabs: Record<string, Part> = {
   stock(b, r) {
@@ -160,7 +160,7 @@ const buggyFrame: Part = (b, { hd, Y, look, main }) => {
   b.box(0.98, 0.05, 1.6, 0, Y(0.1), -0.2, OAK).box(0.9, 0.05, 0.05, 0, Y(0.2), hd, STEEL);
   // Мотор открыт всем ветрам: ребристые цилиндры и пучок труб.
   b.box(0.62, 0.36, 0.62, 0, Y(0.42), -hd * 0.72, PITCH); for (const k of [-1, 1]) for (let i = 0; i < 2; i++) { const zc = -hd * 0.72 + (i - 0.5) * 0.3; b.cyl(0.12, 0.12, 0.3, k * 0.24, Y(0.72), zc, 0x8f918a, 8, 0, 0, k * -0.4); for (let j = 0; j < 3; j++) b.cyl(0.16, 0.16, 0.03, k * (0.22 + j * 0.035), Y(0.64 + j * 0.08), zc, STEEL, 8, 0, 0, k * -0.4); b.cyl(0.045, 0.045, 0.8 + i * 0.2, k * (0.46 + i * 0.08), Y(0.5), -hd - 0.05, C.rust, 7, X + 0.25); }
-  b.cyl(0.05, 0.05, 1.3, 0, Y(0.36), -hd * 0.72, C.iron, 6, 0, 0, X); for (let i = 0; i < look.upgrades.engine; i++) b.cyl(0.13, 0.05, 0.22, (i - 1) * 0.24, Y(1.0), -hd * 0.72, C.brass, 9);
+  b.cyl(0.05, 0.05, 1.3, 0, Y(0.36), -hd * 0.72, C.iron, 6, 0, 0, X); for (let i = 0; i < Math.min(3, look.upgrades.engine); i++) b.cyl(0.13, 0.05, 0.22, (i - 1) * 0.24, Y(1.0), -hd * 0.72, C.brass, 9);
 };
 const buggyCabs: Record<string, Part> = {
   stock(b, r) {

@@ -153,7 +153,7 @@ export function buildSpec(v: VehicleState, P: Perks = () => false): Spec {
   return {
     ...b,
     accel: (b.accel + (cab?.accel ?? 0)) * E.pull * (1 + 0.13 * u.engine) * (P('boiler') ? 1.18 : 1) * (P('nimble') ? 1.15 : 1) * x('accel'),
-    vmax: (b.vmax + (cab?.vmax ?? 0)) * (1 + W.vmax + E.vmax + M.vmax) * (1 + 0.05 * u.engine) * (P('roads') ? 1.08 : 1) * x('vmax'),
+    vmax: (b.vmax + (cab?.vmax ?? 0)) * (1 + W.vmax + E.vmax + M.vmax) * (1 + 0.05 * Math.min(3, u.engine) + 0.03 * Math.max(0, u.engine - 3)) * (P('roads') ? 1.08 : 1) * x('vmax'),
     hp: Math.round((b.hp + (cab?.hp ?? 0) + (bed?.hp ?? 0)) * (1 + 0.08 * u.armor) * (P('boiler') ? 1.15 : 1) * x('hp')),
     // Сколько листов ни навесь, рама держит только свой предел брони.
     armor: Math.min(b.cap ?? plates, plates), plates,
@@ -166,6 +166,8 @@ export function buildSpec(v: VehicleState, P: Perks = () => false): Spec {
     turretSpeed: b.turretSpeed * (P('turret') ? 1.3 : 1) * x('turretSpeed'),
   };
 }
+/** Какую долю прочности возвращают одни инструменты: лёгкой машине треть, средней четверть, тяжёлой пятую часть. */
+export const fixShare = (k: VehicleKind) => CFG.fix.hp.find(([most]) => VEHICLES[k].hp < most!)![1]!;
 export const specOf = (s: GameState) => buildSpec(active(s), perks(s));
 
 // ---------- поступки и черты ----------

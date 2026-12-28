@@ -77,7 +77,7 @@ export interface Spec {
   mass: number; accel: number; vmax: number; steer: number;
   hp: number; /** Одна броня на всю машину. */ armor: number; /** Предел брони этой машины и сколько набралось бы без него. */ cap?: number; plates?: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number; /** Насколько выше обычного стоят орудия: у машин с высокой крышей. */ lift?: number;
 }
-export interface Weapon { /** В какой по счёту локации орудие продают: 1 побережье, 2 нагорье, 3 следующая. */ step?: number;
+export interface Weapon { /** Дорогое орудие нагорья: его только покупают. */ dear?: boolean; /** В какой по счёту локации орудие продают: 1 побережье, 2 нагорье, 3 следующая. */ step?: number;
   name: string; /** Семейство: повадки и звук у моделей общие. */ fam: Fam; type: string; fem: boolean; /** С какого уровня попадается. */ lvl: number; about: string; price: number; power: number; interval: number; speed: number; range: number;
   spread: number; /** Выстрелов в магазине и сколько секунд его меняют. 0: орудие заряжают после каждого выстрела, и время зарядки это `interval`. */ mag: number; load: number; partMul: number; blast: number; /** Сила того же орудия в чужих руках, если она другая. */ foe?: number; /** Сила троса и огня. */ tear?: number; fire?: number;
   /** Снарядов за выстрел, отдача, и насколько башня должна довернуться до выстрела (0: не ждёт). */
@@ -123,8 +123,8 @@ export const FIRST: GunId = 'lewis';
 export const GUNS = Object.keys(weapons).filter((k) => k !== 'mine') as GunId[];
 export const famOf = (g: WeaponId): Fam => WEAPONS[g].fam;
 export const stepOf = (g: WeaponId) => WEAPONS[g].step ?? 1;
-/** Модели одного семейства от простой к лучшей. */
-export const models = (f: Fam) => GUNS.filter((k) => WEAPONS[k].fam === f).sort((a, b) => WEAPONS[a].lvl - WEAPONS[b].lvl);
+/** Модели одного семейства от простой к лучшей. Дорогие орудия нагорья (`dear`) сюда не входят: их только покупают, враги с ними не ездят. */
+export const models = (f: Fam) => GUNS.filter((k) => WEAPONS[k].fam === f && !WEAPONS[k].dear).sort((a, b) => WEAPONS[a].lvl - WEAPONS[b].lvl);
 export const GOODS = goods as Record<GoodId, Good>;
 export const UPGRADES = upgrades;
 /** Ветка навыков: шесть ступеней, на трёх из них выбор одного из двух. */

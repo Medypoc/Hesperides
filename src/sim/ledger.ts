@@ -34,7 +34,7 @@ export function turnPage(s: GameState, rng: Rng) {
 }
 function oddity(s: GameState, t: TownId, rng: Rng): Rarity {
   const cap = stepAt(TOWNS[t]), left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && (ITEMS[NAMED[k].item].kind !== 'gun' || stepOf(NAMED[k].item as GunId) <= cap) && !s.found.includes(k)), name = left.length && rng.chance(0.2) ? rng.pick(left) : null;
-  const gun = GUNS.filter((g) => WEAPONS[g].lvl <= s.level + 2 && stepOf(g) <= cap), it = name ? { id: NAMED[name].item, trim: { named: name } } : rng.chance(0.25) ? { id: 'gizmo' as ItemId, trim: rollGizmo(rng) } : rollArm(rng.pick(gun), rng, [0, 0, 1, 0], s.found), id = it.id, trim: Trim = it.trim!;
+  const gun = GUNS.filter((g) => WEAPONS[g].lvl <= s.level + 2 && stepOf(g) <= cap && !WEAPONS[g].dear), it = name ? { id: NAMED[name].item, trim: { named: name } } : rng.chance(0.25) ? { id: 'gizmo' as ItemId, trim: rollGizmo(rng) } : rollArm(rng.pick(gun), rng, [0, 0, 1, 0], s.found), id = it.id, trim: Trim = it.trim!;
   return { id, trim, price: Math.round((ITEMS[id].kind === 'gear' ? 75 : askPrice(s, 'port', id) * trimWorth(trim)) * (name ? 1.25 : 1)) };
 }
 export function fillOrder(s: GameState, t: TownId): boolean {

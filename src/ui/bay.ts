@@ -152,7 +152,7 @@ export class Bay {
       case 'tidy': ok = E.tidy(s) ? null : false; this.sel = null; return ok;
       case 'repair': { const r = E.repair(s); if (r === 'part') g.note('Починили на все деньги, но не до конца'); return r !== 'no'; }
       case 'fuel': return E.refuel(s, t) > 0;
-      case 'up': ok = E.buyUpgrade(s, x as UpgradeId); g.refit(); return ok;
+      case 'up': ok = E.buyUpgrade(s, x as UpgradeId, g.town); g.refit(); return ok;
       case 'kit': ok = E.setKit(s, x as Kit); if (!ok) g.note('Не хватает денег, или груз не поместится', 'bad'); g.refit(); return ok;
       case 'cab': case 'bed': case 'wheels': case 'engine': case 'ram': case 'gadget': { const p = E.bodyPrice(s, cmd, x as E.PartId); if (active(s)[cmd] === x) return null; ok = E.setBody(s, cmd, x as E.PartId); if (!ok) g.note(s.money < p ? 'Не хватает денег' : 'Груз не поместится. Сначала освободите багажник', 'bad'); else if (!p) ok = null; g.refit(); return ok; }
       case 'car': { const no = this.why(a), V = VEHICLES[x as VehicleKind]; ok = E.buyVehicle(s, x as VehicleKind, t); g.refit(); g.note(ok ? `Вы купили машину ${V.name}. Орудий на ней нет.` : no[0] ?? 'Не хватает денег', ok ? 'good' : 'bad'); return ok; }
@@ -248,7 +248,7 @@ export class Bay {
   private full(v: VehicleState): string { const s = this.h.g.state, a = specOf(s), b = buildSpec(v, perks(s)), more = (b.plates ?? 0) - (a.plates ?? 0), real = b.armor - a.armor; return more > 0 && real < more ? `<span class="bad">${real > 0 ? `броня прибавит только ${real}` : 'брони не прибавит'}: предел этой машины ${b.cap}</span>` : ''; }
   private body() {
     const s = this.h.g.state, v = active(s), sp = specOf(s), spare = (sp.plates ?? 0) - sp.armor;
-    return keys(UPGRADES).map((k) => { const c = E.upgradeCost(s, k); return `<div class="card" data-try="up:${k}"><div><b>${UPGRADES[k].name}</b> ${pips(v.upgrades[k], UPGRADES[k].max)}<p>${UPGRADES[k].effect}</p>${c ? `<p class="facts">${this.full(this.tryOn(`up:${k}`))}</p>` : ''}</div>${c ? btn(`up:${k}`, `${c.money} $${c.parts ? ` и ${c.parts} зап.` : ''}`, s.money < c.money || stock(s, 'part') < c.parts) : '<span class="dim">предел</span>'}</div>`; }).join('') + `<p class="note">Броня ${sp.armor} из ${sp.cap}: больше эта машина не выдержит.${spare > 0 ? ` Деталей и навыков набралось на ${sp.plates}, лишнее не действует.` : ''} У тяжёлых машин предел выше.</p><p class="note">Запчасти снимают с подбитых машин. У вас: ${stock(s, 'part')}.</p>`;
+    return keys(UPGRADES).map((k) => { const c = E.upgradeCost(s, k, this.h.g.town), far = E.farStep(s, k, this.h.g.town); return `<div class="card" data-try="up:${k}"><div><b>${UPGRADES[k].name}</b> ${pips(v.upgrades[k], UPGRADES[k].max)}<p>${UPGRADES[k].effect}</p>${c ? `<p class="facts">${this.full(this.tryOn(`up:${k}`))}</p>` : ''}</div>${c ? btn(`up:${k}`, `${c.money} $${c.parts ? ` и ${c.parts} зап.` : ''}`, s.money < c.money || stock(s, 'part') < c.parts) : `<span class="dim">${far ? 'дальше только на нагорье' : 'предел'}</span>`}</div>`; }).join('') + `<p class="note">Броня ${sp.armor} из ${sp.cap}: больше эта машина не выдержит.${spare > 0 ? ` Деталей и навыков набралось на ${sp.plates}, лишнее не действует.` : ''} У тяжёлых машин предел выше.</p><p class="note">Запчасти снимают с подбитых машин. У вас: ${stock(s, 'part')}.</p>`;
   }
 
   /** Доработки стоящих деталей и орудий. */

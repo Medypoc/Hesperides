@@ -20,7 +20,7 @@ export const heavyFrame: Part = (b, { hw, hd, Y, d, look, dark }) => {
   }
   for (const e of [-1, 1]) b.cyl(0.11, 0.11, x * 2, 0, wy, e * z, C.iron, 8, 0, 0, X).cyl(0.32, 0.32, 0.5, 0, wy, e * z, C.iron, 10, 0, 0, X);
   b.box(2.8, 0.3, 0.2, 0, Y(0.18), hd + 0.1, STEEL).box(2.7, 0.26, 0.18, 0, Y(0.18), -hd - 0.06, STEEL); bolts(b, 0, Y(0.18), hd + 0.22, 9, 0.3, false);
-  for (let i = 0; i < look.upgrades.engine; i++) stack(b, (i % 2 ? 1 : -1) * hw * 0.96, Y(1.2), -0.3 - (i > 1 ? 0.42 : 0), 1.7 + i * 0.12, 0.13);
+  for (let i = 0; i < Math.min(3, look.upgrades.engine); i++) stack(b, (i % 2 ? 1 : -1) * hw * 0.96, Y(1.2), -0.3 - (i > 1 ? 0.42 : 0), 1.7 + i * 0.12, 0.13);
 };
 
 /** «Магистрат»: контора Компании на колёсах. Нос паровоза, два ряда окон, часы и золотое яблоко. */

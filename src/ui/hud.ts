@@ -3,7 +3,7 @@ import { SIDE as FOG_SIDE, type Fog } from '../sim/fog';
 import type { Game, Out } from '../sim/game';
 import { planOf, type Base } from '../sim/terrain';
 import type { Plan } from '../sim/yards';
-import { FIRST, BOSSES, CFG, FACTIONS, FORTS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, keys, type BossId, type FactionId, type TownId } from '../sim/data';
+import { FIRST, BOSSES, CFG, FACTIONS, FORTS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, baseOf, keys, type BossId, type OwnKind, type FactionId, type TownId } from '../sim/data';
 import { owner } from '../sim/echo';
 import { weaponOf } from '../sim/gear';
 import { ROLE_NAME } from '../sim/gang';
@@ -37,7 +37,14 @@ const NEAR = 60, CALM = 40, REACH = 190;
 /** Рисунки оснастки для столбика орудий. */
 const GEAR: Partial<Record<string, string>> = { mine: '<svg viewBox="0 0 60 40"><circle cx="30" cy="22" r="12" fill="#2b2318"/><path d="M30 4v8M12 22h6M42 22h6M17 9l5 5M43 9l-5 5" stroke="#2b2318" stroke-width="4"/><circle cx="30" cy="22" r="4" fill="#d8452e"/></svg>', smoke: '<svg viewBox="0 0 60 40"><path d="M14 32a9 9 0 0 1 1-17a12 12 0 0 1 23-3a10 10 0 0 1 8 20z" fill="#e6dfcc" stroke="#2b2318" stroke-width="3"/></svg>', oil: '<svg viewBox="0 0 60 40"><path d="M30 4c8 12 12 17 12 22a12 12 0 0 1-24 0c0-5 4-10 12-22z" fill="#23211d"/></svg>', patch: '<svg viewBox="0 0 60 40"><path d="M30 6v28M16 20h28" stroke="#2b2318" stroke-width="10"/></svg>' };
 /** Машина сверху: цвет частей показывает, что пострадало. */
-const CAR = '<path id="aA" d="M20 15 Q45 5 70 15 Q78 20 78 32 V102 Q78 116 66 116 H24 Q12 116 12 102 V32 Q12 20 20 15 Z"/><rect x="24" y="22" width="42" height="86" rx="6" class="hull"/><rect id="pE" x="32" y="27" width="26" height="20" rx="3"/><circle id="pG" cx="45" cy="70" r="10"/><rect id="pL1" x="16" y="30" width="10" height="20" rx="2"/><rect id="pL2" x="16" y="82" width="10" height="20" rx="2"/><rect id="pR1" x="64" y="30" width="10" height="20" rx="2"/><rect id="pR2" x="64" y="82" width="10" height="20" rx="2"/>';
+/** Вид машины сверху, нос вверх: простые фигуры, у каждой рамы свой силуэт. Подбитая деталь краснеет. */
+const HULL: Record<OwnKind, string> = {
+  light: 'M22 34 Q23 12 45 9 Q67 12 68 34 L70 56 V116 Q70 124 62 124 H28 Q20 124 20 116 V56 Z',
+  buggy: 'M31 30 Q33 10 45 8 Q57 10 59 30 L66 58 L62 112 Q45 122 28 112 L24 58 Z',
+  medium: 'M22 30 Q22 10 45 8 Q68 10 68 30 V52 H73 V126 Q73 131 68 131 H22 Q17 131 17 126 V52 H22 Z',
+};
+const wheel = (id: string, x: number, y: number, h: number) => `<rect id="${id}" x="${x}" y="${y}" width="12" height="${h}" rx="4"/>`;
+const carArt = (k: OwnKind) => `<g class="wh">${wheel('pL1', 6, 26, 26)}${wheel('pR1', 72, 26, 26)}${wheel('pL2', k === 'medium' ? 4 : 6, 88, k === 'medium' ? 36 : 28)}${wheel('pR2', k === 'medium' ? 74 : 72, 88, k === 'medium' ? 36 : 28)}</g><path id="aA" d="${HULL[k]}"/><rect id="pE" x="32" y="16" width="26" height="26" rx="6"/><rect x="29" y="48" width="32" height="20" rx="5" class="glass"/><circle id="pG" cx="45" cy="92" r="11"/><rect x="42.500" y="66" width="5" height="22" rx="2" id="pB"/>`;
 
 /** Что отмечают на плане осмотренной базы. */
 interface Spot { id: string; name: string; kind: 'way' | 'gun' | 'post'; a: number; f: number }
@@ -54,7 +61,7 @@ function sign(x: CanvasRenderingContext2D, u: number, v: number, r: number, s: S
 
 export class Hud {
   /** Зажат Tab: показать все таблички. */
-  all = false; private route = new Route(); private way: { x: number; z: number }[] = []; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = '';
+  all = false; private route = new Route(); private way: { x: number; z: number }[] = []; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = ''; private shape = '';
   /** Куда смотрит сектор на мини-карте, догоняет камеру. */ private gaze = 0;
   private map!: HTMLCanvasElement; private charts: Partial<Record<LandId, [HTMLCanvasElement, HTMLCanvasElement]>> = {}; private U = (v: number) => ((v - this.g.terrain.x0) / this.g.terrain.size) * PX; private V = (v: number) => ((v - this.g.terrain.z0) / this.g.terrain.size) * PX; /** Бумажная карта для большого экрана: рельеф, вода и дороги, ничего лишнего. */ private chart!: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); /** Кого и до какой секунды держим под прицелом, и кто сейчас не за холмом. */ private aimed = { id: -1, t: 0 }; private clear = new Map<number, boolean>(); private peek = 0; private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
   /** Сглаженная высота подписи над машиной, когда её последний раз было видно, и где подпись стоит на экране. */ private rest = new Map<number, { y: number; saw: number }>(); private spot = new WeakMap<HTMLElement, { x: number; y: number }>();
@@ -62,7 +69,7 @@ export class Hud {
     $('hud').innerHTML = `${DEFS}
       <div class="top"><div class="tag" id="tMoney"><b id="money"></b></div><div class="tag" id="tDay"><span id="clock"></span></div><div class="tag" id="tLvl"><span id="lvl"></span><i class="bar"><i id="xp"></i></i></div><div class="tag" id="tStock"><span id="stock"></span></div><div class="tag" id="tJobs"><div id="jobs"></div></div></div>
       <div class="radar"><div class="compass"><div id="dSpeed"></div><canvas id="mini" width="240" height="240" aria-label="Карта вокруг машины"></canvas></div><div class="reads"><div id="goal"></div><div id="town"></div></div></div>
-      <div class="strip"><i class="seg10" id="hpBar"></i><b id="hpn"></b><svg class="car" viewBox="0 0 116 78" role="img" aria-label="Состояние машины"><g transform="translate(-4 84) rotate(-90)">${CAR}</g></svg><b id="fueln"></b><i class="seg10 fuel" id="fuelBar"></i></div>
+      <div class="hulk"><svg class="car" id="car" viewBox="0 0 90 136" role="img" aria-label="Состояние машины"></svg><div class="vit"><div id="broke"></div><b id="hpn"></b><i class="long" id="hpBar"></i><b id="fueln"></b><i class="long fuel" id="fuelBar"></i></div></div>
       <div id="chat" aria-live="polite"></div>
       <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="count" role="timer" hidden></div><div id="hint"></div><div id="prompt"></div><div id="guns"></div>`;
     this.unfold();
@@ -213,9 +220,9 @@ export class Hud {
   }
   pop(e: Extract<Out, { type: 'hit' }>) {
     if (!e.mine && !e.own) return; const p = this.view.project(e.pos); if (!p.on) return;
-    const now = performance.now(), u = this.sum; if (u.el && !e.part && !e.own && now - u.t < 90 && Math.hypot(e.pos.x - u.x, e.pos.z - u.z) < 5) { u.dmg += e.dmg; u.t = now; u.el.textContent = String(Math.round(u.dmg)); return; } // Картечь складывается в одно число.
-    const el = this.pool.shift()!; this.pool.push(el); this.sum = { t: now, x: e.pos.x, z: e.pos.z, dmg: e.dmg, el: e.own || e.part ? null : el }; const word = e.part ? `${e.part}!` : String(Math.max(1, Math.round(e.dmg)));
-    el.textContent = word; el.className = `pop ${e.own ? 'own' : e.weak ? 'weak' : e.part ? 'crit' : ''}`; el.style.left = `${p.x + (Math.random() - 0.5) * 30}px`; el.style.top = `${p.y - 14}px`; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    const now = performance.now(), u = this.sum; if (u.el && !e.part && !e.crit && !e.own && now - u.t < 90 && Math.hypot(e.pos.x - u.x, e.pos.z - u.z) < 5) { u.dmg += e.dmg; u.t = now; u.el.textContent = String(Math.round(u.dmg)); return; } // Картечь складывается в одно число.
+    const el = this.pool.shift()!; this.pool.push(el); this.sum = { t: now, x: e.pos.x, z: e.pos.z, dmg: e.dmg, el: e.own || e.part || e.crit ? null : el }; const word = e.part ? `${e.part}!` : String(Math.max(1, Math.round(e.dmg)));
+    el.textContent = word; if (e.crit && !e.part) { const t = document.createElement('small'); t.textContent = e.crit; el.append(t); } el.className = `pop ${e.own ? 'own' : e.part || e.crit ? 'crit' : e.weak ? 'weak' : ''}`; el.style.left = `${p.x + (Math.random() - 0.5) * 30}px`; el.style.top = `${p.y - 14}px`; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   }
 
   frame(dt: number, mx: number, my: number) {
@@ -278,10 +285,13 @@ export class Hud {
     this.set('clock', `День ${s.day}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor((m % 60) / 10) * 10).padStart(2, '0')}, ${SKY_NAME[s.sky]}${g.weather.dark ? `<br>${s.lights ? 'Фары горят, вас видно издалека' : 'Без огней, вас почти не видно'} <kbd>L</kbd>` : ''}`); this.tag('tDay', `${s.day}:${s.sky}:${s.lights}:${g.weather.dark}`);
     this.set('lvl', `Уровень ${s.level}${s.points ? ` <b class="gold">есть навык</b> <kbd>K</kbd>` : ''}`); $('xp').style.width = `${(s.xp / xpFor(s.level)) * 100}%`; this.tag('tLvl', `${s.level}:${s.points}:${s.xp}`);
     this.needle('spd', Math.abs(g.player.speed * 3.6) / top); $('hpBar').style.setProperty('--k', String(Math.max(0, v.hp / sp.hp))); $('fuelBar').style.setProperty('--k', String(v.fuel / sp.tank));
-    this.set('spd', String(Math.round(Math.abs(g.player.speed) * 3.6))); this.set('fueln', `${v.fuel.toFixed(0)}<small>л${s.leak ? ' ▼' : ''}</small>`); this.set('hpn', `${Math.max(0, Math.ceil(v.hp))}`);
+    this.set('spd', String(Math.round(Math.abs(g.player.speed) * 3.6))); this.set('fueln', `${v.fuel.toFixed(0)}<small>л${s.leak ? ' ▼' : ''}</small>`); this.set('hpn', `${Math.max(0, Math.ceil(v.hp))}<small>/ ${Math.round(sp.hp)}</small>`);
     $('fuelBar').classList.toggle('alarm', v.fuel < sp.tank * 0.15 || !!s.leak); $('hpBar').classList.toggle('alarm', v.hp < sp.hp * 0.3);
-    const plate = $('aA'); plate.style.strokeWidth = String(2 + sp.armor * 1.1); plate.style.stroke = g.lastDamage ? '#ff5a3c' : '#b98d3e';
-    for (const [id, k] of [['pE', v.parts.engine], ['pG', v.parts.gun], ['pL1', v.parts.wheelL], ['pL2', v.parts.wheelL], ['pR1', v.parts.wheelR], ['pR2', v.parts.wheelR]] as const) $(id).style.fill = tone(k);
+    const own = baseOf(v.kind); if (this.shape !== own) { this.shape = own; $('car').innerHTML = carArt(own); }
+    const P = v.parts, plate = $('aA'), life = v.hp / sp.hp; plate.style.strokeWidth = String(1.5 + sp.armor * 0.45); plate.style.stroke = g.lastDamage ? '#ff5a3c' : '#e6dcc0'; plate.style.fill = life > 0.7 ? '#e6dcc030' : life > 0.4 ? '#e0a03c55' : '#d8452e66';
+    for (const [id, k] of [['pE', P.engine], ['pG', P.gun], ['pB', P.gun], ['pL1', P.wheelL], ['pL2', P.wheelL], ['pR1', P.wheelR], ['pR2', P.wheelR]] as const) { const e = $(id); e.style.fill = tone(k); e.classList.toggle('bad', k < 0.4); }
+    // Цвета мало: сломанное ещё и названо словом.
+    this.set('broke', ([['двигатель', P.engine], ['орудие', P.gun], ['левое колесо', P.wheelL], ['правое колесо', P.wheelR]] as const).filter(([, k]) => k < 0.4).map(([n]) => `<span>${n}</span>`).join(''));
     this.set('stock', `<span>Багажник <b>${full}/${room}</b></span><span>Инструменты <b>${tools}</b></span><span>Запчасти <b>${parts}</b></span>${s.apples ? `<span class="gold">Золотое яблоко <b>${s.apples}</b></span>` : ''}`); this.tag('tStock', `${full}:${room}:${parts}:${tools}:${s.apples}`);
     // Орудия: рисунок, остаток магазина числом и столбиком. Пока орудие заряжают, рисунок затемнён, и тень спадает сверху вниз. У орудий на один выстрел числа нет.
     const cell = (key: string, pic: string, text: string, left: number, wait: number, low = false) => `<div class="gun${low ? ' low' : ''}"><kbd>${key}</kbd><span class="ico">${pic}<i style="height:${Math.round(Math.min(1, wait) * 100)}%"></i></span>${text ? `<b>${text}</b>` : ''}<u style="--k:${left.toFixed(2)}"></u></div>`;

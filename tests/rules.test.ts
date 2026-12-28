@@ -6,7 +6,7 @@ import { damage, dps, hitPart } from '../src/sim/combat';
 import { Rng } from '../src/sim/rng';
 import { active, addXp, buildSpec, count, give, loadGame, newGame, newVehicle, repTier, specOf, stock, take, xpFor } from '../src/sim/state';
 import { buyItem, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, repair, sellItem, sellPrice, settle, takeContract } from '../src/sim/economy';
-import { BEDS, CABS, GOODS, GUNS, POIS, QUESTS, VEHICLES, WEAPONS, isPlace, keys, models } from '../src/sim/data';
+import { BEDS, CABS, GOODS, GUNS, POIS, QUESTS, VEHICLES, WEAPONS, isPlace, keys, models, stepOf } from '../src/sim/data';
 import { assemble } from '../src/sim/gang';
 import { ITEMS, area, cells, fits, qty, repack, spin, stow, used, type Item, type ItemId } from '../src/sim/trunk';
 
@@ -15,6 +15,7 @@ describe('бой', () => {
   it('броню грузовика вражеский пулемёт почти не берёт, а пушка берёт', () => { const a = specOf({ ...newGame(1), garage: [newVehicle('medium')] }).armor; expect(damage(WEAPONS.mg.foe!, a) / WEAPONS.mg.foe!).toBeLessThan(0.5); expect(damage(WEAPONS.cannon.power, a) / WEAPONS.cannon.power).toBeGreaterThan(0.9); });
   it('урон орудий в секунду растёт с ценой и по жести, и по броне', () => {
     const list = (['lewis', 'mg', 'shotgun', 'hmg', 'cannon', 'rocket'] as const).map((k) => WEAPONS[k]); for (const armor of [2, 3, 5]) for (let i = 1; i < list.length; i++) { expect(list[i]!.price).toBeGreaterThan(list[i - 1]!.price); if (armor < 5 || i > 2) expect(dps(list[i]!, armor), `${list[i]!.name}, броня ${armor}`).toBeGreaterThan(dps(list[i - 1]!, armor)); }
+    const dear = GUNS.filter((k) => WEAPONS[k].dear).sort((a, b) => WEAPONS[a].price - WEAPONS[b].price); for (let i = 0; i < dear.length; i++) { const k = dear[i]!; expect(models(WEAPONS[k].fam)).not.toContain(k); for (const m of models(WEAPONS[k].fam).filter((q) => stepOf(q) < 3)) expect(dps(WEAPONS[k], 4), k).toBeGreaterThan(dps(WEAPONS[m], 4) * 1.15); if (i) expect(dps(WEAPONS[k], 4), k).toBeGreaterThan(dps(WEAPONS[dear[i - 1]!], 4)); }
     expect(dps(WEAPONS.flamer, 2)).toBeGreaterThan(dps(WEAPONS.mg, 2)); expect(dps(WEAPONS.harpoon, 3)).toBeLessThan(dps(WEAPONS.mg, 3)); expect(dps(WEAPONS.hmg)).toBeLessThan((WEAPONS.hmg.power * WEAPONS.hmg.pellets) / WEAPONS.hmg.interval);
   });
   it('начинают с медленного «Льюиса», «Крикет» вдвое чаще и слабее в попадании, но сильнее в секунду', () => {
@@ -27,6 +28,13 @@ describe('прокачка', () => {
   it('машины, кабины и кузова стоят как многие рейсы', () => { expect(VEHICLES.medium.price).toBeGreaterThan(650); expect(VEHICLES.buggy.price).toBeGreaterThan(500); for (const k of ['light', 'medium', 'buggy'] as const) for (const p of [...Object.values(CABS[k]), ...Object.values(BEDS[k])]) if (p.price) expect(p.price).toBeGreaterThan(200); });
   it('уровень даёт очко навыка', () => { const s = newGame(1); expect(addXp(s, xpFor(1) + xpFor(2) + 5)).toBe(2); expect(s.level).toBe(3); expect(s.points).toBe(2); expect(s.xp).toBe(5); });
   it('пороги репутации', () => { expect([-60, -20, 0, 30, 70].map((r) => repTier(r).name)).toEqual(['Враг', 'Подозрение', 'Нейтралитет', 'Союзник', 'Свой']); });
+});
+describe('улучшения', () => {
+  it('ступени 4 и 5 ставят только на нагорье', () => {
+    const s = newGame(1); s.money = 9999; s.trunk = []; active(s).upgrades = { engine: 3, armor: 3 }; for (let i = 0; i < 12; i++) give(s, 'part');
+    for (const k of ['engine', 'armor'] as const) { expect(E.buyUpgrade(s, k, 'port')).toBe(false); expect(E.farStep(s, k, 'port')).toBe(true); expect(E.buyUpgrade(s, k, 'copper')).toBe(true); expect(active(s).upgrades[k]).toBe(4); }
+    active(s).upgrades.engine = 5; expect(E.upgradeCost(s, 'engine', 'copper')).toBeNull(); expect(E.farStep(s, 'engine', 'copper')).toBe(false);
+  });
 });
 describe('экономика', () => {
   it('торговля приносит прибыль, но рынок насыщается', () => {
