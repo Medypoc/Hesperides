@@ -1,4 +1,4 @@
-/** Режиссёр дороги: пять случайных событий, бандиты и находки. Следит, чтобы пауза без решения не затягивалась. */
+/** Режиссёр дороги: случайные встречи, бандиты и находки. Следит, чтобы пауза без решения не затягивалась. */
 import type { Game } from './game';
 import { CFG, TOWNS, heavy, keys, type ItemId, type VehicleKind } from './data';
 import { addXp, changeRep, count, has, keep, take, trait } from './state';
@@ -7,8 +7,8 @@ import { ROLE_NAME, type Role } from './gang';
 import { CAMP, type Base } from './terrain';
 import { dist2 } from './math';
 
-export type EventId = 'stalled' | 'convoy' | 'smoke' | 'leak';
-export const EVENT_IDS: EventId[] = ['stalled', 'convoy', 'smoke', 'leak'];
+export type EventId = 'stalled' | 'convoy' | 'smoke';
+export const EVENT_IDS: EventId[] = ['stalled', 'convoy', 'smoke'];
 
 export class Director {
   toEvent = 38; toBandit = 62; last: EventId | null = null; mercy = 0;
@@ -36,7 +36,7 @@ export class Director {
   fire(id?: EventId) {
     // Начатая история важнее случайной встречи, а половина встреч короткие сценки.
     if (!id) { const T = this.g.tales, more = T.ready('chain'), small = T.ready('event'); if (more.length && this.g.rng.chance(0.4)) { this.last = null; T.place(this.g.rng.pick(more)); return; } if (small.length && this.g.rng.chance(0.5)) { this.last = null; T.place(this.g.rng.pick(small)); return; } }
-    const pick = id ?? this.g.rng.pick(EVENT_IDS.filter((e) => e !== this.last && !(e === 'leak' && this.g.state.leak) && !((e === 'stalled' || e === 'convoy') && this.g.traffic.full)));
+    const pick = id ?? this.g.rng.pick(EVENT_IDS.filter((e) => e !== this.last && !((e === 'stalled' || e === 'convoy') && this.g.traffic.full)));
     this.last = pick;
     if (pick === 'convoy') this.attack(); else this[pick]();
   }
@@ -116,18 +116,6 @@ export class Director {
       if (fresh) { fresh = false; g.gainXp(15); if (trap) { g.note('Мародёры тоже видели дым.', 'bad'); this.ambush(1); } }
       g.openLoot(t, 'Дымящиеся обломки', 'Мотор ещё тёплый. Водитель, судя по следам, ушёл пешком и быстро.');
     };
-  }
-
-  private leak() {
-    const g = this.g, s = g.state;
-    g.ask({
-      title: 'Течёт бак', face: 'none', speaker: 'Приборная доска',
-      text: 'Стрелка топлива падает быстрее, чем вы едете. За кормой блестит дорожка, по которой вас найдёт кто угодно.',
-      options: [
-        { label: 'Залатать сейчас', hint: g.mender === 'part' ? '−1 запчасть' : '−1 инструменты', disabled: !g.mender, run: () => { take(s, g.mender!); g.refit(); g.gainXp(10); g.note('Заплата держится. Топливо больше не течёт.', 'good'); } },
-        { label: 'Дотянуть до города', hint: 'Расход топлива втрое выше', run: () => { s.leak = true; g.note('Бак течёт. Ремонт в гараже закроет пробоину.', 'bad'); } },
-      ],
-    });
   }
 
   private convoyStart(joined: boolean, wait: boolean) { if (this.convoy) { this.convoy.joined = joined; this.convoy.wait = wait; } }

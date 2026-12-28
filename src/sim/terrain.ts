@@ -512,7 +512,7 @@ export class Terrain {
         for (const [k, a, f, rot, r, size] of plan.props) set(k, a, f, rot, r, size);
       } else if (b.kind === 'fort') {
         // Сплошной частокол и ворота. Внутри дом вожака, мастерская, склад, палатки и вышки по углам.
-        wall(0.17, 0); put('lair', -14, -20, 0.45, 5); put('lair', 15, -20, -0.5, 5); put('shed', 27, -5, -1.4, 3.4); put('tank', -26, -5, 0, 4); put('tent', 26, 5, -1.3, 1.8); put('tent', 25, 13, -1, 1.8); put('tent', -27, 5, 1.3, 1.8); put('tent', -25, 13, 1, 1.8); put('hulk', -4, -28, 1.4, 2); put('hulk', 5, -29, 1.8, 2); put('crates', 23, -13, 0.4, 1.4); put('barrels', -23, -13, 0.6, 1); put('crates', -27, -13, 0.8, 1.4); put('barrels', 28, -13, 0.2, 1);
+        wall(0.17, 0); put('lair', -14, -20, 0.45, 5); put('lair', 15, -20, -0.5, 5); put('shed', 27, -5, -1.4, 3.4); put('tank', -29, -5, 0, 4); put('tent', 26, 5, -1.3, 1.8); put('tent', 25, 13, -1, 1.8); put('tent', -27, 5, 1.3, 1.8); put('tent', -25, 13, 1, 1.8); put('hulk', -4, -28, 1.4, 2); put('hulk', 5, -29, 1.8, 2); put('crates', 23, -13, 0.4, 1.4); put('barrels', -23, -13, 0.6, 1); put('crates', -27, -13, 0.8, 1.4); put('barrels', 28, -13, 0.2, 1);
         for (const e of [-1, 1]) { put('lookout', e * 15, 26, 0, 2); put('flag', e * 5.6, FORT_R + 1.5, 0, 0.3); put('sandbags', e * 13, FORT_R + 9, e * 0.3, 3); put('sandbags', e * 22, FORT_R + 4, e * 0.6, 3); } put('flag', 0, -24, 0, 0.3);
       } else if (b.kind === 'ruins') {
         // Брошенный посёлок: каркасы домов вокруг площади.

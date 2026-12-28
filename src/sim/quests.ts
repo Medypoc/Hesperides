@@ -10,6 +10,7 @@ import { credit, feud, jobHint, jobSlots, makePeace, openOffers, peacePrice, que
 import type { Vehicle } from './vehicle';
 import { dist2 } from './math';
 import type { Road } from './terrain';
+import { Route, length } from './route';
 
 export interface Target { id: QuestId; x: number; z: number; label: string; story: boolean; /** Которая из точек, если их несколько. */ spot?: number; /** Это машина, которую вы сопровождаете: она уже едет. */ rides?: boolean }
 /** Герои, у которых есть своя ветвь. */
@@ -80,7 +81,7 @@ export class Quests {
     if (q.ask) return `Решить в разговоре: ${this.name(st.who!)}`;
     if (st.type === 'shots') return `${st.goal}: ${q.shot?.length ?? 0} из ${st.spots!.length}. Осталось: ${this.unshot(id).map((k) => st.spots![k]!.name).join(', ')}`;
     if (st.people) { const l = this.unmet(id), n = q.met?.length ?? 0; if (l.length === 1 && !n) return l[0]!.goal; return `${st.goal}: ${n} из ${n + l.length}. Осталось: ${l.map((p) => p.name).join('; ')}`; }
-    return st.goal + (st.type === 'kill' && st.enemies!.length > 1 ? ` ${q.n}/${st.enemies!.length}` : st.type === 'bring' ? ` ${Math.min(this.have(), st.n!)}/${st.n}` : st.type === 'race' ? ` ${q.n}/${st.points!.length}${q.n ? `, ${Math.ceil(q.timer ?? 0)} с` : ''}` : '');
+    return st.goal + (st.type === 'kill' && st.enemies!.length > 1 ? ` ${q.n}/${st.enemies!.length}` : st.type === 'bring' ? ` ${Math.min(this.have(), st.n!)}/${st.n}` : st.type === 'race' ? ` ${q.n}/${st.points!.length}` : '');
   }
   /** Какие точки ещё не сняты, ближайшая первая. */
   private unshot(id: QuestId): number[] { const q = this.s.quests[id]!, l = QUESTS[id].stages[q.stage]!.spots ?? [], p = this.g.player.pos; return l.map((_, i) => i).filter((i) => !q.shot?.includes(i)).sort((a, b) => dist2(l[a]!, p) - dist2(l[b]!, p)); }
@@ -102,10 +103,45 @@ export class Quests {
 
   accept(id: QuestId): string | null {
     if (this.status(id) !== 'available') return 'Это дело уже закрыто';
-    const box = QUESTS[id].stages[0]!.cargo; if (box && !room(this.s, box, true)) return 'Не хватает места в багажнике';
-    this.s.quests[id] = { stage: -1, n: 0 }; this.next(id); this.s.track = `q:${id}`; this.g.refit();
+    const held = this.s.shelved[id], box = QUESTS[id].stages[held?.stage ?? 0]!.cargo; if (box && !room(this.s, box, true)) return 'Не хватает места в багажнике';
+    this.s.quests[id] = { stage: (held?.stage ?? 0) - 1, n: 0 }; this.next(id); if (held) { const q = this.s.quests[id]!; if (held.shot) q.shot = held.shot; if (held.met) q.met = held.met; delete this.s.shelved[id]; } this.s.track = `q:${id}`; this.g.refit();
     return null;
   }
+  /** Можно ли бросить задание. Сюжет и обучение не бросают, а если осталось только решить, то решают. */
+  canQuit(id: QuestId) { const q = this.s.quests[id]; return !!q && !q.done && !q.ask && QUESTS[id].kind !== 'story' && QUESTS[id].kind !== 'lesson' && !QUESTS[id].lvl; }
+  /** Бросает задание. Взять его снова можно у того же человека: уже решённое и отвезённое второй раз не делают. */
+  quit(id: QuestId) {
+    if (!this.canQuit(id)) return; const g = this.g, s = this.s, q = s.quests[id]!, list = QUESTS[id].stages, now = list[q.stage]!; let from = 0;
+    for (let i = 0; i < q.stage; i++) if (list[i]!.choices || list[i]!.people || list[i]!.spots || list[i]!.type === 'bring') from = i + 1; if (now.people || now.spots) from = q.stage;
+    if (from) s.shelved[id] = { stage: from, n: 0, ...(from === q.stage && q.shot ? { shot: q.shot } : {}), ...(from === q.stage && q.met ? { met: q.met } : {}) };
+    delete s.quests[id]; s.trunk = s.trunk.filter((i) => i.quest !== id); if (s.track?.startsWith(`q:${id}`)) s.track = null; if (now.type === 'escape' && g.guard.on) g.guard.sleep();
+    for (const n of g.npcs.filter((k) => k.brain.quest === id)) { if (!g.sees(n.v.pos)) { g.drop(n); continue; } n.brain.quest = undefined; if (n.brain.tag) n.brain.tag = 'traffic'; if (n.brain.mood === 'parked') n.brain.mood = 'travel'; }
+    g.refit(); g.reveal(); g.note(`${QUESTS[id].title}: вы отказались от задания. Взять его снова можно у того же человека`); g.emit({ type: 'save' });
+  }
+  /** Сколько секунд дают на дорогу до точки k: общее время делим по длине пути между точками. */
+  private legs = new WeakMap<Stage, number[]>();
+  lap(st: Stage, k: number): number {
+    let l = this.legs.get(st);
+    if (!l) { const R = new Route(), P = st.points!.map(([x, z]) => ({ x: x!, z: z! })), way = P.map((p, i) => (i ? length(R.find(this.g.terrain, P[i - 1]!, p)) : 0)), all = way.reduce((a, b) => a + b, 0) || 1; l = way.map((w) => Math.ceil(Math.max(CFG.race.least, (st.time! * w * CFG.race.ease) / all))); this.legs.set(st, l); }
+    return l[k] ?? CFG.race.least;
+  }
+  /** Секунды до следующей точки, если идёт гонка. */
+  get countdown(): number | null { const r = this.active().find(([, q, st]) => st.type === 'race' && q.n > 0); return r ? Math.max(0, r[1].timer ?? 0) : null; }
+  /** Знак над человеком или городом: «!» новое дело, «?» вас ждут с результатом. Жёлтый только у основного сюжета. */
+  sign(who: Who[]): { text: '!' | '?'; story: boolean } | null {
+    let out: { text: '!' | '?'; story: boolean } | null = null;
+    for (const w of who) { const m = this.mark(w); if (!m) continue; const story = this.asks().some(([id, , st]) => st.who === w && st.type !== 'goto' && QUESTS[id].kind === 'story'); if (!out || (story && !out.story)) out = { text: m, story }; }
+    return out;
+  }
+  /** Знаки, которые видно с дороги: люди в глуши, город, где кто-то ждёт, и место разговора по заданию. */
+  signs(reach: number): { key: string; x: number; z: number; up: number; text: '!' | '?'; story: boolean }[] {
+    const g = this.g, p = g.player.pos, out: ReturnType<Quests['signs']> = [], T = g.terrain;
+    for (const id of T.places) if (dist2(POIS[id], p) < reach && this.known(id) && !this.empty(id)) { const s = this.sign([id]); if (s) out.push({ key: id, x: POIS[id].x, z: POIS[id].z, up: 7, ...s }); }
+    for (const t of T.towns) if (dist2(TOWNS[t], p) < reach * 1.6) { const s = this.sign(this.present(t)); if (s) out.push({ key: t, x: TOWNS[t].x, z: TOWNS[t].z, up: 12, ...s }); }
+    for (const [id, , st] of this.active()) if (st.type === 'goto' && st.talk && !st.gate && st.x !== undefined && dist2({ x: st.x, z: st.z! }, p) < reach) out.push({ key: `q:${id}`, x: st.x, z: st.z!, up: 6, text: '!', story: QUESTS[id].kind === 'story' });
+    return out;
+  }
+  /** Про какой разговор уже сказали, что сначала надо закончить бой. */ private wary: QuestId | null = null;
   /** Следующий этап. Этапы с невыполненным условием пропускаются. */
   private next(id: QuestId) {
     const q = this.s.quests[id]!, list = QUESTS[id].stages; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id);
@@ -134,6 +170,7 @@ export class Quests {
       }
       if (st.type === 'goto' && d < 45 && st.night && !g.isNight()) { if (this.early !== id) { this.early = id; g.note('Днём здесь никого нет. Возвращайтесь, когда стемнеет, или переждите в баре до ночи'); } continue; }
       if (st.type === 'goto' && d > 90 && this.early === id) this.early = null;
+      if (st.type === 'goto' && d < 15 && st.clear && g.npcs.some((n) => n.v.faction === 'bandits' && !n.v.ally && !n.v.dead && n.brain.mood === 'fight' && dist2(n.v.pos, p.pos) < 90)) { if (this.wary !== id) { this.wary = id; g.note('Сначала разберитесь с врагами рядом', 'bad'); } continue; }
       if (st.type === 'goto' && d < 15) { if (st.talk) this.converse(id); else this.scene(id, st); return; }
       if (st.spots) { const k = this.unshot(id)[0]!; if (dist2(st.spots[k]!, p.pos) < 15) { this.shoot(id, q, st, k); return; } continue; }
       if (st.type === 'boss') { if (this.duel(id, st)) return; continue; }
@@ -148,8 +185,8 @@ export class Quests {
         const pt = st.points![q.n]!;
         if (q.n > 0 && (q.timer = (q.timer ?? 0) - dt) <= 0) { q.n = 0; g.note('Время вышло. Вернитесь к первой вешке и попробуйте снова.', 'bad'); continue; }
         if (dist2({ x: pt[0]!, z: pt[1]! }, p.pos) < 15) {
-          if (q.n === 0) { q.timer = st.time!; g.note(`Время пошло: ${st.time} секунд`, 'good'); }
-          q.n++; g.emit({ type: 'sound', name: 'loot' });
+          if (q.n === 0) g.note('Время пошло. Счёт до следующей точки сверху', 'good');
+          q.n++; q.timer = this.lap(st, q.n); g.emit({ type: 'sound', name: 'loot' });
           if (q.n >= st.points!.length) this.advance(id);
         }
       }

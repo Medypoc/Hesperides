@@ -64,7 +64,7 @@ export class Hud {
       <div class="radar"><div class="compass"><div id="dSpeed"></div><canvas id="mini" width="240" height="240" aria-label="Карта вокруг машины"></canvas></div><div class="reads"><div id="goal"></div><div id="town"></div></div></div>
       <div class="strip"><i class="seg10" id="hpBar"></i><b id="hpn"></b><svg class="car" viewBox="0 0 116 78" role="img" aria-label="Состояние машины"><g transform="translate(-4 84) rotate(-90)">${CAR}</g></svg><b id="fueln"></b><i class="seg10 fuel" id="fuelBar"></i></div>
       <div id="chat" aria-live="polite"></div>
-      <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="hint"></div><div id="prompt"></div><div id="guns"></div>`;
+      <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="count" role="timer" hidden></div><div id="hint"></div><div id="prompt"></div><div id="guns"></div>`;
     this.unfold();
     void document.fonts?.load('700 20px "PT Sans Narrow"', 'Карта'); // Холст сам шрифт не подгружает, и первая карта выходила бы чужим шрифтом.
     for (let i = 0; i < 26; i++) { const e = document.createElement('div'); e.className = 'pop'; this.labels.append(e); this.pool.push(e); }
@@ -152,9 +152,9 @@ export class Hud {
       };
       this.way = goal ? this.route.find(T, p, goal) : []; trail(6);
       // Значки занимают места первыми: подписи их не закрывают.
-      for (const id of T.towns) keep(TOWNS[id], 30, -6); for (const q of T.gates) if (opened(g.state) || g.fog.open(q)) keep(q, 16); for (const b of g.forts.list()) if (g.fog.open(b)) keep(b, 12); for (const id of T.places) if (g.fog.charted(id)) keep(POIS[id], 9);
+      const known = T.towns.filter((id) => g.fog.town(id)); for (const id of known) keep(TOWNS[id], 30, -6); for (const q of T.gates) if (opened(g.state) || g.fog.open(q)) keep(q, 16); for (const b of g.forts.list()) if (g.fog.open(b)) keep(b, 12); for (const id of T.places) if (g.fog.charted(id)) keep(POIS[id], 9);
       for (const q of T.gates) { if (!opened(g.state) && !g.fog.open(q)) continue; x.beginPath(); const u = X(q.x), v = Z(q.z); x.moveTo(u - 14, v + 13); x.lineTo(u - 14, v - 2); x.arc(u, v - 2, 14, Math.PI, 0); x.lineTo(u + 14, v + 13); x.closePath(); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, `${q.to === 'high' ? 'На нагорье' : 'На побережье'}${opened(g.state) ? '' : ', закрыто'}`, 24, '#4a2c1c'); }
-      for (const id of T.towns) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9, lord(id)); text(T, T.name, 36, '#2b2318', 20); }
+      for (const id of known) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9, lord(id)); text(T, T.name, 36, '#2b2318', 20); }
       for (const b of g.forts.list()) if (g.fog.open(b)) { const who = g.forts.holder(b.fort!); if (who) { hut(X(b.x), Z(b.z), 1.6, FACTIONS[who].color); text(b, FORTS[b.fort!]!.name, 23); } else tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c'); if (b.watch && !g.forts.taken(b.fort!)) lookout(X(b.watch.x), Z(b.watch.z), 13, g.forts.spied(b.fort!)); }
       for (const id of T.places) { if (!g.fog.charted(id)) continue; const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
       for (const t of veins) { if (!g.fog.open(t)) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#2b2318'; x.lineWidth = 2; x.beginPath(); x.rect(X(t.x) - 6, Z(t.z) - 6, 12, 12); x.fill(); x.stroke(); }
@@ -247,9 +247,17 @@ export class Hud {
     this.lead.hidden = !aimed || !!held; if (aimed && !held) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
     // Мини-карту рисуем каждый кадр: реже указатель взгляда и дорога под машиной дёргаются.
     const eye = this.view.eye().yaw; this.gaze += wrap(eye - this.gaze) * (1 - Math.exp(-dt * 14)); this.draw($<HTMLCanvasElement>('mini'), 340);
+    this.beacons(); const left = g.quests.countdown, C = $('count'); C.hidden = left === null; if (left !== null) { const n = String(Math.ceil(left)); if (C.textContent !== n) C.textContent = n; C.classList.toggle('low', left < 5); }
     this.boss(mx, my); if ((this.slow -= dt) > 0) return; this.slow = 0.08; this.panel();
   }
 
+  /** Знаки над людьми, у которых есть дело: их видно с дороги, а рядом они гаснут, потому что там уже есть подсказка. */
+  private bangs = new Map<string, HTMLElement>(); private found: ReturnType<Game['quests']['signs']> = []; private scan = 0;
+  private beacons() {
+    const g = this.g; if (this.clock > this.scan) { this.scan = this.clock + 0.4; this.found = g.prologue.on || g.giants.awake ? [] : g.quests.signs(150); }
+    for (const [k, el] of this.bangs) if (!this.found.some((f) => f.key === k)) { el.remove(); this.bangs.delete(k); }
+    for (const f of this.found) { let el = this.bangs.get(f.key); if (!el) { el = document.createElement('div'); el.className = 'bang'; el.innerHTML = '<b></b>'; this.labels.append(el); this.bangs.set(f.key, el); } const b = el.firstElementChild as HTMLElement; if (b.textContent !== f.text) b.textContent = f.text; b.classList.toggle('main', f.story); const p = this.view.project({ x: f.x, y: g.terrain.height(f.x, f.z) + f.up, z: f.z }); el.hidden = !p.on || dist2(f, g.player.pos) < 14; this.stick(el, p.x, p.y); }
+  }
   /** Полоса громадины и метки на частях, которые ещё можно оторвать. */
   private boss(mx: number, my: number) {
     const g = this.g, id = g.giants.awake, el = $('boss'); el.hidden = !id; let k = 0;
@@ -279,7 +287,7 @@ export class Hud {
     const cell = (key: string, pic: string, text: string, left: number, wait: number, low = false) => `<div class="gun${low ? ' low' : ''}"><kbd>${key}</kbd><span class="ico">${pic}<i style="height:${Math.round(Math.min(1, wait) * 100)}%"></i></span>${text ? `<b>${text}</b>` : ''}<u style="--k:${left.toFixed(2)}"></u></div>`;
     const G = GADGETS[v.gadget], mine = g.player.mineCool; this.set('guns', v.guns.map((k, i) => { if (!k) return ''; const p = this.pack(i); return cell(i ? 'ПКМ' : 'ЛКМ', art(k), p.mag ? String(p.left) : '', p.mag ? p.left / p.mag : 1 - p.swap, p.swap, p.mag > 0 && p.left <= p.mag * 0.2); }).join('') + (G.drop ? cell('Shift', GEAR[G.drop] ?? '', mine > 0 ? `${Math.ceil(mine)} с` : '', 1 - Math.min(1, mine / G.cool), mine / G.cool) : '') + (v.gadget === 'boost' ? `<div class="gun rush${g.player.boost > 0 ? ' go' : ''}"><kbd>Shift</kbd><span class="ico"><svg viewBox="0 0 50 32"><path d="M6 6l10 10L6 26h7l10-10L13 6zM22 6l10 10-10 10h7l10-10L29 6z" fill="#2b2318"/></svg><i style="height:${Math.round(Math.min(1, g.player.boostCool / g.player.boostWait) * 100)}%"></i></span>${g.player.boostCool > 0 ? `<b>${Math.ceil(g.player.boostCool)}</b>` : ''}</div>` : ''));
     const goal = g.goal(); this.way = goal ? this.route.find(g.terrain, g.player.pos, goal) : []; const far = (a: { x: number; z: number }) => { const d = a === goal ? length(this.way) : dist2(a, g.player.pos); return d < 1000 ? `${Math.round(d / 10) * 10} м` : `${(d / 1000).toFixed(1).replace('.', ',')} км`; }; this.set('goal', goal ? `<b>${far(goal)}</b>${esc(goal.name)}` : '');
-    const home = keys(TOWNS).sort((a, b) => dist2(TOWNS[a], g.player.pos) - dist2(TOWNS[b], g.player.pos))[0]!; this.set('town', goal && dist2(goal, TOWNS[home]) < 40 ? '' : `<b>${far(TOWNS[home])}</b>${TOWNS[home].name}`);
+    const home = g.terrain.towns.filter((k) => g.fog.town(k)).sort((a, b) => dist2(TOWNS[a], g.player.pos) - dist2(TOWNS[b], g.player.pos))[0]; this.set('town', !home || goal && dist2(goal, TOWNS[home]) < 40 ? '' : `<b>${far(TOWNS[home])}</b>${TOWNS[home].name}`);
     const jobs = s.contracts.map((c) => `<div>${esc(c.title)}${c.lost ? ', груз потерян' : c.type === 'express' ? ` <b class="${c.timeLeft! < 40 ? 'bad' : ''}">${c.timeLeft! > 0 ? `${Math.floor(c.timeLeft! / 60)}:${String(Math.floor(c.timeLeft! % 60)).padStart(2, '0')}` : 'опоздал'}</b>` : c.need && c.progress !== undefined ? ` ${c.progress}/${c.need}` : c.type === 'salvage' ? ` ${Math.min(stock(s, 'part'), c.need!)}/${c.need}` : ''}</div>`).join('');
     const q = g.quests.active().filter(([id]) => s.track?.split(':').slice(0, 2).join(':') !== `q:${id}`).slice(0, 2); const html = jobs + q.map(([id]) => `<div class="quest${QUESTS[id].kind === 'story' ? ' main' : ''}">${esc(g.quests.goalText(id))}</div>`).join(''); this.set('jobs', html);
     // Срочная доставка держит табличку на виду: там идёт время.

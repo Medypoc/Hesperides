@@ -181,6 +181,7 @@ export type Who = CharId | PoiId;
 /** Текст задания: строка или варианты по поступкам, первый подходящий побеждает. */
 export type Told = string | Line[];
 export interface Stage {
+  /** Разговор начнётся, только когда рядом не осталось врагов. */ clear?: boolean;
   type: 'talk' | 'goto' | 'kill' | 'bring' | 'race' | 'chase' | 'escort' | 'escape' | 'boss' | 'shots' | 'people'; goal: string; who?: Who; cargo?: ItemId; x?: number; z?: number; title?: string; text?: Told; mood?: Feel; speaker?: string;
   /** Этап пропускают, если условие не выполнено. */
   if?: string; choices?: Choice[]; /** Разговор по ролям вместо одного абзаца. */ talk?: Script; /** Погода, которая встречает у этого места. */ sky?: 'rain' | 'fog'; /** Куда уходить от стража. */ exit?: [number, number]; /** Кого нужно победить на арене. */ boss?: BossId;

@@ -14,10 +14,20 @@ export class Prologue {
   /** Ставит машину на большую дорогу к порту и сажает попутчика. */
   begin() {
     const g = this.g, road = g.gateRoad('port'), at = g.gate('port', road), d = at < road.pts.length / 2 ? 1 : -1, i = at + d * Math.round(PROLOGUE.start / road.step), a = road.pts[i]!, b = road.pts[i - d]!;
-    g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); g.state.pos = { x: a.x, z: a.z, yaw: g.player.yaw }; this.from = { x: a.x, z: a.z };
+    g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); g.state.pos = { x: a.x, z: a.z, yaw: g.player.yaw }; this.from = { x: a.x, z: a.z }; this.fence();
     const [learn, skip] = [PROLOGUE.learn, PROLOGUE.skip]; g.ask({ title: 'Попутчик', speaker: PROLOGUE.name, face: 'none', look: PROLOGUE.look, who: 'amos', text: PROLOGUE.hello, options: [{ label: learn[0]!, hint: learn[1]!, run: () => {} }, { label: skip[0]!, hint: skip[1]!, run: () => this.skip() }] });
   }
-  skip() { const g = this.g; if (!this.on) return; g.state.intro = -1; for (const n of g.npcs.filter((k) => k.brain.tag === 'lesson')) g.drop(n); g.atGate('port'); g.note('Порт-Мёрси рядом. Кладбище сразу над ним: там ждёт мистер Пайк'); g.emit({ type: 'save' }); }
+  /** Заборы по сторонам дороги, пока идёт обучение: новичок не уедет в поле и не заблудится. Дорога в порт остаётся открытой, а сзади проезд закрыт. */
+  fence() {
+    const g = this.g, road = g.gateRoad('port'), at = g.gate('port', road), P = road.pts, d = at < P.length / 2 ? 1 : -1, far = at + d * Math.round((PROLOGUE.start + 45) / road.step), near = at + d * Math.round(70 / road.step), T = g.terrain, W = 24, n = Math.max(1, Math.round(9 / road.step)), rails: number[][] = [];
+    const edge = (i: number, s: number) => { const p = P[i]!, q = P[Math.min(P.length - 1, i + 1)]!, r = P[Math.max(0, i - 1)]!, l = Math.hypot(q.x - r.x, q.z - r.z) || 1; return [p.x + ((q.z - r.z) / l) * W * s, p.z - ((q.x - r.x) / l) * W * s] as [number, number]; };
+    const lay = (a: [number, number], b: [number, number]) => { const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 0.5 && T.height(x, z) > 0.2 && !P.some((p, i) => i % 2 === 0 && dist2(p, { x, z }) < W - 5)) rails.push([...a, ...b]); };
+    for (const s of [-1, 1]) for (let i = near; d > 0 ? i + n <= far : i - n >= far; i += d * n) if (P[i] && P[i + d * n]) lay(edge(i, s), edge(i + d * n, s));
+    const a = edge(Math.min(P.length - 1, Math.max(0, far)), -1), b = edge(Math.min(P.length - 1, Math.max(0, far)), 1); for (let k = 0; k < 6; k++) rails.push([a[0] + ((b[0] - a[0]) * k) / 6, a[1] + ((b[1] - a[1]) * k) / 6, a[0] + ((b[0] - a[0]) * (k + 1)) / 6, a[1] + ((b[1] - a[1]) * (k + 1)) / 6]);
+    if (rails.length) g.fence(rails);
+  }
+  private open() { const g = this.g, t = g.things.find((k) => k.kind === 'fence'); if (t) g.removeThing(t); }
+  skip() { const g = this.g; if (!this.on) return; g.state.intro = -1; this.open(); for (const n of g.npcs.filter((k) => k.brain.tag === 'lesson')) g.drop(n); g.atGate('port'); g.note('Порт-Мёрси рядом. Кладбище сразу над ним: там ждёт мистер Пайк'); g.emit({ type: 'save' }); }
   /** Экран или действие, которое ждал урок. */
   seen(what: string) { if (this.on) this.done.add(what); }
   private say(text: string) { this.hush = 5 + text.length * 0.04; this.g.emit({ type: 'say', id: this.g.player.id, name: PROLOGUE.name, faction: 'player', text }); }
@@ -49,10 +59,12 @@ export class Prologue {
     const g = this.g, s = g.spotAhead(130, 7), n = g.spawnNpc('jackal', 'bandits', s.x, s.z, s.yaw + 1.3, 'parked', 1, { gun: 'lewis', tier: 0, tough: 0.45 }); Object.assign(n.brain, { tag: 'lesson', provoked: true, decided: true, name: 'Брошенный «Джекал»' }); n.v.spec = { ...n.v.spec, name: 'Брошенный «Джекал»' };
   }
   private foe(): boolean {
-    const g = this.g, p = g.player.pos, at = g.hide(p.x, p.z, 70, 170); if (!at) return false;
+    const g = this.g, at = g.roadAhead(80, 240) ?? this.behind(); if (!at) return false;
     const n = g.spawnNpc('jackal', 'bandits', at.x, at.z, at.yaw, 'fight', 1, { gun: 'lewis', tier: 0, tough: 0.7 }); n.brain.tag = 'lesson'; n.v.power = 0.55; g.note('Бандит!', 'bad'); g.emit({ type: 'sound', name: 'alarm' }); return true;
   }
+  /** Точка дороги за спиной: по сторонам стоят заборы, и чужая машина появляется только на дороге. */
+  private behind() { const g = this.g, p = g.player, r = g.terrain.nearestRoad(p.pos.x, p.pos.z, true); if (!r) return null; for (let k = 60; k < 170; k += 10) for (const s of [-1, 1]) { const q = r.road.pts[r.i + s * Math.round(k / r.road.step)]; if (q && !g.sees(q) && !g.things.some((t) => t.kind === 'fence' && t.rails!.slice(-6).some(([x, z]) => dist2({ x: x!, z: z! }, q) < 40))) return { x: q.x, z: q.z, yaw: Math.atan2(p.pos.x - q.x, p.pos.z - q.z) }; } return null; }
   /** Приехали: последний урок сдают Амосу в баре, он платит и рассказывает, что делать дальше. */
-  arrive() { const s = this.g.state; if (!this.on) return; s.intro = -1; s.quests.lesson = { stage: 0, n: 0 }; s.track = 'q:lesson'; }
+  arrive() { const s = this.g.state; if (!this.on) return; s.intro = -1; this.open(); s.quests.lesson = { stage: 0, n: 0 }; s.track = 'q:lesson'; }
   get way() { const p = this.g.player.pos; return this.on ? dist2(p, TOWNS.port) : 0; }
 }

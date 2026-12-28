@@ -1,5 +1,5 @@
 /** Туман на карте: что игрок уже видел своими глазами или на купленной карте. Хранится клетками по биту. */
-import { POIS, TOWNS, type PoiId } from './data';
+import { POIS, TOWNS, type PoiId, type TownId } from './data';
 import { dist2 } from './math';
 import type { Game } from './game';
 
@@ -33,6 +33,8 @@ export class Fog {
   step() { const p = this.g.player.pos; this.look(p, SIGHT); for (const id of this.g.terrain.towns) if (dist2(TOWNS[id], p) < 120) this.look(TOWNS[id], TOWN); }
   /** Нанесено ли место на карту: вы там были или проезжали рядом. Спрятанные места появляются, только когда вы в них побывали. */
   charted(id: PoiId): boolean { const g = this.g; return g.quests.known(id) && (g.state.pois.includes(id) || (!POIS[id].hid && this.open(POIS[id]))); }
+  /** Знает ли игрок, где город: видел его сам или должен туда ехать. До этого города на карте нет, решение по отзыву игроков. */
+  town(id: TownId): boolean { const g = this.g, T = TOWNS[id]; return this.open(T) || g.state.lastTown === id || g.state.track === `t:${id}` || g.errands().some((e) => dist2(e, T) < 40); }
   /** Открыта ли вся локация. */
   get full() { for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) if (!this.at(i, j)) return false; return true; }
 }

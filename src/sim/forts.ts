@@ -62,11 +62,11 @@ export class Forts {
       const n = b.fort!, d = dist2(b, p), plan = planOf(b); if (plan) this.spy(b); if (this.taken(n)) { if (plan) this.settled(b, d); continue; } const here = g.things.some((t) => t.kind === 'store' && dist2(t, b) < FORT_R);
       if (!here) { if (d < CFG.far) this.build(b); continue; }
       if (d > CFG.far + 160) { for (const k of this.crew(n)) g.drop(k); for (const t of g.things.filter((t) => t.kind === 'store' && dist2(t, b) < FORT_R)) g.removeThing(t); if (this.alarm === n) this.alarm = null; for (const t of g.things.filter((t) => t.kind === 'debris' && dist2(t, b) < FORT_R)) g.removeThing(t); continue; }
-      const gate = this.at(b, 0, FORT_R); if (this.alarm !== n && plan ? this.noticed(b) : this.alarm !== n && (dist2(gate, p) < Math.min(CFG.camp.fort, g.weather.reach * 0.6) || this.crew(n).some((k) => k.brain.mood === 'parked' && !k.v.rail && k.brain.beat === 'lane' && dist2(k.v.pos, p) < CFG.camp.spot))) this.raise(n); if (plan && this.alarm === n) this.howl(b);
-      if (this.alarm === n) { const inner = this.crew(n).filter((k) => k.brain.mood === 'parked' && !k.v.rail); if (inner.length && (plan ? this.breached(b) : !this.crew(n).some((k) => k.brain.post === 'gate'))) { for (const k of inner) k.brain.mood = 'fight'; } if (d > 330) this.alarm = null; }
+      const gate = this.at(b, 0, FORT_R); if (this.alarm !== n && plan ? this.noticed(b) : this.alarm !== n && (d < FORT_R || dist2(gate, p) < Math.min(CFG.camp.fort, g.weather.reach * 0.6) || this.crew(n).some((k) => k.brain.mood === 'parked' && !k.v.rail && k.brain.beat === 'lane' && dist2(k.v.pos, p) < CFG.camp.spot))) this.raise(n); if (plan && this.alarm === n) this.howl(b);
+      if (this.alarm === n) { const inner = this.crew(n).filter((k) => k.brain.mood === 'parked' && !k.v.rail); if (inner.length && (plan ? this.breached(b) : d < FORT_R - 3 || !this.crew(n).some((k) => k.brain.post === 'gate'))) { for (const k of inner) k.brain.mood = 'fight'; } if (d > 330) this.alarm = null; }
     }
   }
-  /** Тревога: стреляют турели и наружная охрана. Вожак ждёт за воротами. */
+  /** Тревога: стреляют турели и наружная охрана. Вожак ждёт за воротами, пока их не сломают или пока игрок не окажется во дворе. */
   raise(n: number) {
     if (this.alarm === n) return; const g = this.g, all = this.crew(n); if (!all.length) return; this.alarm = n; const gate = all.some((k) => k.brain.post === 'gate');
     const plan = !!FORTS[n]!.plan, off = plan && this.broken(n, 'power');

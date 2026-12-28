@@ -51,8 +51,8 @@ export interface Option { label: string; hint: string; disabled?: boolean; /** �
 /** Сказанное в длинном разговоре. */
 export interface Said { who: string; name: string; text: string }
 export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; /** Чей живописный портрет показать и с каким выражением. */ who?: string; feel?: Feel; /** Выражение лица героя на его портрете. */ mine?: Feel; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
-export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'debris' | 'claim' | 'outpost';
-export interface Thing { id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; /** Деньги в обломках и чьи они. */ money?: number; name?: string; body?: RAPIER.RigidBody; use?: () => void }
+export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'debris' | 'claim' | 'outpost' | 'block' | 'fence';
+export interface Thing { /** Пролёты забора: x, z начала и конца. */ rails?: number[][]; id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; /** Деньги в обломках и чьи они. */ money?: number; name?: string; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
 const PLAIN = keys(GOODS).filter((k) => k !== 'tools');
@@ -99,7 +99,7 @@ export class Game {
     if (state.lands < 3) { if (this.terrain.land === 'high') { let best = 1e9; const c = { ...state.pos }; for (const r of this.terrain.roads) for (let i = 4; i < r.pts.length - 4; i++) { const p = r.pts[i]!, q = r.pts[i + 1]!, d = dist2(p, c); if (d < best) { best = d; state.pos = { x: p.x, z: p.z, yaw: Math.atan2(q.x - p.x, q.z - p.z) }; } } } state.lands = 3; }
     this.player = this.makePlayer(state.pos.x, state.pos.z, state.pos.yaw);
     this.weather = new Weather(this); this.director = new Director(this); this.quests = new Quests(this); this.traffic = new Traffic(this); this.fog = new Fog(this);
-    this.furnish(); this.refit(); this.refreshOffers(); if (state.intro === 0) this.prologue.begin();
+    this.furnish(); this.refit(); this.refreshOffers(); if (state.intro === 0) this.prologue.begin(); else if (state.intro > 0) this.prologue.fence();
   }
   private newWorld(): RAPIER.World {
     const w = new this.api.World({ x: 0, y: -GRAVITY, z: 0 }); w.timestep = DT;
@@ -110,7 +110,15 @@ export class Game {
   private furnish() { this.reveal(); if (!opened(this.state)) for (const g of this.terrain.gates) this.placeBar(g); this.wilds.plant(); this.crates.plant(); this.ruins.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); for (const w of this.state.wrecks) this.remains(w); this.state.wrecks = []; }
 
   /** Ставит на землю места, о которых герой уже знает. */
-  reveal() { for (const id of this.terrain.places) if (this.quests.known(id) && !this.things.some((t) => t.poi === id)) this.placePoi(id); }
+  reveal() { this.blockRoad(); for (const id of this.terrain.places) if (this.quests.known(id) && !this.things.some((t) => t.poi === id)) this.placePoi(id); }
+
+  /** Грузовик Амоса поперёк дороги у тоннеля: стоит, пока идёт глава «Признание Амоса». */
+  private blockRoad() {
+    const q = this.state.quests.passage, on = !!q && !q.done && q.stage < 2 && this.terrain.land === 'home', t = this.things.find((k) => k.kind === 'block'); if (on === !!t) return; if (t) { this.removeThing(t); return; }
+    const g = this.terrain.gates.find((k) => k.id === 'north')!, r = this.terrain.nearestRoad(g.x - Math.sin(g.yaw) * 48, g.z - Math.cos(g.yaw) * 48, true); if (!r) return; const a = r.road.pts[r.i]!; this.addThing({ kind: 'block', x: a.x, z: a.z, yaw: g.yaw + 1.35, r: 0, label: 'Грузовик Амоса' });
+  }
+  /** Забор вдоль дороги обучения: [x, z, x, z] каждого пролёта. */
+  fence(rails: number[][]) { const [x, z] = rails[0]! as [number, number]; this.addThing({ kind: 'fence', x, z, yaw: 0, r: 0, label: '', rails }); }
 
   // ---------- переход между локациями ----------
   /** Тоннель, в который въехала машина. Пока мир не сменился, время стоит. */ leaving: Gate | null = null;
@@ -209,6 +217,8 @@ export class Game {
       this.world.createCollider(this.api.ColliderDesc.cuboid(1, 0.8, 2).setFriction(0.1), th.body);
     }
     if (t.kind === 'bar') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed().setTranslation(t.x, th.y + 1.2, t.z).setRotation(yawQuat(t.yaw))); this.world.createCollider(this.api.ColliderDesc.cuboid(17, 4, 0.35).setFriction(0.2), th.body); }
+    if (t.kind === 'block') this.wall(th, [[0, 1.4, 0, 1.4, 1.5, 3.4]]);
+    if (t.kind === 'fence') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed()); for (const [a, b, c, d] of t.rails! as [number, number, number, number][]) { const x = (a + c) / 2, z = (b + d) / 2; this.world.createCollider(this.api.ColliderDesc.cuboid(0.25, 1.4, Math.hypot(c - a, d - b) / 2 + 0.2).setTranslation(x, this.terrain.height(x, z) + 1.2, z).setRotation(yawQuat(Math.atan2(c - a, d - b))).setFriction(0.1), th.body); } }
     if (t.kind === 'debris') this.wall(th, [[0, 1.1, 0, 4.6, 1.6, 4.6]]);
     if (t.kind === 'outpost') this.wall(th, POST_WALLS);
     this.things.push(th); return th;
@@ -565,7 +575,7 @@ export class Game {
       if (before >= 0.4 && v.state.parts[part] < 0.4) broke = { engine: 'Двигатель', wheelL: 'Левое колесо', wheelR: 'Правое колесо', gun: 'Орудие' }[part];
     }
     this.emit({ type: 'hit', pos, dmg, side, weak: dmg < power * 0.45, mine: by === this.player, part: broke, own: v === this.player, cause });
-    if (v === this.player) { if (this.fixing !== null) this.dropFix('Починка сорвалась: в вас попали'); this.lastDamage = { side, t: 0.8 }; if (broke) this.note(`Повреждено: ${broke.toLowerCase()}`, 'bad'); }
+    if (v === this.player) { if (this.fixing !== null) this.dropFix('Починка сорвалась: в вас попали'); this.lastDamage = { side, t: 0.8 }; if (broke) this.note(`Повреждено: ${broke.toLowerCase()}`, 'bad'); this.pierced(dmg); }
     else if (by === this.player && !this.quests.tamed(v)) {
       const n = this.npcs.find((x) => x.v === v);
       // Авария или случайная пуля ещё не война: мирные злятся после заметного урона огнём.
@@ -581,6 +591,15 @@ export class Game {
     }
     if (v !== this.player && !v.dead) { const n = this.npcs.find((x) => x.v === v); if (n?.brain.fort !== undefined && (by === this.player || by?.ally)) this.forts.raise(n.brain.fort); if (n?.brain.rival && by === this.player) this.rivals.hurt(n); }
     if (v.state.hp <= 0 && v !== this.player) this.kill(v, by);
+  }
+  /** Сильный удар или попадание изредка пробивает бак. До починки топливо уходит втрое быстрее. */
+  private pierced(dmg: number) { const L = CFG.leak, s = this.state; if (s.leak || this.prologue.on || dmg < this.player.spec.hp * L.hit || !this.rng.chance(L.chance)) return; s.leak = true; this.note('Бак пробит, топливо уходит втрое быстрее. Остановитесь и почините машину: [Q]', 'bad'); }
+  /** Отказ от контракта: груз возвращают, а тот, кто его дал, это запомнит. */
+  quit(id: number) {
+    const s = this.state, c = s.contracts.find((k) => k.id === id); if (!c) return; const who = c.faction ?? 'company';
+    s.contracts = s.contracts.filter((k) => k !== c); s.trunk = s.trunk.filter((i) => i.contract !== id); if (s.track === `c:${id}`) s.track = null;
+    if (s.pile) { for (let i = s.pile.items.length - 1; i >= 0; i--) if (s.pile.items[i]!.contract === id) s.pile.items.splice(i, 1); if (!s.pile.items.length) { const p = s.pile; s.pile = null; const t = this.things.find((k) => k.kind === 'pile' && dist2(k, p) < 3); if (t) this.removeThing(t); } }
+    changeRep(s, who, CFG.quit.rep); this.refit(); this.note(`${c.title}: вы отказались. ${FACTIONS[who].short}: репутация −${-CFG.quit.rep}`, 'bad'); this.emit({ type: 'save' });
   }
   /** Поджигает машину. Вода тушит, ремонт на стоянке тоже. */
   ignite(v: Vehicle, sec: number, by: Vehicle | null, mul = 1) { if (v.dead || v.surface === 'water') return; if (v.fire <= 0 && v === this.player) this.note('Горим! Вода или починка на месте потушат.', 'bad'); v.fire = Math.max(v.fire, sec); if (by) { v.arson = by; v.burnMul = by === this.player ? mul * (has(this.state, 'pyro') ? 1.6 : 1) * (1 + trait(this.state, 'fire')) : mul; } }
@@ -707,7 +726,7 @@ export class Game {
     if (this.fixing !== null) return;
     if (!this.mender) return this.note(count(s, 'part') ? 'Нет инструментов для починки. Запчастями чинят только с ремкомплектом' : 'Нет инструментов для починки', 'bad');
     if (Math.abs(this.player.speed) > 2) return this.note('Для ремонта нужно остановиться');
-    if (this.player.fire <= 0 && v.hp >= sp.hp && Math.min(p.engine, p.wheelL, p.wheelR, p.gun) >= 1) return this.note('Чинить нечего');
+    if (this.player.fire <= 0 && v.hp >= sp.hp && Math.min(p.engine, p.wheelL, p.wheelR, p.gun) >= 1 && !s.leak) return this.note('Чинить нечего');
     this.fixing = CFG.fix.sec; this.emit({ type: 'sound', name: 'repair' });
   }
   /** Починка идёт, пока машина стоит и в неё не попадают. Газ или выстрел её прерывают, инструменты уходят только в конце. */
@@ -719,7 +738,7 @@ export class Game {
   private dropFix(why: string) { this.fixing = null; this.note(`${why}. ${this.mender === 'part' ? 'Запчасть цела' : 'Инструменты целы'}.`, 'bad'); }
   private patch() {
     const s = this.state, v = this.player.state, sp = this.player.spec, p = v.parts, k = has(s, 'field') ? 2 : 1, by = this.mender; this.fixing = null; if (!by) return;
-    take(s, by); this.refit(); this.prologue.seen('repair'); v.hp = Math.min(sp.hp, v.hp + CFG.fix.hp * k); this.player.fire = 0;
+    take(s, by); this.refit(); this.prologue.seen('repair'); v.hp = Math.min(sp.hp, v.hp + CFG.fix.hp * k); this.player.fire = 0; s.leak = false;
     for (const q of keys(p)) p[q] = Math.min(1, p[q] + CFG.fix.part * k);
     this.emit({ type: 'sound', name: 'repair' }); this.note(`Починка: прочность ${Math.round(v.hp)}`, 'good');
   }

@@ -8,7 +8,7 @@ import { about as townAbout, echoes, owner } from '../sim/echo';
 import { Drag } from './cells';
 import { Bay, btn, pips } from './bay';
 import { backdrop, portrait } from './art';
-import { COVER, heroic, painting, speaks } from './paint';
+import { COVER, hero, heroic, painting, speaks } from './paint';
 import { SKY_NAME } from '../sim/weather';
 import { FRAME, SIDE, STORY, WAY, esc, type Hud } from './hud';
 import { clamp } from '../sim/math';
@@ -80,7 +80,7 @@ export class Screens {
   private pin(e: MouseEvent, cv: HTMLCanvasElement) {
     const r = cv.getBoundingClientRect(), s = this.g.state, T = this.g.terrain, at = (k: number, c: number) => c + clamp((k - 0.5) * FRAME, -0.5, 0.5) * T.size, x = at((e.clientX - r.left - cv.clientLeft) / cv.clientWidth, T.cx), z = at((e.clientY - r.top - cv.clientTop) / cv.clientHeight, T.cz); let best = T.size * 0.022, track = `m:${Math.round(x)}:${Math.round(z)}`;
     const near = (p: { x: number; z: number }, id: string, r = 1) => { const d = Math.hypot(p.x - x, p.z - z) / r; if (d < best) { best = d; track = id; } }, own = s.track?.startsWith('m:') ? this.g.goal() : null;
-    if (own) near(own, s.track!); for (const id of T.towns) near(TOWNS[id], `t:${id}`, 1.4); for (const id of T.places) if (this.g.fog.charted(id)) near(POIS[id], `p:${id}`);
+    if (own) near(own, s.track!); for (const id of T.towns) if (this.g.fog.town(id)) near(TOWNS[id], `t:${id}`, 1.4); for (const id of T.places) if (this.g.fog.charted(id)) near(POIS[id], `p:${id}`);
     for (const t of this.g.errands()) if (!T.towns.some((k) => Math.hypot(TOWNS[k].x - t.x, TOWNS[k].z - t.z) < 40)) near(t, t.key, 1.2);
     s.track = s.track === track ? null : track; this.cb.sound('click'); this.render();
   }
@@ -107,8 +107,9 @@ export class Screens {
       case 'hire': ok = g.crew.hire(x as GunnerId); if (ok) g.note(`${GUNNERS[x as GunnerId].name} садится к орудию`, 'good'); else g.note('Не хватает денег на задаток', 'bad'); break;
       case 'dismiss': g.crew.dismiss(); ok = null; break;
       case 'talk': { const o = g.bar && g.quests.options()[+x]; if (!o || o.disabled) return this.cb.sound('no'); o.run(); g.refit(); this.hot = ''; if (g.mode === 'dialog') { this.cb.sound('click'); this.show('dialog'); return; } break; }
-      case 'j': this.page = x as Page; break;
+      case 'j': this.quitting = ''; this.page = x as Page; break;
       case 'set': this.set = x as Setting; this.confirmNew = false; break;
+      case 'quit': { const k = a.slice(5); if (this.quitting !== k) { this.quitting = k; break; } this.quitting = ''; if (x === 'q') g.quests.quit(y as QuestId); else g.quit(+y); break; }
       case 'track': s.track = a.slice(6); this.show('map'); return;
       case 'endingOpen': this.show('ending'); return;
       case 'journalOpen': this.show('journal'); return;
@@ -136,7 +137,7 @@ export class Screens {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `<img class="pano" src="${COVER}" alt="" draggable="false"><div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>Q</kbd> починка <kbd>R</kbd> перезарядка <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.36.2.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>Q</kbd> починка <kbd>R</kbd> перезарядка <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.36.3.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   /** Ползунок сдвинули: экран не перерисовываем, иначе он выскользнет из-под мыши. */
   private dial(e: HTMLInputElement) {
@@ -164,20 +165,21 @@ export class Screens {
     return `<div class="sheet book"><header><h2>Журнал</h2>${btn('close', 'Закрыть', false, 'main')}</header><nav>${PAGES.map(([id, n]) => `<button data-act="j:${id}" aria-pressed="${this.page === id}">${n}${id === 'jobs' && news ? ` <em>${news}</em>` : ''}</button>`).join('')}</nav><div class="panel">${this[this.page]()}</div></div>`;
   }
   /** Взятые дела одним столбцом: сюжет, дополнительные, контракты. Щелчок по строке открывает карту с этой целью. */
+  /** От чего игрок собрался отказаться: второе нажатие подтверждает. */ private quitting = '';
   private jobs() {
     const g = this.g, s = g.state, marks = g.errands(), act = g.quests.active().map(([id]) => id), done = keys(s.quests).filter((id) => s.quests[id]!.done), main = (id: QuestId) => QUESTS[id].kind === 'story';
-    const row = (key: string, story: boolean, title: string, text: string, free = '') => { const on = s.track === key || !!s.track?.startsWith(`${key}:`), open = marks.some((e) => e.key === key), body = `<i class="gem" style="background:${story ? STORY : SIDE}"></i><span><b>${esc(title)}</b><small>${esc(text)}</small></span>`; return open ? `<button class="task${on ? ' on' : ''}" data-act="track:${key}">${body}<em>${on ? 'Ведёт сюда' : 'На карте'}</em></button>` : `<div class="task">${body}<em>${free}</em></div>`; };
-    const quests = (story: boolean) => act.filter((id) => main(id) === story).map((id) => row(`q:${id}`, story, QUESTS[id].title, g.quests.goalText(id))).join(''), next = g.quests.coming();
+    const row = (key: string, story: boolean, title: string, text: string, free = '', quit = '') => { const on = s.track === key || !!s.track?.startsWith(`${key}:`), open = marks.some((e) => e.key === key), body = `<i class="gem" style="background:${story ? STORY : SIDE}"></i><span><b>${esc(title)}</b><small>${esc(text)}</small></span>`; const no = quit ? `<button class="quit${this.quitting === quit ? ' sure' : ''}" data-act="quit:${quit}" title="Отказаться">${this.quitting === quit ? (quit[0] === 'c' ? `Точно? Репутация −${-CFG.quit.rep}` : 'Точно отказаться?') : 'Отказаться'}</button>` : ''; return `<div class="job">${open ? `<button class="task${on ? ' on' : ''}" data-act="track:${key}">${body}<em>${on ? 'Ведёт сюда' : 'На карте'}</em></button>` : `<div class="task">${body}<em>${free}</em></div>`}${no}</div>`; };
+    const quests = (story: boolean) => act.filter((id) => main(id) === story).map((id) => row(`q:${id}`, story, QUESTS[id].title, g.quests.goalText(id), '', g.quests.canQuit(id) ? `q:${id}` : '')).join(''), next = g.quests.coming();
     return `<section class="tasks"><h3>Основной сюжет</h3>${quests(true) || `<p>${next ? `Следующая глава начнётся сама, когда у вас будет ${QUESTS[next].lvl}-й уровень.` : 'Все главы пройдены.'}</p>`}
       <h3>Доп. задания</h3>${quests(false) || '<p>Вы пока ничего не взяли.</p>'}
-      <h3>Контракты</h3>${s.contracts.map((c) => row(`c:${c.id}`, false, c.title, this.progress(c), c.type === 'salvage' ? 'Собрать можно где угодно' : 'Цель на любой дороге')).join('') || '<p>Вы пока ничего не взяли.</p>'}
+      <h3>Контракты</h3>${s.contracts.map((c) => row(`c:${c.id}`, false, c.title, this.progress(c), c.type === 'salvage' ? 'Собрать можно где угодно' : 'Цель на любой дороге', `c:${c.id}`)).join('') || '<p>Вы пока ничего не взяли.</p>'}
       ${done.length ? `<h3>Завершено</h3><p class="small">${done.map((id) => esc(QUESTS[id].title)).join(', ')}</p>` : ''}</section>`;
   }
   /** Места только той локации, где стоит машина. */
   private places() {
     const g = this.g, s = g.state, T = g.terrain, town = (id: TownId) => { const k = `t:${id}`; return `<button data-act="track:${k}" aria-pressed="${s.track === k}"><b>${TOWNS[id].name}</b><small>город</small></button>`; };
     const all = T.places.filter((id) => g.quests.known(id)), forts = g.forts.list(), hidden = forts.filter((b) => !g.fog.open(b) && !g.forts.taken(b.fort!)).length, list = all.filter((id) => g.fog.charted(id)).sort((a, b) => +s.pois.includes(b) - +s.pois.includes(a));
-    return `<section><h3>${T.lay.name}</h3><div class="places">${T.towns.map(town).join('')}${list.map((id) => { const seen = s.pois.includes(id); return `<button data-act="track:p:${id}" aria-pressed="${s.track === `p:${id}`}"${seen ? '' : ' class="unseen"'}><b>${POIS[id].name}</b><small>${seen ? (g.quests.empty(id) ? 'людей здесь больше нет' : `${POIS[id].who}, ${POIS[id].role}`) : 'вы там ещё не были'}</small></button>`; }).join('')}</div><p class="small">${device.pad ? 'Выберите место' : 'Щёлкните по месту'}, и мы проложим к нему путь.${all.length > list.length ? ` Ещё не найдено мест: ${all.length - list.length}. Они появятся здесь, когда вы проедете рядом.` : ''}</p></section>
+    return `<section><h3>${T.lay.name}</h3><div class="places">${T.towns.filter((id) => g.fog.town(id)).map(town).join('')}${list.map((id) => { const seen = s.pois.includes(id); return `<button data-act="track:p:${id}" aria-pressed="${s.track === `p:${id}`}"${seen ? '' : ' class="unseen"'}><b>${POIS[id].name}</b><small>${seen ? (g.quests.empty(id) ? 'людей здесь больше нет' : `${POIS[id].who}, ${POIS[id].role}`) : 'вы там ещё не были'}</small></button>`; }).join('')}</div><p class="small">${device.pad ? 'Выберите место' : 'Щёлкните по месту'}, и мы проложим к нему путь.${all.length > list.length ? ` Ещё не найдено мест: ${all.length - list.length}. Они появятся здесь, когда вы проедете рядом.` : ''}</p></section>
       <section><h3>Крепости</h3><div class="places">${forts.filter((b) => g.fog.open(b) || g.forts.taken(b.fort!)).map((b) => { const F = FORTS[b.fort!]!, on = g.forts.taken(b.fort!), k = `w:fort:${b.fort}`; return `<button data-act="track:${k}" aria-pressed="${s.track === k}"${on && !F.plan ? ' disabled' : ''} title="${esc(F.about)}"><b>${F.name}</b><small>${g.forts.holder(b.fort!) ? `теперь здесь ${FACTIONS[g.forts.holder(b.fort!)!].short}: ремонт и лавка` : on ? (F.plan ? 'взята, решите на месте, кому её отдать' : 'взята, дорога рядом спокойнее') : `вожак ${F.boss}, стрелки: ${CFG.grade.many[Math.min(3, b.fort!)]!.toLowerCase()}`}</small></button>`; }).join('')}</div>${hidden ? `<p class="small">Ещё не найдено крепостей: ${hidden}.</p>` : ''}</section>`;
   }
   private fame() {
@@ -233,7 +235,7 @@ export class Screens {
     return `<div class="talk paper${me && ` duo ${this.was(d)}`}"><div class="face">${portrait(d.face, d.look, d.who, d.feel ?? moodOf(d.text))}</div>${me}<div class="say"><h2>${esc(d.title)}</h2><p class="who">${esc(d.speaker)}</p><p>${esc(d.text)}</p><div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}"${heroic(o) ? ` data-me="${o.feel ?? 'normal'}"` : ''}${o.disabled ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></button>`).join('')}</div></div></div>`;
   }
   /** Герой: его карточка всегда справа и ниже, у вариантов ответа. Пустая строка, если портрета нет. */
-  private me(d: Dialog) { const p = painting('edward', d.mine); return p ? `<div class="face mine">${p}<b>Эдвард</b></div>` : ''; }
+  private me(d: Dialog) { const p = hero(d.mine); return p ? `<div class="face mine">${p}<b>Эдвард</b></div>` : ''; }
   /** Чья карточка поднята и в каком разговоре. */ private lamp: 'you' | 'them' | '' = ''; private scened = ''; private faced = '';
   /** С чего начать анимацию: окно рисуется в прежнем положении карточек, а потом `light()` поднимает нужную. Новый собеседник поднимается из тени. */
   private was(d: Dialog) {
@@ -243,7 +245,7 @@ export class Screens {
   private light(on: Element | null) {
     const t = box().querySelector('.talk.duo'), d = this.g.dialog; if (!t || !d) return; const mine = on?.closest<HTMLElement>('[data-me]:not(:disabled)'), who = mine ? 'you' : speaks(d);
     // Лицо героя подходит к ответу, на который смотрит игрок.
-    const pic = t.querySelector('.mine .oil'), now = pic && painting('edward', mine ? mine.dataset.me as Feel : d.mine); if (now && pic.outerHTML !== now) pic.outerHTML = now;
+    const pic = t.querySelector('.mine .oil'), now = pic && hero(mine ? mine.dataset.me as Feel : d.mine); if (now && pic.outerHTML !== now) pic.outerHTML = now;
     t.classList.toggle('you', who === 'you'); t.classList.toggle('them', who === 'them'); this.lamp = who;
   }
   /** Когда экран нарисован: рамка сама встаёт на первый ответ, и это ещё не выбор игрока. */ private drawn = 0;

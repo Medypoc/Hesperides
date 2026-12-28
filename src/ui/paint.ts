@@ -16,8 +16,12 @@ export function loadPortraits() {
   for (const src of [COVER, ...[...keys(TOWNS), 'post'].map(SCENE)]) new Image().src = src;
   for (const [who, feels] of Object.entries(PORTRAITS)) for (const f of feels ?? []) { const n = `${who}-${f}`, i = new Image(); i.onload = () => ready.set(n, i); i.onerror = () => console.warn(`Портрет не загрузился: ${n}`); i.src = url(n); }
 }
-export function painting(who?: string, feel?: Feel): string | null {
-  const n = [pick(who, feel), pick(who)].find((k) => k && ready.has(k)); return n ? `<img class="oil" src="${url(n)}" alt="" decoding="sync" draggable="false">` : null;
+/** Кто на картине смотрит влево. Собеседник стоит слева, а герой справа, поэтому их зеркалим: в разговоре люди смотрят друг на друга. */
+const LEFT = new Set(['amos', 'accountant', 'airship', 'ashworth', 'burke', 'cemetery', 'cole', 'conrad', 'cricket', 'grist', 'hamlet', 'hank', 'hotel', 'iris', 'nan', 'osip', 'singh', 'surveyor', 'tailor', 'tow', 'tweed', 'vane', 'widow', 'windmill', 'zhuk']);
+/** Герой в разговоре: на своей картине он смотрит вправо, а нужно влево, на собеседника. */
+export const hero = (feel?: Feel) => painting('edward', feel, true);
+export function painting(who?: string, feel?: Feel, flip = LEFT.has(who ?? '')): string | null {
+  const n = [pick(who, feel), pick(who)].find((k) => k && ready.has(k)); return n ? `<img class="oil${flip ? ' flip' : ''}" src="${url(n)}" alt="" decoding="sync" draggable="false">` : null;
 }
 /** Чей портрет светится, пока игрок читает: того, чья реплика прозвучала последней. Второй в это время затемнён. */
 export function speaks(d: Pick<Dialog, 'log' | 'fresh' | 'look' | 'who'>): 'you' | 'them' {
