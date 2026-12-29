@@ -2,15 +2,16 @@
 import * as THREE from 'three';
 import { ORDER, SKIN } from './surface';
 import { OIL, OIL_GLSL } from './oil';
+import { AIR_GLSL, airUniforms } from './air';
 
 export class Sky {
-  mesh: THREE.Mesh; private u = { haze: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, day: { value: 1 }, gray: { value: 0 }, clock: { value: 0 }, surf: SKIN.surf, ...OIL };
+  mesh: THREE.Mesh; private u = { haze: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, day: { value: 1 }, gray: { value: 0 }, clock: { value: 0 }, surf: SKIN.surf, ...OIL, ...airUniforms };
   constructor() {
     // Небо рисуем последним и на самой дальней глубине: видеокарта считает его только там, где ничего не стоит.
     const m = new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 way; void main() { way = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); p.z = p.w * .999999; gl_Position = p; }',
       fragmentShader: `precision highp sampler2DArray; varying vec3 way; uniform vec3 haze, glow, sun; uniform float day, gray, clock; uniform sampler2D surf;
-${OIL_GLSL}
+${OIL_GLSL}${AIR_GLSL}
 void main() {
   vec3 d = normalize(way); float up = max(0., d.y), near = max(0., dot(d, sun)); vec3 deep = mix(haze * .55, haze * vec3(.42, .62, .86), day);
   vec3 col = mix(haze, deep, (1. - exp(-up * 3.6)) * (1. - gray * .8)); col += glow * (pow(near, 6.) * .16 + pow(near, 90.) * .5) * (1. - gray);
@@ -21,6 +22,7 @@ void main() {
   gl_FragColor = vec4(col, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  if (airOn > 0.) { float disc = smoothstep(.9975, .9992, near) * (1. - gray); vec3 mist = airTint(sRGBTransferOETF(vec4(haze, 1.)).rgb, d); gl_FragColor.rgb = grade(mix(gl_FragColor.rgb, mist, exp(-up * 7.) * .97)); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1., .97, .86), disc * .9 * day); }
 }` });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); this.mesh.renderOrder = ORDER.sky; this.mesh.frustumCulled = false;
   }

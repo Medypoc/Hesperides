@@ -89,7 +89,7 @@ if (gloss > 0.) { vec3 eyeward = normalize(vViewPosition), back = reflect(-eyewa
     Object.assign(s.uniforms, CANOPY);
     Object.assign(s.uniforms, LEAVES); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${SWAY}`).replace('#include <project_vertex>', 'sway(transformed);\n#include <project_vertex>\nvec4 spot = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nspot = instanceMatrix * spot;\n#endif\nvSpot = (modelMatrix * spot).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; varying vec2 vLeaf;\nuniform vec3 eye;\nuniform vec3 car;\n${LEAF_GLSL}`).replace('void main() {', 'void main() {\nvec3 ray = car - eye; float along = clamp(dot(vSpot - eye, ray) / dot(ray, ray), 0.0, 0.94), off = distance(vSpot, eye + ray * along);\nif (off < 4.2 && off < 1.4 + 2.8 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711, 0.00584))))) discard;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vMat > 39.) { vec4 s = sprig(vLeaf, diffuseColor.rgb); if (s.a < .3) discard; diffuseColor = vec4(s.rgb, clamp((s.a - .5) / max(fwidth(s.a), 1e-3) + .5, 0., 1.)); }')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vMat > 39.) { vec4 s = sprig(vLeaf, diffuseColor.rgb); if (s.a < .3) discard; gLeaf = 1.; s.rgb = leafy(s.rgb); diffuseColor = vec4(s.rgb, clamp((s.a - .5) / max(fwidth(s.a), 1e-3) + .5, 0., 1.)); }')
       // Лист светится одинаково с обеих сторон: нормаль у него от всей кроны.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (leafy) normal = normalize(vNormal);');
   };
@@ -102,6 +102,7 @@ crown.userData.depth = lace(); crown.userData.order = ORDER.crown;
 export const ground = new THREE.MeshLambertMaterial({ vertexColors: true });
 ground.onBeforeCompile = (s) => { wire(s, 'attribute vec4 kind; varying vec4 vKind; varying vec3 vAt;', 'vKind = kind; vAt = position;', 'varying vec4 vKind; varying vec3 vAt;', `
 if (detail > 0.) { float away = length(vViewPosition), spots = texture2D(surf, vAt.xz / 57.).r; diffuseColor.rgb *= mix(vec3(1.), vec3(.84, .92, .7), vKind.x * smoothstep(-.03, .04, diffuseColor.g - diffuseColor.r)) * (.8 + spots * .4);
+  diffuseColor.rgb = mix(diffuseColor.rgb, leafy(diffuseColor.rgb), vKind.x * .75);
   gDab = dab(mix(vAt.xz, vec2(vAt.x + vAt.z, vAt.y * 1.4), step(.5, vKind.w)) / 28., 0., away); gForce = calm(.42, .14, away); diffuseColor.rgb = oilColor(diffuseColor.rgb, gDab, .7, .88); }`); oilify(s); };
 /** Дороги: место поперёк полотна лежит в вершинах. Край обрывается мазками, а не по линейке. Дорога светлее и чётче поля, чтобы её было видно. */
 export const paving = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });

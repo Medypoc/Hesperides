@@ -1,6 +1,7 @@
 /** Земля, дороги, вода и трава. Земля разбита на участки по 128 м: за кадром они не рисуются, вдали сетка вдвое реже. */
 import { ARENAS } from '../sim/arenas';
 import * as THREE from 'three';
+import { airify } from './air';
 import { LANDS } from '../sim/lands';
 import type { Ledge } from '../sim/ledge';
 import { Builder } from './build';
@@ -174,7 +175,7 @@ function riverMesh(t: Terrain): THREE.Mesh {
   const pos: number[] = [], P = t.river, edge = (i: number, s: number) => { const a = P[Math.max(0, i - 1)]!, b = P[Math.min(P.length - 1, i + 1)]!, l = Math.hypot(b.x - a.x, b.z - a.z), p = P[i]!; return [p.x + ((b.z - a.z) / l) * s * 9, p.y, p.z - ((b.x - a.x) / l) * s * 9]; };
   for (let i = 1; i < P.length; i++) { const a = edge(i - 1, -1), b = edge(i - 1, 1), c = edge(i, -1), d = edge(i, 1); pos.push(...a, ...b, ...d, ...a, ...d, ...c); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x4f979c, flatShading: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide }));
+  const m = new THREE.MeshLambertMaterial({ color: 0x4f979c, flatShading: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide }); m.onBeforeCompile = airify; return new THREE.Mesh(g, m);
 }
 
 /** Луг: цвет травы берём у земли под ней, густота зависит от того, сколько там травы. На сухом нагорье её меньше. */
@@ -188,7 +189,7 @@ export class Water {
     const g = new THREE.PlaneGeometry(700, 2000, 32, 80); g.rotateX(-Math.PI / 2);
     // Волну считает видеокарта, процессор только передаёт время.
     const mat = new THREE.MeshLambertMaterial({ color: 0x3f7f86, flatShading: true, transparent: true, opacity: 0.86 });
-    mat.onBeforeCompile = (s) => { s.uniforms.clock = this.clock; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float clock;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += sin(position.x * 0.12 + clock * 0.9) * 0.22 + sin(position.z * 0.09 - clock * 0.7 + position.x * 0.05) * 0.2 - 0.1;'); };
+    mat.onBeforeCompile = (s) => { airify(s); s.uniforms.clock = this.clock; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float clock;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += sin(position.x * 0.12 + clock * 0.9) * 0.22 + sin(position.z * 0.09 - clock * 0.7 + position.x * 0.05) * 0.2 - 0.1;'); };
     this.mesh = new THREE.Mesh(g, mat); this.mesh.position.set(-1356, 0, 0); this.mesh.frustumCulled = false;
   }
   /** Плоскость моря едет вдоль берега вслед за игроком. Вдали от берега её не рисуем. */

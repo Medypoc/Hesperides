@@ -33,7 +33,7 @@ if (gl_VertexID > 11 && far > 45.) q = vec3(0.);
 vec3 transformed = spot.xyz + q + vec3(sin(at) + sin(at * 2.3) * .4, 0., cos(at * .8)) * q.y * position.y * .11;
 float cell = tint.w; vLeaf = vec2((mod(cell, ${COLS}.) + .5 + across * .494) / ${COLS}., (${ROWS - 1}. - floor(cell / ${COLS}.) + .004 + position.y * .99) / ${ROWS}.); vTint = tint.rgb * mix(.72, form.w, position.y);`);
   oilify(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vLeaf; varying vec3 vTint;\n${LEAF_GLSL}`)
-    .replace('#include <color_fragment>', 'vec4 leafage = sprig(vLeaf, vTint); if (leafage.a < .3) discard; /* Цветы это фон: красный мак не должен спорить с врагом и добычей. */ gForce = .15; leafage.rgb = mix(leafage.rgb, vTint, .34); diffuseColor = vec4(mix(vec3(dot(leafage.rgb, vec3(.3, .55, .15))), leafage.rgb, .88), clamp((leafage.a - .5) / max(fwidth(leafage.a), 1e-3) + .5, 0., 1.));')
+    .replace('#include <color_fragment>', 'vec4 leafage = sprig(vLeaf, vTint); if (leafage.a < .3) discard; /* Цветы это фон: красный мак не должен спорить с врагом и добычей. */ gForce = .15; leafage.rgb = mix(leafage.rgb, vTint, .34); diffuseColor = vec4(mix(vec3(dot(leafage.rgb, vec3(.3, .55, .15))), leafage.rgb, .88), clamp((leafage.a - .5) / max(fwidth(leafage.a), 1e-3) + .5, 0., 1.)); diffuseColor.rgb = leafy(diffuseColor.rgb); gLeaf = .45;')
     .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);');
 };
 lawn.customProgramCacheKey = () => 'lawn';

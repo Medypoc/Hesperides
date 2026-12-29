@@ -1,5 +1,6 @@
 /** Живописный стиль: широкие плоские мазки мастихином, цветные тени, свет ступенями. Сила мазка разная: фон спокойный, машины, лут и дорога выразительные. */
 import * as THREE from 'three';
+import { AIR_GLSL, airUniforms } from './air';
 
 const N = 1024;
 const hash = (i: number, k: number) => { let h = (i * 374761393 + k * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -42,14 +43,15 @@ export const OIL_LIGHT = `#if NUM_DIR_LIGHTS > 0
   vec3 sky = reflectedLight.indirectDiffuse, cool = mix(sky * vec3(.76, .84, 1.24), dot(sky, vec3(.3, .55, .15)) * mix(vec3(.4, .56, 1.6), vec3(.88, .46, 1.35), step(.62, gDab.b) * gForce), .3 * mix(.4, 1., gForce)) * 1.12;
   vec3 glow = sky * vec3(1.04, .98, .86) + diffuseColor.rgb * sun * .3183 * vec3(1.08, 1., .84) * (.52 + .4 * smoothstep(.62, .68, lit));
   if (gStar > 0.) glow += (diffuseColor.rgb * .5 + .1) * sun * .3183 * pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.) * gStar;
+  if (airOn > 0. && gLeaf > 0.) { vec3 L = directionalLights[0].direction; float back = pow(max(dot(-normalize(vViewPosition), L), 0.), 2.5), thin = max(dot(-normal, L), 0.); glow += diffuseColor.rgb * sun * .3183 * vec3(.95, 1.4, .3) * gLeaf * (back * 1.3 + .08) * (.7 + gDab.g * .6); cool += diffuseColor.rgb * sun * .3183 * vec3(.85, 1.4, .28) * gLeaf * (back * 1.9 + thin * .16) * (.6 + gDab.g * .8); }
   outgoingLight = mix(outgoingLight, mix(cool, glow, smoothstep(.16, .32, lit)), day); }
 #endif
 `;
 /** Дымка ложится мазками, а не ровной пеленой. */
 export const OIL_FOG = `#ifdef USE_FOG
-{ float f = smoothstep(fogNear, fogFar, vFogDepth * (1. + (gDab.g - .5) * .12)); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * (1. + (gDab.r - .5) * .1 * f) * mix(vec3(1.), vec3(.96, .98, 1.04), step(.6, gDab.b)), f); }
+{ float f = smoothstep(fogNear, fogFar, vFogDepth * (1. + (gDab.g - .5) * .12)); vec3 tint = fogColor; if (airOn > 0.) { vec3 way = (vec4(-vViewPosition, 0.) * viewMatrix).xyz * (1. + (gDab.g - .5) * .16); f = airAt(way, cameraPosition.y) * mix(1., .6, gStar); tint = airTint(fogColor, normalize(way)); } gl_FragColor.rgb = mix(gl_FragColor.rgb, tint * (1. + (gDab.r - .5) * .1 * f) * mix(vec3(1.), vec3(.96, .98, 1.04), step(.6, gDab.b)), f); if (airOn > 0.) gl_FragColor.rgb = grade(gl_FragColor.rgb); }
 #endif`;
 export const oilify = (s: { uniforms: Record<string, unknown>; fragmentShader: string }) => {
-  Object.assign(s.uniforms, OIL);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${OIL_GLSL}`).replace('#include <opaque_fragment>', `${OIL_LIGHT}#include <opaque_fragment>`).replace('#include <fog_fragment>', OIL_FOG);
+  Object.assign(s.uniforms, OIL, airUniforms);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${OIL_GLSL}${AIR_GLSL}`).replace('#include <opaque_fragment>', `${OIL_LIGHT}#include <opaque_fragment>`).replace('#include <fog_fragment>', OIL_FOG);
 };

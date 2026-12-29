@@ -25,6 +25,7 @@ import { Outline } from './outline';
 import { Eyes, frame, type Scatter } from './scatter';
 import type { Quality } from './quality';
 import { Sky } from './sky';
+import { AIR, Rays, tone } from './air';
 import { SKIN, CANOPY, char } from './surface';
 
 const SKY: [number, number, number, number, number][] = [
@@ -218,8 +219,9 @@ export class View {
     const W = this.g.weather, gray = Math.max(W.rain * 0.7, W.fog * 0.75), dim = 0.3 + 0.7 * smooth(0.18, 0.32, t) * (1 - smooth(0.76, 0.9, t)); sky.lerp(c2.setHex(W.fog > W.rain ? 0xc9ccc4 : 0x7d8a8c).multiplyScalar(dim), gray); (this.scene.background as THREE.Color).copy(sky); fog.color.copy(sky); fog.far *= W.view; fog.near *= 1 - 0.85 * W.fog; const murk = 1 - 0.45 * gray; fog.color.multiply(c2.setRGB(0.92, 0.9, 0.92));
     this.sun.color.setHex(a[2]).lerp(c2.setHex(b[2]), k); this.sun.intensity = lerp(a[3], b[3], k) * murk * (W.dark ? 0.62 : 1); this.hemi.intensity = lerp(a[4], b[4], k) * (1 - 0.12 * gray) * (W.dark ? 0.55 : 1);
     const day = clamp((t - 0.24) / 0.6, 0.12, 0.88), ang = Math.PI * day, P = this.g.player.pos, ahead = this.chase ? 26 : 0, f = { x: P.x + Math.sin(this.camYaw) * ahead, y: P.y, z: P.z + Math.cos(this.camYaw) * ahead }, R = 52 + this.zoom * 0.35, cam = this.sun.shadow.camera;
-    this.sun.target.position.set(f.x + this.look.x, f.y, f.z + this.look.z); this.sun.position.set(f.x + this.look.x + Math.cos(ang) * 90, f.y + 35 + Math.sin(ang) * 85, f.z + this.look.z - 45); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = 5; cam.far = 260; cam.updateProjectionMatrix();
+    this.sun.target.position.set(f.x + this.look.x, f.y, f.z + this.look.z); this.sun.position.set(f.x + this.look.x + Math.cos(ang) * 90, f.y + 35 + Math.sin(ang) * 85 - (AIR.on.value ? 46 * (1 - smooth(0.36, 0.8, Math.sin(ang))) : 0), f.z + this.look.z - 45); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = 5; cam.far = 260; cam.updateProjectionMatrix();
     if (this.soft) { this.hemi.intensity *= 1.3; this.sky.step(sky, this.sun.color, this.sun.intensity, this.sun.position.clone().sub(this.sun.target.position), smooth(0.24, 0.36, t) * (1 - smooth(0.7, 0.84, t)), gray, this.time); }
+    const A = AIR; if (A.on.value) { tone(this.g.terrain.land); A.airLong.value = fog.far * this.airy; A.airSun.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); A.airGlow.value.copy(this.sun.color).multiplyScalar(Math.min(1, this.sun.intensity / 2.5) * smooth(0.22, 0.3, t) * (1 - smooth(0.78, 0.86, t)) * (1 - gray)); A.airBase.value += (P.y - A.airBase.value) * 0.04; }
     const v = this.g.player, dark = 1 - smooth(0.2, 0.3, t) * (1 - smooth(0.76, 0.85, t)), h = v.toWorld({ x: 0, y: 0.6, z: v.half[2] }), e = v.toWorld({ x: 0, y: -1.2, z: 24 }); this.lamp.intensity = (this.g.state.lights && lamps(v.state) ? dark : 0) * 420; this.lamp.position.set(h.x, h.y, h.z); this.lamp.target.position.set(e.x, e.y, e.z);
   }
   render(alpha: number, dt: number) {
@@ -231,7 +233,11 @@ export class View {
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;
     if (bull) { const m = bull.v.muzzle(0), p = bull.brain.aimLock!, at = this.aimLine.geometry.getAttribute('position') as THREE.BufferAttribute; at.setXYZ(0, m.x, m.y, m.z); at.setXYZ(1, p.x, p.y, p.z); at.needsUpdate = true; }
     this.renderer.render(this.scene, this.cam);
+    if (this.shafts && AIR.on.value) this.rays.render(this.renderer, this.cam, AIR.airSun.value, AIR.airGlow.value, 1);
   }
+  /** Проба: включает новый воздух и лучи. В игре выключено. */
+  air(on: boolean, shafts = on) { AIR.on.value = on ? 1 : 0; this.shafts = shafts; AIR.airBase.value = this.g.player.pos.y; }
+  /** Доля дальности вида, на которой густеет дымка. */ airy = 0.27; shafts = false; private rays = new Rays();
   compile() { void active(this.g.state); this.renderer.compile(this.scene, this.cam); }
 }
 const c1 = new THREE.Color(), c2 = new THREE.Color(), slickMat = new THREE.MeshBasicMaterial({ color: 0x15120f, transparent: true, opacity: 0.78, depthWrite: false }), cordMat = new THREE.MeshLambertMaterial({ color: 0x9a7d4c });
