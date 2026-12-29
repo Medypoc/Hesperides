@@ -84,7 +84,7 @@ export class Screens {
     const r = cv.getBoundingClientRect(), s = this.g.state, T = this.g.terrain, at = (k: number, c: number) => c + clamp((k - 0.5) * FRAME, -0.5, 0.5) * T.size, x = at((e.clientX - r.left - cv.clientLeft) / cv.clientWidth, T.cx), z = at((e.clientY - r.top - cv.clientTop) / cv.clientHeight, T.cz); let best = T.size * 0.022, track = `m:${Math.round(x)}:${Math.round(z)}`;
     const near = (p: { x: number; z: number }, id: string, r = 1) => { const d = Math.hypot(p.x - x, p.z - z) / r; if (d < best) { best = d; track = id; } }, own = s.track?.startsWith('m:') ? this.g.goal() : null;
     if (own) near(own, s.track!); for (const id of T.towns) if (this.g.fog.town(id)) near(TOWNS[id], `t:${id}`, 1.4); for (const id of T.places) if (this.g.fog.charted(id)) near(POIS[id], `p:${id}`);
-    for (const t of this.g.errands()) if (!T.towns.some((k) => Math.hypot(TOWNS[k].x - t.x, TOWNS[k].z - t.z) < 40)) near(t, t.key, 1.2);
+    for (const t of this.g.errands()) if (!T.towns.some((k) => this.g.fog.town(k) && Math.hypot(TOWNS[k].x - t.x, TOWNS[k].z - t.z) < 40)) near(t, t.key, 1.2);
     s.track = s.track === track ? null : track; this.cb.sound('click'); this.render();
   }
 
@@ -141,7 +141,7 @@ export class Screens {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `<img class="pano" src="${COVER}" alt="" draggable="false"><div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>Q</kbd> починка <kbd>R</kbd> перезарядка <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.39.2.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>Q</kbd> починка <kbd>R</kbd> перезарядка <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.39.3.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   /** Ползунок сдвинули: экран не перерисовываем, иначе он выскользнет из-под мыши. */
   private dial(e: HTMLInputElement) {
@@ -237,14 +237,21 @@ export class Screens {
   private dialog() {
     const d = this.g.dialog!; if (d.log) return this.scene(d);
     const me = (d.look || d.who) && !d.facts ? this.me(d) : '';
-    return `${d.facts && this.g.back === 'town' ? backdrop(this.g.town) : ''}<div class="talk paper${me && ` duo ${this.was(d)}`}"><div class="face">${portrait(d.face, d.look, d.who, d.feel ?? moodOf(d.text))}${this.badge(d)}</div>${me}<div class="say"><h2>${esc(d.title)}</h2><p class="who">${esc(d.speaker)}</p><p>${esc(d.text)}</p>${d.facts ? `<div class="meet">${d.facts.map(([k, v]) => `<p><b>${k}</b>${esc(v)}</p>`).join('')}</div>` : ''}<div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}"${heroic(o) ? ` data-me="${o.feel ?? 'normal'}"` : ''}${o.disabled ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${esc(o.label)}</span><small>${esc(o.hint)}</small>${effectRow(o.fx)}</button>`).join('')}</div></div></div>`;
+    // Окно того же размера, что и длинный разговор: все разговоры в игре выглядят одинаково, решение по отзыву.
+    return this.sheet(d, `${d.facts && this.g.back === 'town' ? backdrop(this.g.town) : ''}`, `<div class="face">${portrait(d.face, d.look, d.who, d.feel ?? moodOf(d.text))}${this.badge(d)}</div>`, me, `<p class="speech">${esc(d.text)}</p>${d.facts ? `<div class="meet">${d.facts.map(([k, v]) => `<p><b>${k}</b>${esc(v)}</p>`).join('')}</div>` : ''}`, d.speaker);
+  }
+  /** Стандартное окно разговора: карточка собеседника, карточка героя, слова и ответы внизу. */
+  private sheet(d: Dialog, back: string, face: string, me: string, words: string, who = '') {
+    return `${back}<div class="talk paper long${me && ` duo ${this.was(d)}`}">${face}${me}<div class="say"><h2>${esc(d.title)}</h2>${who ? `<p class="who">${esc(who)}</p>` : ''}
+      <div class="log" aria-live="polite">${words}</div>
+      <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${d.log && o.kind || ''}"${heroic(o) ? ` data-me="${o.feel ?? 'normal'}"` : ''}${o.disabled ? ' disabled' : ''}>${d.log && o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}${effectRow(o.fx)}</button>`).join('')}</div></div></div>`;
   }
   /** Под портретом: имя, фракция и её цвет, как в баре. */
   private badge(d: Dialog) {
     const f = this.g.talk.side(d.who), name = d.who ? this.g.talk.cast(d.who).name || (d.log ? d.speaker : '') : d.log ? d.speaker : ''; return `${name ? `<b>${esc(name)}</b>` : ''}${f ? `<small><i class="sw" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].short}</small>` : f === null ? '<small><i class="sw" style="background:#8b8a80"></i>Вне фракций</small>' : ''}`;
   }
   /** Герой: его карточка всегда справа и ниже, у вариантов ответа. Пустая строка, если портрета нет. */
-  private me(d: Dialog) { const p = hero(d.mine); return p ? `<div class="face mine">${p}<b>Эдвард</b></div>` : ''; }
+  private me(d: Dialog) { const p = hero(d.mine); return p ? `<div class="face mine">${p}<b>Эдвард</b><small>Водитель</small></div>` : ''; }
   /** Чья карточка поднята и в каком разговоре. */ private lamp: 'you' | 'them' | '' = ''; private scened = ''; private faced = '';
   /** С чего начать анимацию: окно рисуется в прежнем положении карточек, а потом `light()` поднимает нужную. Новый собеседник поднимается из тени. */
   private was(d: Dialog) {
@@ -261,11 +268,10 @@ export class Screens {
   /** Длинный разговор: лицо того, кто говорит, вся беседа по ролям, а внизу ответы. */
   private scene(d: Dialog) {
     const say = (t: string) => esc(t).replace(/\(([^()]*)\)/g, '<i>($1)</i>'), from = d.fresh ?? 0, me = this.me(d);
-    return `${this.g.back === 'town' ? backdrop(this.g.town) : ''}<div class="talk paper long${me && ` duo ${this.was(d)}`}">${d.look ? `<div class="face">${portrait('none', d.look, d.who, d.feel)}${this.badge(d)}</div>` : ''}${me}<div class="say"><h2>${esc(d.title)}</h2>
-      <div class="log" aria-live="polite">${d.log!.map((l, i) => `<p class="${l.who === 'you' ? 'me' : l.who ? '' : 'aside'}${i === from ? ' now' : ''}${i < from ? ' past' : ''}">${l.who ? `<b>${esc(l.name)}:</b> ` : ''}${say(l.text)}</p>`).join('')}</div>
-      <div class="opts">${d.options.map((o, i) => `<button data-act="opt:${i}" class="${o.kind ?? ''}"${heroic(o) ? ` data-me="${o.feel ?? 'normal'}"` : ''}${o.disabled ? ' disabled' : ''}>${o.kind === 'skip' ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.label)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}${effectRow(o.fx)}</button>`).join('')}</div></div></div>`;
+    return this.sheet(d, this.g.back === 'town' ? backdrop(this.g.town) : '', d.look ? `<div class="face">${portrait('none', d.look, d.who, d.feel)}${this.badge(d)}</div>` : '', me,
+      d.log!.map((l, i) => `<p class="${l.who === 'you' ? 'me' : l.who ? '' : 'aside'}${i === from ? ' now' : ''}${i < from ? ' past' : ''}">${l.who ? `<b>${esc(l.name)}:</b> ` : ''}${say(l.text)}</p>`).join(''));
   }
-  private defeat() { return `<div class="talk paper"><div class="face">${portrait('smith', undefined, 'tow')}</div><div class="say"><h2>Машина разбита</h2><p class="who">Механик буксира</p><p>«Живой? Тогда распишитесь. Неживые у нас бесплатно».</p><p>${esc(this.defeatText)}</p><div class="opts"><button data-act="close"><span>В город</span></button></div></div></div>`; }
+  private defeat() { return `<div class="talk paper long"><div class="face">${portrait('smith', undefined, 'tow')}<b>Механик буксира</b><small><i class="sw" style="background:#8b8a80"></i>Вне фракций</small></div><div class="say"><h2>Машина разбита</h2><div class="log"><p>«Живой? Тогда распишитесь. Неживые у нас бесплатно».</p><p>${esc(this.defeatText)}</p></div><div class="opts"><button data-act="close"><span>В город</span></button></div></div></div>`; }
   /** Навык, о котором сейчас читает игрок. */ private perk = '';
   private skills() {
     const s = this.g.state, max = s.level >= CFG.maxLevel, list = keys(TRAITS).filter((t) => s.traits.includes(t)); this.perk = PERKS[this.perk] ? this.perk : first(s);

@@ -39,8 +39,8 @@ export class Fog {
   step() { const p = this.g.player.pos; this.look(p, SIGHT); for (const id of this.g.terrain.towns) if (dist2(TOWNS[id], p) < 120) this.look(TOWNS[id], TOWN); for (const q of this.g.terrain.pumps) if (dist2(q, p) < NEAR && !this.pump(q)) { remember(this.g.state, `pump:${q.name}`); this.turn++; } }
   /** Нанесено ли место на карту: вы там были или проезжали рядом. Спрятанные места появляются, только когда вы в них побывали. */
   charted(id: PoiId): boolean { const g = this.g; return g.quests.known(id) && (g.state.pois.includes(id) || (!POIS[id].hid && this.open(POIS[id]))); }
-  /** Знает ли игрок, где город: видел его сам или должен туда ехать. До этого города на карте нет, решение по отзыву: в начале игры на ней не видно даже порта. */
-  town(id: TownId): boolean { const g = this.g, T = TOWNS[id]; return this.open(T) || (id === 'port' && g.prologue.step_?.id === 'town') || g.state.track === `t:${id}` || g.errands().some((e) => dist2(e, T) < 40); }
+  /** Знает ли игрок, где город: видел его сам или купил карту. Взятая работа город не открывает, на карте только метка цели, решение по отзыву. */
+  town(id: TownId): boolean { return this.open(TOWNS[id]); }
   /** Открыта ли вся локация. */
   get full() { for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) if (!this.at(i, j)) return false; return true; }
 }

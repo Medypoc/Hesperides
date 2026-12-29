@@ -33,7 +33,7 @@ export interface Wreck { x: number; z: number; yaw: number; label: string; name:
 export interface Sold { item: Item; price: number; drop: number }
 export interface GameState {
   version: number; seed: number; money: number;
-  day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Черты, которые игрок выключил. */ muted: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; paints: PaintId[];
+  day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Черты, которые игрок выключил. */ muted: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; /** Именные орудия, заслуженные до уровня, с которого падают легендарные: их отдаст следующий сильный враг. */ late: NamedId[]; paints: PaintId[];
   rep: Record<FactionId, number>;
   garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на все города. Товаров на ней нет. */ stash: Item[]; /** Товары, оставленные в каждом городе и на каждом посту. */ depots: Record<string, Item[]>; /** Проданное за эту стоянку. */ sold: Sold[]; wrecks: Wreck[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; apples: number;
   contracts: Contract[]; offers: Record<TownId, Contract[]>; offersDay: number; nextId: number;
@@ -41,7 +41,7 @@ export interface GameState {
   /** Места, где вы уже говорили с хозяином. */ pois: PoiId[]; /** Поступки, которые помнят. */ marks: string[]; /** Пускали ли в форт ещё до того, как его закрыли: так у сохранений старше 0.39. */ pass: boolean; ending: string | null; quests: Partial<Record<QuestId, QuestState>>; /** Брошенные задания: с какого этапа их продолжат. */ shelved: Partial<Record<QuestId, QuestState>>; track: string | null; jobs: Partial<Record<CharId, Contract>>; /** Последние города, через которые вы проехали: по ним контора решает, где вас давно не было. */ trail: TownId[]; pile: CargoPile | null; leak: boolean; lastTown: TownId;
   rivals: Partial<Record<RivalId, RivalState>>; /** Стрелок, который едет с вами. */ gunner: GunnerId | null; /** Когда друг приезжал на помощь. */ friendDay: number;
   sky: 'clear' | 'rain' | 'fog'; /** Секунды до перемены погоды. */ skyLeft: number; lights: boolean; /** В какой день рассказана история. */ tales: Partial<Record<TaleId, number>>; rider: RiderId | null; /** День последней новости в баре и выбранные жилы. */ heardDay: Partial<Record<TownId, number>>; dug: Record<number, number>; /** В какой день открыт ящик у дороги. */ boxes: Record<string, number>; /** Размер локаций: 3 с версии 1.14.1, 1 значит, что машину надо поставить на дорогу. */ lands: number; /** Старое сохранение, где на нагорье уже ездили: тоннели остаются открытыми. */ high: boolean; /** Ускорение уже перенесено из навыков в оснастку. */ rush: boolean; /** Что открыто на карте, по биту на клетку, см. fog.ts. */ seen: Partial<Record<LandId, number[]>>; /** Локации, где ездили до появления тумана: большие дороги там уже знакомы. */ drove: LandId[];
-  news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Орудия на прилавках, меняются каждый день. */ arms: Partial<Record<TownId, Item[]>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number;
+  news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Орудия на прилавках, меняются каждый день. */ arms: Partial<Record<TownId, Item[]>>; /** Приборы на прилавках, тоже на день. */ gears: Partial<Record<TownId, Item[]>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number;
   /** Кому отданы взятые базы, на какой из них вы стоите и работа у комендантов на день. */ holds: Record<number, FactionId>; post: number | null; tasks: Record<number, { day: number; c: Contract | null }>;
   pos: { x: number; z: number; yaw: number }; hint: number;
   stats: { trips: number; kills: number; defeats: number; earned: number; seconds: number; secondsToMule: number };
@@ -56,10 +56,10 @@ export function newGame(seed: number): GameState {
   car.fuel = 16; car.hp = 176;
   return {
     version: SAVE_VERSION, seed, money: CFG.startMoney,
-    day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], muted: [], found: [], paints: ['ochre'],
+    day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], muted: [], found: [], late: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'tools', x: 0, y: 0, rot: 0 }], stash: [], depots: {}, sold: [], wrecks: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
-    pois: [], marks: [], pass: false, ending: null, quests: {}, shelved: {}, track: null, jobs: {}, pile: null, leak: false, holds: {}, post: null, tasks: {}, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, high: false, rush: true, seen: {}, drove: [], news: [], orders: {}, rare: {}, arms: {},
+    pois: [], marks: [], pass: false, ending: null, quests: {}, shelved: {}, track: null, jobs: {}, pile: null, leak: false, holds: {}, post: null, tasks: {}, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, high: false, rush: true, seen: {}, drove: [], news: [], orders: {}, rare: {}, arms: {}, gears: {},
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }
@@ -77,6 +77,7 @@ export function loadGame(raw: unknown): GameState | null {
   // До 1.5.6 каждая вещь лежала отдельно: собираем одинаковые в стопки.
   s.trunk = gather(s.trunk); s.stash = gather(s.stash);
   // До 0.34 товары лежали на общем складе. Теперь они остаются в городе, где игрок был последним, а что не вошло, в следующих.
+  s.late ??= []; if (!s.gears) { s.gears = {}; s.arms = {}; } // Редкости переехали на прилавки орудий и приборов: их раскладывают заново.
   s.depots ??= {}; for (const i of s.stash.filter((k) => ITEMS[k.id].kind === 'good')) if ([s.lastTown, ...keys(TOWNS)].some((t) => TOWNS[t] && stow((s.depots[t] ??= []), DEPOT, i))) s.stash.splice(s.stash.indexOf(i), 1);
   // В 0.35 «Двойное дно» стало «Старателем».
   s.picks = (s.picks ?? []).map((p) => (p === 'bottom' ? 'miner' : p));

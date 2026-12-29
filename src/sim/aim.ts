@@ -15,7 +15,7 @@ export class Sight {
   constructor(private g: Game) {}
   /** Куда смотрит середина захваченной цели. */
   get point(): V3 | null { return this.lock && at(this.lock); }
-  private foe(v: Vehicle) { const n = this.g.npcs.find((k) => k.v === v); return !!n && !v.dead && !v.ally && !v.surrendered && (v.faction === 'bandits' || n.brain.provoked); }
+  private foe(v: Vehicle) { const n = this.g.npcs.find((k) => k.v === v); return !!n && !v.dead && !v.cover && !v.ally && !v.surrendered && (v.faction === 'bandits' || n.brain.provoked); }
   /** Все, кого можно взять на прицел прямо сейчас: враги рядом, которых видно. */
   private list(): Mark[] {
     const g = this.g, P = g.player.pos, all = g.npcs.map((n) => n.v).filter((v) => dist2(v.pos, P) < CFG.lock.far && this.foe(v));

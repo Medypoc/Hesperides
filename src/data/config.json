@@ -32,7 +32,8 @@
  "quit": { "rep": -3 },
  "leak": { "hit": 0.12, "chance": 0.05 },
  "loot": { "life": 1800, "most": 16, "tools": 0.1, "goods": 0.25, "tier": 0.1, "hauler": [2, 3], "wagon": 3 },
- "arms": { "trust": 25, "chance": 0.18, "tier": 0.065, "flaw": 0.4, "resale": 0.3, "shelf": 8,
+ "gears": { "price": 140, "shelf": 3 },
+ "arms": { "legend": 10, "trust": 25, "chance": 0.18, "tier": 0.065, "flaw": 0.4, "resale": 0.3, "shelf": 8,
   "names": ["Обычное", "Необычное", "Редкое", "Легендарное"], "worth": [0.6, 1, 1.5, 2.3, 3.4],
   "shop": [0.7, 0.26, 0.04, 0],
   "loot": [[0.78, 0.2, 0.02, 0], [0.64, 0.29, 0.065, 0.005], [0.48, 0.36, 0.14, 0.02], [0.32, 0.4, 0.23, 0.05]],
@@ -61,7 +62,7 @@
  "order": { "pay": 1.5, "days": 3 }, "bribe": { "base": 14, "tier": 9, "reach": 95 },
 
  "weather": { "clear": [170, 330], "rain": [90, 170], "fog": [80, 140], "wet": { "road": 0.14, "track": 0.26, "grass": 0.24, "sand": 0.04, "mud": 0.42, "water": 0 } },
- "raid": { "reach": 85, "see": 30, "wind": 8, "help": 45, "crew": 2, "siege": 130, "blast": [105, 12], "fall": 45, "join": 220, "will": 0.6, "watch": [92, 118], "hill": 9, "dive": { "far": 25, "close": 14, "rest": 3, "power": 1.35 } },
+ "raid": { "gate": 0.5, "far": { "sec": 12, "hit": 0.5, "sight": 420, "miss": [3.4, 6] }, "reach": 85, "see": 30, "wind": 8, "help": 45, "crew": 2, "siege": 130, "blast": [105, 12], "fall": 45, "join": 220, "will": 0.6, "watch": [92, 118], "hill": 9, "dive": { "far": 25, "close": 14, "rest": 3, "power": 1.35 } },
  "hold": { "rep": 20, "foes": 0.5, "calm": 420, "near": 13,
   "perk": { "company": { "fuel": 0.7, "goods": 0.92 }, "british": { "repair": 0.6, "armor": 0.85 }, "prospectors": { "part": 0.8, "engine": 0.85 }, "bandits": { "gun": 0.9 } },
   "page": { "company": ["goods"], "british": ["goods", "parts"], "prospectors": ["goods", "parts"], "bandits": ["goods", "guns"] } },

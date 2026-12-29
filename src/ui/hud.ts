@@ -278,17 +278,10 @@ export class Hud {
     this.lead.hidden = !aimed || !!held; if (aimed && !held) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
     // Мини-карту рисуем каждый кадр: реже указатель взгляда и дорога под машиной дёргаются.
     const eye = this.view.eye().yaw; this.gaze += wrap(eye - this.gaze) * (1 - Math.exp(-dt * 14)); this.draw($<HTMLCanvasElement>('mini'), 340);
-    this.beacons(); this.drift(); const left = g.quests.countdown, C = $('count'); C.hidden = left === null; if (left !== null) { const n = String(Math.ceil(left)); if (C.textContent !== n) C.textContent = n; C.classList.toggle('low', left < 5); }
+    this.drift(); const left = g.quests.countdown, C = $('count'); C.hidden = left === null; if (left !== null) { const n = String(Math.ceil(left)); if (C.textContent !== n) C.textContent = n; C.classList.toggle('low', left < 5); }
     this.boss(mx, my); if ((this.slow -= dt) > 0) return; this.slow = 0.08; this.panel();
   }
 
-  /** Знаки над людьми, у которых есть дело: стоят над головой и видны только вблизи, решение по отзыву. */
-  private bangs = new Map<string, HTMLElement>(); private found: ReturnType<Game['quests']['signs']> = []; private scan = 0;
-  private beacons() {
-    const g = this.g; if (this.clock > this.scan) { this.scan = this.clock + 0.4; this.found = g.prologue.on || g.giants.awake ? [] : g.quests.signs(); }
-    for (const [k, el] of this.bangs) if (!this.found.some((f) => f.key === k)) { el.remove(); this.bangs.delete(k); }
-    for (const f of this.found) { let el = this.bangs.get(f.key); if (!el) { el = document.createElement('div'); el.className = 'bang'; el.innerHTML = '<b></b>'; this.labels.append(el); this.bangs.set(f.key, el); } const b = el.firstElementChild as HTMLElement; if (b.textContent !== f.text) b.textContent = f.text; b.classList.toggle('main', f.story); const p = this.view.project({ x: f.x, y: g.terrain.height(f.x, f.z) + f.up, z: f.z }); el.hidden = !p.on; this.stick(el, p.x, p.y); }
-  }
   /** Полоса громадины и метки на частях, которые ещё можно оторвать. */
   private boss(mx: number, my: number) {
     const g = this.g, id = g.giants.awake, el = $('boss'); el.hidden = !id; let k = 0;

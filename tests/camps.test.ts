@@ -21,11 +21,22 @@ describe('1.4: лагеря', () => {
       for (const p of l) expect(T.riverDist(p.x, p.z)).toBeGreaterThan(18);
     }
   });
+  it('вожак базы стоит под навесом, а когда игрок во дворе, выезжает', () => {
+    const { g, run } = world(), bad: string[] = [];
+    for (const b of g.terrain.bases.filter((k) => k.fort !== undefined)) {
+      for (const n of [...g.npcs]) g.drop(n); g.forts.clear(); const out = g.forts.at(b, 0, 70); g.player.place(out.x, out.z, b.yaw + Math.PI, g.terrain); run(0.7);
+      const boss = g.forts.crew(b.fort!).find((n) => n.brain.post === 'boss')!; expect(boss.v.cover, `${b.x}`).toBe(true); const from = { ...boss.v.pos };
+      for (const n of g.forts.crew(b.fort!)) if (n.brain.post?.startsWith('gate')) g.wound(n.v, 50000, 'front', { x: 0, y: 0, z: 0 }, 1, g.player, n.v.pos);
+      const p = g.forts.at(b, 0, 8); g.player.place(p.x, p.z, b.yaw + Math.PI, g.terrain); let far = 0; run(12, () => { far = Math.max(far, dist2(from, boss.v.pos)); });
+      if (boss.v.cover || far < 5) bad.push(`${b.x} ${boss.v.cover} ${boss.brain.mood} ${Math.round(far)}`);
+    }
+    expect(bad).toEqual([]);
+  }, 240000);
   it('дозорные ездят, а по тревоге все выбираются на просёлок и догоняют', () => {
     const { g, run } = world(), bad: string[] = [];
     for (const b of g.terrain.bases) {
       const l = b.lane!.pts, q = l.at(-3)!, a = l.at(-2)!; for (const n of [...g.npcs]) g.drop(n); g.forts.clear(); for (const t of [...g.things]) if (['wreck', 'junk', 'store'].includes(t.kind)) g.removeThing(t); g.player.place(q.x, q.z, Math.atan2(a.x - q.x, a.z - q.z), g.terrain); g.sees = () => false; run(0.7);
-      const fort = b.fort !== undefined, crew = () => (fort ? g.forts.crew(b.fort!).filter((n) => !n.v.rail) : g.camps.crew(b)); const who = crew(); if (!who.length) { bad.push(`${b.kind} ${Math.round(b.x)} пусто`); continue; }
+      const fort = b.fort !== undefined, crew = () => (fort ? g.forts.crew(b.fort!).filter((n) => !n.v.rail && !n.v.cover) : g.camps.crew(b)); const who = crew(); if (!who.length) { bad.push(`${b.kind} ${Math.round(b.x)} пусто`); continue; }
       const way = new Map(who.map((n) => [n, 0])), old = new Map(who.map((n) => [n, { ...n.v.pos }])); run(14, () => { for (const n of who) { way.set(n, way.get(n)! + dist2(n.v.pos, old.get(n)!)); old.set(n, { ...n.v.pos }); } });
       for (const [n, d] of way) if (d < 25) bad.push(`${b.kind} ${Math.round(b.x)} ${n.brain.post ?? n.brain.beat} проехал ${Math.round(d)}`);
       const back = g.terrain.nearestRoad(l.at(-1)!.x, l.at(-1)!.z, true)!; g.player.place(back.road.pts[back.i]!.x, back.road.pts[back.i]!.z, 0, g.terrain);

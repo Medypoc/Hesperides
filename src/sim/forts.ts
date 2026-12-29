@@ -43,9 +43,9 @@ export class Forts {
       Object.assign(k.brain, { fort: n, tag: 'fort', post: id, decided: true, tier: Math.min(3, n) });
     };
     const car = (id: string, i: number, kind: VehicleKind, a: number, f: number, gun: GunId, tough: number, name?: string, role?: Role) => {
-      if (mem.includes(id)) return; const p = this.at(b, a, f), k = g.spawnNpc(kind, 'bandits', p.x, p.z, b.yaw, 'parked', a > 0 ? 1 : -1, { gun, tough, tier: Math.min(3, n), elite: !!name, ...(role ? { role } : {}) }); Object.assign(k.brain, { fort: n, tag: 'fort', post: id, provoked: true, camp: b, beat: id === 'boss' || id === 'guard2' || (plan && id !== 'guard0') ? 'yard' : 'lane', laneDir: i % 2 ? -1 : 1 }); if (name) { k.brain.name = name; k.brain.decided = true; k.v.spec = { ...k.v.spec, name }; }
+      if (mem.includes(id)) return; const p = this.at(b, a, f), k = g.spawnNpc(kind, 'bandits', p.x, p.z, b.yaw, 'parked', a > 0 ? 1 : -1, { gun, tough, tier: Math.min(3, n), elite: !!name, ...(name ? { level: Math.max(g.harsh.level[0]!, g.state.level) + g.rng.int(CFG.foe.elite.over[0]!, CFG.foe.elite.over[1]!) } : {}), ...(role ? { role } : {}) }); Object.assign(k.brain, { fort: n, tag: 'fort', post: id, provoked: true, camp: b, beat: id === 'boss' || id === 'guard2' || (plan && id !== 'guard0') ? 'yard' : 'lane', laneDir: i % 2 ? -1 : 1 }); if (name) { k.brain.name = name; k.brain.decided = true; k.v.spec = { ...k.v.spec, name }; k.v.cover = true; g.addThing({ kind: 'awning', ...p, yaw: b.yaw, r: 0, label: 'Навес' }); }
     };
-    post('gate', 'gate', 0, FORT_R, 0, null, 1 + n * 0.2); F.turrets.forEach((t, i) => post(`turret${i}`, 'turret', i ? -11 : 11, FORT_R + 2.6, 0, t as GunId, 1 + n * 0.15));
+    post('gate', 'gate', 0, FORT_R, 0, null, (1 + n * 0.2) * R.gate); F.turrets.forEach((t, i) => post(`turret${i}`, 'turret', i ? -11 : 11, FORT_R + 2.6, 0, t as GunId, 1 + n * 0.15));
     if (plan) {
       for (const k of plan.posts) { post(k.id, k.kind, k.at[0], k.at[1], k.turn, null, 1); if (mem.includes(k.id) && k.id === 'tower') this.debris(b); }
       for (let i = 0; i < F.guards; i++) { const [a, f] = plan.cars[`guard${i}`]!; car(`guard${i}`, i, i === 2 ? 'miner' : 'jackal', a, f, g.model(F.guns[i % F.guns.length] as Fam, Math.min(3, n)), i ? 0.8 : 1, undefined, 'flank'); }
@@ -59,11 +59,11 @@ export class Forts {
   step() {
     const g = this.g, p = g.player.pos; if (g.tick % 20) return;
     for (const b of this.list()) {
-      const n = b.fort!, d = dist2(b, p), plan = planOf(b); if (plan) this.spy(b); if (this.taken(n)) { if (plan) this.settled(b, d); continue; } const here = g.things.some((t) => t.kind === 'store' && dist2(t, b) < FORT_R);
+      const n = b.fort!, d = dist2(b, p), plan = planOf(b); if (plan) this.spy(b); if (this.taken(n)) { if (d > CFG.far) for (const t of g.things.filter((t) => t.kind === 'awning' && dist2(t, b) < FORT_R)) g.removeThing(t); if (plan) this.settled(b, d); continue; } const here = g.things.some((t) => t.kind === 'store' && dist2(t, b) < FORT_R);
       if (!here) { if (d < CFG.far) this.build(b); continue; }
-      if (d > CFG.far + 160) { for (const k of this.crew(n)) g.drop(k); for (const t of g.things.filter((t) => t.kind === 'store' && dist2(t, b) < FORT_R)) g.removeThing(t); if (this.alarm === n) this.alarm = null; for (const t of g.things.filter((t) => t.kind === 'debris' && dist2(t, b) < FORT_R)) g.removeThing(t); continue; }
+      if (d > CFG.far + 160) { for (const k of this.crew(n)) g.drop(k); for (const t of g.things.filter((t) => t.kind === 'store' && dist2(t, b) < FORT_R)) g.removeThing(t); if (this.alarm === n) this.alarm = null; for (const t of g.things.filter((t) => (t.kind === 'debris' || t.kind === 'awning') && dist2(t, b) < FORT_R)) g.removeThing(t); continue; }
       const gate = this.at(b, 0, FORT_R); if (this.alarm !== n && plan ? this.noticed(b) : this.alarm !== n && (d < FORT_R || dist2(gate, p) < Math.min(CFG.camp.fort, g.weather.reach * 0.6) || this.crew(n).some((k) => k.brain.mood === 'parked' && !k.v.rail && k.brain.beat === 'lane' && dist2(k.v.pos, p) < CFG.camp.spot))) this.raise(n); if (plan && this.alarm === n) this.howl(b);
-      if (this.alarm === n) { const inner = this.crew(n).filter((k) => k.brain.mood === 'parked' && !k.v.rail); if (inner.length && (plan ? this.breached(b) : d < FORT_R - 3 || !this.crew(n).some((k) => k.brain.post === 'gate'))) { for (const k of inner) k.brain.mood = 'fight'; } if (d > 330) this.alarm = null; }
+      if (this.alarm === n) { const inner = this.crew(n).filter((k) => k.brain.mood === 'parked' && !k.v.rail); if (inner.length && (plan ? this.breached(b) : d < FORT_R - 3 || !this.crew(n).some((k) => k.brain.post === 'gate'))) { for (const k of inner) if (!k.v.cover) k.brain.mood = 'fight'; else if (this.entered(b)) { k.v.cover = false; k.brain.mood = 'fight'; } } if (d > 330) this.alarm = null; }
     }
   }
   /** Тревога: стреляют турели и наружная охрана. Вожак ждёт за воротами, пока их не сломают или пока игрок не окажется во дворе. */
@@ -73,6 +73,15 @@ export class Forts {
     for (const k of all) if ((k.v.rail ? k.v.state.guns[0] && !off : plan ? k.brain.beat !== 'yard' : k.brain.post !== 'gate' && (!gate || !['boss', 'guard2'].includes(k.brain.post!))) && k.brain.mood === 'parked') { k.brain.mood = 'fight'; k.brain.age = 0; }
     g.emit({ type: 'sound', name: 'alarm' });
   }
+  /** Въехал ли игрок во двор. До этого вожак сидит под навесом, и достать его нельзя, решение по отзыву: иначе базу расстреливали с горы. */
+  private entered(b: Base) { const p = this.g.player.pos; return planOf(b) ? zoneOf(this.local(b, p)) !== 'out' : dist2(b, p) < FORT_R - 3; }
+  /** По базе стреляют: тревога. Огневые точки отвечают и дальше обычного, а охрана, в которую попали, идёт в бой, решение по отзыву. */
+  struck(k: Npc) {
+    const n = k.brain.fort!, g = this.g; this.raise(n); for (const t of this.crew(n)) if (t.v.rail && t.v.state.guns[0]) t.brain.far = g.tick + CFG.raid.far.sec * 60;
+    if (k.v.cover) { if (g.tick > this.told) { this.told = g.tick + 900; g.note('Вожак под железным навесом, снаружи его не достать. Он выедет, когда вы ворвётесь во двор', 'bad'); } }
+    else if (!k.v.rail && k.brain.mood === 'parked') { k.brain.mood = 'fight'; k.brain.age = 0; }
+  }
+  private told = 0;
   /** Вычёркивает выбывшего и объявляет победу, когда не осталось никого. */
   gone(n: Npc) {
     const id = n.brain.fort!, g = this.g, post = n.brain.post!; (this.lost[id] ??= { day: g.state.day, who: [] }).who.push(n.brain.post!); n.brain.fort = undefined;

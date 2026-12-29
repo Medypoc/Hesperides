@@ -113,40 +113,54 @@ function buildLedge(t: Terrain, L: Ledge): THREE.Mesh[] {
   return [rock, posts];
 }
 
+/** Что уже замощено. Там, где полотна сходятся, верхним остаётся одно, а нижнее под ним обрывается: два полотна на одной высоте мерцали бы. */
+class Paved {
+  private cells = new Map<number, number[][]>();
+  add(a: P2, b: P2, w: number) { const r = w * 0.6, s = [a.x, a.z, b.x, b.z, w]; for (let i = Math.floor((Math.min(a.x, b.x) - r) / 16); i <= (Math.max(a.x, b.x) + r) / 16; i++) for (let j = Math.floor((Math.min(a.z, b.z) - r) / 16); j <= (Math.max(a.z, b.z) + r) / 16; j++) { const k = i * 8192 + j, l = this.cells.get(k); if (l) l.push(s); else this.cells.set(k, [s]); } }
+  lane(l: P2[], w: number) { for (let i = 1; i < l.length; i++) this.add(l[i - 1]!, l[i]!, w); }
+  /** Как далеко точка от середины чужого полотна в долях его ширины: 0 на середине, 0,5 на краю. */
+  at(x: number, z: number): number { let best = 9; for (const [ax, az, bx, bz, w] of (this.cells.get(Math.floor(x / 16) * 8192 + Math.floor(z / 16)) ?? []) as [number, number, number, number, number][]) { const dx = bx - ax, dz = bz - az, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - ax - dx * k, z - az - dz * k) / w; if (d < best) best = d; } return best; }
+}
+/** Ближе этой доли ширины нижнее полотно не рисуют вовсе, а до края опускают. */
+const UNDER = 0.4, RIM = 0.62;
+/** Кто лежит сверху: уступ, большая дорога, прочие, просёлки. */
+const LAYER = (id: string) => (id === 'ledge' ? 0 : id === 'main' ? 1 : id === 'dirt' ? 3 : 2);
 function buildRoads(t: Terrain): THREE.Mesh[] {
+  const paved = new Paved(); for (const id of t.towns) paved.add(TOWNS[id], TOWNS[id], 31);
   let pos: number[] = [], col: number[] = [], bed: number[] = [], idx: number[] = []; const c = new THREE.Color(), out: THREE.Mesh[] = [];
   // Дорога порезана на куски: за кадром они не рисуются.
   const flush = () => { if (!pos.length) return; const g = new THREE.BufferGeometry(); for (const [name, v, n] of [['position', pos, 3], ['color', col, 3], ['bed', bed, 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(v, n)); if (idx.length) g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, paving); m.receiveShadow = true; m.matrixAutoUpdate = false; out.push(m); pos = []; col = []; bed = []; idx = []; };
-  for (const r of t.roads) {
+  for (const r of [...t.roads].sort((a, b) => LAYER(a.id) - LAYER(b.id))) {
+    let under: number[] = [];
     // Поперёк полотна: край, обочина, колея с двух сторон и середина. Полотно чуть шире, чтобы осыпающийся край не съел проезд.
     // Точку между соседними тоже кладём на землю, иначе на перегибе склон протыкает полотно.
     const L = r.pts.flatMap((p, i) => { const n = r.pts[i + 1]; return n ? [p, { x: (p.x + n.x) / 2, z: (p.z + n.z) / 2 }] : [p]; }), dirt = r.id === 'dirt', ledge = r.id === 'ledge', base = r.id === 'main' ? 0x978669 : dirt ? 0x9a8a5a : 0x927a53, rut = r.id === 'main' ? 0x7c6c57 : dirt ? 0x6d5738 : 0x7a6244, across = [[-0.58, 0, 1], [-0.46, 0, 0], [-0.36, 0.2, 0], [-0.29, 1, 0], [-0.2, 1, 0], [-0.12, 0.15, 0], [0, 0, 0], [0.12, 0.15, 0], [0.2, 1, 0], [0.29, 1, 0], [0.36, 0.2, 0], [0.46, 0, 0], [0.58, 0, 1]] as const, d = new THREE.Color(rut), w = across.length;
     const row = (i: number) => {
       const a = L[Math.max(0, i - 1)]!, b = L[Math.min(L.length - 1, i + 1)]!, p = L[i]!, len = Math.hypot(b.x - a.x, b.z - a.z), nx = (b.z - a.z) / len, nz = -(b.x - a.x) / len;
-      for (const [u, k, rim] of across) { const e = u * r.width * (ledge ? 0.86 : 1), x = p.x + nx * e, z = p.z + nz * e; c.setHex(base).lerp(d, k * 0.85).multiplyScalar(0.96 + t.noise(i * 0.85 + u * 6, u * 18) * 0.05); pos.push(x, t.height(x, z) + 0.09, z); col.push(c.r, c.g, c.b); bed.push(dirt ? S.soil : S.gravel, ledge ? 0 : rim); }
+      for (const [u, k, rim] of across) { const e = u * r.width * (ledge ? 0.86 : 1), x = p.x + nx * e, z = p.z + nz * e; c.setHex(base).lerp(d, k * 0.85).multiplyScalar(0.96 + t.noise(i * 0.85 + u * 6, u * 18) * 0.05); const near = ledge ? 9 : paved.at(x, z); under.push(near); pos.push(x, t.height(x, z) + (near < RIM ? 0.04 : 0.09), z); col.push(c.r, c.g, c.b); bed.push(dirt ? S.soil : S.gravel, ledge ? 0 : rim); }
     };
     row(0);
     for (let i = 1; i < L.length; i++) {
-      row(i); const o = pos.length / 3 - w * 2; for (let k = 0; k < w - 1; k++) idx.push(o + k, o + w + k + 1, o + k + 1, o + k, o + w + k, o + w + k + 1);
-      if (i % 80 === 0 && i < L.length - 1) { flush(); row(i); }
+      row(i); const o = pos.length / 3 - w * 2; for (let k = 0; k < w - 1; k++) for (const tri of [[o + k, o + w + k + 1, o + k + 1], [o + k, o + w + k, o + w + k + 1]]) if (tri.some((v) => under[v]! > UNDER)) idx.push(...tri);
+      if (i % 80 === 0 && i < L.length - 1) { flush(); under = []; row(i); }
     }
-    flush();
+    flush(); paved.lane(r.pts, r.width * (ledge ? 0.86 : 1));
   }
   // Улицы и дорожки городов: брусчатка порта, доски промысла, щебень форта, битая глина, белая плитка. Лежат чуть ниже дорог.
   for (const [n, way] of t.ways.entries()) {
     const [c0, c1, edge] = PAVE[way.town], L: P2[] = []; for (let i = 1; i < way.pts.length; i++) { const a = way.pts[i - 1]!, b = way.pts[i]!, k = Math.max(1, Math.round(dist2(a, b) / (way.town === 'wells' ? 0.55 : 1.6))); for (let j = i > 1 ? 1 : 0; j <= k; j++) L.push({ x: a.x + ((b.x - a.x) * j) / k, z: a.z + ((b.z - a.z) * j) / k }); }
-    const m = way.walk ? 1 : Math.max(2, Math.round((way.w - 0.7) / 1.1)), lift = 0.05 + (n % 4) * 0.006, off = way.walk ? [-way.w / 2, way.w / 2] : [-way.w / 2, ...Array.from({ length: m + 1 }, (_, k) => (k / m - 0.5) * (way.w - 0.7)), way.w / 2];
-    const row = (i: number) => { const a = L[Math.max(0, i - 1)]!, b = L[Math.min(L.length - 1, i + 1)]!, p = L[i]!, l = dist2(a, b) || 1; return off.map((e) => { const x = p.x + ((b.z - a.z) / l) * e, z = p.z - ((b.x - a.x) / l) * e; return [x, t.height(x, z) + lift, z] as const; }); };
+    const m = way.walk ? 1 : Math.max(2, Math.round((way.w - 0.7) / 1.1)), lift = 0.06, off = way.walk ? [-way.w / 2, way.w / 2] : [-way.w / 2, ...Array.from({ length: m + 1 }, (_, k) => (k / m - 0.5) * (way.w - 0.7)), way.w / 2];
+    const row = (i: number) => { const a = L[Math.max(0, i - 1)]!, b = L[Math.min(L.length - 1, i + 1)]!, p = L[i]!, l = dist2(a, b) || 1; return off.map((e) => { const x = p.x + ((b.z - a.z) / l) * e, z = p.z - ((b.x - a.x) / l) * e; const near = paved.at(x, z); return [x, t.height(x, z) + (near < RIM ? 0.02 : lift), z, near] as const; }); };
     let prev = row(0);
     for (let i = 1; i < L.length; i++) {
       const cur = row(i);
       for (let k = 0; k < off.length - 1; k++) {
         const plank = way.town === 'wells', rim = !plank && !way.walk && (k === 0 || k === off.length - 2); c.setHex(rim ? edge : (plank ? i : i + k) % 2 ? c0 : c1).multiplyScalar(0.95 + t.noise(i * 2.3 + n, k * 3.7) * 0.07);
-        for (const tri of [[prev[k]!, cur[k + 1]!, prev[k + 1]!], [prev[k]!, cur[k]!, cur[k + 1]!]]) for (const p of tri) { pos.push(...p); col.push(c.r, c.g, c.b); bed.push(BED[way.town], 0); }
+        for (const tri of [[prev[k]!, cur[k + 1]!, prev[k + 1]!], [prev[k]!, cur[k]!, cur[k + 1]!]]) if (tri.some((p) => p[3] > UNDER)) for (const [x, y, z] of tri) { pos.push(x, y, z); col.push(c.r, c.g, c.b); bed.push(BED[way.town], 0); }
       }
       prev = cur;
     }
-    if (pos.length > 60000) flush();
+    paved.lane(way.pts, way.w); if (pos.length > 60000) flush();
   }
   // Площадь в центре города сводит дороги вместе.
   for (const id of t.towns) for (const [r0, r1, base] of [[0, 6, 0xa08d6f], [6, 11, 0x978669], [11, 15.5, 0x8a7960]] as const) for (let k = 0; k < 20; k++) {

@@ -1,12 +1,12 @@
 /** Чистые правила торговли, ремонта и контрактов. Проверяются тестами без графики. */
-import { BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, FIRST, MAKES, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
+import { BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, FIRST, MAKES, NAMED, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
 import { landAt, span, stepAt } from './lands';
 import { STASH, active, addXp, buildSpec, deed, give, has, holds, keep, mark, nearTown, OTHER, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
-import { quality, rollArm, trimWorth, type Trim } from './gear';
+import { quality, rollArm, rollGizmo, trimWorth, type Trim } from './gear';
 import { clamp } from './math';
 import { running } from './ledger';
-import { bonus, holder, echo, favor, fuelShift, goodShift, office, owner } from './echo';
+import { bonus, holder, echo, makerOf, techAt, favor, fuelShift, goodShift, office, owner } from './echo';
 import { Rng } from './rng';
 
 /** Скидку даёт хозяин города, в котором вы стоите. */
@@ -38,6 +38,8 @@ export function sellPrice(s: GameState, t: TownId, g: GoodId): number {
 /** Цена любого предмета в магазине: товары зависят от города, детали и орудия нет. */
 export function askPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
   const d = ITEMS[id]; if (d.kind === 'good') return buyPrice(s, t, id as GoodId);
+  // Техника фракций стоит столько, сколько записано у неё самой, а прибор со свойством продают дороже, чем скупают.
+  const N = trim?.named && NAMED[trim.named]; if (N && N.price) return N.price; if (d.kind === 'gear' && trim) return Math.round(CFG.gears.price * (N ? 1.5 : 1) * discount(s));
   return Math.round((d.kind === 'gun' ? gunPrice(s, id as GunId) : (d.price ?? 0) * discount(s) * (id === 'part' ? bonus(s, 'part') : 1)) * trimWorth(trim));
 }
 export function bidPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
@@ -199,15 +201,34 @@ export function setBody(s: GameState, what: Slot, id: PartId, t?: TownId): boole
 }
 export const gunPrice = (s: GameState, g: GunId) => Math.round(WEAPONS[g].price * discount(s) * bonus(s, 'gun') * (g === FIRST ? 1 : perk(s, 'british')));
 /** Покупает орудие сразу в слот. Снятое ложится в багажник или на полку. */
-export function mountGun(s: GameState, slot: number, g: GunId, trim?: Trim): boolean {
-  const v = active(s), cost = Math.round(gunPrice(s, g) * trimWorth(trim)); if (slot >= specOf(s).guns || s.money < cost) return false;
+export function mountGun(s: GameState, slot: number, g: GunId, trim?: Trim, cost = Math.round(gunPrice(s, g) * trimWorth(trim))): boolean {
+  const v = active(s); if (slot >= specOf(s).guns || s.money < cost) return false;
   s.money -= cost; const [old, t] = strip(v, slot); arm(v, slot, g, trim); if (old) shelve(s, old, t);
   return true;
 }
+/** Особые вещи города: техника фракций и редкость дня. Орудия лежат среди орудий, приборы среди приборов, отдельного окна для них нет, решение по отзыву. */
+function marvels(s: GameState, t: TownId, kind: 'gun' | 'gear'): Item[] {
+  const put = (id: ItemId, trim: Trim): Item => ({ uid: s.nextId++, id, trim, x: 0, y: 0, rot: 0 }), l = techAt(s, t).filter((k) => ITEMS[NAMED[k].item].kind === kind).map((k) => put(NAMED[k].item, { named: k })), r = s.rare[t];
+  if (r && ITEMS[r.id].kind === kind && !(r.trim.named && s.found.includes(r.trim.named))) { const i = put(r.id, r.trim); r.uid = i.uid; l.unshift(i); } return l;
+}
+/** Прилавок приборов на день: особые и несколько обычных, у каждого своё свойство. */
+export function gears(s: GameState, t: TownId): Item[] {
+  const old = s.gears[t]; if (old) return old; const rng = new Rng(s.seed * 11 + s.day * 137 + keys(TOWNS).indexOf(t) * 19), list = marvels(s, t, 'gear');
+  for (let i = 0; i < 40 && list.filter((k) => !k.trim?.named).length < CFG.gears.shelf + (s.rare[t]?.trim.affix ? 1 : 0); i++) { const trim = rollGizmo(rng); if (!list.some((k) => k.trim?.affix === trim.affix)) list.push({ uid: s.nextId++, id: 'gizmo', trim, x: 0, y: 0, rot: 0 }); }
+  return (s.gears[t] = list);
+}
+/** Именная вещь куплена: больше её нигде не продают. */
+function own(s: GameState, i: { trim?: Trim }) { const id = i.trim?.named; if (!id) return; s.found.push(id); for (const m of [s.arms, s.gears]) for (const t of keys(TOWNS)) if (m[t]) m[t] = m[t]!.filter((k) => k.trim?.named !== id); }
+/** Покупает прибор: он сразу встаёт в свободную розетку, а если занято, ложится в багажник или на склад. */
+export function buyGear(s: GameState, t: TownId, uid: number): 'dash' | 'trunk' | 'stash' | null {
+  const list = gears(s, t), i = list.findIndex((k) => k.uid === uid), it = list[i], v = active(s); if (!it || lock(s, t, it)) return null; const p = askPrice(s, t, it.id, it.trim); if (s.money < p) return null;
+  let to: 'dash' | 'trunk' | 'stash' | null = 'dash'; if ((v.dash?.length ?? 0) < DASH) setDash(s, it.uid, [[it]]); else to = keep(s, it.id, it.trim); if (!to) return null;
+  s.money -= p; list.splice(i, 1); own(s, it); return to;
+}
 /** Прилавок орудий. Раскладывается, когда на него впервые смотрят, и до утра не меняется. */
-export const RACK: Size = [10, 6];
+export const RACK: Size = [10, 7];
 export function rack(s: GameState, t: TownId): Item[] {
-  const old = s.arms[t]; if (old) return old; const rng = new Rng(s.seed * 7 + s.day * 131 + keys(TOWNS).indexOf(t) * 17), A = CFG.arms, cap = stepAt(TOWNS[t]), all = GUNS.filter((g) => stepOf(g) === cap && g !== FIRST && !WEAPONS[g].dear), ripe = all.filter((g) => WEAPONS[g].lvl <= s.level + 2), pool = ripe.length ? ripe : all.slice(0, 2), list: Item[] = [{ uid: s.nextId++, id: FIRST, x: 0, y: 0, rot: 0 }];
+  const old = s.arms[t]; if (old) return old; const rng = new Rng(s.seed * 7 + s.day * 131 + keys(TOWNS).indexOf(t) * 17), A = CFG.arms, cap = stepAt(TOWNS[t]), all = GUNS.filter((g) => stepOf(g) === cap && g !== FIRST && !WEAPONS[g].dear), ripe = all.filter((g) => WEAPONS[g].lvl <= s.level + 2), pool = ripe.length ? ripe : all.slice(0, 2), list: Item[] = [...marvels(s, t, 'gun'), { uid: s.nextId++, id: FIRST, x: 0, y: 0, rot: 0 }];
   // Дорогие орудия нагорья лежат всегда, в каждом городе свои два: на них копят.
   if (cap === 2) GUNS.filter((g) => WEAPONS[g].dear).filter((_, i) => i % 2 === keys(TOWNS).filter((k) => stepAt(TOWNS[k]) === 2).indexOf(t) % 2).forEach((g) => list.push({ uid: s.nextId++, id: g, x: 0, y: 0, rot: 0 }));
   // Одно редкое орудие лежит всегда: его видно, даже если вам его пока не продадут.
@@ -215,15 +236,16 @@ export function rack(s: GameState, t: TownId): Item[] {
   for (let left = [...pool], i = 1; i < A.shelf; i++) { if (!left.length) left = [...pool]; const g = rng.pick(left); left = left.filter((k) => k !== g); list.push({ uid: s.nextId++, ...rollArm(g, rng, i === 1 ? [0, 0, 1, 0] : A.shop, s.found, 0, cap), x: 0, y: 0, rot: 0 }); }
   while (list.length > 1) { const l = repack(list, RACK); if (l) return (s.arms[t] = l); list.pop(); } return (s.arms[t] = list);
 }
-/** Сколько очков репутации у хозяина города не хватает для покупки. null, если продадут. Редкие орудия продают только своим. */
-export function lock(s: GameState, t: TownId, i: { trim?: Trim }): { who: FactionId; need: number; left: number } | null {
-  const who = holder(s) ?? owner(s, t), need = quality(i.trim) >= 2 ? CFG.arms.trust : -Infinity, left = Math.ceil(need - s.rep[who]); return left > 0 ? { who, need, left } : null;
+/** Сколько очков репутации у хозяина города не хватает для покупки. null, если продадут. Редкие орудия продают только своим, технику фракции тем, кому верит сама фракция, а редкость дня всем: это награда навыка. */
+export function lock(s: GameState, t: TownId, i: { uid?: number; trim?: Trim }): { who: FactionId; need: number; left: number } | null {
+  if (i.uid !== undefined && s.rare[t]?.uid === i.uid) return null; const made = i.trim?.named && NAMED[i.trim.named].from.startsWith('tech:') ? makerOf(i.trim.named) : null;
+  const who = made ?? holder(s) ?? owner(s, t), need = made ? CFG.feud.tech : quality(i.trim) >= 2 && !i.trim?.affix ? CFG.arms.trust : -Infinity, left = Math.ceil(need - s.rep[who]); return left > 0 ? { who, need, left } : null;
 }
 /** Покупает орудие с прилавка: в слот машины или в багажник. */
 export function buyArm(s: GameState, t: TownId, uid: number, slot: number | 'trunk', at?: Place): boolean {
   const list = rack(s, t), i = list.findIndex((k) => k.uid === uid), it = list[i]; if (!it || lock(s, t, it)) return false; const p = askPrice(s, t, it.id, it.trim);
-  if (slot === 'trunk') { if (s.money < p || !lay(s, it, 'trunk', at)) return false; s.money -= p; } else if (!mountGun(s, slot, it.id as GunId, it.trim)) return false;
-  list.splice(i, 1); return true;
+  if (slot === 'trunk') { if (s.money < p || !lay(s, it, 'trunk', at)) return false; s.money -= p; } else if (!mountGun(s, slot, it.id as GunId, it.trim, p)) return false;
+  list.splice(i, 1); own(s, it); return true;
 }
 /** Куда ложится снятое. В дороге склад далеко, поэтому только в багажник. Место можно указать точно. */
 export type Where = 'trunk' | 'stash' | 'any';

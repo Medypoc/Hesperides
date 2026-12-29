@@ -35,7 +35,7 @@ import { Talk } from './talk';
 import { Guard } from './guard';
 import { Wilds } from './wilds';
 import { Crates } from './crates';
-import { itemName, quality, rollArm, rollGizmo, trimWorth, weaponOf, type Trim } from './gear';
+import { gated, itemName, quality, rollArm, rollGizmo, trimWorth, weaponOf, type Trim } from './gear';
 import { newBrain, think, type Brain, type Mood } from './ai';
 import { Director } from './events';
 import { clamp, dist2, near, type V3, wrap, yawQuat } from './math';
@@ -53,7 +53,7 @@ export interface Option { label: string; hint: string; /** Последстви�
 /** Сказанное в длинном разговоре. */
 export interface Said { who: string; name: string; text: string }
 export interface Dialog { /** Карточка знакомства: что о человеке стоит знать. */ facts?: [string, string][]; title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; /** Чей живописный портрет показать и с каким выражением. */ who?: string; feel?: Feel; /** Выражение лица героя на его портрете. */ mine?: Feel; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
-export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'debris' | 'claim' | 'outpost' | 'block' | 'fence' | 'pump';
+export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'debris' | 'awning' | 'claim' | 'outpost' | 'block' | 'fence' | 'pump';
 export interface Thing { /** Пролёты забора: x, z начала и конца. */ rails?: number[][]; id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; /** Деньги в обломках и чьи они. */ money?: number; name?: string; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; /** Сколько секунд снаряд летит до предела дальности. */ left: number; /** Как быстро он падает, м/с². */ g: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
@@ -264,16 +264,18 @@ export class Game {
   /** Объявляет редкую находку. */
   praise(i: { id: ItemId; trim?: Trim }) { const q = quality(i.trim); if (q > 1) this.note(ITEMS[i.id].kind === 'gun' ? `${CFG.arms.names[q]} орудие: ${itemName(i)}` : `Именная вещь: ${itemName(i)}`, 'good'); }
   /** Вещь со случайным свойством, орудие не хуже необычного. */
-  odd(id: ItemId): { id: ItemId; trim?: Trim } { return ITEMS[id].kind === 'gun' ? rollArm(id as GunId, this.rng, CFG.arms.gift, this.state.found, 0, this.rank) : { id, trim: rollGizmo(this.rng) }; }
-  /** Трофей с громадины, соперника или крепости: редкое, а если повезёт, легендарное. */
-  prize(id: GunId) { return rollArm(id, this.rng, CFG.arms.boss, this.state.found, 0, Math.max(this.rank, stepOf(id))); }
+  odd(id: ItemId): { id: ItemId; trim?: Trim } { return ITEMS[id].kind === 'gun' ? this.arm(id as GunId, CFG.arms.gift) : { id, trim: rollGizmo(this.rng) }; }
+  /** Орудие из добычи. Легендарные падают только с уровня `legend`, решение по отзыву, до него вместо них редкие. */
+  arm(id: GunId, odds: number[], flaw = 0, cap = this.rank) { return rollArm(id, this.rng, gated(odds, this.state.level), this.state.found, flaw, cap); }
+  /** Трофей с громадины, соперника или крепости: редкое, а если повезёт, легендарное. Сначала отдают именные орудия, которые игрок заслужил раньше срока. */
+  prize(id: GunId): { id: ItemId; trim?: Trim } { const s = this.state, k = s.level >= CFG.arms.legend ? s.late.shift() : undefined; if (k && !s.found.includes(k)) { s.found.push(k); return { id: NAMED[k].item, trim: { named: k } }; } return this.arm(id, CFG.arms.boss, 0, Math.max(this.rank, stepOf(id))); }
   /** Ступень орудий в этой локации. */ private get rank() { return LANDS[this.terrain.land].step; }
   /** Орудие следующей ступени: его дают только громадины побережья и последняя крепость нагорья. */
   best(f: Fam): GunId { return models(f).filter((k) => stepOf(k) <= this.rank + 1).at(-1)!; }
   /** Модель того же семейства под стать выучке и локации. Слишком хорошие до поры не попадаются, а ракет на побережье нет вовсе. */
   model(f: Fam, tier: number, lv = Math.min(this.state.level, this.harsh.level[1]!)): GunId { const M = models(models(f).some((k) => stepOf(k) <= this.rank) ? f : 'cannon').filter((k) => stepOf(k) <= this.rank), C = CFG.arms.model[tier]!, r = this.rng.next(), i = r < C[1]! ? 2 : r < C[1]! + C[0]! ? 1 : 0; let k = Math.min(i, M.length - 1); while (k && WEAPONS[M[k]!].lvl > lv + 1) k--; return M[k]!; }
-  /** Именная вещь: каждая встречается один раз. Второй раз вместо неё лежит вещь попроще. */
-  unique(id: NamedId): { id: ItemId; trim?: Trim } { const s = this.state, N = NAMED[id]; if (s.found.includes(id)) return N.item === 'charm' ? this.odd('gizmo') : this.prize(N.item as GunId); s.found.push(id); return { id: N.item, trim: { named: id } }; }
+  /** Именная вещь: каждая встречается один раз. Второй раз вместо неё лежит вещь попроще. Именное орудие до уровня `legend` откладывают: его отдаст первый сильный враг после. */
+  unique(id: NamedId): { id: ItemId; trim?: Trim } { const s = this.state, N = NAMED[id]; if (s.found.includes(id)) return N.item === 'charm' ? this.odd('gizmo') : this.prize(N.item as GunId); if (N.item !== 'charm' && s.level < CFG.arms.legend) { if (!s.late.includes(id)) s.late.push(id); return this.prize(N.item as GunId); } s.found.push(id); return { id: N.item, trim: { named: id } }; }
   /** Все именные вещи одного хозяина: соперника, базы или громадины. */
   spoils(from: string) { return keys(NAMED).filter((k) => NAMED[k].from === from).map((k) => this.unique(k)); }
   /** Засчитывает поступок и объявляет новую черту характера. */
@@ -392,8 +394,8 @@ export class Game {
     if (kind === 'patrol') return tier >= 2 ? 'hmg' : 'mg';
     return tier === 0 ? 'mg' : tier === 1 ? (r < 0.3 ? 'shotgun' : 'mg') : tier === 2 ? (r < 0.35 ? 'hmg' : r < 0.65 ? 'shotgun' : 'mg') : r < 0.5 ? 'hmg' : r < 0.75 ? 'shotgun' : r < 0.9 ? 'rocket' : 'mg';
   }
-  spawnNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, orbit: number, o: { gun?: GunId; tough?: number; tier?: number; role?: Role; /** Именной враг: крепче обычного и выше игрока уровнем. */ elite?: boolean } = {}): Npc {
-    const war = faction === 'bandits' || mood === 'fight', tier = o.tier ?? (war ? this.grade({ x, z }) : 0), D = CFG.grade, F = CFG.foe, lv = !war ? 0 : o.elite ? this.eliteLevel(F.elite.over[0]!) : this.foeLevel(tier), fine = this.rich(tier, lv), role = o.role ?? (kind === 'jackal' && war && this.rng.chance(0.25) ? 'ram' : ROLE[kind] ?? 'flank'), { st, spec } = assemble(kind, faction, tier, o.gun ?? this.model(role === 'far' ? (tier > 1 ? this.rng.pick(['hmg', 'rocket'] as const) : 'mg') : this.armOf(kind, tier), fine, lv || undefined), this.rng, role);
+  spawnNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, orbit: number, o: { gun?: GunId; tough?: number; tier?: number; role?: Role; /** Именной враг: крепче обычного и выше игрока уровнем. */ elite?: boolean; /** Уровень, если его задаёт хозяин: вожак базы всегда выше игрока. */ level?: number } = {}): Npc {
+    const war = faction === 'bandits' || mood === 'fight', tier = o.tier ?? (war ? this.grade({ x, z }) : 0), D = CFG.grade, F = CFG.foe, lv = !war ? 0 : o.level ? o.level : o.elite ? this.eliteLevel(F.elite.over[0]!) : this.foeLevel(tier), fine = this.rich(tier, lv), role = o.role ?? (kind === 'jackal' && war && this.rng.chance(0.25) ? 'ram' : ROLE[kind] ?? 'flank'), { st, spec } = assemble(kind, faction, tier, o.gun ?? this.model(role === 'far' ? (tier > 1 ? this.rng.pick(['hmg', 'rocket'] as const) : 'mg') : this.armOf(kind, tier), fine, lv || undefined), this.rng, role);
     const up = this.harsh; if (war) { spec.armor += up.armor + (o.elite ? F.elite.armor : 0) + (tier >= 3 ? 1 : 0); spec.hp = Math.round(this.vigor(kind, lv, spec.armor, o.elite) * (o.tough ?? 1)); } else spec.hp = Math.round(spec.hp * up.power); /* Мирные держатся под усиленным огнём столько же. */
     const n = this.addNpc(kind, faction, x, z, yaw, mood, { st, spec }); n.brain.orbit = orbit;
     if (war) n.v.frail = Math.min(1, spec.hp / VEHICLES[kind].hp);
@@ -417,7 +419,7 @@ export class Game {
     const pals = near(this.npcs.filter((n) => n.v.ally && n.brain.mood !== 'flee'), 0.8); if (pals.b && pals.d < d) { d = pals.d; best = pals.b; }
     if (me?.tag === 'convoy') { const t = near(this.npcs.filter((n) => n.v.faction === 'company' && n.brain.tag === 'convoy'), this.director.convoy?.joined ? 1 : 0.25); if (t.b && t.d < d) best = t.b; }
     // Кто уже ввязался в бой, держит вас в виду немного дольше.
-    const far = best === this.player && v.faction === 'bandits' ? this.weather.reach * (me?.sure ? 1.5 : 1) : 260, ok = !!best && dist2(v.pos, best.pos) < far; if (me) me.sure = ok; return ok ? best : null;
+    const far = best === this.player && v.faction === 'bandits' ? (me?.far ?? 0) > this.tick ? CFG.raid.far.sight : this.weather.reach * (me?.sure ? 1.5 : 1) : 260, ok = !!best && dist2(v.pos, best.pos) < far; if (me) me.sure = ok; return ok ? best : null;
   }
   /** Доля свободного пути по направлению, 1 означает, что преграды нет. */
   obstacle(v: Vehicle, yaw: number, reach: number, off = 0): number {
@@ -539,10 +541,12 @@ export class Game {
       v.cool[i] = (w.interval * (mag ? 1 : (P('cool') ? 0.92 : 1) * (P('frugal') ? 0.9 : 1)) * (P('volley') && v.state.guns.filter(Boolean).length > 1 ? 0.85 : 1)) / (0.5 + 0.5 * v.state.parts.gun) / (mine ? 1 + trait(this.state, 'reload') : 1);
       if (mag) { v.hush[i] = 0; if (++v.spent[i]! >= mag) { v.swap[i] = this.reload(w); this.emit({ type: 'sound', name: 'jam' }); } }
       const pos = v.muzzle(i), m = v.gunMount(i), turn = v.swing[i] ?? 0, sure = mine && off < 0.2 && fam !== 'flamer' ? this.sight.shot(pos, w) : null, f = sure ?? (v.mounts ? c.aim : v.toWorld({ x: m.x + Math.sin(turn) * 30, y: m.y, z: m.z + Math.cos(turn) * 30 }));
-      const to = sure ?? c.aim, flat = Math.max(3, dist2(pos, to)), reach = w.range * (P('far') ? 1.22 : 1), g = fam === 'flamer' ? 0 : this.sag(pos, reach, w.speed), rise = clamp((to.y - pos.y) / flat, -0.6, 0.4), dy = rise + (g * Math.min(flat, reach) * (1 + rise * rise)) / (2 * w.speed * w.speed), wide = w.spread * (sure && w.pellets < 2 ? CFG.lock.spread : 1) * (mine ? 1.2 : w.pellets > 1 ? 1.4 : slow ? 2.5 : 3);
+      const to = sure ?? c.aim, flat = Math.max(3, dist2(pos, to)), long = !mine && v.rail && flat > Math.min(78, w.range * 0.49), stray = long && !this.rng.chance(CFG.raid.far.hit), reach = Math.max(w.range * (P('far') ? 1.22 : 1), long ? flat * 1.15 : 0), g = fam === 'flamer' ? 0 : this.sag(pos, reach, w.speed), rise = clamp((to.y - pos.y) / flat, -0.6, 0.4), dy = rise + (g * Math.min(flat, reach) * (1 + rise * rise)) / (2 * w.speed * w.speed), wide = w.spread * (sure && w.pellets < 2 ? CFG.lock.spread : 1) * (mine ? 1.2 : w.pellets > 1 ? 1.4   : slow ? 2.5 : 3);
+      // Огневая точка базы достаёт дальше обычного, но там каждый второй выстрел идёт мимо, решение по отзыву.
+      const skew = stray ? Math.atan(this.rng.range(CFG.raid.far.miss[0]!, CFG.raid.far.miss[1]!) / flat) * (this.rng.chance(0.5) ? 1 : -1) : 0, wander = long ? Math.min(wide, 0.7 / flat) : wide;
       let first: V3 | null = null;
       for (let n = 0; n < w.pellets; n++) {
-        const yaw = Math.atan2(f.x - pos.x, f.z - pos.z) + (this.rng.next() + this.rng.next() - 1) * wide, up = dy + (w.pellets > 1 ? (this.rng.next() - 0.5) * w.spread * 0.7 : 0), k = 1 / Math.hypot(1, up), dir = { x: Math.sin(yaw) * k, y: up * k, z: Math.cos(yaw) * k };
+        const yaw = Math.atan2(f.x - pos.x, f.z - pos.z) + skew + (this.rng.next() + this.rng.next() - 1) * wander, up = dy + (w.pellets > 1 ? (this.rng.next() - 0.5) * w.spread * 0.7 : 0), k = 1 / Math.hypot(1, up), dir = { x: Math.sin(yaw) * k, y: up * k, z: Math.cos(yaw) * k };
         if (mine) this.weather.shot = this.tick;
         this.shots.push({ id: this.ids++, gun, pos, prev: pos, vel: { x: dir.x * w.speed, y: dir.y * w.speed, z: dir.z * w.speed }, left: reach / w.speed, g, fire: 1 + (w.fire ?? 0), tear: 1 + (w.tear ?? 0), owner: v, power: (mine || v.ally ? w.power : w.foe ?? w.power) * v.power * (mine ? (P('heavy') && slow ? 1.15 : 1) * (1 + trait(this.state, 'dmg')) : fam === 'mg' ? 1 : 0.68), partMul: w.partMul * (P('parts') ? 1.4 : 1) * (mine ? 1 + trait(this.state, 'parts') : 1) });
         first ??= dir;
@@ -588,8 +592,8 @@ export class Game {
         this.wound(target, b.power * (b.owner === this.player && has(this.state, 'close') && dist2(b.owner.pos, target.pos) < 20 ? 1.2 : 1), hit.side, hit.l, b.partMul, b.owner, pos);
         const R = WEAPONS[b.gun].blast; if (R) this.blast(pos, b.power * 0.6, R, b.owner, b.partMul, 'shot', target);
         const fam = famOf(b.gun); if (fam === 'flamer') { this.ignite(target, Math.min(7, target.fire + 0.7), b.owner, b.fire); this.field.spark(target.pos); }
-        if (fam === 'harpoon' && !target.dead) { this.field.hook(b.owner, target, b.tear); return false; }
-        if (WEAPONS[b.gun].wait && !target.dead) target.body.applyImpulse({ x: b.vel.x * b.power * 0.4, y: 0, z: b.vel.z * b.power * 0.4 }, true);
+        if (fam === 'harpoon' && !target.dead && !target.cover) { this.field.hook(b.owner, target, b.tear); return false; }
+        if (WEAPONS[b.gun].wait && !target.dead && !target.cover) target.body.applyImpulse({ x: b.vel.x * b.power * 0.4, y: 0, z: b.vel.z * b.power * 0.4 }, true);
         return false;
       }
       b.prev = b.pos; b.pos = to; return (b.left -= DT) > (b.g ? -4 : 0);
@@ -597,7 +601,7 @@ export class Game {
   }
   /** Попадание. Детали бьются только у машин: у ворот, турелей и громадин их нет. */
   wound(v: Vehicle, power: number, side: Side, l: V3, partMul: number, by: Vehicle | null, pos: V3, cause: 'shot' | 'mine' | 'crash' = 'shot') {
-    if (v.dead) return;
+    if (v.dead) return; if (v.cover) { const n = this.npcs.find((x) => x.v === v); if (n?.brain.fort !== undefined && (by === this.player || by?.ally)) this.forts.struck(n); return; }
     const mine = by === this.player && v !== by, zone = mine && cause === 'shot' && !v.segs && !v.rail ? aimedPart(side, l.x, l.y, l.z, v.half) : null, crit = zone === 'engine' || zone === 'gun';
     const raw = damage(power, v.spec.armor * (1 - (cause === 'crash' ? 0 : by?.pierce ?? 0)), v === this.player ? CFG.bite : undefined) * (cause === 'crash' ? v.frail : 1) * (crit ? CFG.crit : 1), dmg = v.segs ? this.giants.hit(v, raw, l, by, pos) : raw, part = v.segs || v.rail ? null : mine && cause === 'shot' ? zone : hitPart(side, l.x, l.y, l.z, v.half, this.rng);
     if (!v.segs) v.state.hp -= dmg;
@@ -622,7 +626,7 @@ export class Game {
         } else if (n.brain.mood === 'surrender') { n.brain.mood = 'fight'; v.surrendered = false; }
       }
     }
-    if (v !== this.player && !v.dead) { const n = this.npcs.find((x) => x.v === v); if (n?.brain.fort !== undefined && (by === this.player || by?.ally)) this.forts.raise(n.brain.fort); if (n?.brain.rival && by === this.player) this.rivals.hurt(n); }
+    if (v !== this.player && !v.dead) { const n = this.npcs.find((x) => x.v === v); if (n?.brain.fort !== undefined && (by === this.player || by?.ally)) { if (cause === 'crash') this.forts.raise(n.brain.fort); else this.forts.struck(n); } if (n?.brain.rival && by === this.player) this.rivals.hurt(n); }
     if (v.state.hp <= 0 && v !== this.player) this.kill(v, by);
   }
   /** Сильный удар или попадание изредка пробивает бак. До починки топливо уходит втрое быстрее. */
@@ -635,7 +639,7 @@ export class Game {
     changeRep(s, who, CFG.quit.rep); this.refit(); this.note(`${c.title}: вы отказались. ${FACTIONS[who].short}: репутация −${-CFG.quit.rep}`, 'bad'); this.emit({ type: 'save' });
   }
   /** Поджигает машину. Вода тушит, ремонт на стоянке тоже. */
-  ignite(v: Vehicle, sec: number, by: Vehicle | null, mul = 1) { if (v.dead || v.surface === 'water') return; if (v.fire <= 0 && v === this.player) this.note('Горим! Вода или починка на месте потушат.', 'bad'); v.fire = Math.max(v.fire, sec); if (by) { v.arson = by; v.burnMul = by === this.player ? mul * (has(this.state, 'pyro') ? 1.6 : 1) * (1 + trait(this.state, 'fire')) : mul; } }
+  ignite(v: Vehicle, sec: number, by: Vehicle | null, mul = 1) { if (v.dead || v.cover || v.surface === 'water') return; if (v.fire <= 0 && v === this.player) this.note('Горим! Вода или починка на месте потушат.', 'bad'); v.fire = Math.max(v.fire, sec); if (by) { v.arson = by; v.burnMul = by === this.player ? mul * (has(this.state, 'pyro') ? 1.6 : 1) * (1 + trait(this.state, 'fire')) : mul; } }
   private smoulder(v: Vehicle) {
     if (v.fire <= 0) return; v.fire = v.surface === 'water' ? 0 : v.fire - DT; if (v.dead || this.tick % 30) return;
     // Огню всё равно, какая броня.
@@ -707,9 +711,9 @@ export class Game {
   private wreck(v: Vehicle, tier: number, money: number, extra: { id: ItemId; trim?: Trim }[] = [], lv = 1) {
     const rng = this.rng, up = v.faction === 'bandits' ? this.harsh.loot : 1, k = CFG.grade.loot[tier]! * up, gun = v.state.guns[0], ids: (ItemId | { id: ItemId; trim?: Trim })[] = [], L = CFG.loot;
     if (this.partLuck()) ids.push('part');
-    const A = CFG.arms; if (gun && stepOf(gun) <= this.rank && v.state.parts.gun > 0.45 && rng.chance((A.chance + tier * A.tier) * up)) ids.push(rollArm(gun, rng, A.loot[this.rich(tier, lv)]!, this.state.found, A.flaw, this.rank));
+    const A = CFG.arms; if (gun && stepOf(gun) <= this.rank && v.state.parts.gun > 0.45 && rng.chance((A.chance + tier * A.tier) * up)) ids.push(this.arm(gun, A.loot[this.rich(tier, lv)]!, A.flaw));
     if (rng.chance(0.07 + tier * 0.05)) ids.push(this.odd('gizmo'));
-    if (tier >= 2 && rng.chance(0.05)) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && (ITEMS[NAMED[k].item].kind !== 'gun' || stepOf(NAMED[k].item as GunId) <= this.rank) && !this.state.found.includes(k)); if (left.length) ids.push(this.unique(rng.pick(left))); }
+    if (tier >= 2 && rng.chance(0.05)) { const left = keys(NAMED).filter((k) => NAMED[k].from === 'loot' && (ITEMS[NAMED[k].item].kind !== 'gun' || (this.state.level >= A.legend && stepOf(NAMED[k].item as GunId) <= this.rank)) && !this.state.found.includes(k)); if (left.length) ids.push(this.unique(rng.pick(left))); }
     if (v.state.kind === 'hauler') for (let i = rng.int(L.hauler[0]!, L.hauler[1]!); i > 0; i--) ids.push(this.swag());
     else { if (rng.chance(L.tools)) ids.push('tools'); if (rng.chance(L.goods + tier * L.tier)) ids.push(rng.pick(PLAIN)); }
     // Огонь не разбирает, где враг, а где добыча.

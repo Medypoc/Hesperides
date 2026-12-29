@@ -20,7 +20,7 @@ function yard(a = 0, f = 120, time = 0.5, luck = 7) {
   const kill = (id: string) => { const k = crew(id)!; g.wound(k.v, 9000, 'side', O, 1, g.player, k.v.pos); }, cars = () => g.forts.crew(0).filter((k) => !k.v.rail);
   put(a, f); run(0.5); return { g, s, b, put, run, crew, kill, cars };
 }
-const take = (y: ReturnType<typeof yard>) => { for (const id of ['guard0', 'guard1', 'guard2', 'boss', 'turret0', 'turret1']) if (y.crew(id)) y.kill(id); y.put(3, -22); y.g.things.find((t) => t.kind === 'store')!.use!(); };
+const take = (y: ReturnType<typeof yard>) => { for (const id of ['guard0', 'guard1', 'guard2', 'turret0', 'turret1']) if (y.crew(id)) y.kill(id); y.put(3, -22); y.run(0.7); if (y.crew('boss')) y.kill('boss'); y.put(3, -22); y.g.things.find((t) => t.kind === 'store')!.use!(); };
 
 describe('0.22: штурм Хенли-Поста', () => {
   it('база строится один раз, все постройки на месте', () => { const y = yard(); y.run(3); const ids = y.g.forts.crew(0).map((k) => k.brain.post); expect(new Set(ids).size).toBe(ids.length); for (const p of planOf(y.b)!.posts) expect(ids).toContain(p.id); });
@@ -32,7 +32,7 @@ describe('0.22: штурм Хенли-Поста', () => {
   it('без сирены подмоги нет', () => { const y = yard(0, 120); y.kill('siren'); y.put(0, 80); y.run(0.6); expect(y.g.forts.alarm).toBe(0); y.run(CFG.raid.wind + CFG.raid.help + 25); expect(y.crew('help0')).toBeUndefined(); });
   it('сломали генератор: огневые точки молчат и победе не мешают', () => {
     const y = yard(0, 80); y.run(0.6); expect(y.crew('turret0')!.brain.mood).toBe('fight'); y.kill('power'); for (const id of ['turret0', 'turret1']) expect(y.crew(id)!.brain.mood).toBe('parked');
-    for (const k of y.cars()) y.g.wound(k.v, 9000, 'side', O, 1, y.g.player, k.v.pos); y.put(3, -22); y.g.things.find((t) => t.kind === 'store')!.use!(); expect(y.g.forts.taken(0)).toBe(true); expect(y.g.forts.crew(0)).toHaveLength(0);
+    for (const k of y.cars()) y.g.wound(k.v, 9000, 'side', O, 1, y.g.player, k.v.pos); y.put(3, -22); y.run(0.7); y.kill('boss'); y.put(3, -22); y.g.things.find((t) => t.kind === 'store')!.use!(); expect(y.g.forts.taken(0)).toBe(true); expect(y.g.forts.crew(0)).toHaveLength(0);
   });
   it('цистерна взрывается, ранит тех, кто рядом, и горит', () => {
     const y = yard(), v = y.crew('guard1')!.v, p = y.g.forts.at(y.b, -4.6, -17); v.place(p.x, p.z, 0, y.g.terrain); const h = v.state.hp; y.kill('fuel'); y.run(0.2); expect(v.dead || v.state.hp < h - 30).toBe(true); expect(y.g.field.spills.filter((s) => s.kind === 'fire').length).toBeGreaterThan(3);
@@ -50,13 +50,13 @@ describe('0.22: штурм Хенли-Поста', () => {
     for (; i < 60 * 45 && dist2(g.player.pos, goal) > 6; i++) { const w = g.forts.way(y.b, g.player.pos, goal) ?? goal; g.player.state.hp = 5000; g.step(steerTo(g, g.player, br, w.x, w.z, 9, 1 / 60)); } console.log(_, 'секунд до склада', Math.round(i / 60)); expect(zoneOf(g.forts.local(y.b, g.player.pos))).toBe('back');
   });
   it('гнилой забор пробивают тараном', () => { const y = yard(60, -21); for (const k of y.cars()) y.g.drop(k); y.put(58, -19, 1.885 + Math.PI); const f = y.g.player.forward, q = y.g.forts.local(y.b, { x: y.g.player.pos.x + f.x * 20, z: y.g.player.pos.z + f.z * 20 }); expect(Math.hypot(q.a, q.f)).toBeLessThan(50); y.g.player.body.setLinvel({ x: f.x * 17, y: 0, z: f.z * 17 }, true); y.run(3, { throttle: 1, handbrake: false }); expect(y.crew('weak')).toBeUndefined(); });
-  it('вожак и охрана выезжают со двора через проходы к игроку', () => { const y = yard(0, 80); y.run(0.6); y.kill('gate'); let near = 999; for (let i = 0; i < 40; i++) { y.run(1); for (const k of y.cars()) if (['boss', 'guard1', 'guard2'].includes(k.brain.post!)) near = Math.min(near, dist2(k.v.pos, y.g.player.pos)); } expect(near).toBeLessThan(35); }, 60000);
+  it('охрана выезжает со двора через проходы к игроку, а вожак ждёт под навесом, пока игрок не въедет', () => { const y = yard(0, 80); y.run(0.6); y.kill('gate'); let near = 999; for (let i = 0; i < 40; i++) { y.run(1); for (const k of y.cars()) if (['guard1', 'guard2'].includes(k.brain.post!)) near = Math.min(near, dist2(k.v.pos, y.g.player.pos)); } expect(near).toBeLessThan(35); const boss = y.crew('boss')!, hp = boss.v.state.hp; y.kill('boss'); expect(boss.v.state.hp).toBe(hp); expect(boss.brain.mood).toBe('parked'); y.put(0, 12); y.run(0.7); expect(boss.brain.mood).toBe('fight'); y.kill('boss'); expect(y.crew('boss')).toBeUndefined(); }, 60000);
   it('с точки обзора база отмечается на карте', () => { const y = yard(), w = y.b.watch!; expect(dist2(w, y.b)).toBeGreaterThan(80); expect(y.g.forts.spied(0)).toBe(false); y.g.player.place(w.x, w.z, w.yaw, y.g.terrain); y.run(1); expect(y.g.forts.spied(0)).toBe(true); expect(y.g.forts.alarm).toBeNull(); expect(y.g.player.pos.y).toBeGreaterThan(y.g.terrain.height(y.b.x, y.b.z) + 6); });
   it('помочь может только проезжий друг, и только сам', () => {
     const go = (rep: number, will: number) => { const y = yard(0, 80); y.s.rep.british = rep; y.run(0.6); y.g.rng.chance = (p: number) => will < p; const p = y.g.forts.at(y.b, 20, 130), n = y.g.spawnNpc('jackal', 'british', p.x, p.z, 0, 'travel', 1, { gun: 'mg' }); n.brain.tag = 'traffic'; y.run(1.2); return n.v.ally; };
     expect(go(60, 0)).toBe(true); expect(go(60, 0.99)).toBe(false); expect(go(0, 0)).toBe(false); const y = yard(0, 80); y.s.rep.british = 60; y.run(30); expect(y.g.npcs.some((n) => n.v.ally)).toBe(false);
   });
-  it('трофей Рустера лежит на складе и не продаётся', () => { const y = yard(); y.run(0.6); y.kill('gate'); take(y); expect(NAMED.cockerel.from).toBe('fort:0'); expect(y.g.things.flatMap((t) => t.items ?? []).some((i) => i.trim?.named === 'cockerel')).toBe(true); });
+  it('трофей Рустера лежит на складе и не продаётся', () => { const y = yard(); y.s.level = 10; y.run(0.6); y.kill('gate'); take(y); expect(NAMED.cockerel.from).toBe('fort:0'); expect(y.g.things.flatMap((t) => t.items ?? []).some((i) => i.trim?.named === 'cockerel')).toBe(true); });
 });
 
 describe('0.22: взятую базу отдают фракции', () => {

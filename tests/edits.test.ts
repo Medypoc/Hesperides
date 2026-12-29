@@ -32,7 +32,7 @@ describe('правки по отзывам', () => {
     g.quit(77); expect(s.contracts.length).toBe(0); expect(s.trunk.some((i) => i.contract)).toBe(false); expect(s.rep.british).toBe(CFG.quit.rep);
   });
   it('города не видно на карте, пока игрок о нём не знает', () => {
-    const g = game(); expect(g.fog.town('port')).toBe(true); expect(g.fog.town('crown')).toBe(false); g.state.track = 't:crown'; expect(g.fog.town('crown')).toBe(true); g.state.track = null; g.fog.look(TOWNS.crown, 100); expect(g.fog.town('crown')).toBe(true);
+    const g = game(); expect(g.fog.town('port')).toBe(true); expect(g.fog.town('crown')).toBe(false); g.state.track = 't:crown'; expect(g.fog.town('crown')).toBe(false); g.state.track = null; g.fog.look(TOWNS.crown, 100); expect(g.fog.town('crown')).toBe(true);
   });
   it('пробитый бак чинят в дороге', () => {
     const g = game(); run(g, 0.5); const s = g.state; g.player.state.hp = g.player.spec.hp; s.leak = true; g.fieldRepair(); expect(g.fixing).not.toBeNull(); run(g, CFG.fix.sec + 0.5); expect(s.leak).toBe(false);

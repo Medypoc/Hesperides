@@ -34,6 +34,7 @@ export class Vehicle {
   /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null; /** Насколько больнее жжёт огонь того, кто поджёг. */ burnMul = 1; /** Множители из навыков и доработок: сцепление и предел скорости на дороге и вне её, живучесть колёс и деталей. */ gripMul = 1; tops: [number, number] = [1, 1]; wheelTough = 1; partTough = 1; boostTime = 1.6; feel = false; /** За рулём игрок: на малом ходу машина вертится охотнее. */ agile = false; /** Сколько секунд скользить по маслу. */ slick = 0;
   boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 30; dead = false; surrendered = false;
   half: [number, number, number];
+  /** Стоит под железным навесом базы: снаружи его не достать. */ cover = false;
   /** Стоит или едет по сценарию: ворота, турели, громадины. */ rail = false; /** Свои места для башен. */ mounts: V3[] | null = null; /** Части громадины, которые отрывают по одной. */ segs: Seg[] | null = null;
   private world: RAPIER.World;
   private wheelY: number;

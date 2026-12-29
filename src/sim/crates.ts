@@ -1,7 +1,7 @@
 /** Ящики с добычей. Лежат у находок в стороне от больших дорог (Terrain.finds). На карте их нет: они награда тому, кто свернул посмотреть. */
 import type { Game, Thing } from './game';
 import { CFG, type ItemId } from './data';
-import { rollArm, type Trim } from './gear';
+import { type Trim } from './gear';
 import type { Find, PropKind } from './terrain';
 
 /** Возле чего люди оставляют вещи и что вы прочитаете, открыв ящик. */
@@ -31,6 +31,6 @@ export class Crates {
   /** Что внутри: немного денег всегда, остальное по случаю. */
   private fillUp() {
     const g = this.g, s = g.state, C = CFG.crates, ids: { id: ItemId; trim?: Trim }[] = [], add = (id: ItemId) => ids.push({ id }), cash = g.rng.int(C.money[0]!, C.money[1]!); s.money += cash; s.stats.earned += cash; g.gainXp(C.xp);
-    g.note(`В ящике ${cash} $`, 'good'); if (g.rng.chance(C.goods)) add(g.swag()); if (g.rng.chance(C.part)) add('part'); if (g.rng.chance(C.gun)) ids.push(rollArm(g.model(g.rng.pick(['mg', 'shotgun', 'hmg'] as const), Math.min(2, Math.floor(s.level / 5))), g.rng, CFG.arms.loot[1]!, s.found, CFG.arms.flaw)); return ids;
+    g.note(`В ящике ${cash} $`, 'good'); if (g.rng.chance(C.goods)) add(g.swag()); if (g.rng.chance(C.part)) add('part'); if (g.rng.chance(C.gun)) ids.push(g.arm(g.model(g.rng.pick(['mg', 'shotgun', 'hmg'] as const), Math.min(2, Math.floor(s.level / 5))), CFG.arms.loot[1]!, CFG.arms.flaw)); return ids;
   }
 }

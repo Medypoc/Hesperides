@@ -1,6 +1,6 @@
 /** Последствия: что поступки изменили в городах, у людей и на дорогах. Содержание лежит в src/data/echoes.json. */
 import { CFG, ECHOES, FACTIONS, NAMED, keys, type Echo, type FactionId, type GoodId, type NamedId, type TownId } from './data';
-import { changeRep, holds, keep, type GameState } from './state';
+import { changeRep, holds, type GameState } from './state';
 
 /** Всё, что сейчас действует. Поздние записи важнее ранних. */
 export const echoes = (s: GameState): Echo[] => ECHOES.filter((e) => holds(s, e.if));
@@ -32,9 +32,3 @@ export function favor(s: GameState, who: FactionId, n: number, spare: string[] =
 export const makerOf = (id: NamedId) => NAMED[id].from.slice(5) as FactionId;
 /** Вся техника фракций, которая стоит в этом городе. Купить её можно с репутацией «Свой». */
 export const techAt = (s: GameState, t: TownId): NamedId[] => keys(NAMED).filter((k) => NAMED[k].from.startsWith('tech:') && FACTIONS[makerOf(k)].shop === t && !s.found.includes(k));
-/** Что из неё вам уже продадут. */
-export const techOf = (s: GameState, t: TownId): NamedId[] => techAt(s, t).filter((k) => s.rep[makerOf(k)] >= CFG.feud.tech);
-export function buyTech(s: GameState, t: TownId, id: NamedId): boolean {
-  const N = NAMED[id], p = N.price ?? 0; if (!techOf(s, t).includes(id) || s.money < p || !keep(s, N.item, { named: id })) return false;
-  s.money -= p; s.found.push(id); return true;
-}

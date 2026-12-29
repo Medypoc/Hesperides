@@ -6,8 +6,8 @@ import * as E from '../sim/economy';
 import { gunText, itemName, quality, trimText, weaponOf, type Trim } from '../sim/gear';
 import { DEPOT, STASH, active, buildSpec, count, depot, holds, newVehicle, perks, specOf, stock, tied, trophies, within, type Kit, type VehicleState } from '../sim/state';
 import { ITEMS, fits, qty, repack, spin, turns, used, type Item, type ItemId, type Size } from '../sim/trunk';
-import { buyRare, fillOrder, running } from '../sim/ledger';
-import { holder, buyTech, makerOf, techAt } from '../sim/echo';
+import { fillOrder, running } from '../sim/ledger';
+import { holder, makerOf } from '../sim/echo';
 import { PADLOCK, art, grid, shade, type Held, type Mark } from './cells';
 import { esc } from './hud';
 import { caps, device, pad } from './keys';
@@ -35,16 +35,17 @@ const flag = (e: EmblemId) => { const E = EMBLEMS[e]; return `<svg viewBox="0 0 
 /** Прилавки: по одному образцу каждого предмета, разложенному по тем же клеткам. */
 const shelf = (l: ItemId[], base: number, size: Size): Item[] => repack(l.map((id, i) => ({ uid: base - i, id, x: 0, y: 0, rot: 0 })), size)!;
 const GOODS_SIZE: Size = [10, 3], WARES = shelf(E.SHELF, -100, GOODS_SIZE);
-type Page = 'goods' | 'guns' | 'parts' | 'cars' | 'work' | 'stash' | 'sold';
+type Page = 'goods' | 'guns' | 'gears' | 'parts' | 'cars' | 'work' | 'stash' | 'sold';
 /** Разделы гаража: каждый про одно дело, и слева стоит только то, что для этого дела нужно. Решение по отзыву. */
-const PAGES: [Page, string, Glyph][] = [['goods', 'Товары', 'goods'], ['guns', 'Орудия', 'gun'], ['parts', 'Детали', 'part'], ['work', 'Мастерская', 'work'], ['cars', 'Машины', 'car'], ['stash', 'Склад', 'stash'], ['sold', 'Вернуть', 'sold']];
+const PAGES: [Page, string, Glyph][] = [['goods', 'Товары', 'goods'], ['guns', 'Орудия', 'gun'], ['gears', 'Приборы', 'gadget'], ['parts', 'Детали', 'part'], ['work', 'Мастерская', 'work'], ['cars', 'Машины', 'car'], ['stash', 'Склад', 'stash'], ['sold', 'Вернуть', 'sold']];
 /** Что стоит слева: один багажник, машина с орудиями и багажником или машина с деталями и характеристиками. */
 type Side = 'cargo' | 'arms' | 'parts' | 'view';
-const SIDE: Record<Page, Side> = { goods: 'cargo', stash: 'cargo', sold: 'cargo', guns: 'arms', parts: 'parts', work: 'view', cars: 'view' };
+const SIDE: Record<Page, Side> = { goods: 'cargo', stash: 'cargo', sold: 'cargo', guns: 'arms', gears: 'arms', parts: 'parts', work: 'view', cars: 'view' };
 /** Подробная подсказка раздела: её открывает кнопка с вопросом. */
 const HELP: Record<Page, string> = {
   goods: 'Товар дешевле там, где его делают. Купите его здесь и продайте в другом городе: на карточке товара видно, где заплатят больше.',
-  guns: 'Завтра здесь будут другие орудия. Чем реже орудие, тем больше у него хороших свойств. Редкие продают тем, кому доверяют хозяева города.',
+  guns: 'Завтра здесь будут другие орудия. Чем реже орудие, тем больше у него хороших свойств. Редкие продают тем, кому доверяют хозяева города, а именные орудия фракции только её друзьям.',
+  gears: 'Прибор ставят на машину, мест для них два. Каждый улучшает что-то одно. Завтра здесь будут другие приборы, а именные приборы фракции лежат всегда.',
   parts: 'Купленная деталь остаётся вашей, менять её потом можно бесплатно. Наведите курсор на деталь, и машина покажет, как она встанет.',
   work: 'Улучшения действуют на всю машину. Доработка остаётся на своей детали, снять её нельзя.',
   cars: 'Новую машину продают без орудий. Свои орудия можно переставить сразу после покупки. Машины фракций продают только в городах этих фракций.',
@@ -76,7 +77,7 @@ interface Place { id: string; name: string }
 
 export interface Host { g: Game; open: string | null; town: boolean; podium: Podium; render: () => void; sound: (n: 'click' | 'coin' | 'no') => void }
 export class Bay {
-  sel: Held | null = null; page: Page = 'goods'; private shelf: Shelf = 'cab'; private job: Job = 'body'; private stall: 'wares' | 'deals' = 'wares'; private bin: 'stash' | 'depot' = 'stash'; /** Открыта ли подробная подсказка. */ private help = false; /** Выбранная карточка справа: «cab:heavy», «kit:tank», «car:medium». */ private pick: string | null = null; /** Машина, продажу которой осталось подтвердить. */ private sure = -1; private tip = document.createElement('div');
+  sel: Held | null = null; page: Page = 'goods'; private shelf: Shelf = 'cab'; private job: Job = 'body'; private bin: 'stash' | 'depot' = 'stash'; /** Открыта ли подробная подсказка. */ private help = false; /** Выбранная карточка справа: «cab:heavy», «kit:tank», «car:medium». */ private pick: string | null = null; /** Машина, продажу которой осталось подтвердить. */ private sure = -1; private tip = document.createElement('div');
   constructor(private h: Host) { this.tip.id = 'tip'; this.tip.hidden = true; document.body.append(this.tip); }
   choose(h: Held) { this.sel = h; this.pick = null; }
   reset() { this.sel = null; this.pick = null; this.sure = -1; }
@@ -149,19 +150,17 @@ export class Bay {
     switch (cmd) {
       case 'page': this.page = x as Page; this.reset(); return null;
       case 'shelf': this.shelf = x as Shelf; this.page = 'parts'; this.reset(); return null;
-      case 'stall': this.stall = x as 'wares' | 'deals'; this.page = 'goods'; this.reset(); return null;
       case 'bin': this.bin = x as 'stash' | 'depot'; this.reset(); return null;
       case 'help': this.help = !this.help; this.sel = null; this.pick = null; return null;
       case 'job': this.job = x as Job; this.page = 'work'; this.reset(); return null;
       case 'pick': this.pick = a.slice(5); this.sel = null; this.sure = -1; return null;
       case 'slot': {
         const k = `${x}${y ? `:${y}` : ''}`, now = this.inSlot(k); this.pick = null; this.sel = now ? { from: `slot:${k}`, item: now } : null;
-        if (this.h.town) { if (x === 'gun' || x === 'dash') { if (!now) this.page = x === 'gun' ? 'guns' : 'stash'; } else { this.page = 'parts'; this.shelf = x as Shelf; this.pick = `${x}:${active(s)[x as E.Slot]}`; } } else if (!now && x !== 'gun' && x !== 'dash') this.pick = `${x}:${active(s)[x as E.Slot]}`;
+        if (this.h.town) { if (x === 'gun' || x === 'dash') { if (!now) this.page = x === 'gun' ? 'guns' : this.pages().some(([p]) => p === 'gears') ? 'gears' : 'stash'; } else { this.page = 'parts'; this.shelf = x as Shelf; this.pick = `${x}:${active(s)[x as E.Slot]}`; } } else if (!now && x !== 'gun' && x !== 'dash') this.pick = `${x}:${active(s)[x as E.Slot]}`;
         return null;
       }
       case 'order': ok = fillOrder(s, t); g.refit(); return ok;
-      case 'rare': ok = buyRare(s, t); if (!ok) g.note('Не хватает денег или места', 'bad'); g.refit(); return ok;
-      case 'tech': ok = buyTech(s, t, x as NamedId); if (!ok) g.note('Не хватает денег или места на складе', 'bad'); g.refit(); return ok;
+      case 'gear': { const to = E.buyGear(s, t, +x); ok = !!to; g.note(to === 'dash' ? 'Прибор стоит на машине' : to === 'trunk' ? 'Прибор в багажнике: сначала освободите место на машине' : to === 'stash' ? 'Прибор на складе: сначала освободите место на машине' : 'Не хватает денег или места', ok ? 'good' : 'bad'); g.refit(); return ok; }
       case 'fill': { const id = this.sel?.item.id; if (!id) return null; ok = false; while (E.buyItem(s, t, id)) ok = true; if (!ok) g.note('Не хватает денег или места', 'bad'); g.refit(); return ok; }
       case 'dump': { const id = this.sel?.item.id; ok = false; for (const i of s.trunk.filter((k) => k.id === id && !tied(k))) ok = E.sellItem(s, t, i.uid) || ok; this.sel = null; g.refit(); return ok; }
       case 'one': ok = !!this.sel && E.sellItem(s, t, this.sel.item.uid, 1); g.refit(); return ok;
@@ -229,8 +228,13 @@ export class Bay {
   private chips<T extends string>(cmd: string, l: [T, string, Glyph, number?][], on: T) { return `<div class="chips">${l.map(([k, n, i, c]) => `<button data-act="${cmd}:${k}" class="${k === on ? 'on' : ''}">${glyph(i)}<span>${n}</span>${c ? `<em>${c}</em>` : ''}</button>`).join('')}</div>`;
   }
   private goods(t: TownId) {
-    const l = this.deals(t); if (!l.n) this.stall = 'wares';
-    return `${l.n ? this.chips('stall', [['wares', 'Прилавок', 'goods'], ['deals', 'Заказы и редкости', 'rare', l.n]], this.stall) : ''}${this.stall === 'deals' ? l.html : this.fit(GOODS_SIZE, grid('goods', WARES, GOODS_SIZE, this.sel?.item.uid ?? null, this.ask(t))) + l.news}`;
+    return this.fit(GOODS_SIZE, grid('goods', WARES, GOODS_SIZE, this.sel?.item.uid ?? null, this.ask(t))) + this.deals(t);
+  }
+  /** Приборы строками: свойство важнее рисунка, поэтому его читают сразу, без наведения. */
+  private gears(t: TownId) {
+    const s = this.h.g.state, free = E.DASH - (active(s).dash?.length ?? 0), today = s.rare[t]?.uid;
+    return `<div class="deals">${E.gears(s, t).map((i) => { const N = i.trim?.named, p = E.askPrice(s, t, i.id, i.trim), no = this.shut(i), who = N && NAMED[N].from.startsWith('tech:') ? makerOf(N) : null;
+      return `<div class="card${N ? ' named' : ''}"><div class="pic">${art(i.id)}</div><div>${who ? `<small><i class="sw" style="background:${FACTIONS[who].color}"></i>${FACTIONS[who].short}</small>` : i.uid === today ? '<small>Редкость дня</small>' : ''}<b class="${tint(i)}">${itemName(i)}</b><p class="facts">${this.trims(i.trim)}</p>${N ? `<p>${esc(NAMED[N].story)}</p>` : ''}${no ? `<p class="bad">${no}</p>` : ''}</div>${btn(`gear:${i.uid}`, `Купить за ${p} $`, !!no || s.money < p, 'main')}</div>`; }).join('')}</div><p class="note">${free > 0 ? 'Купленный прибор сразу встанет на машину.' : 'Оба места на машине заняты: купленный прибор ляжет в багажник.'}</p>`;
   }
   private guns(t: TownId) { return this.fit(E.RACK, grid('guns', E.rack(this.h.g.state, t), E.RACK, this.sel?.item.uid ?? null, this.ask(t))) + `<p class="note tiers">${CFG.arms.names.map((n, q) => `<b class="q${q}">${n}</b>`).join('')}</p>`; }
   /** Сколько вещей на складе и в проданном, для названия вкладки. */
@@ -264,15 +268,13 @@ export class Bay {
   /** Почему машину фракции не продадут. */
   private barred(k: VehicleKind): string[] { const L = E.carLock(this.h.g.state, k); return L ? [...(L.far ? ['Продают тем, кто уже побывал на Красном нагорье'] : []), ...(L.left ? [this.needs(L.who, L.need)] : [])] : []; }
   private work() { return `${this.chips('job', JOBS.map(([k, n]): [Job, string, Glyph] => [k, n, k]), this.job)}${this[this.job]()}`; }
-  /** Чем живёт рынок: новости, заказ и редкость дня. */
-  private deals(t: TownId): { n: number; html: string; news: string } {
-    if (holder(this.h.g.state)) return { n: 0, html: '', news: '<p class="note">Редкости и особые заказы ищите в городах.</p>' };
-    const s = this.h.g.state, o = s.orders[t], r = s.rare[t], cards: string[] = [], news: string[] = [];
+  /** Чем живёт рынок: особый заказ и новости. */
+  private deals(t: TownId): string {
+    if (holder(this.h.g.state)) return '<p class="note">Особые заказы и приборы ищите в городах.</p>';
+    const s = this.h.g.state, o = s.orders[t], cards: string[] = [], news: string[] = [];
     for (const n of running(s)) { const N = NEWS[n.id]!; news.push(`<p>${esc(N.text)} <span>${TOWNS[N.town].name}, до дня ${n.until}: ${keys(N.shift).map((g) => `${GOODS[g].name.toLowerCase()} <b class="${N.shift[g]! > 0 ? 'good' : 'bad'}">${N.shift[g]! > 0 ? '+' : '−'}${Math.abs(Math.round(N.shift[g]! * 100))} %</b>`).join(', ')}</span></p>`); }
     if (o) { const n = Math.min(o.n, count(s, o.good)); cards.push(`<div class="card"><div class="pic">${art(o.good)}</div><div><small>Особый заказ, до дня ${o.until}</small><b>${GOODS[o.good].name}, ${o.n} шт.</b><p>В багажнике ${n} из ${o.n}</p></div>${btn('order', `Сдать за ${o.pay} $`, n < o.n, 'main')}</div>`); }
-    for (const id of techAt(s, t)) { const N = NAMED[id], f = makerOf(id), shut = s.rep[f] < CFG.feud.tech; cards.push(`<div class="card named"><div class="pic">${art(N.item)}</div><div><small><i class="sw" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].short}: только для своих</small><b>${N.name}</b><p class="facts"><span class="good">${N.text ?? gunText({ named: id }).map((x) => x.text).join(', ')}</span>${this.dull(id)}</p><p>${esc(N.story)}</p>${shut ? `<p class="bad">${this.needs(f, CFG.feud.tech)}</p>` : ''}</div>${btn(`tech:${id}`, `Купить за ${N.price} $`, shut || s.money < N.price!, 'main')}</div>`); }
-    if (r) cards.push(`<div class="card named"><div class="pic">${art(r.id)}</div><div><small>Редкость дня</small><b>${itemName(r)}</b><p class="facts">${ITEMS[r.id].kind === 'gun' ? this.gunFacts(r.id as GunId, r.trim) : this.trims(r.trim)}</p></div>${btn('rare', `Купить за ${r.price} $`, s.money < r.price, 'main')}</div>`);
-    return { n: cards.length, html: `<div class="deals">${cards.join('')}</div>`, news: news.length ? `<h3>Новости о ценах</h3><div class="news">${news.join('')}</div>` : '' };
+    return `${cards.length ? `<div class="deals">${cards.join('')}</div>` : ''}${news.length ? `<h3>Новости о ценах</h3><div class="news">${news.join('')}</div>` : ''}`;
   }
 
   /** Деталь несёт броню, но предел машины уже выбран. Пустая строка, если всё прибавится. */

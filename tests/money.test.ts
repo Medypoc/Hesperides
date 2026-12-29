@@ -3,8 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Game } from '../src/sim/game';
 import { GOODS, NAMED, NEWS, TOWNS, keys, type TownId } from '../src/sim/data';
 import { give, loadGame, newGame, type GameState } from '../src/sim/state';
-import { makeOffers, midPrice, newDay, refuse, settle, worn } from '../src/sim/economy';
-import { buyRare, coming, fillOrder, hearNews, running, turnPage } from '../src/sim/ledger';
+import { ITEMS } from '../src/sim/trunk';
+import { buyArm, buyGear, gears, lock, makeOffers, rack, midPrice, newDay, refuse, settle, worn } from '../src/sim/economy';
+import { coming, fillOrder, hearNews, running, turnPage } from '../src/sim/ledger';
 import { Rng } from '../src/sim/rng';
 
 beforeAll(() => RAPIER.init());
@@ -34,7 +35,7 @@ describe('ветка торговли', () => {
     const s = trader(3); let t = 0; while (!s.orders.port) turnPage(s, new Rng(t++)); const o = s.orders.port!, m = s.money; expect(o.pay).toBeGreaterThan(midPrice(s, 'port', o.good) * o.n * 1.4); expect(fillOrder(s, 'port')).toBe(false); s.garage[0]!.kit = 'rack'; for (let i = 0; i < o.n; i++) give(s, o.good); if (fillOrder(s, 'port')) expect(s.money).toBe(m + o.pay); expect(trader(1).orders.port).toBeUndefined();
   });
   it('редкость дня имеет свойство, именная вещь попадает в найденные', () => {
-    const s = trader(4, ['rare']); s.money = 9999; let named = 0; for (let i = 0; i < 60 && !named; i++) { turnPage(s, new Rng(i)); const r = s.rare.port!; expect(r.trim).toBeTruthy(); expect(r.price).toBeGreaterThan(20); if (r.trim.named) { expect(buyRare(s, 'port')).toBe(true); expect(s.found).toContain(r.trim.named); expect(NAMED[r.trim.named].from).toBe('loot'); named++; } } expect(named).toBe(1);
+    const s = trader(4, ['rare']); s.money = 9999; let named = 0; for (let i = 0; i < 60 && !named; i++) { turnPage(s, new Rng(i)); const r = s.rare.port!; expect(r.trim).toBeTruthy(); const gun = ITEMS[r.id].kind === 'gun', on = (gun ? rack : gears)(s, 'port').find((k) => k.uid === r.uid)!; expect(on.trim).toEqual(r.trim); expect(lock(s, 'port', on)).toBeNull(); if (r.trim.named) { expect(gun ? buyArm(s, 'port', on.uid, 'trunk') : !!buyGear(s, 'port', on.uid)).toBe(true); expect(s.found).toContain(r.trim.named); expect(NAMED[r.trim.named].from).toBe('loot'); named++; } } expect(named).toBe(1);
   });
   it('подкуп уводит обычных бандитов', () => {
     const g = new Game(RAPIER, newGame(1921), 3); g.bandits = false; g.state.skills.trade = 6; g.state.picks = ['bribe']; g.state.money = 100; const p = g.player.pos, q = g.clearSpot(p.x + 25, p.z, 0, 1), n = g.spawnNpc('jackal', 'bandits', q.x, q.z, 0, 'fight', 1); g.collectors.bribe(); expect(n.brain.mood).toBe('flee'); expect(g.state.money).toBeLessThan(100);

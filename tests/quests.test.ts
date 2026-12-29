@@ -244,7 +244,7 @@ describe('0.38: разговоры', () => {
   it('последствия видны только с навыком «Торг» или командой, а плата вперёд видна всегда', () => {
     const g = new Game(RAPIER, newGame(1921), 5), s = g.state, C = QUESTS.well.stages[0]!.choices!, see = () => g.quests.pick(C, () => {}); s.money = 500;
     expect(see().every((o) => !o.fx)).toBe(true); expect(see()[1]!.hint).toBe('Цена: 240 $'); expect(see()[0]!.hint).toBe('');
-    cheat(g, 'последствия'); expect(see()[0]!.fx!.map((e) => e.text)).toEqual(['Компания +8', 'Старатели −10']); expect(see()[0]!.hint).toBe('Выполнить приказ Пайка'); cheat(g, 'последствия'); expect(see()[0]!.fx).toBeUndefined();
+    cheat(g, 'последствия'); expect(see()[0]!.fx!.map((e) => e.text)).toEqual(['Компания: отношения лучше', 'Старатели: отношения хуже']); expect(see()[0]!.hint).toBe('Выполнить приказ Пайка'); cheat(g, 'последствия'); expect(see()[0]!.fx).toBeUndefined();
     s.skills.trade = 1; s.picks = ['haggle']; expect(see()[2]!.fx).toHaveLength(2); expect(see()[2]!.hint).not.toMatch(/\d/);
   });
   it('в городе за день предлагают не больше одного нового задания, и за несколько дней очередь доходит до каждого', () => {
@@ -252,8 +252,8 @@ describe('0.38: разговоры', () => {
     for (const t of ['port', 'wells', 'crown'] as const) { const seen = new Set<string>(), all = keys(QUESTS).filter((id) => !isPlace(QUESTS[id].giver) && CHARS[QUESTS[id].giver as keyof typeof CHARS].town === t && !QUESTS[id].lvl && id !== 'floor' && g.quests.status(id) === 'available');
       for (let d = 1; d < 12; d++) { s.day = d; const l = g.quests.present(t).flatMap((c) => g.quests.offers(c)).filter((id) => id !== 'floor'); expect(l.length).toBeLessThanOrEqual(1); l.forEach((id) => seen.add(id)); } expect([...seen].sort(), t).toEqual([...all].sort()); }
   });
-  it('у каждого человека в баре есть цель, и карточка первой встречи не длиннее сорока слов', () => {
-    const g = new Game(RAPIER, newGame(1921), 5); for (const c of keys(CHARS)) { const C = CHARS[c]; expect(C.want, c).toBeTruthy(); expect(`${C.name} ${C.role} ${C.want} ${C.rumor}`.split(/\s+/).length, c).toBeLessThanOrEqual(48); }
+  it('у каждого человека в баре есть характер и особенность, и карточка первой встречи не длиннее сорока слов', () => {
+    const g = new Game(RAPIER, newGame(1921), 5); for (const c of keys(CHARS)) { const C = CHARS[c]; expect(C.temper && C.quirk, c).toBeTruthy(); expect(`${C.name} ${C.role} ${C.temper} ${C.quirk}`.split(/\s+/).length, c).toBeLessThanOrEqual(48); }
     g.quests.sit('ashworth'); expect(g.bar!.fresh).toBe(true); expect(g.bar!.line).toBe(CHARS.ashworth.hello); g.quests.sit('ashworth'); expect(g.bar!.fresh).toBe(false);
   });
   it('красного масла в истории больше нет, за героем следит радиомодуль', () => { const all = JSON.stringify(QUESTS) + JSON.stringify(CHARS); expect(all).not.toMatch(/красн\S+ масл|масл\S+[^.]{0,20} красн/i); expect(all).toContain('радиомодуль'); });

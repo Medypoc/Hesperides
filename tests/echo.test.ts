@@ -3,8 +3,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, Game } from '../src/sim/game';
 import { mark, newGame, skilled } from '../src/sim/state';
 import { ECHOES, FACTIONS, NAMED, PROLOGUE, QUESTS, TOWNS, keys } from '../src/sim/data';
-import { buyTech, crowd, echoes, favor, office, owner, techOf } from '../src/sim/echo';
-import { fuelPrice, repairCost, sellPrice } from '../src/sim/economy';
+import { crowd, echoes, favor, makerOf, office, owner, techAt } from '../src/sim/echo';
+import { buyGear, fuelPrice, gears, lock, rack, repairCost, sellPrice } from '../src/sim/economy';
 import { followRoad, steerTo, newBrain } from '../src/sim/ai';
 import { idle } from '../src/sim/vehicle';
 import { dist2 } from '../src/sim/math';
@@ -31,7 +31,7 @@ describe('последствия', () => {
     for (const f of keys(FACTIONS)) { expect(FACTIONS[f].foes).not.toContain(f); expect(TOWNS[FACTIONS[f].shop]).toBeTruthy(); }
   });
   it('с репутацией «Свой» продают технику фракции', () => {
-    const s = newGame(1); expect(techOf(s, 'crown')).toHaveLength(0); s.rep.british = 60; const l = techOf(s, 'crown'); expect(l).toHaveLength(2); s.money = 10; expect(buyTech(s, 'crown', l[0]!)).toBe(false); s.money = 999; expect(buyTech(s, 'crown', l[0]!)).toBe(true); expect(s.money).toBe(999 - NAMED[l[0]!].price!); expect(techOf(s, 'crown')).toHaveLength(1);
+    const s = newGame(1); const all = techAt(s, 'crown').length; expect(all).toBe(4); const i = gears(s, 'crown').find((k) => k.trim!.named && makerOf(k.trim!.named) === 'british')!, gun = rack(s, 'crown').find((k) => k.trim?.named)!; expect(gun).toBeTruthy(); s.money = 999; expect(lock(s, 'crown', i)!.left).toBeGreaterThan(0); expect(buyGear(s, 'crown', i.uid)).toBeNull(); s.rep.british = 60; s.money = 10; expect(buyGear(s, 'crown', i.uid)).toBeNull(); s.money = 999; expect(buyGear(s, 'crown', i.uid)).toBe('dash'); expect(s.money).toBe(999 - NAMED[i.trim!.named!].price!); expect(techAt(s, 'crown')).toHaveLength(all - 1);
   });
   it('друзья приезжают в бой один раз за день и потом уезжают', () => {
     const g = new Game(RAPIER, newGame(1921), 5), s = g.state; s.rep.british = 30; const r = g.terrain.roads[0]!.pts[60]!; g.player.place(r.x, r.z, 0, g.terrain); g.director.toEvent = g.director.toBandit = 1e9; g.rivals.left = 1e9; const n = g.spawnNpc('jackal', 'bandits', r.x + 40, r.z, 0, 'fight', 1, { gun: 'mg' }); n.brain.decided = true; n.v.power = 0;

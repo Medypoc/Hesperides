@@ -33,6 +33,8 @@ export function rollMods(gun: GunId, q: Quality, rng: Rng): Trim | undefined {
   if (q === 1) return { mods: [[rng.pick(fit(gun, rng.chance(0.6) ? 'pre' : 'suf')), r()]] };
   const a = rng.pick(fit(gun, 'pre')), main = Object.keys(AFFIXES[a].fx)[0]; return { mods: [[a, r()], [rng.pick(fit(gun, 'suf').filter((k) => Object.keys(AFFIXES[k].fx)[0] !== main)), r()]] };
 }
+/** Шансы до уровня `legend`: легендарное становится редким. */
+export const gated = (o: Odds, level: number): Odds => (level >= CFG.arms.legend ? o : [o[0]!, o[1]!, o[2]! + o[3]!, 0]);
 /** Бросает редкость орудия. Легендарное берётся из ещё не найденных именных и может оказаться другой моделью. Кончились именные: выпадет редкое. */
 export function rollArm(gun: GunId, rng: Rng, odds: Odds, found: NamedId[], flaw = 0, cap = 3): { id: ItemId; trim?: Trim } {
   let r = rng.next(), q = 0; while (q < 3 && (r -= odds[q]!) >= 0) q++;

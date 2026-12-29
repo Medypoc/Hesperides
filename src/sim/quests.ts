@@ -23,15 +23,15 @@ export const KIND = { lesson: 'Обучение', story: 'Основной сю�
 /** Строка разговора: тип, название и что сейчас произойдёт. */
 const title = (kind: string, name: string, act: string) => `${kind}: ${name} — ${act}`;
 
-/** Что выбор даст и чего будет стоить, без платы вперёд: её видно и так. */
+/** Что выбор даст и чего будет стоить, без платы вперёд: её видно и так. Только значок и слова, чисел нет, решение по отзыву. */
 export function effects(c: Choice): Effect[] {
   const out: Effect[] = [], put = (icon: Effect['icon'], text: string, good = true, faction?: FactionId) => out.push({ icon, text, good, faction });
-  if ((c.money ?? 0) > 0) put('coin', `+${c.money} $`);
-  for (const f of keys(c.rep ?? {})) { const n = c.rep![f]!; if (n) put('flag', `${FACTIONS[f].short} ${n > 0 ? '+' : '−'}${Math.abs(n)}`, n > 0, f); }
-  if (c.parts) put('gear', `Запчасти +${c.parts}`); if (c.engine) put('gear', 'Двигатель мощнее'); if (c.gun) put('gun', WEAPONS[c.gun].name); if (c.odd) put('star', itemName({ id: c.odd })); if ((c.apples ?? 0) > 0) put('star', 'Яблоко');
-  if (c.ambush) put('skull', 'Засада', false); if (c.hurt) put('skull', `Прочность −${c.hurt}`, false); return out;
+  if ((c.money ?? 0) > 0) put('coin', 'Деньги');
+  for (const f of keys(c.rep ?? {})) { const n = c.rep![f]!; if (n) put('flag', `${FACTIONS[f].short}: отношения ${n > 0 ? 'лучше' : 'хуже'}`, n > 0, f); }
+  if (c.parts) put('gear', 'Запчасти'); if (c.engine) put('gear', 'Двигатель мощнее'); if (c.gun) put('gun', WEAPONS[c.gun].name); if (c.odd) put('star', itemName({ id: c.odd })); if ((c.apples ?? 0) > 0) put('star', 'Яблоко');
+  if (c.ambush) put('skull', 'Засада', false); if (c.hurt) put('skull', 'Повреждения', false); return out;
 }
-/** Подсказка без чисел: числа уже стоят на значках. */
+/** Подсказка без чисел: сколько именно, игрок узнаёт только после выбора. */
 export function bare(hint: string): string {
   const l = hint.split(/(?<=\.)\s+/).map((t) => t.replace(/\.$/, '').split(/, /).filter((k) => !/\d/.test(k)).join(', ')).filter(Boolean).map((t) => t[0]!.toUpperCase() + t.slice(1)); return l.join('. ');
 }
@@ -81,9 +81,9 @@ export class Quests {
   private ripe(c: CharId) { const w = CHARS[c].come; return !!w && !w.if && (this.s.rep[CHARS[c].faction] >= w.rep || this.s.level >= w.level); }
   /** С кем в этом баре ещё не знакомы. Амос не в счёт: с ним герой приехал. */
   strangers(t: TownId): CharId[] { return this.present(t).filter((c) => c !== 'amos' && !this.s.marks.includes(`hi:${c}`)); }
-  /** Карточки знакомства: каждый новый человек в баре сам говорит, кто он, по одному. Не больше трёх за раз, решение по отзыву. */
+  /** Карточки знакомства: роль в обществе, характер и особенность, по одному. Без желаний, просьб и сюжета. Не больше трёх за раз, решение по отзыву. */
   introduce(t: TownId): boolean {
-    const l = this.strangers(t).slice(0, CROWD), next = (i: number) => { const c = l[i]; if (!c) return; const C = CHARS[c]; remember(this.s, `hi:${c}`); this.g.ask({ title: C.name, speaker: C.role, face: 'none', look: C.look, who: c, text: C.hello, facts: [['Чего хочет', C.want], ['Что рассказывает', C.rumor]], options: [{ label: i < l.length - 1 ? 'Дальше' : 'Понятно', hint: l.length > 1 ? `Знакомство ${i + 1} из ${l.length}` : '', kind: 'skip', run: () => next(i + 1) }] }); };
+    const l = this.strangers(t).slice(0, CROWD), next = (i: number) => { const c = l[i]; if (!c) return; const C = CHARS[c]; remember(this.s, `hi:${c}`); this.g.ask({ title: C.name, speaker: C.role, face: 'none', look: C.look, who: c, text: C.hello, facts: [['Характер', C.temper], ['Особенность', C.quirk]], options: [{ label: i < l.length - 1 ? 'Дальше' : 'Понятно', hint: l.length > 1 ? `Знакомство ${i + 1} из ${l.length}` : '', kind: 'skip', run: () => next(i + 1) }] }); };
     next(0); return l.length > 0;
   }
   /** Кто впервые пришёл в бар с прошлого раза. За один заезд приходит один человек, и незнакомых никогда не больше трёх, решение по отзыву. */
