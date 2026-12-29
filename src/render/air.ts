@@ -1,7 +1,7 @@
-/** Проба, по умолчанию выключена: воздух с дымкой, которая густеет с расстоянием и лежит в низинах, сияние со стороны солнца и лучи. */
+/** Воздух мягкого света: дымка, которая густеет с расстоянием и лежит в низинах, сияние со стороны солнца и лучи. */
 import * as THREE from 'three';
 
-/** Общие для всех поверхностей числа. on: 0 прежняя дымка, 1 новая. */
+/** Общие для всех поверхностей числа. on: 0 простая дымка, 1 новая. */
 export const AIR = { on: { value: 0 }, /** Метры, на которых дымка съедает около двух третей. */ airLong: { value: 330 }, /** Высота игрока: дымка лежит в низинах. */ airBase: { value: 0 }, airSun: { value: new THREE.Vector3(0, 1, 0) }, airGlow: { value: new THREE.Color() },
   /** Тон региона: цвет дымки, теней, светлых мест, сочность и поправка зелени. */ hazeTone: { value: new THREE.Color(1, 1, 1) }, gradeLow: { value: new THREE.Color(1, 1, 1) }, gradeHigh: { value: new THREE.Color(1, 1, 1) }, gradeRich: { value: 1 }, leafTone: { value: new THREE.Color(1, 1, 1) } };
 /** Тона регионов: побережье это раннее лето, нагорье выгорело на солнце. */
@@ -48,3 +48,5 @@ export class Rays {
     this.add.uniforms.mask!.value = this.a.texture; (this.add.uniforms.tone!.value as THREE.Color).copy(tone).multiplyScalar(1.35 * this.power); this.go(r, this.add, null); r.autoClear = clear; r.shadowMap.needsUpdate = need;
   }
 }
+/** Гараж и картинки машин рисуем без дымки и тона региона. */
+export function still(draw: () => void) { const was = AIR.on.value; AIR.on.value = 0; try { draw(); } finally { AIR.on.value = was; } }

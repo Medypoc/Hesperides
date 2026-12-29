@@ -76,10 +76,10 @@ export function layDecor(T: Terrain, rng: Rng, add: Add) {
     const gone = new Set<Prop>(); for (const s of spots) for (const t of near(s.x, s.z, 3)) gone.add(t); if (gone.size) swap(T.props.filter((t) => !gone.has(t)));
     set.forEach(([k, , , rot, rad, s = 1, v], j) => add(k, spots[j]!.x, spots[j]!.z, yaw + rot, s, rad, rng.next(), v)); done.push({ x, z });
   }
-  boards(T, rng, add); if (GROVES.on && !high) groves(T, new Rng(T.seed + 389), add, free, steep, near, index);
+  boards(T, rng, add); if (!high) groves(T, new Rng(T.seed + 389), add, free, steep, near, index);
 }
-/** Проба, по умолчанию выключена: рощи на полянах и опушках в стороне от дорог. */
-export const GROVES = { on: false, tries: 2600, road: 15 };
+/** Рощи на полянах и опушках в стороне от дорог. */
+export const GROVES = { tries: 2600, road: 15 };
 function groves(T: Terrain, rng: Rng, add: Add, free: (x: number, z: number, road: number, r: number) => boolean, steep: (x: number, z: number, r: number) => number, near: (x: number, z: number, r: number) => Prop[], index: () => void) {
   index(); const reach = T.half - 60, mine = new Map<number, P2[]>(), cell = (x: number, z: number) => Math.floor(x / 5) * 8192 + Math.floor(z / 5), tight = (x: number, z: number) => { for (const a of [-5, 0, 5]) for (const b of [-5, 0, 5]) if (mine.get(cell(x + a, z + b))?.some((p) => Math.hypot(p.x - x, p.z - z) < 4.6)) return true; return false; };
   for (let i = 0; i < GROVES.tries; i++) {

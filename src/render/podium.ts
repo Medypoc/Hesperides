@@ -1,4 +1,5 @@
 /** Мастерская на экране машины: машину можно осмотреть со всех сторон, а слоты стоят по краям. Ещё здесь снимки деталей для карточек. */
+import { still } from './air';
 import * as THREE from 'three';
 import type { VehicleState } from '../sim/state';
 import { Builder } from './build';
@@ -65,7 +66,7 @@ export class Podium {
     const A = { car: [0, 0.2, 0, 0.75, 0.34, L * 1.42], cab: [0, H * 0.35, L * 0.2, 0.7, 0.36, L * 0.86], bed: [0, H * 0.2, -L * 0.24, 2.35, 0.62, L * 0.92], wheels: [W * 0.5, -H * 0.55, -s.wheelbase * 0.72, 1.25, 0.12, s.wheelRadius * 7.4], ram: [0, -H * 0.2, L * 0.46, 0.62, 0.26, L * 0.66] }[what] as [number, number, number, number, number, number];
     this.table.visible = false; this.scene.background = new THREE.Color(0xb9a980); this.scene.fog = null; this.scene.add(car.root); this.cam.aspect = w / h; this.cam.clearViewOffset();
     const at = new THREE.Vector3(A[0], A[1], A[2]), d = A[5] * 1.35; this.cam.position.set(at.x + Math.sin(A[3]) * Math.cos(A[4]) * d, at.y + Math.sin(A[4]) * d, at.z + Math.cos(A[3]) * Math.cos(A[4]) * d); this.cam.lookAt(at); this.cam.updateProjectionMatrix();
-    r.setViewport(0, 0, w, h); r.setScissor(0, 0, w, h); r.setScissorTest(true); r.render(this.scene, this.cam); r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h);
+    r.setViewport(0, 0, w, h); r.setScissor(0, 0, w, h); r.setScissorTest(true); still(() => r.render(this.scene, this.cam)); r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h);
     const c = document.createElement('canvas'), k = r.getPixelRatio(); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d')!.drawImage(this.canvas, 0, this.canvas.height - c.height, c.width, c.height, 0, 0, c.width, c.height); const url = c.toDataURL('image/jpeg', 0.85);
     this.scene.remove(car.root); car.dispose(); this.scene.background = old; this.table.visible = true; this.shots.set(key, url); this.dirty = true;
     for (const i of document.querySelectorAll<HTMLImageElement>('img[data-shot]')) if (i.dataset.shot === key) i.src = url;
@@ -82,6 +83,6 @@ export class Podium {
     const sin = Math.sin(this.pitch), cos = Math.cos(this.pitch), round = Math.hypot(W, L) / 2, tall = H * 0.62 + 0.75, far = Math.max(round / th + round * cos * 0.6, (tall * cos + round * sin) / tv + (round * cos + tall * sin) * 0.6) * 1.04;
     // Бочки между камерой и машиной прячем, чтобы не заслоняли.
     for (const c of this.corners) c.mesh.visible = -Math.sin(this.yaw) * c.x + Math.cos(this.yaw) * c.z < 1.5 || sin > 0.85;
-    this.cam.up.set(0, 1, 0); this.cam.aspect = w / h; this.cam.position.set(0, mid + sin * far, cos * far); this.cam.lookAt(0, mid, 0); this.cam.updateProjectionMatrix(); this.renderer.render(this.scene, this.cam);
+    this.cam.up.set(0, 1, 0); this.cam.aspect = w / h; this.cam.position.set(0, mid + sin * far, cos * far); this.cam.lookAt(0, mid, 0); this.cam.updateProjectionMatrix(); const r = this.renderer; still(() => r.render(this.scene, this.cam));
   }
 }

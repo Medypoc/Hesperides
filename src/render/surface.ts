@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { LEAF_GLSL, LEAVES } from './sprigs';
 import { oilify } from './oil';
-import { AIR } from './air';
 
 /** Из чего сделана вещь: от этого зависят блеск, ржавчина и направление мазков. */
 export const S = { none: 0, grass: 1, soil: 2, gravel: 3, sand: 4, rock: 5, brick: 6, siding: 7, plaster: 8, tiles: 9, stone: 10, cobble: 11, wood: 12, woodh: 13, paint: 14, plate: 15, iron: 16, brass: 17, rubber: 18, cloth: 19, leaves: 20, bark: 21, ribs: 22, glass: 23 } as const;
@@ -54,15 +53,18 @@ const wire = (s: Shader, vert: string, vmain: string, frag: string, color: strin
 export const CANOPY = { eye: { value: new THREE.Vector3() }, car: { value: new THREE.Vector3() } };
 /** Листья чуть качает ветер, чем дальше от земли, тем сильнее. */
 const SWAY = `
-attribute vec2 leaf; varying vec2 vLeaf; uniform float wind, airOn;
-void sway(inout vec3 p) { vLeaf = vec2(leaf.x, leaf.y > 1.5 ? leaf.y - 2. : leaf.y); if (leaf.x <= 0.) return; float at = wind * 1.5 + p.x * .8 + p.z * .7, gust = 0.;
+attribute vec2 leaf; varying vec2 vLeaf; uniform float wind;
+void sway(inout vec3 p) { vLeaf = vec2(leaf.x, leaf.y > 1.5 ? leaf.y - 2. : leaf.y); if (leaf.x <= 0.) return; vec3 tree = vec3(0.);
 #ifdef USE_INSTANCING
-  at += instanceMatrix[3].x * .13 + instanceMatrix[3].z * .11; gust = sin(wind * .5 - instanceMatrix[3].x * .025 + instanceMatrix[3].z * .015);
+  tree = vec3(instanceMatrix[3].x, instanceMatrix[3].z, fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453));
 #endif
-  p += vec3(sin(at), sin(at * 1.7) * .4, cos(at * .83)) * mix(min(.09, .02 + p.y * .012), min(.2, .04 + p.y * .02) * (1. + .55 * gust), airOn); }`;
+  /* У каждого дерева свой ход и сдвиг, ветки качаются вразнобой. Порыв приходит изредка и бежит по лесу волной. */
+  float t = wind * (.75 + tree.z * .5) + tree.z * 40., gust = smoothstep(.25, 1., sin(wind * .31 - tree.x * .021 + tree.z * 1.5) * sin(wind * .137 + tree.y * .017 + tree.z * 2.)), a = p.x * .8 + p.z * .7, b = p.y * .9 - p.x * .5;
+  vec3 slow = vec3(sin(t * .9 + a) + sin(t * .53 + b * 1.3) * .7, sin(t * 1.27 + b) * .35, cos(t * .71 + a * .6) + sin(t * 1.13 - b) * .5);
+  p += slow * min(.055, .012 + p.y * .006) * (1. + gust * 1.9); }`;
 /** Тень от листвы тоже с просветами. */
 function lace(): THREE.MeshDepthMaterial {
-  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, LEAVES, { airOn: AIR.on });
+  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, LEAVES);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${SWAY}`).replace('#include <project_vertex>', 'sway(transformed); if (leaf.y > 1.5) transformed = vec3(0.);\n#include <project_vertex>');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; uniform sampler2D sprigs;').replace('void main() {', 'void main() {\nif (vLeaf.x > 0. && texture2D(sprigs, vLeaf).a < .4) discard;'); }; return m;
 }

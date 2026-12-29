@@ -75,7 +75,7 @@ export class View {
     this.eyes.sight = l.sight; this.eyes.shadows = l.shadow > 0; for (const p of this.props) p.thin = p.range < 200 ? Math.max(0.3, l.thin) : 1; for (const p of this.homes) p.swap = l.homes; this.land.grass.range = l.grass; this.land.grass.thin = l.thin; this.count = 0; this.resize();
   }
   /** Включает и выключает мягкий свет. */
-  mellow(on: boolean) { this.soft = on; this.sky.mesh.visible = on; SKIN.soft.value = on ? 1 : 0; this.sun.shadow.radius = on ? 2.6 : 1; this.hemi.groundColor.setHex(on ? 0xa48c68 : 0x8a7448); this.count = 0; }
+  mellow(on: boolean) { this.soft = on; AIR.on.value = on ? 1 : 0; AIR.airBase.value = this.g.player.pos.y; this.sky.mesh.visible = on; SKIN.soft.value = on ? 1 : 0; this.sun.shadow.radius = on ? 2.6 : 1; this.hemi.groundColor.setHex(on ? 0xa48c68 : 0x8a7448); this.count = 0; }
   /** Угол обзора по горизонтали, половина. Симуляции нужно знать, что игрок сейчас видит. */
   eye() { return this.chase ? { yaw: this.camYaw, half: Math.atan(Math.tan((58 * Math.PI) / 360) * this.cam.aspect), far: this.q.level.sight } : { yaw: this.camYaw, half: Math.PI, far: this.zoom + 60 }; }
   /** Ставит взгляд за корму: после города и при смене вида. */
@@ -233,11 +233,9 @@ export class View {
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;
     if (bull) { const m = bull.v.muzzle(0), p = bull.brain.aimLock!, at = this.aimLine.geometry.getAttribute('position') as THREE.BufferAttribute; at.setXYZ(0, m.x, m.y, m.z); at.setXYZ(1, p.x, p.y, p.z); at.needsUpdate = true; }
     this.renderer.render(this.scene, this.cam);
-    if (this.shafts && AIR.on.value) this.rays.render(this.renderer, this.cam, AIR.airSun.value, AIR.airGlow.value, 1);
+    if (this.soft && this.q.level.rays) this.rays.render(this.renderer, this.cam, AIR.airSun.value, AIR.airGlow.value, 1);
   }
-  /** Проба: включает новый воздух и лучи. В игре выключено. */
-  air(on: boolean, shafts = on) { AIR.on.value = on ? 1 : 0; this.shafts = shafts; AIR.airBase.value = this.g.player.pos.y; }
-  /** Доля дальности вида, на которой густеет дымка. */ airy = 0.27; shafts = false; private rays = new Rays();
+  /** Доля дальности вида, на которой густеет дымка. */ airy = 0.27; private rays = new Rays();
   compile() { void active(this.g.state); this.renderer.compile(this.scene, this.cam); }
 }
 const c1 = new THREE.Color(), c2 = new THREE.Color(), slickMat = new THREE.MeshBasicMaterial({ color: 0x15120f, transparent: true, opacity: 0.78, depthWrite: false }), cordMat = new THREE.MeshLambertMaterial({ color: 0x9a7d4c });
