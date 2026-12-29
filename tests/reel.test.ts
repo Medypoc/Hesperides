@@ -9,7 +9,7 @@ import { Reel, SHOTS, clear, type Bulk } from '../src/render/reel';
 
 beforeAll(async () => { await RAPIER.init(); });
 /** Грубые размеры предметов: в игре их берут у самих моделей. */
-const bulky = (g: Game): Bulk[] => g.terrain.props.filter((p) => p.kind !== 'person' && p.kind !== 'flowers').map((p) => ({ x: p.x, z: p.z, r: 3 * p.s, top: 7 * p.s }));
+const bulky = (g: Game): Bulk[] => g.terrain.props.filter((p) => p.kind !== 'person' && p.kind !== 'flowers').flatMap((p) => (p.kind === 'fence' ? [-2, 0, 2].map((k) => ({ x: p.x + Math.cos(p.rot) * k, z: p.z - Math.sin(p.rot) * k, r: 1.1, top: 1.4 })) : [{ x: p.x, z: p.z, r: 3 * p.s, top: 7 * p.s }]));
 const rnd = () => { let a = 7; return () => ((a = (a * 16807) % 2147483647) / 2147483647); };
 
 describe('заставка в меню', () => {

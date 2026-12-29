@@ -1,5 +1,5 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
-import { FIRST, BEDS, CABS, CFG, MAKES, OWN, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
+import { FIRST, BEDS, CABS, CFG, MAKES, OWN, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, stretch, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { renew, trimFx, type Fx, type Trim } from './gear';
 import { LANDS, landAt, type LandId } from './lands';
 import { CELL } from './terrain';
@@ -158,17 +158,17 @@ export const trait = (s: GameState, key: string) => s.traits.reduce((n, t) => n 
 export const gearFx = (v: VehicleState): Fx => { const out: Fx = {}, add = (f: Fx) => { for (const [k, n] of Object.entries(f)) out[k] = (out[k] ?? 0) + n; }; for (const d of v.dash ?? []) add(trimFx(d.trim)); for (const k of ['cab', 'bed', 'wheels', 'engine'] as const) add(trimFx({ tunes: v.tunes?.[`${k}:${v[k]}`] })); return out; };
 /** Итоговые характеристики: рама, кабина, кузов, улучшения, доработки, приборы и навыки. */
 export function buildSpec(v: VehicleState, P: Perks = () => false): Spec {
-  const b = VEHICLES[v.kind], u = v.upgrades, cab = CABS[v.kind as OwnKind]?.[v.cab], bed = BEDS[v.kind as OwnKind]?.[v.bed], W = WHEELS[v.wheels], E = ENGINES[v.engine], M = RAMS[v.ram], grid = bed?.grid ?? b.grid, f = gearFx(v), x = (k: string) => 1 + (f[k] ?? 0);
+  const b = VEHICLES[v.kind], u = v.upgrades, cab = CABS[v.kind as OwnKind]?.[v.cab], bed = BEDS[v.kind as OwnKind]?.[v.bed], W = WHEELS[v.wheels], E = ENGINES[v.engine], M = RAMS[v.ram], S = stretch(b, bed), grid = bed?.grid ?? b.grid, f = gearFx(v), x = (k: string) => 1 + (f[k] ?? 0);
   const plates = b.armor + (cab?.armor ?? 0) + (bed?.armor ?? 0) + u.armor + (P('plated') ? 2 : 0) + (f.armor ?? 0);
   return {
-    ...b,
+    ...b, ...S,
     accel: (b.accel + (cab?.accel ?? 0)) * E.pull * (1 + 0.13 * u.engine) * (P('boiler') ? 1.18 : 1) * (P('nimble') ? 1.15 : 1) * x('accel'),
     vmax: (b.vmax + (cab?.vmax ?? 0)) * (1 + W.vmax + E.vmax + M.vmax) * (1 + 0.05 * Math.min(3, u.engine) + 0.03 * Math.max(0, u.engine - 3)) * (P('roads') ? 1.08 : 1) * x('vmax'),
     hp: Math.round((b.hp + (cab?.hp ?? 0) + (bed?.hp ?? 0)) * (1 + 0.08 * u.armor) * (P('boiler') ? 1.15 : 1) * x('hp')),
     // Сколько листов ни навесь, рама держит только свой предел брони.
     armor: Math.min(b.cap ?? plates, plates), plates,
     mass: (b.mass + (cab?.mass ?? 0) + (bed?.mass ?? 0)) * (1 + 0.05 * u.armor + W.mass + M.mass),
-    steer: b.steer * W.steer * (P('nimble') ? 1.1 : 1) * x('steer'),
+    steer: S.steer * W.steer * (P('nimble') ? 1.1 : 1) * x('steer'),
     burn: b.burn * E.burn * (1 + 0.04 * u.armor) * (P('roads') ? 0.75 : 1) * x('burn'),
     tank: Math.round(b.tank * (v.kit === 'tank' ? 1.5 : 1) * x('tank')),
     guns: b.guns + (bed?.guns ?? 0),

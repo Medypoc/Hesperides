@@ -10,20 +10,18 @@ import { shapeOf, type Look } from './vehicles';
 
 
 // ---------- «Хоппер»: рама, высокая посадка, длинные крылья ----------
-/** Дощатый кузов «Хоппера» длинный и широкий, решение по отзыву. */
-const LONG = (l: Look) => l.kind === 'light' && l.bed === 'stock';
 const lightFrame: Part = (b, { hw, hd, Y, d, look, dark }) => {
-  const s = VEHICLES.light, wy = Y(-0.08), R = s.wheelRadius + 0.2, z = s.wheelbase, x = s.track;
+  const s = shapeOf(look), wy = Y(-0.08), R = s.wheelRadius + 0.2, z = s.wheelbase, x = s.track, f = (s.long ?? 0) / 2;
   for (const k of [-1, 1]) {
     b.box(0.12, 0.16, d * 0.98, k * 0.5, Y(0.1), 0, PITCH);
     // Дуги крыльев и подножка тянутся одной линией от фары до кормы.
-    b.arc(k * x, wy, z, R, 0.36, 0.25, 2.75, 7, dark).box(0.34, 0.06, 1.5, k * x * 0.97, Y(0.2), 0, OAK).box(0.36, 0.05, 1.5, k * x * 0.97, Y(0.15), 0, C.brass);
-    /* Дощатый кузов сам накрывает задние колёса, крылья ему мешали бы. */ if (!LONG(look)) b.arc(k * x, wy, -z, R + 0.06, 0.38, 0.3, 2.9, 7, dark);
+    b.arc(k * x, wy, z, R, 0.36, 0.25, 2.75, 7, dark).box(0.34, 0.06, 1.5, k * x * 0.97, Y(0.2), f, OAK).box(0.36, 0.05, 1.5, k * x * 0.97, Y(0.15), f, C.brass);
+    /* Дощатый кузов стоит на балках выше колёс, решение по отзыву: задние колёса и рама открыты. */ if (!s.long || look.bed !== 'stock') b.arc(k * x, wy, -z, R + 0.06, 0.38, 0.3, 2.9, 7, dark);
     b.box(0.08, 0.05, 1.1, k * 0.72, Y(0.02), z, C.iron).box(0.08, 0.05, 1.1, k * 0.72, Y(0.02), -z, C.iron);
   }
   b.cyl(0.05, 0.05, 1.8, 0, wy, z, C.iron, 6, 0, 0, X).cyl(0.05, 0.05, 1.8, 0, wy, -z, C.iron, 6, 0, 0, X).cyl(0.15, 0.15, 0.3, 0, wy, -z, C.iron, 8, 0, 0, X);
-  b.box(1.5, 0.11, 0.1, 0, Y(0.16), hd + 0.12, STEEL).box(1.4, 0.11, 0.1, 0, Y(0.16), -hd - (LONG(look) ? 0.26 : 0.08), STEEL); b.cyl(0.06, 0.08, 1.2, hw * 0.5, Y(0.05), -hd * 0.62, C.rust, 7, X);
-  for (let i = 0; i < Math.min(3, look.upgrades.engine); i++) b.cyl(0.055, 0.055, 1.3, hw * 0.8 + 0.02, Y(0.62 + i * 0.13), hd * 0.42, C.brass, 7, X, 0, 0).cyl(0.09, 0.09, 0.14, hw * 0.8 + 0.02, Y(0.62 + i * 0.13), hd * 0.1, PITCH, 7, X);
+  b.box(1.5, 0.11, 0.1, 0, Y(0.16), hd + 0.12, STEEL).box(1.4, 0.11, 0.1, 0, Y(0.16), -hd - 0.08, STEEL); b.cyl(0.06, 0.08, 1.2, hw * 0.5, Y(0.05), -hd * 0.62, C.rust, 7, X);
+  for (let i = 0; i < Math.min(3, look.upgrades.engine); i++) b.cyl(0.055, 0.055, 1.3, hw * 0.8 + 0.02, Y(0.62 + i * 0.13), f + (hd - f) * 0.42, C.brass, 7, X, 0, 0).cyl(0.09, 0.09, 0.14, hw * 0.8 + 0.02, Y(0.62 + i * 0.13), f + (hd - f) * 0.1, PITCH, 7, X);
 };
 const lightHood = (b: Builder, r: Rig, h: number, c: number, open: boolean) => {
   const { hd, Y } = r;
@@ -64,24 +62,24 @@ const lightCabs: Record<string, Part> = {
 };
 const lightBeds: Record<string, Part> = {
   stock(b, r) {
-    // Пол выше колёс: кузов шире колеи и свешивается за корму.
-    const { hd, Y, main } = r, a = -0.62, e = -hd - 0.3, z = (a + e) / 2, L = a - e, W = 0.98; b.box(W * 2, 0.08, L, 0, Y(0.56), z, OAK);
-    for (const x of [-0.5, 0.5]) b.box(0.1, 0.26, L * 0.94, x, Y(0.4), z, PITCH); for (const k of [-0.42, 0, 0.42]) b.box(W * 1.96, 0.08, 0.1, 0, Y(0.49), z + k * L, PITCH);
+    // Пол лежит на балках выше колёс. Кузов узкий и длинный, как у грузовика.
+    const { hd, Y, main, look } = r, a = shapeOf(look).long! / 2 - 0.62, e = -hd, z = (a + e) / 2, L = a - e, W = 0.76; b.box(W * 2, 0.08, L, 0, Y(0.56), z, OAK);
+    for (const x of [-0.46, 0.46]) b.box(0.1, 0.26, L * 0.94, x, Y(0.4), z, PITCH); for (const k of [-0.42, 0, 0.42]) b.box(W * 1.96, 0.08, 0.1, 0, Y(0.49), z + k * L, PITCH);
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.box(0.06, 0.14, L, s * (W - 0.01 + i * 0.02), Y(0.68 + i * 0.17), z, i === 2 ? main : i ? PINE : OAK, 0, 0, s * -0.1);
-    for (const s of [-1, 1]) for (const k of [-0.5, -0.17, 0.17, 0.5]) b.box(0.05, 0.58, 0.07, s * (W + 0.06), Y(0.82), z + k * (L - 0.1), PITCH, 0, 0, s * -0.1);
-    for (let i = 0; i < 3; i++) b.box(W * 2 + i * 0.04, 0.14, 0.06, 0, Y(0.68 + i * 0.17), e, i === 2 ? main : i ? PINE : OAK); for (const s of [-1, 1]) b.box(0.07, 0.5, 0.05, s * 0.5, Y(0.84), e - 0.05, PITCH);
+    for (const s of [-1, 1]) for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) b.box(0.05, 0.58, 0.07, s * (W + 0.06), Y(0.82), z + k * (L - 0.1), PITCH, 0, 0, s * -0.1);
+    for (let i = 0; i < 3; i++) b.box(W * 2 + i * 0.04, 0.14, 0.06, 0, Y(0.68 + i * 0.17), e, i === 2 ? main : i ? PINE : OAK); for (const s of [-1, 1]) b.box(0.07, 0.5, 0.05, s * 0.42, Y(0.84), e - 0.05, PITCH);
   },
   van(b, r) {
-    const { hd, Y, main } = r, z = -hd * 0.66, L = 1.36, a = z + L / 2, e = z - L / 2;
+    const { hd, Y, main, look } = r, a = shapeOf(look).long! / 2 - 0.61, e = -hd - 0.02, z = (a + e) / 2, L = a - e;
     b.hull([[a, Y(0.24), 0.76], [a, Y(1.3), 0.78], [e, Y(1.3), 0.78], [e, Y(0.24), 0.76]], 0, CREAM).box(1.6, 0.2, L + 0.04, 0, Y(0.42), z, main);
     for (const [x, y, t] of [[-0.58, 1.4, 0.42], [-0.2, 1.52, 0.14], [0.2, 1.52, -0.14], [0.58, 1.4, -0.42]] as const) b.box(0.46, 0.06, L + 0.12, x, Y(y), z, main, 0, 0, t);
     b.hull([[a + 0.03, Y(1.28), 0.74], [a + 0.03, Y(1.5), 0.3], [e - 0.03, Y(1.5), 0.3], [e - 0.03, Y(1.28), 0.74]], 0, CREAM);
-    for (const s of [-1, 1]) b.cyl(0.24, 0.24, 0.06, s * 0.79, Y(0.94), z, C.brass, 14, 0, 0, X).cyl(0.18, 0.18, 0.08, s * 0.79, Y(0.94), z, GLASS, 14, 0, 0, X).box(0.05, 0.05, L, s * 0.8, Y(0.56), z, C.brass);
+    for (const s of [-1, 1]) { b.box(0.05, 0.05, L, s * 0.8, Y(0.56), z, C.brass); for (const k of [-0.3, 0, 0.3]) b.cyl(0.24, 0.24, 0.06, s * 0.79, Y(0.94), z + k * L, C.brass, 14, 0, 0, X).cyl(0.18, 0.18, 0.08, s * 0.79, Y(0.94), z + k * L, GLASS, 14, 0, 0, X); }
     b.box(0.7, 0.86, 0.05, -0.37, Y(0.82), e - 0.02, main).box(0.7, 0.86, 0.05, 0.37, Y(0.82), e - 0.02, main).cyl(0.03, 0.03, 0.24, 0.06, Y(0.84), e - 0.07, C.brass, 6); for (const x of [-1, 1]) b.cyl(0.13, 0.16, 0.42, x * 0.36, Y(0.4), e - 0.18, STEEL, 9);
   },
   war(b, r) {
-    const { hd, Y, main } = r, z = -hd * 0.66, L = 1.3, a = z + L / 2, e = z - L / 2;
-    b.box(1.44, 0.08, L, 0, Y(0.3), z, PITCH); for (const s of [-1, 1]) b.hull([[a, Y(0.24), 0.05], [a, Y(0.86), 0.04], [e + 0.2, Y(1.0), 0.04], [e, Y(0.6), 0.05]], s * 0.78, PLATE).box(0.07, 0.12, 0.5, s * 0.8, Y(0.68), z, PITCH), bolts(b, s * 0.83, Y(0.36), z, 6, 0.2, true);
+    const { hd, Y, main, look } = r, a = shapeOf(look).long! / 2 - 0.64, e = -hd, z = (a + e) / 2, L = a - e;
+    b.box(1.44, 0.08, L, 0, Y(0.3), z, PITCH); for (const s of [-1, 1]) b.hull([[a, Y(0.24), 0.05], [a, Y(0.86), 0.04], [e + 0.2, Y(1.0), 0.04], [e, Y(0.6), 0.05]], s * 0.78, PLATE).box(0.07, 0.12, 0.5, s * 0.8, Y(0.68), z + L * 0.22, PITCH).box(0.07, 0.12, 0.5, s * 0.8, Y(0.68), z - L * 0.16, PITCH), bolts(b, s * 0.83, Y(0.36), z, 10, 0.21, true);
     b.hull([[e - 0.02, Y(0.24), 0.78], [e + 0.1, Y(0.86), 0.7], [e + 0.17, Y(0.86), 0.7], [e + 0.06, Y(0.24), 0.78]], 0, main);
     // Тумба и кольцо под второе орудие.
     b.cyl(0.24, 0.4, 0.98, 0, Y(0.82), -hd * 0.62, STEEL, 10).cyl(0.56, 0.56, 0.09, 0, Y(1.34), -hd * 0.62, C.brass, 16).cyl(0.46, 0.46, 0.11, 0, Y(1.34), -hd * 0.62, PITCH, 16); for (const s of [-1, 1]) b.box(0.34, 0.24, 0.3, s * 0.5, Y(0.46), a - 0.24, 0x5c6b4a);
@@ -199,16 +197,19 @@ const engineBits = (b: Builder, r: Rig, F: OwnKind) => {
   if (look.engine === 'petrol' && big) for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.cyl(0.075, 0.075, 0.62, s * 1.0, Y(0.92), z + 0.5 - i * 0.24, C.brass, 7, 0, 0, s * -1.0).cyl(0.11, 0.11, 0.1, s * 0.78, Y(1.1), z + 0.5 - i * 0.24, PITCH, 7);
 };
 
+/** Кабину и мотор рисуем по размерам короткой рамы и сдвигаем к носу: длину добавляет только кузов. */
+const nose = (b: Builder, r: Rig, part: Part) => { const L = shapeOf(r.look).long ?? 0; if (!L) return part(b, r); const o = new Builder(); part(o, { ...r, d: r.d - L, hd: r.hd - L / 2 }); b.join(o, 0, 0, L / 2); };
+
 /** Собирает машину игрока. Грузы видны в открытых кузовах. */
 export function rig(look: Look, F: OwnKind, main: number, dark: number): Builder {
   const big = F === 'medium', tiny = F === 'buggy', [w, h, d] = shapeOf(look).size as [number, number, number], b = new Builder(), hh = h / 2, r: Rig = { w, h, d, hw: w / 2, hd: d / 2, Y: (y) => y - hh, main, dark, look }, { hw, hd, Y } = r;
-  (look.kind in HEAVIES ? heavyFrame : big ? mediumFrame : tiny ? buggyFrame : lightFrame)(b, r); const own = (BODIES as Partial<typeof BODIES>)[look.kind as MakeId]; if (own) own(b, r); else { (big ? mediumCabs : tiny ? buggyCabs : lightCabs)[look.cab]!(b, r); (big ? mediumBeds : tiny ? buggyBeds : lightBeds)[look.bed]!(b, r); } engineBits(b, r, F);
+  (look.kind in HEAVIES ? heavyFrame : big ? mediumFrame : tiny ? buggyFrame : lightFrame)(b, r); const own = (BODIES as Partial<typeof BODIES>)[look.kind as MakeId]; if (own) own(b, r); else { nose(b, r, (big ? mediumCabs : tiny ? buggyCabs : lightCabs)[look.cab]!); (big ? mediumBeds : tiny ? buggyBeds : lightBeds)[look.bed]!(b, r); } nose(b, r, (o, q) => engineBits(o, q, F));
   // Броневые листы: юбки по бортам, потом нос, потом шипы.
   const a = look.upgrades.armor, side = tiny ? 0.68 : hw * (big ? 1.1 : 1.02) + 0.14; if (a) for (const s of [-1, 1]) { b.box(0.06 + a * 0.02, big ? 0.6 : 0.42, big ? 1.5 : 1.25, s * side, Y(big ? 0.34 : 0.32), 0, STEEL, 0, 0, s * 0.06); bolts(b, s * (side + 0.05), Y(big ? 0.56 : 0.46), 0, 6, big ? 0.24 : 0.2, true); }
   if (a > 1) { b.box(w * 0.92, 0.42, 0.1, 0, Y(0.2), hd + (big ? 0.34 : 0.24), PLATE, 0.25); bolts(b, 0, Y(0.32), hd + (big ? 0.42 : 0.31), 7, w * 0.13, false); }
   if (a > 2) for (const x of [-0.7, -0.25, 0.25, 0.7]) b.cone(big ? 0.15 : 0.11, big ? 0.6 : 0.42, x * hw, Y(0.16), hd + (big ? 0.66 : 0.48), C.bone, 6, X);
   const tankX = tiny ? 0.66 : hw + 0.1; if (look.kit === 'tank') for (const s of big ? [-1, 1] : [1]) b.cyl(big ? 0.26 : 0.19, big ? 0.26 : 0.19, big ? 1.3 : 1.0, s * tankX, Y(big ? 0.7 : 0.56), big ? -0.1 : -0.1, C.copper, 10, X).cyl(big ? 0.29 : 0.22, big ? 0.29 : 0.22, 0.07, s * tankX, Y(big ? 0.7 : 0.56), 0.2, C.brass, 10, X).cyl(big ? 0.29 : 0.22, big ? 0.29 : 0.22, 0.07, s * tankX, Y(big ? 0.7 : 0.56), -0.4, C.brass, 10, X);
-  if (look.kit === 'rack' && tiny) b.box(0.8, 0.05, 0.5, 0, Y(1.46), -0.3, OAK).box(0.84, 0.12, 0.05, 0, Y(1.52), -0.04, C.brass).box(0.84, 0.12, 0.05, 0, Y(1.52), -0.56, C.brass); else if (look.kit === 'rack') { const y = Y(big ? 1.3 : 1.02), z = -hd * 0.55, L = big ? 1.9 : 1.1; if (look.bed !== 'van') for (const s of [-1, 1]) b.box(0.05, 0.05, L, s * (hw - 0.02), y + 0.24, z, C.brass).box(0.05, 0.34, 0.05, s * (hw - 0.02), y + 0.08, z + L / 2, C.brass).box(0.05, 0.34, 0.05, s * (hw - 0.02), y + 0.08, z - L / 2, C.brass); b.box(w * 0.7, 0.36, 0.4, 0, Y(0.4), -hd - (big ? 0.3 : 0.28), OAK).box(w * 0.72, 0.06, 0.42, 0, Y(0.52), -hd - (big ? 0.3 : 0.28), C.brass); }
+  if (look.kit === 'rack' && tiny) b.box(0.8, 0.05, 0.5, 0, Y(1.46), -0.3, OAK).box(0.84, 0.12, 0.05, 0, Y(1.52), -0.04, C.brass).box(0.84, 0.12, 0.05, 0, Y(1.52), -0.56, C.brass); else if (look.kit === 'rack') { const y = Y(big ? 1.3 : 1.02), z = -hd * 0.55, L = (big ? 1.9 : 1.1) + (shapeOf(look).long ?? 0) * 0.8; if (look.bed !== 'van') for (const s of [-1, 1]) b.box(0.05, 0.05, L, s * (hw - 0.02), y + 0.24, z, C.brass).box(0.05, 0.34, 0.05, s * (hw - 0.02), y + 0.08, z + L / 2, C.brass).box(0.05, 0.34, 0.05, s * (hw - 0.02), y + 0.08, z - L / 2, C.brass); b.box(w * 0.7, 0.36, 0.4, 0, Y(0.4), -hd - (big ? 0.3 : 0.28), OAK).box(w * 0.72, 0.06, 0.42, 0, Y(0.52), -hd - (big ? 0.3 : 0.28), C.brass); }
   // Таран и оснастка: видно и у своих, и у бандитов.
   if (look.ram === 'spikes') { b.cyl(0.07, 0.07, w * 0.94, 0, Y(0.16), hd + 0.2, C.iron, 7, 0, 0, X); for (let i = -2; i <= 2; i++) b.cone(big ? 0.13 : 0.085, big ? 0.95 : 0.66, i * w * 0.2, Y(0.18 + (i & 1) * 0.1), hd + (big ? 0.7 : 0.5), i & 1 ? 0x9da39a : C.rust, 5, X + (i & 1) * 0.08); }
   if (look.ram === 'plow') { const H = big ? 0.86 : 0.5, z = hd + (big ? 0.62 : 0.42); for (const s of [-1, 1]) b.box(w * 0.64, H, 0.09, s * w * 0.29, Y(H * 0.42), z - 0.14, 0x59666a, -0.2, s * 0.36).box(w * 0.64, 0.1, 0.14, s * w * 0.29, Y(0.04), z - 0.06, C.brass, -0.2, s * 0.36).box(0.07, 0.07, 0.7, s * hw * 0.6, Y(0.24), hd + 0.1, C.iron); bolts(b, 0, Y(H * 0.74), z + 0.04, 7, w * 0.15, false); }
@@ -218,10 +219,10 @@ export function rig(look: Look, F: OwnKind, main: number, dark: number): Builder
   if (look.gadget === 'oil') b.cyl(0.2, 0.2, w * 0.56, 0, Y(0.36), -hd - 0.26, 0x23201d, 10, 0, 0, X).cyl(0.22, 0.22, 0.07, w * 0.14, Y(0.36), -hd - 0.26, 0xb98d3e, 10, 0, 0, X).cyl(0.22, 0.22, 0.07, -w * 0.14, Y(0.36), -hd - 0.26, 0xb98d3e, 10, 0, 0, X).cyl(0.05, 0.05, 0.26, 0, Y(0.12), -hd - 0.32, C.copper, 6);
   if (look.gadget === 'patch') b.box(0.62, 0.34, 0.3, 0, Y(0.4), -hd - 0.24, 0xd8cba4).box(0.3, 0.09, 0.03, 0, Y(0.4), -hd - 0.4, 0xb3402a).box(0.09, 0.26, 0.03, 0, Y(0.4), -hd - 0.4, 0xb3402a).cyl(0.03, 0.03, 0.7, 0.36, Y(0.5), -hd - 0.2, C.wood, 5, 0, 0, 1.1);
   if (look.gadget === 'mines') for (let i = -1; i <= 1; i++) b.cyl(big ? 0.27 : 0.21, big ? 0.27 : 0.21, 0.16, i * (big ? 0.62 : 0.46), Y(0.3), -hd - 0.24, PITCH, 10, X + 0.3).cyl(0.07, 0.07, 0.2, i * (big ? 0.62 : 0.46), Y(0.3), -hd - 0.27, 0xff5a3c, 6, X + 0.3).box(big ? 0.62 : 0.46, 0.05, 0.3, i * (big ? 0.62 : 0.46), Y(0.12), -hd - 0.2, C.iron);
-  if (own ? look.kind === 'adit' || look.kind === 'mammoth' : look.bed !== 'van') { const long = LONG(look), q = big ? 0.5 : tiny ? 0.28 : 0.34, y0 = big ? 0.8 : tiny ? 1.14 : long ? 0.75 : 0.52, z0 = big ? -0.62 : tiny ? -hd * 0.78 : long ? -0.86 : -hd * 0.42, half = look.bed === 'war'; look.cargo.slice(0, tiny ? 6 : half ? 6 : big ? 18 : long ? 12 : 9).forEach((c, i) => { const row = Math.floor(i / 3) % (half ? 1 : big ? 3 : long ? 4 : 2), lay = Math.floor(i / (half ? 3 : big ? 9 : long ? 12 : 6)); b.box(q, q * 0.8, q, ((i % 3) - 1) * q * 1.12, Y(y0 + lay * q * 0.84), z0 - row * q * 1.12, parseInt(c.slice(1), 16), 0, Math.sin(i * 7.3) * 0.12); }); }
+  if (own ? look.kind === 'adit' || look.kind === 'mammoth' : look.bed !== 'van') { const add = shapeOf(look).long ?? 0, long = add > 0, q = big ? 0.5 : tiny ? 0.28 : 0.34, y0 = big ? 0.8 : tiny ? 1.14 : long && look.bed === 'stock' ? 0.75 : 0.52, z0 = big ? -0.62 : tiny ? -hd * 0.78 : long ? add / 2 - 0.88 : -hd * 0.42, half = look.bed === 'war'; look.cargo.slice(0, tiny ? 6 : half ? 6 : big ? 18 : long ? 15 : 9).forEach((c, i) => { const row = Math.floor(i / 3) % (half ? 1 : big ? 3 : long ? 5 : 2), lay = Math.floor(i / (half ? 3 : big ? 9 : long ? 15 : 6)); b.box(q, q * 0.8, q, ((i % 3) - 1) * q * 1.12, Y(y0 + lay * q * 0.84), z0 - row * q * 1.12, parseInt(c.slice(1), 16), 0, Math.sin(i * 7.3) * 0.12); }); }
   b.weather(-hh, h, 0.36);
   // Флаг и трофей чистые: ими гордятся и протирают.
-  const E = EMBLEMS[look.emblem ?? 'none']; if (E.map.length) { const cl = parseInt(E.cloth.slice(1), 16), ink = parseInt(E.color.slice(1), 16), q = big ? 0.13 : 0.1, px = -hw * 0.86, top = Y(h) + (big ? 1.5 : 1.0), pz = -hd * 0.72; b.cyl(0.03, 0.03, top - Y(0.4), px, (top + Y(0.4)) / 2, pz, C.wood, 5).box(0.03, q * 7, q * 7, px, top - q * 3.5, pz - q * 3.6, cl); E.map.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'X') b.box(0.05, q, q, px, top - q * (y + 1.5), pz - q * (x + 1.6), ink); })); }
+  const E = EMBLEMS[look.emblem ?? 'none']; if (E.map.length) { const cl = parseInt(E.cloth.slice(1), 16), ink = parseInt(E.color.slice(1), 16), q = big ? 0.13 : 0.1, px = -hw * 0.86, top = Y(h) + (big ? 1.5 : 1.0), pz = -hd * 0.72; b.cyl(0.03, 0.03, top - Y(0.4), px, (top + Y(0.4)) / 2, pz, C.wood, 5).sail(0.03, q * 7, q * 7, px, top - q * 3.5, pz - q * 3.6, cl, pz); E.map.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'X') b.sail(0.06, q, q * 1.001, px, top - q * (y + 1.5), pz - q * (x + 1.6), ink, pz); })); }
   const nz = hd + (big ? 0.3 : 0.2), ny = Y(big ? 0.95 : tiny ? 0.5 : 0.62);
   if (look.trophy === 'jaw') { b.box(0.46, 0.08, 0.2, 0, ny - 0.1, nz, C.bone, 0.2); for (let i = -2; i <= 2; i++) b.cone(0.045, 0.2, i * 0.1, ny + 0.02, nz + 0.06, 0xfff6dd, 4); }
   if (look.trophy === 'horns') for (const s of [-1, 1]) b.cone(0.1, 0.7, s * 0.46, ny + 0.18, nz, C.bone, 6, 0, 0, -s * 1.05).cone(0.07, 0.4, s * 0.82, ny + 0.5, nz, C.bone, 6, 0, 0, s * 0.2);

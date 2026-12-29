@@ -78,7 +78,7 @@ const FLAG: Record<FactionId, [coat: number, hat: number, wall: number, roof: nu
 export function outpost(f: FactionId): Builder {
   const color = parseInt(FACTIONS[f].color.slice(1), 16), [coat, hat, wall, roof] = FLAG[f], b = new Builder(), bar = (x: number, z: number, s: number) => b.cyl(0.4, 0.4, 1, x, 0.5, z, s % 2 ? 0x5b8a94 : 0xb3402a, 9).cyl(0.43, 0.43, 0.08, x, 0.7, z, C.iron, 9);
   // Мачта с флагом посреди двора видна из-за забора.
-  b.cyl(1.5, 1.7, 0.4, 0, 0.2, 0, 0xa39c8c, 10).cyl(0.13, 0.2, 13, 0, 6.6, 0, C.bone, 7).ball(0.28, 0, 13.2, 0, C.brass).box(0.08, 2.4, 4.2, 0, 11.6, 2.2, color).box(0.1, 0.4, 4.2, 0, 11.6, 2.2, C.bone);
+  b.cyl(1.5, 1.7, 0.4, 0, 0.2, 0, 0xa39c8c, 10).cyl(0.13, 0.2, 13, 0, 6.6, 0, C.bone, 7).ball(0.28, 0, 13.2, 0, C.brass).sail(0.08, 2.4, 4.2, 0, 11.6, 2.2, color, 0).sail(0.12, 0.4, 4.2, 0, 11.6, 2.2, C.bone, 0);
   // Контора коменданта слева, лавка с навесом справа.
   b.box(6, 3.2, 4.8, -19, 1.6, 2, wall).box(0.12, 2.2, 1.2, -15.95, 1.1, 2.6, DARK).box(0.12, 0.9, 1.1, -15.95, 1.9, 0.6, 0xffe0a0).box(0.2, 0.7, 4, -15.9, 3.5, 2, color); for (const s of [-1, 1]) b.box(6.8, 0.18, 3.2, -19, 3.9, 2 + s * 1.3, roof, s * 0.42); b.cyl(0.24, 0.3, 1.6, -20.6, 4.8, 1.4, 0x7a4a3a, 6);
   b.box(6.4, 3, 4.8, 19, 1.5, 3, wall).box(6.8, 0.2, 5.4, 19, 3.1, 3, roof, 0, 0, 0.05).box(0.14, 1.3, 3.2, 15.75, 1.7, 3, DARK).box(1, 0.9, 3.6, 15.2, 0.45, 3, OAK); for (let i = 0; i < 6; i++) b.box(2, 0.1, 0.62, 14.9, 2.9, 1.45 + i * 0.62, i % 2 ? C.bone : color, 0, 0, 0.24); for (let i = 0; i < 4; i++) b.box(0.6, 0.5, 0.55, 15.2, 1.15, 1.8 + i * 0.85, [0xc9a15c, 0x5b8a94, 0xb0603c, 0x6d6a4c][i]!);

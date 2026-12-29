@@ -7,7 +7,7 @@ import { C } from './palette';
 import { rig } from './rigs';
 import { Dents } from './dents';
 import { wheelGeo } from './wheels';
-import { PAINTS, VEHICLES, baseOf, famOf, type GunId, type OwnKind, type VehicleKind } from '../sim/data';
+import { BEDS, PAINTS, VEHICLES, baseOf, famOf, stretch, type Spec, type GunId, type OwnKind, type VehicleKind } from '../sim/data';
 import type { VehicleState } from '../sim/state';
 import { mountAt, type Faction, type Vehicle } from '../sim/vehicle';
 
@@ -15,7 +15,7 @@ export interface Look { kind: VehicleKind; wheels: VehicleState['wheels']; engin
 /** Рама: своя у машин игрока и у сборных бандитов, иначе машина цельная. */
 export const frameOf = (l: { kind: VehicleKind; frame?: OwnKind }): VehicleKind => l.frame ?? baseOf(l.kind);
 /** Размеры машины, которую рисуем: у тяжёлых машин фракций они свои. */
-export const shapeOf = (l: { kind: VehicleKind; frame?: OwnKind }) => VEHICLES[VEHICLES[l.kind].maker ? l.kind : frameOf(l)];
+export const shapeOf = (l: { kind: VehicleKind; frame?: OwnKind; bed: VehicleState['bed'] }): Spec => { if (VEHICLES[l.kind].maker) return VEHICLES[l.kind]; const F = frameOf(l), s = VEHICLES[F]; return { ...s, ...stretch(s, BEDS[F as OwnKind]?.[l.bed]) }; };
 export const lookOf = (v: VehicleState, faction: Faction, cargo: string[] = []): Look => ({ kind: v.kind, frame: v.frame, wheels: v.wheels, engine: v.engine, ram: v.ram, gadget: v.gadget, paint: v.paint, emblem: v.emblem, trophy: v.trophy, cab: v.cab, bed: v.bed, upgrades: { ...v.upgrades }, kit: v.kit, guns: [...v.guns], cargo, faction });
 const paintOf = (l: Look): [number, number] => { const p = l.paint && PAINTS[l.paint]; return p ? [parseInt(p.main.slice(1), 16), parseInt(p.dark.slice(1), 16)] : PAINT[l.faction]; };
 const LIGHT = new Set<VehicleKind>(['light', 'buggy', 'jackal', 'miner', 'farmer', 'digger']);
@@ -124,7 +124,7 @@ function body(l: Look): THREE.Mesh {
   if (l.kind === 'jackal') { for (const s of [-1, 1]) b.cone(0.12, 0.9, s * hw * 0.7, Y(0.5), hd + 0.35, C.bone, 5, X, 0, s * 0.2).cone(0.1, 0.6, s * (hw + 0.2), Y(0.6), 0, C.bone, 5, 0, 0, -s * X); b.ball(0.24, 0, Y(1.08), hd * 0.98, C.bone, 1, 0.9, 1.2).box(0.1, 0.08, 0.05, 0.1, Y(1.1), hd * 1.12, C.dark).box(0.1, 0.08, 0.05, -0.1, Y(1.1), hd * 1.12, C.dark); }
   if (l.kind === 'bull') { b.box(w * 1.25, 1.1, 0.35, 0, Y(0.75), hd + 0.3, C.iron, 0.15); rivets(0, Y(1.1), hd + 0.52, 7, w * 0.17, false); for (const s of [-1, 1]) b.cone(0.22, 1.3, s * hw * 1.05, Y(1.45), hd + 0.75, C.bone, 6, X - 0.3, 0, s * 0.15); b.ball(0.45, 0, Y(1.0), -hd - 0.1, C.apple, 1, 1, 0.6); }
   if (l.kind === 'miner') for (let i = 0; i < 3; i++) b.cyl(0.3, 0.3, 0.2, (i - 1) * 0.6, Y(1.0), -hd * 0.75, C.dark, 8).cyl(0.1, 0.1, 0.12, (i - 1) * 0.6, Y(1.15), -hd * 0.75, C.rust, 6);
-  if (l.faction === 'british') b.box(0.06, 0.6, 1, hw * 0.7, hh + 1.2, -hd * 0.8, 0xb3402a).cyl(0.04, 0.04, 1.8, hw * 0.7, hh + 0.6, -hd * 0.6, C.wood, 4).box(w * 0.3, 0.05, 0.9, 0, Y(1.8), hd * 0.16, 0xb3402a);
+  if (l.faction === 'british') b.sail(0.06, 0.6, 1, hw * 0.7, hh + 1.2, -hd * 0.6 - 0.5, 0xb3402a, -hd * 0.6).cyl(0.04, 0.04, 1.8, hw * 0.7, hh + 0.6, -hd * 0.6, C.wood, 4).box(w * 0.3, 0.05, 0.9, 0, Y(1.8), hd * 0.16, 0xb3402a);
   if (l.kind === 'digger') b.cone(0.42, 0.9, 0, Y(0.5), hd + 0.4, tin, 7, X).cyl(0.45, 0.45, 0.1, 0, Y(0.5), hd + 0.02, C.brass, 7, X).box(0.08, 0.08, 1.7, 0.5, Y(1.2), -hd * 0.45, C.wood, 0.3).box(0.5, 0.07, 0.07, 0.5, Y(1.44), -hd * 0.86, C.iron, 0, 0.4);
   if (l.kind === 'farmer') b.cyl(0.35, 0.35, w * 0.7, 0, Y(0.8), -hd * 0.65, 0xcaa84c, 8, 0, 0, X).cyl(0.02, 0.02, 1.1, 0.5, Y(1.3), -hd * 0.5, C.wood, 4, 0.2);
   const size = light ? 0.42 : 0.62;
@@ -137,11 +137,11 @@ function body(l: Look): THREE.Mesh {
 
 /** Приметы ремесла на сборных машинах: череп у «Джекала», нож у «Буллока», мины у «Диггера». */
 function spoils(b: Builder, l: Look, F: VehicleKind) {
-  const [w, h, d] = VEHICLES[F].size as [number, number, number], hw = w / 2, hh = h / 2, hd = d / 2, X = Math.PI / 2, Y = (y: number) => y - hh;
+  const [w, h, d] = shapeOf(l).size as [number, number, number], hw = w / 2, hh = h / 2, hd = d / 2, X = Math.PI / 2, Y = (y: number) => y - hh;
   if (l.kind === 'jackal') { for (const s of [-1, 1]) b.cone(0.12, 0.8, s * hw * 0.7, Y(0.4), hd + 0.4, C.bone, 5, X, 0, s * 0.2).cone(0.1, 0.5, s * (hw + 0.25), Y(0.55), -0.1, C.bone, 5, 0, 0, -s * X); b.ball(0.22, 0, Y(F === 'buggy' ? 0.8 : 1.02), hd * 0.9, C.bone, 1, 0.9, 1.2).box(0.1, 0.08, 0.05, 0.1, Y(F === 'buggy' ? 0.82 : 1.04), hd * 0.9 + 0.25, C.dark).box(0.1, 0.08, 0.05, -0.1, Y(F === 'buggy' ? 0.82 : 1.04), hd * 0.9 + 0.25, C.dark); }
   if (l.kind === 'bull') { for (const s of [-1, 1]) b.cone(0.2, 1.2, s * hw * 1.0, Y(1.25), hd + 0.95, C.bone, 6, X - 0.3, 0, s * 0.15); }
   // Трофейные тряпки и мешки: своя мелочь у каждой машины.
-  const k = l.cab.length * 3 + l.bed.length + l.wheels.length; b.cyl(0.03, 0.03, 1.5, -hw * 0.8, Y(h + 0.7), -hd * 0.3, C.wood, 4).box(0.04, 0.34, 0.6, -hw * 0.8, Y(h + 1.2), -hd * 0.3 - 0.3, [0x7a2a20, 0x2d2a28, 0xa8843a][k % 3]!, 0, 0.2);
+  const k = l.cab.length * 3 + l.bed.length + l.wheels.length; b.cyl(0.03, 0.03, 1.5, -hw * 0.8, Y(h + 0.7), -hd * 0.3, C.wood, 4).sail(0.04, 0.34, 0.6, -hw * 0.8, Y(h + 1.2), -hd * 0.3 - 0.3, [0x7a2a20, 0x2d2a28, 0xa8843a][k % 3]!, -hd * 0.3);
   if (k % 2) b.cyl(0.15, 0.15, w * 0.5, 0, Y(0.62), -hd - 0.02, 0x6d6a4c, 7, 0, 0, X); if (k % 3 === 0) b.box(0.4, 0.3, 0.3, hw * 0.98, Y(0.42), 0.1, 0x8b7355, 0, 0.1);
 }
 /** Масштаб орудий на машинах: чем мельче орудие, тем крупнее выглядит сама машина. */
@@ -157,7 +157,7 @@ export class VehicleView {
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geos[i < 2 ? 0 : 1]!, this.bodyMesh.material); m.scale.setScalar(this.fit(i)); m.castShadow = true; m.position.set((i % 2 ? -1 : 1) * s.track, -s.size[1]! / 2 - 0.1, (i < 2 ? 1 : -1) * s.wheelbase); m.rotation.order = 'YXZ'; this.root.add(m); this.wheels.push(m); }
     if (track) { this.reel = treads(s.wheelRadius, thin); for (const i of [2, 3]) { const m = new THREE.Mesh(this.reel[0]!, this.bodyMesh.material); m.castShadow = true; this.wheels[i]!.add(m); this.belts.push(m); } }
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(1, 14), blobMat); this.blob.rotation.x = -Math.PI / 2; this.blob.scale.set(s.size[0]! * 0.72, s.size[2]! * 0.62, 1); this.blob.position.y = -s.size[1]! / 2 - 0.3 - s.wheelRadius + 0.1; this.blob.visible = false; this.root.add(this.blob);
-    look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i, s.lift); m.userData.i = i; m.position.set(at.x, at.y, at.z); const fam = famOf(k); const q = GUN * (light && fam !== 'mg' ? (fam === 'shotgun' ? 0.84 : 0.72) : 1); m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; this.bodyMesh.add(m); /* Орудие держится за кузов, а не за раму: дрожат и качаются они вместе. */ this.guns.push(m); });
+    look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i, s.lift, s.long); m.userData.i = i; m.position.set(at.x, at.y, at.z); const fam = famOf(k); const q = GUN * (light && fam !== 'mg' ? (fam === 'shotgun' ? 0.84 : 0.72) : 1); m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; this.bodyMesh.add(m); /* Орудие держится за кузов, а не за раму: дрожат и качаются они вместе. */ this.guns.push(m); });
   }
   /** Вмятины и копоть. Заводим их только побитой машине. */ private dents: Dents | null = null;
   private battered(): Dents { return (this.dents ??= new Dents(this.bodyMesh, this.v!, [this.v!.half[0], this.v!.half[1], this.v!.half[2]])); }
@@ -185,7 +185,7 @@ export class VehicleView {
     }
     for (const g of this.guns) { g.rotation.y = v.turn(g.userData.i as number, a); g.rotation.x = broken.gun <= 0.12 ? 0.35 : 0; }
     this.bodyMesh.position.y = Math.sin(this.age * 41) * 0.012;
-    if (v.surrendered && !this.flag) { this.flag = new Builder().cyl(0.04, 0.04, 2.2, 0, 1.6, 0, C.wood, 5).box(0.05, 0.7, 1, 0, 2.3, 0.5, 0xffffff).mesh(); this.root.add(this.flag); }
+    if (v.surrendered && !this.flag) { this.flag = new Builder().cyl(0.04, 0.04, 2.2, 0, 1.6, 0, C.wood, 5).sail(0.05, 0.7, 1, 0, 2.3, 0.5, 0xffffff, 0).mesh(); this.root.add(this.flag); }
     if (this.flag) this.flag.visible = v.surrendered;
   }
   dispose() { this.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); }

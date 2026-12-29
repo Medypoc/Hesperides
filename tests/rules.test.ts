@@ -127,7 +127,7 @@ describe('багажник', () => {
     const again = repack(list, [9, 6]) ?? list; for (const set of [list, again]) { const seen = new Set<string>(); for (const i of set) for (const [x, y] of cells(i.id, i.rot)) { const k = `${x + i.x}:${y + i.y}`; expect(seen.has(k)).toBe(false); seen.add(k); expect(x + i.x).toBeLessThan(9); expect(y + i.y).toBeLessThan(6); } }
     expect(again.map((i) => i.uid).sort()).toEqual(list.map((i) => i.uid).sort()); expect(used(list)).toBeGreaterThan(40);
   });
-  it('купленная вещь ложится туда, куда её положили', () => { const s = newGame(1); s.trunk = []; s.money = 200; expect(buyItem(s, 'port', 'copper', { x: 4, y: 0, rot: 1 })).toBe(true); expect(s.trunk[0]).toMatchObject({ x: 4, y: 0, rot: 1 }); expect(buyItem(s, 'port', 'tins', { x: 3, y: 0, rot: 0 })).toBe(false); expect(E.moveItem(s.trunk, s.trunk, specOf(s).grid, s.trunk[0]!.uid, { x: 0, y: 0, rot: 0 })).toBe(true); });
+  it('купленная вещь ложится туда, куда её положили', () => { const s = newGame(1); s.trunk = []; s.money = 200; expect(buyItem(s, 'port', 'copper', { x: 3, y: 0, rot: 1 })).toBe(true); expect(s.trunk[0]).toMatchObject({ x: 3, y: 0, rot: 1 }); expect(buyItem(s, 'port', 'tins', { x: 2, y: 0, rot: 0 })).toBe(false); expect(E.moveItem(s.trunk, s.trunk, specOf(s).grid, s.trunk[0]!.uid, { x: 0, y: 0, rot: 0 })).toBe(true); });
   it('добыча: берёшь, что влезло, остальное ждёт на месте', () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const t = g.addThing({ kind: 'wreck', x: g.player.pos.x + 5, z: g.player.pos.z, yaw: 0, r: 11, label: '', items: g.bundle([...Array(10).fill('whiskey'), 'part'] as ItemId[]) });
     for (let i = 0; i < 15; i++) give(g.state, 'tins'); g.openLoot(t, '', ''); g.lootAll(); expect(g.state.trunk.length).toBeGreaterThan(1); expect(g.loot!.items.length).toBeGreaterThan(0); const u = g.state.trunk[0]!.uid; expect(g.lootLeave(u)).toBe(true); expect(g.lootTake(u)).toBe(true); g.closeLoot(); expect(g.mode).toBe('drive'); expect(g.things).toContain(t);
@@ -153,7 +153,7 @@ describe('1.5.6: стопки и редкие находки', () => {
     s.money = 500; expect(buyItem(s, 'port', 'oil', { x: b.x, y: b.y, rot: 0 })).toBe(false); expect(take(s, 'oil')).toBe(true); expect(buyItem(s, 'port', 'oil', { x: b.x, y: b.y, rot: 0 })).toBe(true); expect(qty(b)).toBe(3);
   });
   it('багажник 5 на 3 из старого сохранения целиком входит в нынешний, а в тесном груз по заданию остаётся', () => {
-    const s = newGame(1); expect(specOf(s).grid).toEqual([6, 4]); s.trunk = Array.from({ length: 15 }, (_, i) => ({ uid: 900 + i, id: 'tools' as const, x: i % 5, y: Math.floor(i / 5), rot: 0, n: 3 }));
+    const s = newGame(1); expect(specOf(s).grid).toEqual([4, 6]); s.trunk = Array.from({ length: 15 }, (_, i) => ({ uid: 900 + i, id: 'tools' as const, x: i % 5, y: Math.floor(i / 5), rot: 0, n: 3 }));
     expect(loadGame(JSON.parse(JSON.stringify(s)))!.trunk.reduce((n, i) => n + qty(i), 0)).toBe(45);
     const list: Item[] = s.trunk.map((i) => ({ ...i })); list[14]!.quest = 'floor'; expect(mend(list, [7, 2])).toHaveLength(1); expect(list.some((i) => i.uid === 914)).toBe(true);
   });
@@ -188,7 +188,7 @@ describe('кабины, кузова и орудия', () => {
     for (const k of ['light', 'medium'] as const) { expect(keys(CABS[k])).toHaveLength(3); expect(keys(BEDS[k])).toHaveLength(3); const s = newGame(1); s.garage = [newVehicle(k)]; const seen = new Set<string>(); for (const cab of keys(CABS[k])) for (const bed of keys(BEDS[k])) { Object.assign(active(s), { cab, bed }); const p = specOf(s); seen.add([p.hp, p.vmax, p.armor, p.grid, p.guns].join()); expect(p.guns).toBeLessThanOrEqual(2); } expect(seen.size).toBe(9); }
   });
   it('кузов с меньшей сеткой не ставится, пока груз не помещается', () => {
-    const s = newGame(1); s.money = 1500; for (let i = 0; i < 21; i++) give(s, 'tins'); expect(E.setBody(s, 'bed', 'war')).toBe(false); expect(E.setBody(s, 'bed', 'van')).toBe(true); expect(specOf(s).grid).toEqual([6, 4]); s.trunk = []; expect(E.setBody(s, 'bed', 'war')).toBe(true); expect(active(s).guns).toEqual(['lewis', null]);
+    const s = newGame(1); s.money = 1500; for (let i = 0; i < 30; i++) give(s, 'tins'); expect(E.setBody(s, 'bed', 'war')).toBe(false); expect(E.setBody(s, 'bed', 'van')).toBe(true); expect(specOf(s).grid).toEqual([4, 8]); s.trunk = []; expect(E.setBody(s, 'bed', 'war')).toBe(true); expect(active(s).guns).toEqual(['lewis', null]);
     expect(mountGun(s, 1, 'shotgun')).toBe(true); const m = s.money; expect(E.setBody(s, 'bed', 'van')).toBe(true); expect(s.money).toBe(m); expect(active(s).guns).toEqual(['lewis']); expect(s.trunk.map((i) => i.id)).toEqual(['shotgun']);
   });
   it('миноукладчик покупается отдельно, без него мины не падают', () => {

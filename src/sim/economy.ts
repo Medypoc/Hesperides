@@ -408,7 +408,7 @@ function stopFor(s: GameState, t: TownId, to: TownId, rng: Rng): PoiId | null {
 /** Контракт на день один, поэтому с уровнем он дороже: столько же раньше приносили два или три. */
 const lone = (s: GameState) => CFG.slots.fee[Math.min(s.level, CFG.slots.fee.length) - 1]!;
 export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
-  const boss = office(s, t), room = specOf(s).grid, /* Партию везут только в большом кузове: узкий не подходит. */ big = room[0] >= 7 && room[1] >= 4, ways = routes(s, t, rng), at = (i: number) => ways[i % ways.length]!, pay = (n: number) => Math.round(n * payRate(s) * growth(s) * hard(TOWNS[t]) * lone(s));
+  const boss = office(s, t), room = specOf(s).grid, /* Партию везут только в большом кузове, как у «Хаулера». */ big = room[0] * room[1] >= 35, ways = routes(s, t, rng), at = (i: number) => ways[i % ways.length]!, pay = (n: number) => Math.round(n * payRate(s) * growth(s) * hard(TOWNS[t]) * lone(s));
   // Плата, опыт и срок считаются по длине пути. За дорогу, где вас давно не видели, доплачивают.
   const base = (c: Omit<Contract, 'id' | 'from'>): Contract => { const k = c.item ? haul(TOWNS[t], TOWNS[c.to], c.via && POIS[c.via]) : 1, n = c.item && c.type !== 'duty' && !worn(s, t, c.to) ? 1 + CFG.fresh : 1; return { id: s.nextId++, from: t, ...(boss === 'company' ? {} : { faction: boss }), ...c, pay: Math.round(c.pay * fare(k, n)), xp: Math.round(c.xp * k), ...(c.timeLeft ? { timeLeft: Math.round((c.timeLeft * k) / 5) * 5 } : {}) }; };
   const list: Contract[] = [], warm = repTier(s.rep[boss]).contracts;

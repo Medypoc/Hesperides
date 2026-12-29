@@ -196,7 +196,7 @@ export class Bay {
     const worth = (i: Item): Mark => (tied(i) || !this.h.town || this.page === 'stash' ? {} : { price: `${E.bidStack(s, this.h.g.town, i)} $` });
     const guns: Place[] = [{ id: 'gun:0', name: two ? 'Крыша' : 'Орудие' }, ...(two ? [{ id: 'gun:1', name: 'Площадка' }] : [])], dash: Place[] = [{ id: 'dash:0', name: 'Прибор' }, { id: 'dash:1', name: 'Прибор' }];
     const hold = `<div class="swap"><h3>${glyph('trunk')}Багажник <small>${used(s.trunk)} из ${cellsOf(z)}</small></h3><button data-act="tidy" class="thin" title="Разложить вещи по порядку" aria-label="Сортировать">${glyph('sort')}</button></div><div class="fit" data-w="${z[0]}" data-h="${z[1]}">${grid('trunk', s.trunk, z, this.sel?.item.uid ?? null, worth)}</div>`;
-    if (side === 'cargo') return `<section class="rig cargo"><div class="hold">${hold}<h3 class="worn2">${glyph('car')}На машине</h3><div class="row4">${[...guns, ...dash].map((p) => this.slot(p)).join('')}</div></div></section>`;
+    if (side === 'cargo') return `<section class="rig cargo${z[1]! > z[0]! ? ' tall' : ''}"><div class="hold">${hold}<h3 class="worn2">${glyph('car')}На машине</h3><div class="row4">${[...guns, ...dash].map((p) => this.slot(p)).join('')}</div></div></section>`;
     const stage = (l: string, r: string) => `<div class="frame${l ? '' : ' bare'}">${l}<div id="podium" data-slot="car"></div>${r}<p class="plate" id="plate"></p></div>`;
     if (side === 'arms') return `<section class="rig">${stage(col(guns), col(dash))}<div class="hold">${hold}</div></section>`;
     const stats = '<div class="hold"><h3>Характеристики</h3><div id="stats"></div></div>';
@@ -409,6 +409,6 @@ export class Bay {
   /** Подгоняет клетки под свободное место. */
   size(root: HTMLElement) {
     const cell = (e: HTMLElement, max: number, tall: number) => { const c = e.querySelector<HTMLElement>('.cells'); if (c) c.style.setProperty('--c', `${Math.max(16, Math.floor(Math.min(max, (e.clientWidth - 18) / +e.dataset.w!, tall / +e.dataset.h!)))}px`); };
-    for (const e of root.querySelectorAll<HTMLElement>('.fit')) { const hold = e.closest<HTMLElement>('.hold'); cell(e, e.closest('.cargo') ? 64 : hold ? 46 : 54, hold ? Math.max(90, hold.getBoundingClientRect().bottom - e.getBoundingClientRect().top - (e.closest('.cargo') ? 170 : 20)) : 330); }
+    for (const e of root.querySelectorAll<HTMLElement>('.fit')) { const hold = e.closest<HTMLElement>('.hold'); cell(e, e.closest('.cargo') ? 64 : hold ? 46 : 54, hold ? Math.max(90, hold.getBoundingClientRect().bottom - e.getBoundingClientRect().top - (e.closest('.cargo:not(.tall)') ? 170 : 24)) : 330); }
   }
 }

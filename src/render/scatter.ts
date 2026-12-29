@@ -1,4 +1,5 @@
 /** Россыпь одинаковых предметов. На видеокарту уходят только те, что рядом или в кадре, вдали модель проще. */
+import { flagShade } from './surface';
 import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain';
 
@@ -33,7 +34,7 @@ export class Scatter {
     const n = list.length, order = list.map((p, i) => [Eyes.cell(p.x, p.z), i] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]), m = new THREE.Matrix4(), c = new THREE.Color();
     this.at = new Int32Array(n); this.mats = new Float32Array(n * 16); this.cols = new Float32Array(n * 3); this.range = o.range ?? 1e4; this.swap = o.swap ?? 100; this.shadow = o.shadow ?? true;
     order.forEach(([cell, i], k) => { this.at[i] = k; put(i, m, c); m.toArray(this.mats, k * 16); c.toArray(this.cols, k * 3); const last = this.cells[this.cells.length - 1]; if (last?.[0] === cell) last[2]++; else this.cells.push([cell, k, 1]); });
-    const make = (g: THREE.BufferGeometry, cast: boolean) => { const im = new THREE.InstancedMesh(g, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = cast; im.renderOrder = mat.userData.order ?? 0; if (cast && mat.userData.depth) im.customDepthMaterial = mat.userData.depth; im.receiveShadow = true; im.count = 0; im.visible = false; root.add(im); return im; };
+    const make = (g: THREE.BufferGeometry, cast: boolean) => { const im = new THREE.InstancedMesh(g, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = cast; im.renderOrder = mat.userData.order ?? 0; if (cast && mat.userData.depth) im.customDepthMaterial = mat.userData.depth; else if (cast && g.hasAttribute('flap')) im.customDepthMaterial = flagShade; im.receiveShadow = true; im.count = 0; im.visible = false; root.add(im); return im; };
     this.near = make(geo, this.shadow); this.far = make(o.far ?? geo, false);
   }
   dispose() { for (const m of [this.near, this.far]) { m.removeFromParent(); m.dispose(); } }

@@ -101,7 +101,7 @@ export function facade(h: House, far = false): Builder {
   if (is('pipe')) b.cyl(0.12, 0.12, H, W - 0.25, H / 2, D + 0.14, C.iron, 6).cyl(0.2, 0.2, peak - H + 2, -W + 1.1, H + (peak - H + 1.6) / 2, -D * 0.4, C.rust, 7).cyl(0.34, 0.34, 0.14, -W + 1.1, peak + 1.9, -D * 0.4, C.iron, 7);
   if (is('lamp')) b.box(0.08, 0.08, 0.7, dx + 1.15, 2.7, D + 0.35, C.dark).box(0.3, 0.42, 0.3, dx + 1.15, 2.4, D + 0.65, 0xffe6a0);
   if (is('vane')) b.box(0.08, 1.7, 0.08, 0, peak + 0.8, 0, C.dark).box(0.06, 0.4, 1, 0, peak + 1.5, 0.1, C.brass);
-  for (const c of has('flag')) b.box(0.12, 4, 0.12, -W + 0.5, H + 2.2, D - 0.5, C.wood).box(0.06, 1.1, 1.7, -W + 0.5, H + 3.5, D - 1.4, hex(c)).box(0.08, 0.24, 1.7, -W + 0.5, H + 3.5, D - 1.4, C.bone);
+  for (const c of has('flag')) b.box(0.12, 4, 0.12, -W + 0.5, H + 2.2, D - 0.5, C.wood).sail(0.06, 1.1, 1.7, -W + 0.5, H + 3.5, D - 1.4, hex(c), D - 0.5).sail(0.1, 0.24, 1.7, -W + 0.5, H + 3.5, D - 1.4, C.bone, D - 0.5);
   if (is('barrels')) b.cyl(0.4, 0.36, 0.95, W - 0.7, 0.45, D + 0.6, 0x8a5a3a, 8).cyl(0.4, 0.36, 0.95, W - 1.6, 0.45, D + 0.55, 0x9a6a42, 8).cyl(0.42, 0.42, 0.1, W - 0.7, 0.5, D + 0.6, C.iron, 8);
   if (is('pots')) for (const [x, s] of [[-W + 0.6, 1], [-W + 1.4, 0.75], [W - 0.7, 0.9]] as const) b.cyl(0.36 * s, 0.24 * s, 0.6 * s, x, 0.35 * s, D + 0.55, 0xb0603c, 7).cone(0.12, 0.7 * s, x, 0.9 * s, D + 0.55, 0x7d9050, 4).cone(0.12, 0.6 * s, x + 0.14, 0.85 * s, D + 0.6, 0x8aa060, 4, 0, 0, -0.5);
   if (is('bush')) for (const x of [-W + 0.8, W - 0.8]) b.ball(0.62, x, 0.3, D + 0.7, 0x6f8a45, 1.3, 0.85, 0.8).ball(0.2, x - 0.2, 0.75, D + 0.9, 0xd8694a).ball(0.18, x + 0.35, 0.7, D + 0.85, 0xf0e6d0);

@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gear } from './skins';
-import { LEAF, S, WEAR, hull } from './surface';
+import { LEAF, S, WEAR, hull, flagShade } from './surface';
 
 export const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const col = new THREE.Color();
 
 export class Builder {
-  private parts: THREE.BufferGeometry[] = []; private hues: { color: number; /** Наклонная плита: скат крыши. */ slab: boolean; leaf?: boolean }[] = [];
+  private parts: THREE.BufferGeometry[] = []; private hues: { color: number; /** Наклонная плита: скат крыши. */ slab: boolean; leaf?: boolean; /** Полотнище флага: ось, сторона и место древка. */ sail?: { x: number; z: number; o: number } }[] = [];
   private put(g: THREE.BufferGeometry, x: number, y: number, z: number, color: number, rx = 0, ry = 0, rz = 0): this {
     const geo = g.index ? g.toNonIndexed() : g;
     geo.deleteAttribute('uv');
@@ -31,6 +31,8 @@ export class Builder {
   /** Мягкий объём для крон: шапка чуть кривая, и свет огибает её, а не ломается по граням. */
   puff(of: number): this { const c = new THREE.Vector3(), v = new THREE.Vector3(); for (const g of this.parts) { if (Math.floor(g.getAttribute('mat').getX(0)) !== of) continue; g.computeBoundingBox(); g.boundingBox!.getCenter(c); const p = g.getAttribute('position'), n = g.getAttribute('normal'); for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)); const k = 1 + Math.sin(v.x * 3.1 + v.z * 1.7) * Math.sin(v.y * 2.3 + v.z * 2.9 + v.x) * 0.13; v.sub(c); p.setXYZ(i, c.x + v.x * k, c.y + v.y * k, c.z + v.z * k); v.normalize().multiplyScalar(1.6); n.setXYZ(i, ...v.add(new THREE.Vector3(n.getX(i), n.getY(i), n.getZ(i))).normalize().toArray()); } } return this; }
   box(w: number, h: number, d: number, x: number, y: number, z: number, c: number, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.BoxGeometry(w, h, d), x, y, z, c, rx, ry, rz); }
+  /** Полотнище флага: такой же ящик, как `box`, но его качает ветер. pole это место древка по длинной стороне ящика. */
+  sail(w: number, h: number, d: number, x: number, y: number, z: number, c: number, pole: number, rx = 0): this { const X = w > d, n = Math.max(2, Math.ceil(Math.max(w, d) / 0.2)); this.put(new THREE.BoxGeometry(w, h, d, X ? n : 1, 1, X ? 1 : n), x, y, z, c, rx); const s = Math.sign((X ? x : z) - pole); this.hues[this.hues.length - 1]!.sail = { x: X ? s : 0, z: X ? 0 : s, o: pole }; return this; }
   cyl(r1: number, r2: number, h: number, x: number, y: number, z: number, c: number, seg = 8, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.CylinderGeometry(r1, r2, h, seg), x, y, z, c, rx, ry, rz); }
   cone(r: number, h: number, x: number, y: number, z: number, c: number, seg = 6, rx = 0, ry = 0, rz = 0) { return this.put(new THREE.ConeGeometry(r, h, seg), x, y, z, c, rx, ry, rz); }
   ball(r: number, x: number, y: number, z: number, c: number, sx = 1, sy = 1, sz = 1, d = 0) { const g = new THREE.IcosahedronGeometry(r, d); g.scale(sx, sy, sz); return this.put(g, x, y, z, c); }
@@ -100,6 +102,8 @@ export class Builder {
   }
   /** В густой кроне каждая вторая веточка не бросает тень: тень та же, а рисовать вдвое меньше. Помечена она лишней двойкой в развёртке, читает её `lace()` (surface.ts). */
   private sparse() { const cards = this.parts.filter((_, i) => this.hues[i]!.leaf); if (cards.length > 40) cards.forEach((g, i) => { const uv = g.getAttribute('leaf'); if (i % 2) for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) + 2); }); }
-  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); if (this.hues.some((h) => h.leaf)) for (const p of this.parts) if (!p.hasAttribute('leaf')) p.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 2), 2)); this.sparse(); const g = mergeGeometries(this.parts); /* Где в общей сетке какая деталь: повреждения (dents.ts) сбивают их по одной. */ let from = 0; g.userData = { parts: this.parts.map((p) => [from, (from += p.getAttribute('position').count)]) }; for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
-  mesh(shadow = true): THREE.Mesh { const m = new THREE.Mesh(this.geo(), hull); m.castShadow = shadow; m.receiveShadow = true; return m; }
+  /** Помечает вершины флагов: куда тянется полотнище и как далеко вершина от древка. Читает это `fly()` (surface.ts). */
+  private unfurl(g: THREE.BufferGeometry) { if (!this.hues.some((h) => h.sail)) return g; const p = g.getAttribute('position'), a = new Float32Array(p.count * 3); this.hues.forEach(({ sail: s }, i) => { const span = s && (g.userData.parts as [number, number][])[i]; if (span) for (let k = span[0]; k < span[1]; k++) a.set([s.x, s.z, Math.max(0, (s.x ? p.getX(k) - s.o : p.getZ(k) - s.o) * (s.x || s.z))], k * 3); }); g.setAttribute('flap', new THREE.BufferAttribute(a, 3)); return g; }
+  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); if (this.hues.some((h) => h.leaf)) for (const p of this.parts) if (!p.hasAttribute('leaf')) p.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 2), 2)); this.sparse(); const g = mergeGeometries(this.parts); /* Где в общей сетке какая деталь: повреждения (dents.ts) сбивают их по одной. */ let from = 0; g.userData = { parts: this.parts.map((p) => [from, (from += p.getAttribute('position').count)]) }; for (const p of this.parts) p.dispose(); return this.unfurl(this.wear ? this.age(g) : g); }
+  mesh(shadow = true): THREE.Mesh { const m = new THREE.Mesh(this.geo(), hull); if (m.geometry.hasAttribute('flap')) m.customDepthMaterial = flagShade; m.castShadow = shadow; m.receiveShadow = true; return m; }
 }

@@ -51,28 +51,49 @@ const wire = (s: Shader, vert: string, vmain: string, frag: string, color: strin
 };
 /** Крона между камерой и машиной редеет точками, чтобы лес не прятал игрока. eye и car двигает View. */
 export const CANOPY = { eye: { value: new THREE.Vector3() }, car: { value: new THREE.Vector3() } };
+/** Один ветер на всё: порыв приходит изредка и бежит по земле волной. Листву и флаги он качает вместе. */
+const WIND = `
+#ifndef WIND
+#define WIND
+uniform float wind; float gustAt(vec3 tree) { return smoothstep(.25, 1., sin(wind * .31 - tree.x * .021 + tree.z * 1.5) * sin(wind * .137 + tree.y * .017 + tree.z * 2.)); }
+#endif
+`;
+/** Полотнище флага: `flap` это сторона, куда оно тянется от древка, и расстояние до него (`Builder.sail()`). Ход тот же, что у листьев, только складка бежит вдвое чаще. */
+const FLY = `
+attribute vec3 flap;
+void fly(out vec3 shift, inout vec3 n) { shift = vec3(0.); if (flap.z <= 0.) return; vec3 tree = vec3(modelMatrix[3].xz, 0.);
+#ifdef USE_INSTANCING
+  tree = vec3(instanceMatrix[3].xz, fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453));
+#endif
+  float t = wind * (.75 + tree.z * .5) + tree.z * 40., gust = gustAt(tree), d = flap.z, a = t * 2.54 - d * 2.1, b = t * 1.8 - d * 3.4, k = min(d, 2.6) * .055 * (1. + gust * 1.9);
+  vec3 off = vec3(flap.y, 0., -flap.x); shift = off * (sin(a) + sin(b) * .45) * k; shift.y = -d * d * .022 * (1. - gust);
+  n = normalize(n + vec3(flap.x, 0., flap.y) * dot(n, off) * (cos(a) * 2.1 + cos(b) * 1.5) * k); }`;
+/** Тень флага качается вместе с ним. */
+export const flagShade = new THREE.MeshDepthMaterial();
+flagShade.onBeforeCompile = (s) => { Object.assign(s.uniforms, LEAVES); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${WIND}${FLY}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 blown, up = vec3(0., 1., 0.); fly(blown, up); transformed += blown;'); };
 /** Листья чуть качает ветер, чем дальше от земли, тем сильнее. */
 const SWAY = `
-attribute vec2 leaf; varying vec2 vLeaf; uniform float wind;
+attribute vec2 leaf; varying vec2 vLeaf;
 void sway(inout vec3 p) { vLeaf = vec2(leaf.x, leaf.y > 1.5 ? leaf.y - 2. : leaf.y); if (leaf.x <= 0.) return; vec3 tree = vec3(0.);
 #ifdef USE_INSTANCING
   tree = vec3(instanceMatrix[3].x, instanceMatrix[3].z, fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453));
 #endif
-  /* У каждого дерева свой ход и сдвиг, ветки качаются вразнобой. Порыв приходит изредка и бежит по лесу волной. */
-  float t = wind * (.75 + tree.z * .5) + tree.z * 40., gust = smoothstep(.25, 1., sin(wind * .31 - tree.x * .021 + tree.z * 1.5) * sin(wind * .137 + tree.y * .017 + tree.z * 2.)), a = p.x * .8 + p.z * .7, b = p.y * .9 - p.x * .5;
+  /* У каждого дерева свой ход и сдвиг, ветки качаются вразнобой. */
+  float t = wind * (.75 + tree.z * .5) + tree.z * 40., gust = gustAt(tree), a = p.x * .8 + p.z * .7, b = p.y * .9 - p.x * .5;
   vec3 slow = vec3(sin(t * .9 + a) + sin(t * .53 + b * 1.3) * .7, sin(t * 1.27 + b) * .35, cos(t * .71 + a * .6) + sin(t * 1.13 - b) * .5);
   p += slow * min(.055, .012 + p.y * .006) * (1. + gust * 1.9); }`;
 /** Тень от листвы тоже с просветами. */
 function lace(): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, LEAVES);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${SWAY}`).replace('#include <project_vertex>', 'sway(transformed); if (leaf.y > 1.5) transformed = vec3(0.);\n#include <project_vertex>');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${WIND}${SWAY}`).replace('#include <project_vertex>', 'sway(transformed); if (leaf.y > 1.5) transformed = vec3(0.);\n#include <project_vertex>');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; uniform sampler2D sprigs;').replace('void main() {', 'void main() {\nif (vLeaf.x > 0. && texture2D(sprigs, vLeaf).a < .4) discard;'); }; return m;
 }
 /** Модели: слой лежит в вершинах (`mat`), мазки ложатся по грани в метрах модели. grime темнит у земли, crown это деревья. Дома и деревья это фон, мазки на них слабые, машины и вещи (hull) главные. */
 function clad(o: { side?: THREE.Side; grime?: boolean; crown?: boolean; color?: number } = {}): THREE.MeshLambertMaterial {
   const back = !!(o.grime || o.crown), m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.side ?? THREE.FrontSide, alphaToCoverage: !!o.crown, color: o.color ?? 0xffffff });
   m.onBeforeCompile = (s) => {
-    wire(s, 'attribute float mat; flat varying float vMat; varying vec3 vAt, vUp;', 'vMat = mat; vAt = position; vUp = normal;', 'flat varying float vMat; varying vec3 vAt, vUp;', `
+    Object.assign(s.uniforms, LEAVES); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 blown; fly(blown, objectNormal);');
+    wire(s, `${WIND}${FLY}\nattribute float mat; flat varying float vMat; varying vec3 vAt, vUp;`, 'transformed += blown; vMat = mat; vAt = position; vUp = normal;', 'flat varying float vMat; varying vec3 vAt, vUp;', `
 ${o.crown ? `bool leafy = vMat > ${LEAF - 1}.; int lay = leafy ? 0 : int(vMat + .02);` : 'int lay = int(vMat + .02);'} vec3 face = abs(normalize(cross(dFdx(vAt), dFdy(vAt)))); bool wide = face.x > face.z * 1.03 + .02; vec2 suv = face.y > max(face.x, face.z) * 1.02 + .01 ? (wide ? vec2(vAt.z, vUp.x < 0. ? vAt.x : -vAt.x) : vec2(vAt.x, vUp.z < 0. ? vAt.z : -vAt.z)) / vec2(1., max(.6, face.y)) : vec2(wide ? vAt.z : vAt.x, vAt.y);
 float gloss = GLOSS[lay] * detail * (.5 + wet * .35), far = length(vViewPosition); gStar = ${back ? '0.' : '1.'}; gForce = ${back ? 'calm(.13, .06, far)' : 'calm(.16, .1, far)'};
 if (lay == ${S.pane} && night > 0.) { /* Жёлтые стёкла горят все, из тёмных только часть: хозяева уже спят. */ float warm = step(diffuseColor.b * 1.15, diffuseColor.r), some = step(.56, vMat - float(lay)); gGlow = vec3(1., .62, .26) * night * (warm * .95 + (1. - warm) * some * .55); }
@@ -93,7 +114,7 @@ if (gloss > 0.) { vec3 eyeward = normalize(vViewPosition), back = reflect(-eyewa
 #include <opaque_fragment>`);
     oilify(s); if (!o.crown) return;
     Object.assign(s.uniforms, CANOPY);
-    Object.assign(s.uniforms, LEAVES); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${SWAY}`).replace('#include <project_vertex>', 'sway(transformed);\n#include <project_vertex>\nvec4 spot = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nspot = instanceMatrix * spot;\n#endif\nvSpot = (modelMatrix * spot).xyz;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${WIND}${SWAY}`).replace('#include <project_vertex>', 'sway(transformed);\n#include <project_vertex>\nvec4 spot = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nspot = instanceMatrix * spot;\n#endif\nvSpot = (modelMatrix * spot).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; varying vec2 vLeaf;\nuniform vec3 eye;\nuniform vec3 car;\n${LEAF_GLSL}`).replace('void main() {', 'void main() {\nvec3 ray = car - eye; float along = clamp(dot(vSpot - eye, ray) / dot(ray, ray), 0.0, 0.94), off = distance(vSpot, eye + ray * along);\nif (off < 4.2 && off < 1.4 + 2.8 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711, 0.00584))))) discard;')
       .replace('#include <color_fragment>', '#include <color_fragment>\nif (vMat > 39.) { vec4 s = sprig(vLeaf, diffuseColor.rgb); if (s.a < .3) discard; gLeaf = 1.; s.rgb = leafy(s.rgb); diffuseColor = vec4(s.rgb, clamp((s.a - .5) / max(fwidth(s.a), 1e-3) + .5, 0., 1.)); }')
       // Лист светится одинаково с обеих сторон: нормаль у него от всей кроны.
@@ -102,7 +123,7 @@ if (gloss > 0.) { vec3 eyeward = normalize(vViewPosition), back = reflect(-eyewa
   m.customProgramCacheKey = () => `clad${o.grime ? 'g' : ''}${o.crown ? 'c' : ''}`; return m;
 }
 /** cladding постройки, cliffs обрывы, hull машины и вещи, crown деревья, char сгоревшие машины. */
-export const cladding = clad({ grime: true }), cliffs = clad({ grime: true, side: THREE.DoubleSide }), hull = clad(), crown = clad({ grime: true, crown: true, side: THREE.DoubleSide }), char = clad({ color: 0x6b645d });
+export const cladding = clad({ grime: true }), cliffs = clad({ grime: true, side: THREE.DoubleSide }), hull = clad(), crown = clad({ grime: true, crown: true, side: THREE.DoubleSide }), char = clad({ color: 0x6b645d }), /** Полотнище, которое красят отдельно. */ dyed = () => clad();
 crown.userData.depth = lace(); crown.userData.order = ORDER.crown;
 /** Земля: четыре доли (трава, почва, песок, скала), остаток гравий. Это фон: мазок еле заметен и вдали пропадает. */
 export const ground = new THREE.MeshLambertMaterial({ vertexColors: true });

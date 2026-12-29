@@ -1,5 +1,5 @@
 /** Чужие машины собираются из тех же кабин, кузовов и колёс, что стоят в гараже игрока. */
-import { BEDS, CABS, ENGINES, PAINTS, VEHICLES, WHEELS, keys, type BedId, type CabId, type EngineId, type GunId, type OwnKind, type PaintId, type Spec, type VehicleKind, type WheelId } from './data';
+import { BEDS, CABS, ENGINES, PAINTS, VEHICLES, WHEELS, keys, stretch, type BedId, type CabId, type EngineId, type GunId, type OwnKind, type PaintId, type Spec, type VehicleKind, type WheelId } from './data';
 import { newVehicle, type VehicleState } from './state';
 import type { Faction } from './vehicle';
 import type { Rng } from './rng';
@@ -24,10 +24,10 @@ export function assembleAs(R: { kind: VehicleKind; frame: OwnKind; cab: CabId; b
 }
 /** Характеристики чужой машины: основа вида плюс половина прибавок от деталей. */
 function specFrom(b: Spec, st: VehicleState, frame: OwnKind): Spec {
-  const F = VEHICLES[frame], cab = CABS[frame][st.cab], bed = BEDS[frame][st.bed], W = WHEELS[st.wheels], E = ENGINES[st.engine], thin = frame === 'buggy';
-  return { ...b, name: `${NICK[st.cab]}${b.name}`, size: F.size, wheelRadius: F.wheelRadius, track: F.track, wheelbase: F.wheelbase, guns: st.guns.length,
+  const F = VEHICLES[frame], cab = CABS[frame][st.cab], bed = BEDS[frame][st.bed], S = stretch(F, bed), W = WHEELS[st.wheels], E = ENGINES[st.engine], thin = frame === 'buggy';
+  return { ...b, name: `${NICK[st.cab]}${b.name}`, size: S.size, long: S.long, wheelRadius: F.wheelRadius, track: F.track, wheelbase: S.wheelbase, guns: st.guns.length,
     hp: Math.round(b.hp * (thin ? 0.78 : 1) + (cab.hp + bed.hp) * 0.5), armor: Math.max(0, b.armor + Math.min(1, cab.armor) - (thin ? 1 : 0)), mass: b.mass * (thin ? 0.8 : 1) + (cab.mass + bed.mass) * 0.5,
-    vmax: (b.vmax * (thin ? 1.12 : 1) + cab.vmax * 0.5) * (1 + W.vmax + E.vmax * 0.5), accel: (b.accel + cab.accel * 0.4) * (0.6 + 0.4 * E.pull), steer: b.steer * W.steer };
+    vmax: (b.vmax * (thin ? 1.12 : 1) + cab.vmax * 0.5) * (1 + W.vmax + E.vmax * 0.5), accel: (b.accel + cab.accel * 0.4) * (0.6 + 0.4 * E.pull), steer: b.steer * (S.steer / F.steer) * W.steer };
 }
 export function assemble(kind: VehicleKind, faction: Faction, tier: number, gun: GunId, rng: Rng, role: Role = ROLE[kind] ?? 'flank'): { st: VehicleState; spec: Spec } {
   const st = newVehicle(kind, [gun]), R = RECIPES[kind], b = VEHICLES[kind]; if (!R) return { st, spec: { ...b } };

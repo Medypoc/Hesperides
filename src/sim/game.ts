@@ -64,6 +64,8 @@ export interface Npc { v: Vehicle; brain: Brain }
 
 /** Дом коменданта, лавка и мастерская на посту, от середины его площадки. */
 const POST_WALLS = [[-19, 1.6, 2, 3, 1.8, 2.4], [19, 1.6, 3, 3.2, 1.8, 2.4]];
+/** Заборчик никого не держит: ни машину, ни пулю, он только ломается. */
+const THIN = new Set<PropKind>(['fence']);
 const SOLID: Partial<Record<PropKind, (s: number, v: number) => [number, number, number]>> = {
   boulder: (s, v) => { const q = [[2.8, 1.5, 2.3], [2.6, 1, 1.9], [3, 1.9, 2.5], [2.1, 3, 2]][v]!; return [q[0]! * s, q[1]! * s, q[2]! * s]; }, menhir: (s, v) => (v === 2 ? [2.2 * s, 0.7, 0.9 * s] : [0.9 * s, 2.4 * s, 0.7 * s]), roller: () => [1.6, 1.8, 3.4], portable: () => [1.2, 1.6, 2.3], thresher: () => [1.3, 1.8, 3.6], plough: () => [1.2, 1, 2.8], shovel: () => [1.8, 2.2, 3],
   pine: (s) => [0.35 * s, 3, 0.35 * s], tree: (s) => [0.4 * s, 3, 0.4 * s], rock: (s) => [1.0 * s, 0.9 * s, 0.9 * s],
@@ -80,6 +82,7 @@ const SOLID: Partial<Record<PropKind, (s: number, v: number) => [number, number,
   husk: (s) => [4.6 * s, 3, 4 * s], halfhouse: (s) => [5 * s, 3, 3.9 * s], crushed: (s) => [4.6 * s, 0.9, 3.9 * s], steeple: () => [4.6, 5, 8.4], cistern: () => [3.6, 2.2, 2.6], vault: () => [3.6, 2.6, 3.2],
   coop: () => [5, 2.2, 2.8],
   spoil: () => [4.8, 2.3, 3], blocks: () => [3.6, 1.9, 1.7],
+  fence: () => [3, 0.75, 0.14],
   survey: () => [0.9, 3, 0.9], level: () => [0.5, 0.9, 0.5],
   shell: () => [4.6, 2.2, 2.9], lair: () => [4.8, 2.1, 3.3], palisade: () => [3.4, 1.5, 0.3], lookout: () => [1.4, 4, 1.4],
   hulk: () => [0.95, 0.8, 1.9], minehead: () => [3, 5, 3], face: () => [0.9, 2, 0.8], wreckship: () => [15, 5, 4.4], station: () => [2.4, 2, 2.4], circus: () => [7, 4, 7], wagon: () => [1.7, 2, 7], cabin: () => [3, 2, 2.6], mast: () => [0.9, 9, 0.9], steamtank: () => [2, 1.7, 3.4], stone: () => [0.4, 0.4, 0.4],
@@ -207,7 +210,7 @@ export class Game {
   place(k: number) {
     const p = this.terrain.props[k]!, h = houseOf(p.kind, p.v), f = h ? (s: number, _v: number): [number, number, number] => [(h.w / 2) * s, Math.min(6.5, (h.n * h.f) / 2 + 0.6), (h.d / 2) * s] : SOLID[p.kind]; if (!f) { this.brittle.add(k, p); return; }
     const [a, b, c] = f(p.s, p.v ?? 0);
-    this.brittle.add(k, p, this.world.createCollider(this.api.ColliderDesc.cuboid(a, b, c).setTranslation(p.x, p.y + b - 0.3, p.z).setRotation(yawQuat(p.rot)).setFriction(0.2)), [a, c]);
+    this.brittle.add(k, p, this.world.createCollider(this.api.ColliderDesc.cuboid(a, b, c).setTranslation(p.x, p.y + b - 0.3, p.z).setRotation(yawQuat(p.rot)).setFriction(0.2).setSensor(THIN.has(p.kind))), [a, c]);
   }
   private makePlayer(x: number, z: number, yaw: number) { return new Vehicle(this.api, this.world, this.terrain, specOf(this.state), active(this.state), 'player', x, z, yaw); }
   /** Пересобирает машину после покупки, смены груза или навыка. */
@@ -225,7 +228,7 @@ export class Game {
   }
   /** Луч и фильтр для отображения: камере нужно знать, где стены. */
   ray(from: V3, dir: V3) { return new this.api.Ray(from, dir); }
-  get fixedOnly() { return this.api.QueryFilterFlags.EXCLUDE_DYNAMIC; }
+  get fixedOnly() { const F = this.api.QueryFilterFlags; return F.EXCLUDE_DYNAMIC | F.EXCLUDE_SENSORS; }
   get rapier() { return this.api; }
   vehicles() { return [this.player, ...this.npcs.map((n) => n.v)]; }
   isNight() { return nightAt(this.state.time); }
@@ -424,7 +427,7 @@ export class Game {
   /** Доля свободного пути по направлению, 1 означает, что преграды нет. */
   obstacle(v: Vehicle, yaw: number, reach: number, off = 0): number {
     const from = { x: v.pos.x + Math.cos(yaw) * off, y: v.pos.y + 0.5, z: v.pos.z - Math.sin(yaw) * off }, dir = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
-    const h = this.world.castRayAndGetNormal(new this.api.Ray(from, dir), reach, true, undefined, undefined, undefined, v.body);
+    const h = this.world.castRayAndGetNormal(new this.api.Ray(from, dir), reach, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, v.body);
     // Пологий подъём впереди не препятствие.
     return h && h.normal.y < 0.6 && h.collider.parent()?.handle !== this.player.body.handle ? h.timeOfImpact / reach : 1;
   }
@@ -581,7 +584,9 @@ export class Game {
         const h = v.segment(b.pos, to); if (h && h.t < best) { best = h.t; target = v; hit = h; }
       }
       if (this.guard.blocks(b.pos)) { this.emit({ type: 'dirt', pos: b.pos, big: false }); return false; }
-      const ray = this.world.castRay(new this.api.Ray(b.pos, { x: b.vel.x / sp, y: b.vel.y / sp, z: b.vel.z / sp }), sp * DT, true, this.api.QueryFilterFlags.EXCLUDE_DYNAMIC);
+      const ray = this.world.castRay(new this.api.Ray(b.pos, { x: b.vel.x / sp, y: b.vel.y / sp, z: b.vel.z / sp }), sp * DT, true, this.fixedOnly);
+      // Заборчик пуля ломает и летит дальше.
+      const thin = this.world.castRay(new this.api.Ray(b.pos, { x: b.vel.x / sp, y: b.vel.y / sp, z: b.vel.z / sp }), Math.min(ray?.timeOfImpact ?? 1e9, sp * DT * Math.min(1, best)), true, this.api.QueryFilterFlags.EXCLUDE_DYNAMIC | this.api.QueryFilterFlags.EXCLUDE_SOLIDS); if (thin) this.brittle.shot(thin.collider.handle, b.owner, b.vel);
       const end = Math.min(best, ray ? ray.timeOfImpact / (sp * DT) : 1, 1), mine = this.mines.find((m) => near(b.pos, to, m.pos, end) < CFG.mineHit);
       if (mine && !(target && best <= end)) { mine.lit = b.owner; if (famOf(b.gun) === 'flamer') this.field.spark(mine.pos); return false; }
       if (ray && ray.timeOfImpact / (sp * DT) < best) {

@@ -26,7 +26,7 @@ export const SHOTS: Record<string, Shot> = {
   // Спереди: машина догоняет камеру.
   nose: (c, t, s, L) => ({ eye: by(c, (9.5 - t * 3) * L, s * (3 + t * 0.6), 0.7), at: by(c, 0, 0, 0.5), fov: 38 }),
   // Рядом, вдоль борта от кормы к носу.
-  side: (c, t, s, L) => ({ eye: by(c, (-3 + t * 6.5) * L, s * 7 * L, 0.9 + t * 0.4), at: by(c, 0.3, 0, 0.45), fov: 40 }),
+  side: (c, t, s, L) => ({ eye: by(c, (-3 + t * 6.5) * L, s * (3.6 + 2.6 * L), 0.9 + t * 0.4), at: by(c, 0.3, 0, 0.45), fov: 40 }),
   // Крупно орудия и кузов через борт.
   guns: (c, t, s, L) => ({ eye: by(c, (-4.3 + t * 0.9) * L, s * (3 - t * 0.5), 2.2 + (L - 1) * 1.8), at: by(c, 0.6, 0, 0.85), fov: 50 }),
   // Стоит у обочины, машина проезжает мимо.
@@ -34,7 +34,7 @@ export const SHOTS: Record<string, Shot> = {
   // Поднимается над дорогой.
   crane: (c, t, s, L) => ({ eye: by(c, (-9 - t * 3) * L, s * 3.5, 1.8 + smooth(0, 1, t) * 4.4), at: by(c, 6, 0, 0.3), fov: 46 }),
   // Обходит машину спереди.
-  orbit: (c, t, s, L) => { const a = s * lerp(0.35, 1.9, smooth(0, 1, t)); return { eye: by(c, Math.cos(a) * 8 * L, Math.sin(a) * 8 * L, 1.5), at: by(c, 0, 0, 0.5), fov: 40 }; },
+  orbit: (c, t, s, L) => { const a = s * lerp(0.35, 1.9, smooth(0, 1, t)); return { eye: by(c, Math.cos(a) * 7.5 * L, Math.sin(a) * 7.5 * L, 1.5), at: by(c, 0, 0, 0.5), fov: 40 }; },
 };
 
 /** Свободна ли точка камеры и видно ли из неё машину. */

@@ -20,7 +20,7 @@ describe('машины фракций', () => {
   });
   it('обычные машины продают всем и везде', () => { const s = newGame(1); for (const k of OWN) expect(E.carLock(s, k)).toBeNull(); });
   it.each(MAKES)('%s: лучше обычной машины на той же раме и дороже её', (k) => {
-    const a = buildSpec(newVehicle(k)), b = buildSpec(newVehicle(baseOf(k))); expect(a.hp).toBeGreaterThan(b.hp * 1.3); expect(a.armor).toBeGreaterThan(b.armor); expect(a.guns).toBe(2); expect(a.price).toBeGreaterThanOrEqual(tough(k) ? 3000 : 1200); expect(a.price).toBeLessThanOrEqual(tough(k) ? 4000 : 2000); if (tough(k)) a.size.forEach((n, i) => expect(n).toBeGreaterThan(b.size[i]!)); else expect(a.size).toEqual(b.size); expect(VEHICLES[k].paint! in PAINTS).toBe(true);
+    const a = buildSpec(newVehicle(k)), b = buildSpec(newVehicle(baseOf(k))); b.size = VEHICLES[baseOf(k)].size; /* Длину обычной машине добавляет кузов, сравниваем рамы. */ expect(a.hp).toBeGreaterThan(b.hp * 1.3); expect(a.armor).toBeGreaterThan(b.armor); expect(a.guns).toBe(2); expect(a.price).toBeGreaterThanOrEqual(tough(k) ? 3000 : 1200); expect(a.price).toBeLessThanOrEqual(tough(k) ? 4000 : 2000); if (tough(k)) a.size.forEach((n, i) => expect(n).toBeGreaterThan(b.size[i]!)); else expect(a.size).toEqual(b.size); expect(VEHICLES[k].paint! in PAINTS).toBe(true);
   });
   it.each(MAKES)('%s: детали покупают и возвращают заводские, кабину и кузов не меняют', (k) => {
     const s = rich(); E.addVehicle(s, k); expect(s.paints).toContain(VEHICLES[k].paint); expect(specOf(s).guns).toBe(2); expect(s.garage[1]!.guns).toHaveLength(2);

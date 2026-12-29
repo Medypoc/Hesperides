@@ -7,6 +7,7 @@ import { layTown } from './streets';
 import { RUINS, RUIN_R, layRuins } from './ruins';
 import { ARENAS, layArena } from './arenas';
 import { layDecor } from './decor';
+import { layFences } from './fences';
 import { layRoadside, type Post, type Pump } from './roadside';
 import { PLANS, type Plan } from './yards';
 import { LANDS, type Gate, type LandId, type Layout } from './lands';
@@ -36,7 +37,7 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
 export interface Find { x: number; z: number; yaw: number; by: PropKind; /** Постоянный номер: по нему в сохранении помнят открытый ящик. */ n: number }
-export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number; /** Ближайший город щита: от него зависит плакат. */ near?: TownId; /** Который из домов этого вида, см. houses.json, или вид предмета, см. KINDS в decor.ts. */ v?: number; /** Что написано на указателе и куда он смотрит. */ say?: { text: string; yaw: number }[] }
+export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: number; s: number; r: number; tint: number; /** Наклон вдоль длинной стороны: забор идёт по склону. */ lean?: number; /** Ближайший город щита: от него зависит плакат. */ near?: TownId; /** Который из домов этого вида, см. houses.json, или вид предмета, см. KINDS в decor.ts. */ v?: number; /** Что написано на указателе и куда он смотрит. */ say?: { text: string; yaw: number }[] }
 /** Улица или дорожка внутри города. Езде не мешает и дорогой не считается. */
 export interface Way { town: TownId; w: number; pts: P2[]; walk?: boolean }
 
@@ -101,7 +102,7 @@ const FINDS: Record<LandId, { by: PropKind; box: [number, number]; set: Piece[] 
 
 export class Terrain {
   /** Клеток и точек по стороне, метров по стороне и до края. */ readonly cells: number; readonly n: number; readonly size: number; readonly half: number; /** Середина и северо-западный угол в общих координатах. */ readonly cx: number; readonly cz: number; readonly x0: number; readonly z0: number;
-  readonly lay: Layout; gates: Gate[]; /** Города и приметные места этой локации. */ towns: TownId[]; places: PoiId[]; private spots: Record<string, P2>; private farmland: [number, number, number][];
+  readonly lay: Layout; gates: Gate[]; /** Города и приметные места этой локации. */ towns: TownId[]; places: PoiId[]; spots: Record<string, P2>; farmland: [number, number, number][];
   heights: Float32Array; /** Насколько земля мокрая, от 0 до 1. */ damp = 0;
   roads: Road[] = []; ways: Way[] = [];
   props: Prop[] = []; fields: Field[] = []; river: RoadPoint[] = []; bridges: { x: number; z: number; y: number; yaw: number; width: number }[] = []; wires: number[][] = []; bases: Base[] = []; finds: Find[] = [];
@@ -146,6 +147,7 @@ export class Terrain {
     for (const b of this.bases) if (planOf(b)) this.layWatch(b);
     layDecor(this, new Rng(seed + 157), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
     layRoadside(this, new Rng(seed + 211), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
+    layFences(this, new Rng(seed + 433), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
     this.dullness();
   }
 

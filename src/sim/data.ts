@@ -75,7 +75,7 @@ export interface Spec {
   /** Машина фракции: рама обычной машины, хозяин, краска и детали с завода. */ base?: OwnKind; maker?: FactionId; paint?: PaintId; wheels?: WheelId; engine?: EngineId; ram?: RamId;
   size: number[]; wheelRadius: number; track: number; wheelbase: number;
   mass: number; accel: number; vmax: number; steer: number;
-  hp: number; /** Одна броня на всю машину. */ armor: number; /** Предел брони этой машины и сколько набралось бы без него. */ cap?: number; plates?: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number; /** Насколько выше обычного стоят орудия: у машин с высокой крышей. */ lift?: number;
+  hp: number; /** Одна броня на всю машину. */ armor: number; /** Предел брони этой машины и сколько набралось бы без него. */ cap?: number; plates?: number; guns: number; /** Клетки багажника: ширина и высота. */ grid: Size; tank: number; burn: number; cargoMass: number; turretSpeed: number; /** Насколько выше обычного стоят орудия: у машин с высокой крышей. */ lift?: number; /** Насколько машину удлинил кузов. */ long?: number;
 }
 export interface Weapon { /** Дорогое орудие нагорья: его только покупают. */ dear?: boolean; /** В какой по счёту локации орудие продают: 1 побережье, 2 нагорье, 3 следующая. */ step?: number;
   name: string; /** Семейство: повадки и звук у моделей общие. */ fam: Fam; type: string; fem: boolean; /** С какого уровня попадается. */ lvl: number; about: string; price: number; power: number; interval: number; speed: number; range: number;
@@ -84,7 +84,7 @@ export interface Weapon { /** Дорогое орудие нагорья: его
   pellets: number; kick: number; wait: number;
 }
 export interface Cab { name: string; about: string; price: number; hp: number; armor: number; vmax: number; accel: number; mass: number }
-export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number }
+export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number; /** Насколько метров этот кузов длиннее рамы: вместе с ним растёт и колёсная база. */ long?: number }
 export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; /** Цена покупки, одна на все города и дни. */ shelf?: number; color: string; illegal?: boolean }
 /** Место с собственной историей: хозяин, его слова и дело. */
 export interface Poi { /** За кого хозяин места, если он с кем-то. */ faction?: FactionId; name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Картограф: сколько стоит его карта этой локации. Место спрятано, на карте его нет, пока вы его не нашли. */ map?: number; hid?: boolean; /** Вопросы хозяину и его ответы. */ asks?: [string, string, string?][]; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string; /** Хозяев здесь несколько, и пока условие верно, слова без имени говорит один из них. Потом говорят все вместе, а подпись под именем меняется на `then`. */ solo?: { if: string; who: string; then: string }; /** После этой отметки люди отсюда уходят. Место без людей с самого начала: условие с «!». */ empty?: string }
@@ -117,6 +117,8 @@ export const GADGETS = gadgets as Record<GadgetId, Gadget>;
 export const STOCK: Record<OwnKind, { wheels: WheelId; engine: EngineId }> = { light: { wheels: 'road', engine: 'steam' }, medium: { wheels: 'road', engine: 'steam' }, buggy: { wheels: 'field', engine: 'petrol' } };
 export const CABS = cabs as Record<OwnKind, Record<CabId, Cab>>;
 export const BEDS = beds as unknown as Record<OwnKind, Record<BedId, Bed>>;
+/** Размеры рамы с этим кузовом. Длинному кузову нужна длинная база, а руль выворачивается сильнее, чтобы машина разворачивалась на том же месте. */
+export const stretch = (f: Spec, bed?: Bed): Pick<Spec, 'size' | 'wheelbase' | 'steer' | 'long'> => { const L = bed?.long ?? 0; return { size: L ? [f.size[0]!, f.size[1]!, f.size[2]! + L] : f.size, wheelbase: f.wheelbase + L / 2, steer: f.steer * (1 + L * 0.3), long: L }; };
 export const WEAPONS = weapons as unknown as Record<WeaponId, Weapon>;
 /** Орудие, с которым начинают: стоит на новой машине и всегда лежит на прилавке. */
 export const FIRST: GunId = 'lewis';

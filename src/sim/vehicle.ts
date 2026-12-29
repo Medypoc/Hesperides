@@ -22,7 +22,7 @@ export const GRAVITY = 13;
 let nextId = 1;
 
 /** Где стоит орудие: первое над кабиной, второе над кузовом. Высота одна у всех кабин. */
-export function mountAt(size: number[], i: number, lift = 0): V3 { const [, h, l] = size as [number, number, number]; return { x: 0, y: h / 2 + 0.55 + lift, z: i ? -l * 0.31 : l > 5.8 ? 0.42 : l === 3.9 ? -0.14 : -0.25 }; }
+export function mountAt(size: number[], i: number, lift = 0, long = 0): V3 { const [, h, L] = size as [number, number, number], l = +(L - long).toFixed(3); /* Кабина у длинной машины сдвинута вперёд. */ return { x: 0, y: h / 2 + 0.55 + lift, z: i ? -L * 0.31 : long / 2 + (l > 5.8 ? 0.42 : l === 3.9 ? -0.14 : -0.25) }; }
 
 export class Vehicle {
   id = nextId++;
@@ -77,7 +77,7 @@ export class Vehicle {
   /** Снимает машину с колёс: дальше её двигает сценарий. */
   /** Сквозь неё проезжают: толкать машину игрока ей нечем. */ ghost() { for (let i = 0; i < this.body.numColliders(); i++) this.body.collider(i).setEnabled(false); }
   anchor(api: R) { this.rail = true; this.body.setBodyType(api.RigidBodyType.KinematicPositionBased, true); }
-  gunMount(i: number): V3 { if (this.mounts) return this.mounts[i] ?? this.mounts[0]!; return mountAt(this.spec.size, i, this.spec.lift); }
+  gunMount(i: number): V3 { if (this.mounts) return this.mounts[i] ?? this.mounts[0]!; return mountAt(this.spec.size, i, this.spec.lift, this.spec.long); }
   muzzle(i: number): V3 {
     const m = this.gunMount(i), a = this.swing[i] ?? 0, reach = 1.5;
     return this.toWorld({ x: m.x + Math.sin(a) * reach, y: m.y, z: m.z + Math.cos(a) * reach });
