@@ -1,6 +1,6 @@
 /** Длинные разговоры по ролям: реплики по одной, необязательные вопросы, потом выбор. Тексты лежат в поле talk у этапов в src/data/quests.json. */
 import type { Game, Option, Said } from './game';
-import { CAST, CHARS, POIS, type Choice, type PoiId, type CharId, type Feel, type Say, type Script } from './data';
+import { CAST, CHARS, POIS, type Choice, type PoiId, type CharId, type FactionId, type Feel, type Say, type Script } from './data';
 import { holds } from './state';
 
 export class Talk {
@@ -9,6 +9,11 @@ export class Talk {
   cast(id: string): { name: string; look?: string[] } {
     if (id === 'you') return { name: 'Вы' };
     return CAST[id] ?? CHARS[id as CharId] ?? (id in POIS ? { name: POIS[id as PoiId].who, look: POIS[id as PoiId].look } : { name: '' });
+  }
+  /** За какую фракцию человек. Пусто, если он сам по себе или его имени никто не знает. */
+  side(id?: string): FactionId | null | undefined {
+    if (!id || id === 'you') return undefined; if (id === 'captive') return 'bandits'; if (id.startsWith('post-')) return id.slice(5) as FactionId;
+    return CHARS[id as CharId]?.faction ?? (id in POIS ? POIS[id as PoiId].faction : undefined) ?? (id in CAST || id in POIS ? null : undefined);
   }
   /** Проводит разговор. go двигает задание дальше, after срабатывает, когда игрок закрыл последнюю реплику. */
   play(S: Script, picks: Choice[] | undefined, go: (c?: Choice) => void, after: () => void = () => {}) {

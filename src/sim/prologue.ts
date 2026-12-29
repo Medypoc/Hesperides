@@ -1,8 +1,8 @@
 /** Пролог: первый рейс с попутчиком, который показывает всё, что нужно в дороге. Слова лежат в src/data/prologue.json. */
 import type { Game } from './game';
-import { PROLOGUE, TOWNS } from './data';
+import { CFG, PROLOGUE, TOWNS } from './data';
 import type { Controls } from './vehicle';
-import { count, give } from './state';
+import { active, count, give } from './state';
 import { dist2, wrap } from './math';
 
 export class Prologue {
@@ -14,7 +14,7 @@ export class Prologue {
   /** Ставит машину на большую дорогу к порту и сажает попутчика. */
   begin() {
     const g = this.g, road = g.gateRoad('port'), at = g.gate('port', road), d = at < road.pts.length / 2 ? 1 : -1, i = at + d * Math.round(PROLOGUE.start / road.step), a = road.pts[i]!, b = road.pts[i - d]!;
-    g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); g.state.pos = { x: a.x, z: a.z, yaw: g.player.yaw }; this.from = { x: a.x, z: a.z }; this.fence();
+    g.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), g.terrain); g.state.pos = { x: a.x, z: a.z, yaw: g.player.yaw }; this.from = { x: a.x, z: a.z }; g.fog.hide(); this.fence();
     const [learn, skip] = [PROLOGUE.learn, PROLOGUE.skip]; g.ask({ title: 'Попутчик', speaker: PROLOGUE.name, face: 'none', look: PROLOGUE.look, who: 'amos', text: PROLOGUE.hello, options: [{ label: learn[0]!, hint: learn[1]!, run: () => {} }, { label: skip[0]!, hint: skip[1]!, run: () => this.skip() }] });
   }
   /** Заборы по сторонам дороги, пока идёт обучение: новичок не уедет в поле и не заблудится. Дорога в порт остаётся открытой, а сзади проезд закрыт. */
@@ -26,8 +26,18 @@ export class Prologue {
     const a = edge(Math.min(P.length - 1, Math.max(0, far)), -1), b = edge(Math.min(P.length - 1, Math.max(0, far)), 1); for (let k = 0; k < 6; k++) rails.push([a[0] + ((b[0] - a[0]) * k) / 6, a[1] + ((b[1] - a[1]) * k) / 6, a[0] + ((b[0] - a[0]) * (k + 1)) / 6, a[1] + ((b[1] - a[1]) * (k + 1)) / 6]);
     if (rails.length) g.fence(rails);
   }
-  private open() { const g = this.g, t = g.things.find((k) => k.kind === 'fence'); if (t) g.removeThing(t); }
+  private open() { const g = this.g; this.unpump(); const t = g.things.find((k) => k.kind === 'fence'); if (t) g.removeThing(t); }
   skip() { const g = this.g; if (!this.on) return; g.state.intro = -1; this.open(); for (const n of g.npcs.filter((k) => k.brain.tag === 'lesson')) g.drop(n); g.atGate('port'); g.note('Порт-Мёрси рядом. Кладбище сразу над ним: там ждёт мистер Пайк'); g.emit({ type: 'save' }); }
+  /** Заправка для урока: стоит у дороги, пока идёт обучение. Первый бак оплачивает Амос. */
+  private station() {
+    const g = this.g, v = active(g.state), road = g.gateRoad('port'), P = road.pts, end = g.gate('port', road), p = g.player.pos, T = g.terrain; this.unpump(); v.fuel = Math.min(v.fuel, g.player.spec.tank * 0.2);
+    // Впереди, ближе к порту: сначала место за сто с лишним метров, а у самых ворот ближе.
+    let me = 0; P.forEach((q, i) => { if (dist2(q, p) < dist2(P[me]!, p)) me = i; }); const d = end < me ? -1 : 1, i = me + d * Math.max(2, Math.min(Math.round(120 / road.step), Math.abs(end - me) - Math.round(90 / road.step))), at = P[i]!, to = P[i + d] ?? at, l = dist2(at, to) || 1, ux = (to.x - at.x) / l, uz = (to.z - at.z) / l, w = road.width / 2 + 4.2;
+    const drop = (q: { x: number; z: number }) => Math.abs(T.height(q.x, q.z) - T.height(at.x, at.z)) + T.props.filter((k) => dist2(k, q) < k.r + 3).length * 3, side = [1, -1].map((s) => ({ x: at.x + uz * w * s, z: at.z - ux * w * s, yaw: Math.atan2(-uz * s, ux * s) })).sort((a, b) => drop(a) - drop(b))[0]!;
+    const t = g.addThing({ kind: 'pump', look: 'lesson', x: side.x, z: side.z, yaw: side.yaw, r: CFG.fuel.reach, label: 'Заправка: полный бак, платит Амос' });
+    t.use = () => { if (Math.abs(g.player.speed) > 9) return g.note('Сначала остановитесь'); v.fuel = g.player.spec.tank; t.label = 'Заправка: бак полный'; this.seen('fuel'); g.note('Бак полный. За топливо заплатил Амос', 'good'); g.emit({ type: 'sound', name: 'coin' }); };
+  }
+  private unpump() { const g = this.g; for (const t of g.things.filter((k) => k.kind === 'pump' && k.look === 'lesson')) g.removeThing(t); }
   /** Экран или действие, которое ждал урок. */
   seen(what: string) { if (this.on) this.done.add(what); }
   private say(text: string) { this.hush = 5 + text.length * 0.04; this.g.emit({ type: 'say', id: this.g.player.id, name: PROLOGUE.name, faction: 'player', text }); }
@@ -38,7 +48,7 @@ export class Prologue {
     if (this.hush < -16 && S.id !== 'fight' && this.chatter < PROLOGUE.chat.length) this.say(PROLOGUE.chat[this.chatter++]!);
     if (this.check(S.id, c, dt)) this.next();
   }
-  private enter(id: string) { const g = this.g; if (id === 'shoot') this.target(); if (id === 'repair') { if (!count(g.state, 'tools')) give(g.state, 'tools'); g.player.state.hp = Math.min(g.player.state.hp, g.player.spec.hp - 20); } if (id === 'repair' || id === 'trunk' || id === 'loot') this.done.delete(id); }
+  private enter(id: string) { const g = this.g; if (id === 'shoot') this.target(); if (id === 'fuel') { this.done.delete(id); this.station(); } if (id === 'repair') { if (!count(g.state, 'tools')) give(g.state, 'tools'); g.player.state.hp = Math.min(g.player.state.hp, g.player.spec.hp - 20); } if (id === 'repair' || id === 'trunk' || id === 'loot') this.done.delete(id); }
   private check(id: string, c: Controls, dt: number): boolean {
     const g = this.g, p = g.player, fast = Math.abs(p.speed) > 5;
     switch (id) {
@@ -50,6 +60,8 @@ export class Prologue {
       case 'loot': return this.done.has('loot') || !g.things.some((t) => t.kind === 'wreck' && dist2(t, p.pos) < 400);
       case 'repair': return this.done.has('repair') || !count(g.state, 'tools') || p.state.hp >= p.spec.hp;
       case 'trunk': return this.done.has('trunk') || this.lone > 40;
+      // Проехал мимо: заправка встаёт впереди ещё раз.
+      case 'fuel': { const t = g.things.find((k) => k.kind === 'pump' && k.look === 'lesson'); if (!this.done.has('fuel') && (!t || dist2(t, p.pos) > 260)) this.station(); return this.done.has('fuel'); }
       case 'fight': if (g.npcs.some((n) => n.brain.tag === 'lesson')) return this.lone > 150; if (this.sum) return true; if (this.lone > 1) this.sum = this.foe() ? 1 : 0; return this.lone > 30 && !this.sum;
       default: return false;
     }

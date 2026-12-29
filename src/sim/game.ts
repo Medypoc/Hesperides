@@ -52,10 +52,10 @@ export interface Effect { icon: 'coin' | 'flag' | 'gear' | 'gun' | 'skull' | 'st
 export interface Option { label: string; hint: string; /** Последствия, если навык «Торг» их открыл. */ fx?: Effect[]; disabled?: boolean; /** Лицо героя на портрете, пока игрок смотрит на этот ответ. */ feel?: Feel; /** Вопрос, который можно не задавать, или пропуск разговора. */ kind?: 'ask' | 'skip'; run: () => void }
 /** Сказанное в длинном разговоре. */
 export interface Said { who: string; name: string; text: string }
-export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; /** Чей живописный портрет показать и с каким выражением. */ who?: string; feel?: Feel; /** Выражение лица героя на его портрете. */ mine?: Feel; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
+export interface Dialog { /** Карточка знакомства: что о человеке стоит знать. */ facts?: [string, string][]; title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; /** Чей живописный портрет показать и с каким выражением. */ who?: string; feel?: Feel; /** Выражение лица героя на его портрете. */ mine?: Feel; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
 export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'debris' | 'claim' | 'outpost' | 'block' | 'fence' | 'pump';
 export interface Thing { /** Пролёты забора: x, z начала и конца. */ rails?: number[][]; id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; /** Деньги в обломках и чьи они. */ money?: number; name?: string; body?: RAPIER.RigidBody; use?: () => void }
-export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
+export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; /** Сколько секунд снаряд летит до предела дальности. */ left: number; /** Как быстро он падает, м/с². */ g: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
 const PLAIN = keys(GOODS).filter((k) => k !== 'tools');
 export interface Loot { title: string; text: string; items: Item[]; size: Size; thing: Thing }
@@ -539,12 +539,12 @@ export class Game {
       v.cool[i] = (w.interval * (mag ? 1 : (P('cool') ? 0.92 : 1) * (P('frugal') ? 0.9 : 1)) * (P('volley') && v.state.guns.filter(Boolean).length > 1 ? 0.85 : 1)) / (0.5 + 0.5 * v.state.parts.gun) / (mine ? 1 + trait(this.state, 'reload') : 1);
       if (mag) { v.hush[i] = 0; if (++v.spent[i]! >= mag) { v.swap[i] = this.reload(w); this.emit({ type: 'sound', name: 'jam' }); } }
       const pos = v.muzzle(i), m = v.gunMount(i), turn = v.swing[i] ?? 0, sure = mine && off < 0.2 && fam !== 'flamer' ? this.sight.shot(pos, w) : null, f = sure ?? (v.mounts ? c.aim : v.toWorld({ x: m.x + Math.sin(turn) * 30, y: m.y, z: m.z + Math.cos(turn) * 30 }));
-      const to = sure ?? c.aim, flat = Math.max(3, dist2(pos, to)), dy = clamp((to.y - pos.y) / flat, -0.6, 0.4), wide = w.spread * (sure && w.pellets < 2 ? CFG.lock.spread : 1) * (mine ? 1.2 : w.pellets > 1 ? 1.4 : slow ? 2.5 : 3);
+      const to = sure ?? c.aim, flat = Math.max(3, dist2(pos, to)), reach = w.range * (P('far') ? 1.22 : 1), g = fam === 'flamer' ? 0 : this.sag(pos, reach, w.speed), rise = clamp((to.y - pos.y) / flat, -0.6, 0.4), dy = rise + (g * Math.min(flat, reach) * (1 + rise * rise)) / (2 * w.speed * w.speed), wide = w.spread * (sure && w.pellets < 2 ? CFG.lock.spread : 1) * (mine ? 1.2 : w.pellets > 1 ? 1.4 : slow ? 2.5 : 3);
       let first: V3 | null = null;
       for (let n = 0; n < w.pellets; n++) {
         const yaw = Math.atan2(f.x - pos.x, f.z - pos.z) + (this.rng.next() + this.rng.next() - 1) * wide, up = dy + (w.pellets > 1 ? (this.rng.next() - 0.5) * w.spread * 0.7 : 0), k = 1 / Math.hypot(1, up), dir = { x: Math.sin(yaw) * k, y: up * k, z: Math.cos(yaw) * k };
         if (mine) this.weather.shot = this.tick;
-        this.shots.push({ id: this.ids++, gun, pos, prev: pos, vel: { x: dir.x * w.speed, y: dir.y * w.speed, z: dir.z * w.speed }, left: (w.range / w.speed) * (P('far') ? 1.22 : 1), fire: 1 + (w.fire ?? 0), tear: 1 + (w.tear ?? 0), owner: v, power: (mine || v.ally ? w.power : w.foe ?? w.power) * v.power * (mine ? (P('heavy') && slow ? 1.15 : 1) * (1 + trait(this.state, 'dmg')) : fam === 'mg' ? 1 : 0.68), partMul: w.partMul * (P('parts') ? 1.4 : 1) * (mine ? 1 + trait(this.state, 'parts') : 1) });
+        this.shots.push({ id: this.ids++, gun, pos, prev: pos, vel: { x: dir.x * w.speed, y: dir.y * w.speed, z: dir.z * w.speed }, left: reach / w.speed, g, fire: 1 + (w.fire ?? 0), tear: 1 + (w.tear ?? 0), owner: v, power: (mine || v.ally ? w.power : w.foe ?? w.power) * v.power * (mine ? (P('heavy') && slow ? 1.15 : 1) * (1 + trait(this.state, 'dmg')) : fam === 'mg' ? 1 : 0.68), partMul: w.partMul * (P('parts') ? 1.4 : 1) * (mine ? 1 + trait(this.state, 'parts') : 1) });
         first ??= dir;
       }
       this.emit({ type: 'shot', gun, pos, dir: first!, own: mine });
@@ -563,10 +563,14 @@ export class Game {
     }
   }
   private friendly(a: Vehicle, b: Vehicle) { const mine = (v: Vehicle) => v === this.player || v.ally; return (mine(a) && mine(b)) || (a.faction === b.faction && !mine(a) && !mine(b)); }
+  /** Падение снаряда: пущенный ровно, он касается земли как раз на дальности орудия. Наводка этот спуск учитывает, поэтому в точку прицела он приходит точно. */
+  private sag(from: V3, reach: number, speed: number) { const t = reach / speed; return (2 * clamp(from.y - this.terrain.height(from.x, from.z), 1.4, 4)) / (t * t); }
   private moveShots() {
     const all = [this.player, ...this.npcs.map((n) => n.v)];
     this.shots = this.shots.filter((b) => {
-      const to = { x: b.pos.x + b.vel.x * DT, y: b.pos.y + b.vel.y * DT, z: b.pos.z + b.vel.z * DT }, sp = Math.hypot(b.vel.x, b.vel.y, b.vel.z);
+      // За пределом дальности снаряд теряет силу и круто идёт к земле, даже если стреляли в небо.
+      const g = b.g * (b.left > 0 ? 1 : 8); if (b.left <= 0 && b.g) { b.vel.x *= 0.985; b.vel.z *= 0.985; } b.vel.y -= g * DT;
+      const to = { x: b.pos.x + b.vel.x * DT, y: b.pos.y + (b.vel.y + (g * DT) / 2) * DT, z: b.pos.z + b.vel.z * DT }, sp = Math.hypot(b.vel.x, b.vel.y, b.vel.z);
       let best = 1.01, target: Vehicle | null = null, hit: ReturnType<Vehicle['segment']> = null;
       for (const v of all) {
         if (v === b.owner || v.dead || this.friendly(b.owner, v) || dist2(v.pos, b.pos) > 6 + v.half[2]) continue;
@@ -588,7 +592,7 @@ export class Game {
         if (WEAPONS[b.gun].wait && !target.dead) target.body.applyImpulse({ x: b.vel.x * b.power * 0.4, y: 0, z: b.vel.z * b.power * 0.4 }, true);
         return false;
       }
-      b.prev = b.pos; b.pos = to; return (b.left -= DT) > 0;
+      b.prev = b.pos; b.pos = to; return (b.left -= DT) > (b.g ? -4 : 0);
     });
   }
   /** Попадание. Детали бьются только у машин: у ворот, турелей и громадин их нет. */
@@ -782,7 +786,7 @@ export class Game {
     if (this.tick % 12 === 0) for (const c of this.state.contracts) if (c.via && !c.seen && !c.lost && dist2(POIS[c.via], p.pos) < 36) { c.seen = true; this.note(`${POIS[c.via].name}: отметка есть. Теперь в ${TOWNS[c.to].name}.`, 'good'); this.emit({ type: 'sound', name: 'coin' }); this.emit({ type: 'save' }); }
     this.near = null; let best = 1e9;
     for (const t of this.things) { const d = dist2(t, p.pos); if (d < t.r && d < best) { best = d; this.near = t; } }
-    if (this.near?.kind === 'pump') this.offer(this.near);
+    if (this.near?.kind === 'pump' && this.near.look !== 'lesson') this.offer(this.near);
     if (this.near?.auto && this.near.use && !this.pending) { const t = this.near; this.pending = true; p.body.setLinvel({ x: p.vel.x * 0.15, y: 0, z: p.vel.z * 0.15 }, true); p.grace = 0.3; t.auto = false; t.use!(); this.pending = false; }
     let near = 14; this.captive = null; for (const n of this.npcs) { const d = dist2(n.v.pos, p.pos); if (n.brain.mood === 'surrender' && !n.brain.ransomed && d < near) { near = d; this.captive = n; } }
   }

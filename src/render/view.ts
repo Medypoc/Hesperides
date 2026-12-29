@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Game, Thing } from '../sim/game';
 import { FACTIONS, TOWNS, keys, type TownId } from '../sim/data';
 import { owner } from '../sim/echo';
-import { active, newVehicle } from '../sim/state';
+import { active, lamps, newVehicle } from '../sim/state';
 import { ITEMS, area } from '../sim/trunk';
 import { clamp, wrap, dist2, lerp, smooth, type V3 } from '../sim/math';
 import type { Vehicle } from '../sim/vehicle';
@@ -15,6 +15,7 @@ import { VehicleView, lookOf, type Look } from './vehicles';
 import { Builder } from './build';
 import { GiantView } from './giants';
 import type { FactionId } from '../sim/data';
+import { RELICS } from './relics';
 import { claim, debris, outpost } from './henley';
 import { GuardView } from './guard';
 import { Rain, sceneModel } from './scenes';
@@ -131,7 +132,7 @@ export class View {
     }
     else if (t.kind === 'block') { const w = new VehicleView(null, { ...lookOf(newVehicle('medium'), 'company', ['#6d6a4c', '#c9a15c']), guns: [] }); w.root.position.y = 1; w.root.rotation.z = 0.05; g.add(w.root); }
     else if (t.kind === 'fence') { const b = new Builder(), at = (x: number, z: number, up: number) => new THREE.Vector3(x - t.x, this.g.terrain.height(x, z) - t.y + up, z - t.z); for (const [i, [a, c, d, e]] of (t.rails as [number, number, number, number][]).entries()) { const p = at(a, c, -0.3), q = at(a, c, 1.75), r = at(d, e, 0); b.rod(p, q, 0.15, 0.12, 0x6a4a36, 5).rod(at(d, e, -0.3), at(d, e, 1.75), 0.15, 0.12, 0x6a4a36, 5); for (const h of [0.65, 1.35]) b.rod(at(a, c, h), r.clone().setY(r.y + h + (i % 3) * 0.05), 0.09, 0.08, i % 2 ? 0x8a5a42 : 0x7a5236, 4); } g.add(b.mesh()); }
-    else if (t.kind === 'pump') { /* Сама заправка стоит среди предметов земли. */ }
+    else if (t.kind === 'pump') { /* Обычная заправка стоит среди предметов земли, своя модель нужна только той, что в обучении. */ if (t.look === 'lesson') g.add(RELICS.fuelpump!().mesh()); }
     else if (t.kind === 'bar') { const own = t.look === 'crown' ? 0x2f4a7c : C.company, b = new Builder().box(0.7, 1.7, 0.7, -5.2, 0.8, 0, own).box(0.7, 1.7, 0.7, 5.2, 0.8, 0, own).box(10.6, 0.3, 0.3, 0, 1.45, 0, C.bone).box(10.6, 0.22, 0.22, 0, 0.75, 0, C.iron); for (let i = -2; i <= 2; i++) b.box(1, 0.33, 0.33, i * 2, 1.45, 0, 0xb3402a); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) b.box(0.34, 2.6, 0.34, s * (6.4 + i * 1.9), 1 + i * i * 0.05, 0, C.wood).box(2, 0.3, 0.16, s * (7.3 + i * 1.9), 0.9 + i * i * 0.06, 0, 0x6a4a36, 0, 0, s * i * 0.05).box(2, 0.3, 0.16, s * (7.3 + i * 1.9), 1.7 + i * i * 0.06, 0, 0x8a5a42, 0, 0, s * i * 0.05); g.add(b.box(3.4, 1.3, 0.12, 0, 2.7, -0.1, C.bone).box(3.6, 0.16, 0.16, 0, 3.4, -0.1, C.companyDark).box(0.14, 2, 0.14, -1.5, 2, 0, C.wood).box(0.14, 2, 0.14, 1.5, 2, 0, C.wood).box(2.5, 0.3, 0.16, 0, 2.7, -0.13, 0xb3402a).box(2.6, 2.6, 2.6, -8, 1.2, -1, own).box(3.2, 0.3, 3.2, -8, 2.6, -1, C.companyDark).mesh()); }
     else if (t.kind === 'store') { const b = new Builder().box(4.4, 0.3, 3.4, 0, 0.15, 0, C.wood).box(4.2, 2.2, 0.14, 0, 1.3, -1.6, 0x8a5a42).box(0.14, 2.2, 3.2, -2.1, 1.3, 0, 0x6a4a36).box(0.14, 2.2, 3.2, 2.1, 1.3, 0, 0x6a4a36).box(4.8, 0.14, 3.9, 0, 2.5, 0, 0x7c4632, 0.12); for (const [x, y, z, c] of [[-1.3, 0.8, -0.7, 0xc9a15c], [-0.2, 0.8, -0.8, 0x5b8a94], [1, 0.8, -0.7, 0xb0603c], [-0.8, 1.7, -0.8, 0x6d6a4c], [0.4, 1.7, -0.8, 0xc9a15c]] as const) b.box(1, 0.9, 0.9, x, y, z, c, 0, x * 0.1); g.add(b.cyl(0.4, 0.4, 1, 1.4, 0.8, 0.6, 0xb3402a, 9).cyl(0.4, 0.4, 1, -1.4, 0.8, 0.7, C.company, 9).box(0.5, 0.6, 0.1, 0, 2.1, 1.9, C.brass).mesh()); }
     else if (t.kind === 'debris') g.add(debris().mesh()); else if (t.kind === 'claim') g.add(claim().mesh()); else if (t.kind === 'outpost') g.add(outpost(t.look as FactionId).mesh());
@@ -217,7 +218,7 @@ export class View {
     const day = clamp((t - 0.24) / 0.6, 0.12, 0.88), ang = Math.PI * day, P = this.g.player.pos, ahead = this.chase ? 26 : 0, f = { x: P.x + Math.sin(this.camYaw) * ahead, y: P.y, z: P.z + Math.cos(this.camYaw) * ahead }, R = 52 + this.zoom * 0.35, cam = this.sun.shadow.camera;
     this.sun.target.position.set(f.x + this.look.x, f.y, f.z + this.look.z); this.sun.position.set(f.x + this.look.x + Math.cos(ang) * 90, f.y + 35 + Math.sin(ang) * 85, f.z + this.look.z - 45); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = 5; cam.far = 260; cam.updateProjectionMatrix();
     if (this.soft) { this.hemi.intensity *= 1.3; this.sky.step(sky, this.sun.color, this.sun.intensity, this.sun.position.clone().sub(this.sun.target.position), smooth(0.24, 0.36, t) * (1 - smooth(0.7, 0.84, t)), gray, this.time); }
-    const v = this.g.player, dark = 1 - smooth(0.2, 0.3, t) * (1 - smooth(0.76, 0.85, t)), h = v.toWorld({ x: 0, y: 0.6, z: v.half[2] }), e = v.toWorld({ x: 0, y: -1.2, z: 24 }); this.lamp.intensity = (this.g.state.lights ? dark : 0) * 420; this.lamp.position.set(h.x, h.y, h.z); this.lamp.target.position.set(e.x, e.y, e.z);
+    const v = this.g.player, dark = 1 - smooth(0.2, 0.3, t) * (1 - smooth(0.76, 0.85, t)), h = v.toWorld({ x: 0, y: 0.6, z: v.half[2] }), e = v.toWorld({ x: 0, y: -1.2, z: 24 }); this.lamp.intensity = (this.g.state.lights && lamps(v.state) ? dark : 0) * 420; this.lamp.position.set(h.x, h.y, h.z); this.lamp.target.position.set(e.x, e.y, e.z);
   }
   render(alpha: number, dt: number) {
     this.part = alpha;

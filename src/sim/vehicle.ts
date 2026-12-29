@@ -30,7 +30,7 @@ export class Vehicle {
   ctrl: RAPIER.DynamicRayCastVehicleController;
   prevPos: V3; prevRot: Q4; pos: V3; rot: Q4;
   vel: V3 = { x: 0, y: 0, z: 0 }; lastVel: V3 = { x: 0, y: 0, z: 0 };
-  speed = 0; steer = 0; /** Поворот каждого орудия: каждое смотрит в точку прицела со своего места. */ swing: number[] = [0, 0]; cool: number[] = [0, 0]; /** Сколько выстрелов ушло из магазина, сколько секунд его ещё менять и сколько орудие молчит. */ spent: number[] = [0, 0]; swap: number[] = [0, 0]; hush: number[] = [0, 0]; mineCool = 0; /** Во сколько раз слабее удары о камни и бамперы: прочность бандита зависит от уровня, а таран отнимает у него ту же долю. */ frail = 1; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Какую долю брони цели пробивают его снаряды без потерь. */ pierce = 0; /** Воюет на стороне игрока. */ ally = false;
+  speed = 0; steer = 0; /** Поворот каждого орудия: каждое смотрит в точку прицела со своего места. */ swing: number[] = [0, 0]; /** Он же шаг назад: картинка поворачивает орудие плавно, а не рывками. */ swung: number[] = [0, 0]; cool: number[] = [0, 0]; /** Сколько выстрелов ушло из магазина, сколько секунд его ещё менять и сколько орудие молчит. */ spent: number[] = [0, 0]; swap: number[] = [0, 0]; hush: number[] = [0, 0]; mineCool = 0; /** Во сколько раз слабее удары о камни и бамперы: прочность бандита зависит от уровня, а таран отнимает у него ту же долю. */ frail = 1; /** Множитель урона соперника: растёт с опасностью земель. */ power = 1; /** Какую долю брони цели пробивают его снаряды без потерь. */ pierce = 0; /** Воюет на стороне игрока. */ ally = false;
   /** Давление пара или обороты: от 0 до 1. */ steam = 0; /** Сколько секунд ещё гореть. */ fire = 0; arson: Vehicle | null = null; /** Насколько больнее жжёт огонь того, кто поджёг. */ burnMul = 1; /** Множители из навыков и доработок: сцепление и предел скорости на дороге и вне её, живучесть колёс и деталей. */ gripMul = 1; tops: [number, number] = [1, 1]; wheelTough = 1; partTough = 1; boostTime = 1.6; feel = false; /** За рулём игрок: на малом ходу машина вертится охотнее. */ agile = false; /** Сколько секунд скользить по маслу. */ slick = 0;
   boost = 0; boostCool = 0; surface: Surface = 'road'; slip = 0; flipped = 0; grace = 0.5; load = 0; gripBonus = 1; boostWait = 30; dead = false; surrendered = false;
   half: [number, number, number];
@@ -159,11 +159,13 @@ export class Vehicle {
   private bearing(p: V3, i: number): number {
     const l = this.toLocal(p), m = this.gunMount(i), d = Math.hypot(l.x, l.z), k = d < 1e-3 ? 1 : Math.max(1, (this.half[2] + 2.5) / d); return Math.atan2(l.x * k - m.x, l.z * k - m.z);
   }
+  /** Поворот орудия между двумя шагами. */
+  turn(i: number, a: number): number { const b = this.swung[i] ?? 0; return b + wrap((this.swing[i] ?? 0) - b) * a; }
   /** Насколько орудие не довёрнуто до точки, радианы. */
   off(p: V3, i = 0): number { return Math.abs(wrap(this.bearing(p, i) - (this.swing[i] ?? 0))); }
   aimAt(p: V3, dt: number) {
     const step = this.spec.turretSpeed * dt * (0.5 + 0.5 * this.state.parts.gun);
-    for (let i = 0; i < Math.max(2, this.state.guns.length); i++) { const a = this.swing[i] ?? 0; this.swing[i] = wrap(a + clamp(wrap(this.bearing(p, i) - a), -step, step)); }
+    for (let i = 0; i < Math.max(2, this.state.guns.length); i++) { const a = this.swing[i] ?? 0; this.swung[i] = a; this.swing[i] = wrap(a + clamp(wrap(this.bearing(p, i) - a), -step, step)); }
   }
 
   /** Rapier изредка сам выключает тело только что поставленной машины (примерно одну стоящую из ста), и она навсегда замирает. Включаем обратно и чуть приподнимаем. */

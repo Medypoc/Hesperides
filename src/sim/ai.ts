@@ -157,7 +157,7 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   if (gun && v.state.parts.gun > 0.12) {
     const w = WEAPONS[gun], fam = w.fam, slow = w.wait > 0 && fam !== 'shotgun', aim = lead(v, foe, w.speed);
     c.aim = { x: aim.x, y: fam === 'rocket' ? foe.pos.y - 0.5 : foe.pos.y, z: aim.z };
-    const range = fam === 'flamer' ? 14 : role === 'dive' ? CFG.raid.dive.close : Math.min(78, w.range * 0.64), off = v.off(c.aim);
+    const range = fam === 'flamer' ? 14 : role === 'dive' ? CFG.raid.dive.close : Math.min(78, w.range * 0.49), off = v.off(c.aim);
     if (slow) {
       // Перед выстрелом тяжёлое орудие замирает: это окно, чтобы уйти с линии.
       if (b.windup > 0) { b.windup -= dt; c.aim = b.aimLock ?? c.aim; if (b.windup <= 0) c.fire = true; }

@@ -14,11 +14,11 @@ const parked = { handbrake: true };
 
 describe('погода и ночь', () => {
   it('дождь портит сцепление, туман и темнота прячут, фары выдают', () => {
-    const g = make(), W = g.weather; g.state.time = 0.5; const day = W.reach; W.set('rain'); run(g, 25, parked); expect(W.wet).toBeGreaterThan(0.7); expect(g.terrain.damp).toBe(W.wet);
+    const g = make(), W = g.weather; g.state.garage[0]!.cab = 'heavy'; g.refit(); g.state.time = 0.5; const day = W.reach; W.set('rain'); run(g, 25, parked); expect(W.wet).toBeGreaterThan(0.7); expect(g.terrain.damp).toBe(W.wet);
     W.set('fog'); run(g, 16, parked); expect(W.reach).toBeLessThan(day * 0.55); W.set('clear'); run(g, 20, parked); g.state.time = 0.95; g.state.lights = true; const lit = W.reach; W.toggle(); expect(W.reach).toBeLessThan(lit * 0.55); W.shot = g.tick; expect(W.reach).toBeGreaterThan(150);
   });
   it('в темноте без фар бандит не замечает машину, которую видит днём', () => {
-    const see = (time: number, lights: boolean) => { const g = make(); Object.assign(g.state, { time, lights }); g.player.place(200, 200, 0, g.terrain); const q = g.clearSpot(200, 340, 0, 1), n = g.spawnNpc('jackal', 'bandits', q.x, q.z, 3.14, 'fight', 1); return !!g.pickFoe(n.v); };
+    const see = (time: number, lights: boolean) => { const g = make(); g.state.garage[0]!.cab = 'heavy'; g.refit(); Object.assign(g.state, { time, lights }); g.player.place(200, 200, 0, g.terrain); const q = g.clearSpot(200, 340, 0, 1), n = g.spawnNpc('jackal', 'bandits', q.x, q.z, 3.14, 'fight', 1); return !!g.pickFoe(n.v); };
     expect(see(0.5, true)).toBe(true); expect(see(0.95, true)).toBe(true); expect(see(0.95, false)).toBe(false);
   });
   it('ночью за работу платят столько же, а в городе можно переждать', () => {

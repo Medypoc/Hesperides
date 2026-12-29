@@ -9,7 +9,7 @@ import { favor } from './echo';
 import { credit, feud, jobHint, jobSlots, makePeace, openOffers, peacePrice, questFee, ready, refuse, settle, takeContract, takeJob, type Settled } from './economy';
 import type { Vehicle } from './vehicle';
 import { dist2 } from './math';
-import type { Road } from './terrain';
+import type { Prop, Road } from './terrain';
 import { Route, length } from './route';
 
 export interface Target { id: QuestId; x: number; z: number; label: string; story: boolean; /** Которая из точек, если их несколько. */ spot?: number; /** Это машина, которую вы сопровождаете: она уже едет. */ rides?: boolean }
@@ -39,6 +39,9 @@ export function bare(hint: string): string {
 const URGENT: QuestId[] = ['floor', 'vigil', 'page'];
 /** Отметка консоли: видны последствия любого выбора. */
 export const SEE = 'see:all';
+
+/** Сколько новых людей можно встретить в баре за раз. */
+const CROWD = 3;
 
 export class Quests {
   /** Проверкам нужны все задания сразу, а не одно в день. */ every = false;
@@ -72,15 +75,25 @@ export class Quests {
   private awaited(c: CharId, t = CHARS[c].town) { return this.asks().some(([, , st]) => st.who === c && st.type !== 'goto') || this.s.contracts.some((k) => k.giver === c && ready(this.s, t, k)); }
   /** Знаком ли вам этот человек. Трое в каждом городе сидят с начала, остальные приходят с репутацией у их фракции или с уровнем и больше не уходят. */
   familiar(c: CharId): boolean {
-    const w = CHARS[c].come, s = this.s; return !w || s.marks.includes(`met:${c}`) || (!!w.if && holds(s, w.if)) || s.rep[CHARS[c].faction] >= w.rep || s.level >= w.level || keys(s.quests).some((k) => QUESTS[k].giver === c);
+    const w = CHARS[c].come, s = this.s; return !w || s.marks.includes(`met:${c}`) || (!!w.if && holds(s, w.if)) || (this.every && this.ripe(c)) || keys(s.quests).some((k) => QUESTS[k].giver === c);
   }
-  /** Кто впервые пришёл в бар с прошлого раза. */
+  /** Готов ли человек прийти: хватает репутации у его фракции или уровня. */
+  private ripe(c: CharId) { const w = CHARS[c].come; return !!w && !w.if && (this.s.rep[CHARS[c].faction] >= w.rep || this.s.level >= w.level); }
+  /** С кем в этом баре ещё не знакомы. Амос не в счёт: с ним герой приехал. */
+  strangers(t: TownId): CharId[] { return this.present(t).filter((c) => c !== 'amos' && !this.s.marks.includes(`hi:${c}`)); }
+  /** Карточки знакомства: каждый новый человек в баре сам говорит, кто он, по одному. Не больше трёх за раз, решение по отзыву. */
+  introduce(t: TownId): boolean {
+    const l = this.strangers(t).slice(0, CROWD), next = (i: number) => { const c = l[i]; if (!c) return; const C = CHARS[c]; remember(this.s, `hi:${c}`); this.g.ask({ title: C.name, speaker: C.role, face: 'none', look: C.look, who: c, text: C.hello, facts: [['Чего хочет', C.want], ['Что рассказывает', C.rumor]], options: [{ label: i < l.length - 1 ? 'Дальше' : 'Понятно', hint: l.length > 1 ? `Знакомство ${i + 1} из ${l.length}` : '', kind: 'skip', run: () => next(i + 1) }] }); };
+    next(0); return l.length > 0;
+  }
+  /** Кто впервые пришёл в бар с прошлого раза. За один заезд приходит один человек, и незнакомых никогда не больше трёх, решение по отзыву. */
   arrive(t: TownId) {
-    for (const c of keys(CHARS)) { const C = CHARS[c]; if (C.town !== t || !C.come || this.s.marks.includes(`met:${c}`) || this.absent(c) || !this.familiar(c)) continue; this.s.marks.push(`met:${c}`); this.g.note(`В баре новый человек: ${C.name}, ${FACTIONS[C.faction].short}`, 'good'); }
+    let room = Math.min(1, CROWD - this.strangers(t).length);
+    for (const c of keys(CHARS)) { const C = CHARS[c]; if (C.town !== t || !C.come || this.s.marks.includes(`met:${c}`) || this.absent(c)) continue; if (!this.familiar(c)) { if (!this.ripe(c) || room < 1) continue; room--; } this.s.marks.push(`met:${c}`); this.g.note(`В баре новый человек: ${C.name}, ${FACTIONS[C.faction].short}`, 'good'); }
   }
   /** Кого в этом городе ещё нет: каждая фракция и репутация, с которой придёт следующий. */
   waiting(t: TownId): { faction: FactionId; rep: number; level: number }[] {
-    const out = new Map<FactionId, { faction: FactionId; rep: number; level: number }>(); for (const c of keys(CHARS)) { const C = CHARS[c]; if (C.town !== t || !C.come || C.come.if || this.absent(c) || this.familiar(c) || this.awaited(c)) continue; const o = out.get(C.faction); if (!o || o.rep > C.come.rep) out.set(C.faction, { faction: C.faction, ...C.come }); } return [...out.values()];
+    const out = new Map<FactionId, { faction: FactionId; rep: number; level: number }>(); for (const c of keys(CHARS)) { const C = CHARS[c]; if (C.town !== t || !C.come || C.come.if || this.absent(c) || this.familiar(c) || this.ripe(c) || this.awaited(c)) continue; const o = out.get(C.faction); if (!o || o.rep > C.come.rep) out.set(C.faction, { faction: C.faction, ...C.come }); } return [...out.values()];
   }
   /** Знает ли герой об этом месте. */
   known(id: PoiId) { return holds(this.s, POIS[id].if); }
@@ -159,12 +172,19 @@ export class Quests {
     for (const w of who) { const m = this.mark(w); if (!m) continue; const story = this.asks().some(([id, , st]) => st.who === w && st.type !== 'goto' && QUESTS[id].kind === 'story'); if (!out || (story && !out.story)) out = { text: m, story }; }
     return out;
   }
-  /** Знаки, которые видно с дороги: люди в глуши, город, где кто-то ждёт, и место разговора по заданию. */
-  signs(reach: number): { key: string; x: number; z: number; up: number; text: '!' | '?'; story: boolean }[] {
-    const g = this.g, p = g.player.pos, out: ReturnType<Quests['signs']> = [], T = g.terrain;
-    for (const id of T.places) if (dist2(POIS[id], p) < reach && this.known(id) && !this.empty(id)) { const s = this.sign([id]); if (s) out.push({ key: id, x: POIS[id].x, z: POIS[id].z, up: 7, ...s }); }
-    for (const t of T.towns) if (dist2(TOWNS[t], p) < reach * 1.6) { const s = this.sign(this.present(t)); if (s) out.push({ key: t, x: TOWNS[t].x, z: TOWNS[t].z, up: 12, ...s }); }
-    for (const [id, , st] of this.active()) if (st.type === 'goto' && st.talk && !st.gate && st.x !== undefined && dist2({ x: st.x, z: st.z! }, p) < reach) out.push({ key: `q:${id}`, x: st.x, z: st.z!, up: 6, text: '!', story: QUESTS[id].kind === 'story' });
+  /** Над чем висит знак: над головой ближайшего человека, а если людей нет, то над самым близким предметом. */
+  private head(p: { x: number; z: number }): { x: number; z: number; up: number } {
+    const T = this.g.terrain, key = `${T.land}:${Math.round(p.x)}:${Math.round(p.z)}`, old = this.heads.get(key); if (old) return old;
+    const near = (l: Prop[], r: number) => l.reduce<Prop | null>((a, b) => (dist2(b, p) < Math.min(r, a ? dist2(a, p) : 1e9) ? b : a), null), man = near(T.props.filter((q) => q.kind === 'person'), 32), it = man ?? near(T.props.filter((q) => q.r > 0.6), 26);
+    const out = man ? { x: man.x, z: man.z, up: 2.7 * man.s } : it ? { x: it.x, z: it.z, up: Math.min(7, 2.4 + it.r) } : { ...p, up: 2.7 }; this.heads.set(key, out); return out;
+  }
+  private heads = new Map<string, { x: number; z: number; up: number }>();
+  /** Знаки над людьми в глуши, над баром города, где кто-то ждёт, и там, где назначен разговор. Видны только вблизи, решение по отзыву. */
+  signs(): { key: string; x: number; z: number; up: number; text: '!' | '?'; story: boolean }[] {
+    const g = this.g, p = g.player.pos, out: ReturnType<Quests['signs']> = [], T = g.terrain, reach = CFG.signs;
+    for (const id of T.places) if (dist2(POIS[id], p) < reach && this.known(id) && !this.empty(id)) { const s = this.sign([id]); if (s) out.push({ key: id, ...this.head(POIS[id]), ...s }); }
+    for (const t of T.towns) if (dist2(TOWNS[t], p) < reach) { const s = this.sign(this.present(t)); if (s) { const bar = T.props.filter((q) => q.kind === 'saloon').sort((a, b) => dist2(a, TOWNS[t]) - dist2(b, TOWNS[t]))[0], at = bar && dist2(bar, TOWNS[t]) < 70 ? bar : TOWNS[t]; out.push({ key: t, x: at.x, z: at.z, up: 9, ...s }); } }
+    for (const [id, , st] of this.active()) if (st.type === 'goto' && st.talk && !st.gate && st.x !== undefined && dist2({ x: st.x, z: st.z! }, p) < reach) out.push({ key: `q:${id}`, ...this.head({ x: st.x, z: st.z! }), text: '!', story: QUESTS[id].kind === 'story' });
     return out;
   }
   /** Про какой разговор уже сказали, что сначала надо закончить бой. */ private wary: QuestId | null = null;
@@ -401,8 +421,8 @@ export class Quests {
   }
   /** Люди отсюда ушли: насос увезли или запруду взорвали. */
   empty(id: PoiId) { const m = POIS[id].empty; return !!m && holds(this.s, m); }
-  /** Подсесть к человеку. В первый раз он представляется, а рядом с портретом видно, кто он и чего хочет. */
-  sit(c: CharId) { const s = this.s, fresh = !s.marks.includes(`hi:${c}`); remember(s, `hi:${c}`); this.g.bar = { char: c, line: fresh ? CHARS[c].hello : this.greet(c, true), fresh }; }
+  /** Подсесть к человеку. Обычно они уже знакомы по карточке. */
+  sit(c: CharId) { const s = this.s, fresh = !s.marks.includes(`hi:${c}`); remember(s, `hi:${c}`); this.g.bar = { char: c, line: fresh ? CHARS[c].hello : this.greet(c, false), fresh }; }
   /** Место в глуши: хозяин говорит сам, выбор открывается тут же, на дороге. */
   visit(id: PoiId, line?: string) {
     const g = this.g, s = this.s, P = POIS[id], first = !s.pois.includes(id); if (first) { s.pois.push(id); g.gainXp(25); }

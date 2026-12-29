@@ -136,6 +136,8 @@ function melt(s: GameState & { scrap?: number }) {
   delete s.scrap;
 }
 
+/** Есть ли у машины фары: у простой заводской кабины «Хоппера» их нет, решение по отзыву. */
+export const lamps = (v: { kind: string; cab: string }) => !(v.kind === 'light' && v.cab === 'stock');
 export const active = (s: GameState) => s.garage[s.active]!;
 
 export const STASH: Size = [10, 6];

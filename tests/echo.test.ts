@@ -56,8 +56,9 @@ describe('пролог', () => {
     const g = start(), s = g.state, brain = newBrain('travel'), seen: string[] = []; expect(g.mode).toBe('dialog'); g.answer(0); const far = dist2(g.player.pos, TOWNS.port); expect(far).toBeGreaterThan(600);
     for (let i = 0; i < 480 / DT && s.intro >= 0; i++) {
       const L = g.prologue.step_!, p = g.player; if (seen.at(-1) !== L.id) seen.push(L.id); if (g.mode === 'loot') { g.lootAll(); g.closeLoot(); }
-      const foe = g.npcs.find((n) => n.brain.tag === 'lesson'), wreck = g.things.find((t) => t.kind === 'wreck'), t = L.id === 'loot' ? wreck : null; let c = idle();
+      const foe = g.npcs.find((n) => n.brain.tag === 'lesson'), wreck = g.things.find((t) => t.kind === 'wreck'), t = L.id === 'loot' ? wreck : null, pump = L.id === 'fuel' ? g.things.find((k) => k.kind === 'pump' && k.look === 'lesson') : null; let c = idle();
       if (L.id === 'repair') { c.throttle = Math.abs(p.speed) > 1 ? -Math.sign(p.speed) : 0; if (Math.abs(p.speed) < 1.5) g.fieldRepair(); }
+      else if (pump) { const d = dist2(pump, p.pos); c = d < 10 ? { ...idle(), handbrake: true } : steerTo(g, p, brain, pump.x, pump.z, d < 40 ? 6 : 14, DT); if (d < 10 && Math.abs(p.speed) < 5) g.interact(); }
       else if (t) { const d = dist2(t, p.pos); c = steerTo(g, p, brain, t.x, t.z, d < 25 ? 5 : 14, DT); if (d < 10) g.interact(); }
       else if (foe && dist2(foe.v.pos, p.pos) < 60) c = L.id === 'shoot' && dist2(foe.v.pos, p.pos) < 30 ? { ...idle(), handbrake: true } : steerTo(g, p, brain, foe.v.pos.x + 14, foe.v.pos.z, 13, DT);
       else { if (!brain.road) { brain.road = g.gateRoad('port'); const r = brain.road.pts; let b = 0; r.forEach((q, k) => { if (dist2(q, p.pos) < dist2(r[b]!, p.pos)) b = k; }); brain.roadI = b; brain.roadDir = g.gate('port', brain.road) < b ? -1 : 1; } c = followRoad(g, p, brain, 14, DT); }

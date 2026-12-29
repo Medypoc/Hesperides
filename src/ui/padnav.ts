@@ -11,7 +11,7 @@ const ROAD: Open[] = ['map', 'journal', 'trunk', 'skills', 'menu'], TOWN: Open[]
 /** Что выбрано, когда экран только открылся. */
 const FIRST: Record<Open, string[]> = {
   title: ['[data-act=play]'], menu: ['.dials input', '.panel button', '[data-act=close]'], dialog: ['.opts button'], defeat: ['.opts button'], ending: ['[data-act=close]'], map: [], loot: ['[data-act=lootAll]', '[data-act=lootEnd]'],
-  town: ['.chatwith .opts button', '.shelf .it', '.shelf .tile', '.shelf button', '.crowd button', '.pages .on', 'footer .main'], trunk: ['.cells .it', '[data-act=close]'], journal: ['.panel button', '[data-act=close]'], skills: ['.tree button', '[data-act=close]'],
+  town: ['.chatwith .opts button', '.shelf .it', '.shelf .tile', '.shelf button', '.crowd button', '.pages .on', 'footer .main'], trunk: ['.cells .it', '[data-act=close]'], journal: ['.panel button', '[data-act=close]'], skills: ['.plan .next', '.plan button', '[data-act=close]'],
 };
 const SCROLLS = '.log,.shelf,.panel,.say,.legend,.finale', NOT_NOW = 0.28;
 const box = () => document.getElementById('screen')!;
@@ -78,14 +78,14 @@ export class PadNav {
     else if (hit('B')) this.leave(o);
     else if (hit('X') && e && this.screens.useName(e)) this.screens.use(e);
     else if (hit('X') && o === 'loot') this.find(['[data-act=lootAll]'])?.click();
-    else if (hit('Y')) { if (thing) this.lift(e); else if (o === 'town') this.find(['[data-act=service]'])?.click(); }
+    else if (hit('Y')) { if (thing) this.lift(e); else if (o === 'town') this.find(['[data-act=repair]', '[data-act=fuel]'])?.click(); }
     else if (hit('LB')) this.turn(o, -1); else if (hit('RB')) this.turn(o, 1); else if (hit('LT')) this.page(-1); else if (hit('RT')) this.page(1);
     else if (hit('View') && o !== 'title') this.jump(o, 'map'); else if (hit('Menu') && o !== 'title') this.jump(o, 'menu');
   }
   private press(e: HTMLElement) {
     const a = e.dataset.act ?? ''; if (e.matches('.it')) this.screens.pick(e); else e.click(); if (!this.screens.open) return;
-    if (e.matches('.it') || a.startsWith('pick:')) this.enter(e, ['.look .acts']); else if (a.startsWith('slot:')) this.enter(e, ['.look .acts', '.shelf']); else if (/^(person|gunner):/.test(a)) this.enter(e, ['.chatwith .opts']);
-    else if (/^(tab|page|j):/.test(a)) this.home = null; else if (/^(shelf|job):/.test(a)) this.enter(e, ['.shelf .tiles', '.shelf .card']);
+    if (e.matches('.it') || a.startsWith('pick:')) this.enter(e, ['.look .acts']); else if (a.startsWith('perk:')) this.enter(e, ['.perk']); else if (a.startsWith('slot:')) this.enter(e, ['.look .acts', '.shelf']); else if (/^(person|gunner):/.test(a)) this.enter(e, ['.chatwith .opts']);
+    else if (/^(tab|page|j):/.test(a)) this.home = null; else if (/^(shelf|job|stall|bin):/.test(a)) this.enter(e, ['.shelf .tiles', '.shelf .card', '.shelf .cells']);
   }
   /** После выбора рамка переходит к тому, что с этим можно сделать. */
   private enter(from: HTMLElement, zones: string[]) { const s = this.last ?? spot(from); for (const zone of zones) { const e = this.find([`${zone} button`]); if (e) { this.home = null; this.focus(e); this.home = { ...s, zone }; return; } } }
@@ -130,7 +130,7 @@ export class PadNav {
     if (this.carry) l.push([['LS', 'Dpad'], 'нести'], [['A'], 'положить'], [['X'], 'повернуть'], [['B'], 'вернуть на место']);
     else if (o === 'map') l.push([['LS'], 'двигать прицел'], [['A'], 'поставить или убрать метку'], [['LB', 'RB'], 'другие экраны'], [['B'], 'закрыть']);
     else {
-      l.push(e instanceof HTMLInputElement ? [['LS', 'Dpad'], 'тише или громче'] : [['A'], o === 'dialog' ? 'ответить' : 'выбрать']); if (use) l.push([['X'], use]); if (thing) l.push([['Y'], 'взять в руку']); else if (o === 'town' && has('[data-act=service]')) l.push([['Y'], 'обслужить машину']);
+      l.push(e instanceof HTMLInputElement ? [['LS', 'Dpad'], 'тише или громче'] : [['A'], o === 'dialog' ? 'ответить' : 'выбрать']); if (use) l.push([['X'], use]); if (thing) l.push([['Y'], 'взять в руку']); else if (o === 'town' && has('[data-act=repair],[data-act=fuel]')) l.push([['Y'], has('[data-act=repair]') ? 'починить' : 'заправить']);
       if (o === 'town') { l.push([['LB', 'RB'], 'вкладки']); if (has('.pages')) l.push([['LT', 'RT'], 'страницы']); l.push([['View'], 'карта'], [['Menu'], 'меню']); } else if (ROAD.includes(o)) { l.push([['LB', 'RB'], 'другие экраны']); if (o === 'journal' || o === 'menu') l.push([['LT', 'RT'], 'страницы']); }
       const long = [...box().querySelectorAll<HTMLElement>(SCROLLS)].some((k) => k.scrollHeight > k.clientHeight + 4 && getComputedStyle(k).overflowY !== 'visible'), rig = has('#podium'); if (long || rig) l.push([['RS'], rig ? (long ? 'листать, крутить машину' : 'крутить машину') : 'листать']);
       if (this.home) l.push([['B'], 'назад']); else if (o === 'town') l.push([['B'], 'к выезду']); else if (o === 'loot') l.push([['B'], 'ехать дальше']); else if (o !== 'title' && o !== 'dialog') l.push([['B'], 'закрыть']);

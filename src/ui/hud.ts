@@ -1,4 +1,4 @@
-/** Приборы в дороге. Постоянно видны скорость, топливо, прочность, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
+/** Приборы в дороге. Постоянно видны прочность, топливо, полоска скорости, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
 import { SIDE as FOG_SIDE, type Fog } from '../sim/fog';
 import type { Game, Out } from '../sim/game';
 import { planOf, type Base } from '../sim/terrain';
@@ -7,7 +7,7 @@ import { FIRST, BOSSES, CFG, FACTIONS, FORTS, GADGETS, POIS, PROLOGUE, QUESTS, T
 import { owner } from '../sim/echo';
 import { weaponOf } from '../sim/gear';
 import { ROLE_NAME } from '../sim/gang';
-import { count, opened, stock, xpFor } from '../sim/state';
+import { count, lamps, opened, stock, xpFor } from '../sim/state';
 import { type LandId } from '../sim/lands';
 import { used } from '../sim/trunk';
 import { dist2, wrap } from '../sim/math';
@@ -16,7 +16,6 @@ import { SKY_NAME } from '../sim/weather';
 import type { View } from '../render/view';
 import { groundColor } from '../render/ground';
 import * as THREE from 'three';
-import { DEFS, angle, gauge } from './dials';
 import { art } from './cells';
 import { caps, device, pad } from './keys';
 
@@ -44,7 +43,10 @@ const HULL: Record<OwnKind, string> = {
   medium: 'M22 30 Q22 10 45 8 Q68 10 68 30 V52 H73 V126 Q73 131 68 131 H22 Q17 131 17 126 V52 H22 Z',
 };
 const wheel = (id: string, x: number, y: number, h: number) => `<rect id="${id}" x="${x}" y="${y}" width="12" height="${h}" rx="4"/>`;
-const carArt = (k: OwnKind) => `<g class="wh">${wheel('pL1', 6, 26, 26)}${wheel('pR1', 72, 26, 26)}${wheel('pL2', k === 'medium' ? 4 : 6, 88, k === 'medium' ? 36 : 28)}${wheel('pR2', k === 'medium' ? 74 : 72, 88, k === 'medium' ? 36 : 28)}</g><path id="aA" d="${HULL[k]}"/><rect id="pE" x="32" y="16" width="26" height="26" rx="6"/><rect x="29" y="48" width="32" height="20" rx="5" class="glass"/><circle id="pG" cx="45" cy="92" r="11"/><rect x="42.500" y="66" width="5" height="22" rx="2" id="pB"/>`;
+/** Орудия на схеме: одно стоит посередине, второе ближе к корме. */
+const GUN_X = 45, gunY = (i: number, all: number) => (i ? 106 : all > 1 ? 76 : 88);
+const stem = (i: number, all: number) => { const y = gunY(i, all), r = all > 1 ? 9 : 11, l = all > 1 ? 25 : 30; return `<g class="stem" data-gun="${i}"><rect x="${GUN_X - 2.5}" y="${y - l}" width="5" height="${l}" rx="2"/><circle cx="${GUN_X}" cy="${y}" r="${r}"/></g>`; };
+const carArt = (k: OwnKind, arms: number[]) => `<g class="wh">${wheel('pL1', 6, 26, 26)}${wheel('pR1', 72, 26, 26)}${wheel('pL2', k === 'medium' ? 4 : 6, 88, k === 'medium' ? 36 : 28)}${wheel('pR2', k === 'medium' ? 74 : 72, 88, k === 'medium' ? 36 : 28)}</g><path id="aA" d="${HULL[k]}"/><rect id="pE" x="32" y="16" width="26" height="26" rx="6"/><rect x="29" y="48" width="32" height="20" rx="5" class="glass"/>${arms.map((i) => stem(i, arms.length)).join('')}`;
 
 /** Что отмечают на плане осмотренной базы. */
 interface Spot { id: string; name: string; kind: 'way' | 'gun' | 'post'; a: number; f: number }
@@ -63,15 +65,15 @@ function sign(x: CanvasRenderingContext2D, u: number, v: number, r: number, s: S
 export const landTint = (f: FactionId): string => (f === 'bandits' ? '#38262a' : FACTIONS[f].color);
 export class Hud {
   /** Зажат Tab: показать все таблички. */
-  all = false; private route = new Route(); private way: { x: number; z: number }[] = []; private until: Record<string, number> = {}; private clock = 0; private back = true; private dialKey = ''; private shape = '';
+  all = false; private route = new Route(); private way: { x: number; z: number }[] = []; private until: Record<string, number> = {}; private clock = 0; private back = true; private shape = ''; /** Стволы на схеме машины: какое орудие и чем повернуть. */ private stems: [number, SVGGElement][] = [];
   /** Куда смотрит сектор на мини-карте, догоняет камеру. */ private gaze = 0;
   private map!: HTMLCanvasElement; private charts: Partial<Record<LandId, [HTMLCanvasElement, HTMLCanvasElement]>> = {}; private U = (v: number) => ((v - this.g.terrain.x0) / this.g.terrain.size) * PX; private V = (v: number) => ((v - this.g.terrain.z0) / this.g.terrain.size) * PX; /** Бумажная карта для большого экрана: рельеф, вода и дороги, ничего лишнего. */ private chart!: HTMLCanvasElement; private sum = { t: 0, x: 0, z: 0, dmg: 0, el: null as HTMLElement | null }; private labels = $('labels'); private pool: HTMLElement[] = []; private bars = new Map<number, HTMLElement>(); /** Кого и до какой секунды держим под прицелом, и кто сейчас не за холмом. */ private aimed = { id: -1, t: 0 }; private clear = new Map<number, boolean>(); private peek = 0; private seen = new Set<string>(); private segs: HTMLElement[] = []; private slow = 0; private reticle: HTMLElement; private lead: HTMLElement; private barrel: HTMLElement; private talk = new Map<number, { el: HTMLElement; t: number }>();
   /** Сглаженная высота подписи над машиной, когда её последний раз было видно, и где подпись стоит на экране. */ private rest = new Map<number, { y: number; saw: number }>(); private spot = new WeakMap<HTMLElement, { x: number; y: number }>();
   constructor(private g: Game, private view: View) {
-    $('hud').innerHTML = `${DEFS}
+    $('hud').innerHTML = `
       <div class="top"><div class="tag" id="tMoney"><b id="money"></b></div><div class="tag" id="tDay"><span id="clock"></span></div><div class="tag" id="tLvl"><span id="lvl"></span><i class="bar"><i id="xp"></i></i></div><div class="tag" id="tStock"><span id="stock"></span></div><div class="tag" id="tJobs"><div id="jobs"></div></div></div>
-      <div class="radar"><div class="compass"><div id="dSpeed"></div><canvas id="mini" width="240" height="240" aria-label="Карта вокруг машины"></canvas></div><div class="reads"><div id="goal"></div><div id="town"></div></div></div>
-      <div class="hulk"><svg class="car" id="car" viewBox="0 0 90 136" role="img" aria-label="Состояние машины"></svg><div class="vit"><div id="broke"></div><b id="hpn"></b><i class="long" id="hpBar"></i><b id="fueln"></b><i class="long fuel" id="fuelBar"></i></div></div>
+      <div class="radar"><div class="compass"><canvas id="mini" width="240" height="240" aria-label="Карта вокруг машины"></canvas></div><div class="reads"><div id="goal"></div><div id="town"></div></div></div>
+      <div class="hulk"><svg class="car" id="car" viewBox="0 0 90 136" role="img" aria-label="Состояние машины"></svg><div class="vit"><div id="broke"></div><b id="hpn"></b><i class="meter" id="hpBar"></i><b id="fueln"></b><i class="meter fuel" id="fuelBar"></i><i class="meter speed" id="spdBar" role="img" aria-label="Скорость"></i></div></div>
       <div id="chat" aria-live="polite"></div>
       <div id="boss" hidden><b></b><i class="bar"><i></i></i><small></small></div><div id="count" role="timer" hidden></div><div id="hint"></div><div id="prompt"></div><div id="guns"></div>`;
     this.unfold();
@@ -88,7 +90,11 @@ export class Hud {
   private set(id: string, v: string) { v = caps(v); const e = $(id); if (e.dataset.v !== v) { e.dataset.v = v; e.innerHTML = v; return true; } return false; }
   /** Табличка появляется, когда меняется её смысл (key), и сама прячется. */
   private tag(id: string, key: string, pin = false) { const e = $(id), old = e.dataset.key; if (old !== key) { e.dataset.key = key; if (old !== undefined) this.until[id] = this.clock + HOLD; } e.classList.toggle('on', pin || this.all || (this.until[id] ?? 0) > this.clock); }
-  private needle(id: string, k: number) { $(`${id}N`).style.transform = `rotate(${angle(k).toFixed(1)}deg)`; }
+  /** Каждый кадр: полоска скорости и орудия на схеме машины, они смотрят туда же, куда настоящие. */
+  private drift() {
+    const p = this.g.player, k = Math.min(1, Math.abs(p.speed) / (p.spec.vmax / 3.6)); $('spdBar').style.setProperty('--k', k.toFixed(3));
+    for (const [i, e] of this.stems) e.setAttribute('transform', `rotate(${((-p.turn(i, 1) * 180) / Math.PI).toFixed(1)} ${GUN_X} ${gunY(i, this.stems.length)})`);
+  }
 
   /** Достаёт карту той локации, где стоит машина. Каждая рисуется один раз. */
   unfold() { const k = this.g.terrain.land, old = this.charts[k]; [this.map, this.chart] = old ?? (this.charts[k] = [document.createElement('canvas'), document.createElement('canvas')]); if (!old) this.paintMap(); }
@@ -175,8 +181,8 @@ export class Hud {
       };
       this.way = goal ? this.route.find(T, p, goal) : []; trail(6);
       // Значки занимают места первыми: подписи их не закрывают.
-      const known = T.towns.filter((id) => g.fog.town(id)); for (const id of known) keep(TOWNS[id], 30, -6); for (const q of T.gates) if (opened(g.state) || g.fog.open(q)) keep(q, 16); for (const b of g.forts.list()) if (g.fog.open(b)) keep(b, 12); for (const id of T.places) if (g.fog.charted(id)) keep(POIS[id], 9); for (const q of T.pumps) keep(q, 13);
-      for (const q of T.pumps) can(X(q.x), Z(q.z), 1.5);
+      const known = T.towns.filter((id) => g.fog.town(id)); for (const id of known) keep(TOWNS[id], 30, -6); for (const q of T.gates) if (opened(g.state) || g.fog.open(q)) keep(q, 16); for (const b of g.forts.list()) if (g.fog.open(b)) keep(b, 12); for (const id of T.places) if (g.fog.charted(id)) keep(POIS[id], 9); const pumps = T.pumps.filter((q) => g.fog.pump(q)); for (const q of pumps) keep(q, 13);
+      for (const q of pumps) can(X(q.x), Z(q.z), 1.5);
       for (const q of T.gates) { if (!opened(g.state) && !g.fog.open(q)) continue; x.beginPath(); const u = X(q.x), v = Z(q.z); x.moveTo(u - 14, v + 13); x.lineTo(u - 14, v - 2); x.arc(u, v - 2, 14, Math.PI, 0); x.lineTo(u + 14, v + 13); x.closePath(); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, `${q.to === 'high' ? 'На нагорье' : 'На побережье'}${opened(g.state) ? '' : ', закрыто'}`, 24, '#4a2c1c'); }
       for (const id of known) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9, lord(id)); text(T, T.name, 36, '#2b2318', 20); }
       for (const b of g.forts.list()) if (g.fog.open(b)) { const who = g.forts.holder(b.fort!); if (who) { hut(X(b.x), Z(b.z), 1.6, FACTIONS[who].color); text(b, FORTS[b.fort!]!.name, 23); } else tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c'); if (b.watch && !g.forts.taken(b.fort!)) lookout(X(b.watch.x), Z(b.watch.z), 13, g.forts.spied(b.fort!)); }
@@ -195,9 +201,9 @@ export class Hud {
         x.beginPath(); x.moveTo(r, r); x.arc(r, r, r, a - eye.half, a + eye.half); x.closePath(); x.fillStyle = glow; x.fill(); x.lineWidth = 1.5; x.strokeStyle = 'rgba(255,255,255,.5)'; x.stroke();
       }
       trail(5);
-      for (const id of T.towns) { const at = near(TOWNS[id]); if (at) town(...at, 0.85, lord(id)); } // Домик только рядом: дорогу к городу показывает цель.
+      for (const id of T.towns) { const at = g.fog.town(id) && near(TOWNS[id]); if (at) town(...at, 0.85, lord(id)); } // Домик только рядом: дорогу к городу показывает цель.
       for (const q of T.gates) if (near(q)) dot(q, '#2b2318', 7);
-      for (const q of T.pumps) { const at = near(q); if (at) can(at[0], at[1], 0.9); }
+      for (const q of T.pumps) { const at = g.fog.pump(q) && near(q); if (at) can(at[0], at[1], 0.9); }
       for (const id of T.places) if (g.fog.charted(id) && near(POIS[id])) dot(POIS[id], g.state.pois.includes(id) ? '#f4ecd8' : '#6d6250', 6);
       for (const t of veins) { const q = near(t); if (!q) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#f4ecd8'; x.lineWidth = 2; x.beginPath(); x.rect(q[0] - 5, q[1] - 5, 10, 10); x.fill(); x.stroke(); }
       for (const b of g.forts.list()) {
@@ -272,16 +278,16 @@ export class Hud {
     this.lead.hidden = !aimed || !!held; if (aimed && !held) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
     // Мини-карту рисуем каждый кадр: реже указатель взгляда и дорога под машиной дёргаются.
     const eye = this.view.eye().yaw; this.gaze += wrap(eye - this.gaze) * (1 - Math.exp(-dt * 14)); this.draw($<HTMLCanvasElement>('mini'), 340);
-    this.beacons(); const left = g.quests.countdown, C = $('count'); C.hidden = left === null; if (left !== null) { const n = String(Math.ceil(left)); if (C.textContent !== n) C.textContent = n; C.classList.toggle('low', left < 5); }
+    this.beacons(); this.drift(); const left = g.quests.countdown, C = $('count'); C.hidden = left === null; if (left !== null) { const n = String(Math.ceil(left)); if (C.textContent !== n) C.textContent = n; C.classList.toggle('low', left < 5); }
     this.boss(mx, my); if ((this.slow -= dt) > 0) return; this.slow = 0.08; this.panel();
   }
 
-  /** Знаки над людьми, у которых есть дело: их видно с дороги, а рядом они гаснут, потому что там уже есть подсказка. */
+  /** Знаки над людьми, у которых есть дело: стоят над головой и видны только вблизи, решение по отзыву. */
   private bangs = new Map<string, HTMLElement>(); private found: ReturnType<Game['quests']['signs']> = []; private scan = 0;
   private beacons() {
-    const g = this.g; if (this.clock > this.scan) { this.scan = this.clock + 0.4; this.found = g.prologue.on || g.giants.awake ? [] : g.quests.signs(150); }
+    const g = this.g; if (this.clock > this.scan) { this.scan = this.clock + 0.4; this.found = g.prologue.on || g.giants.awake ? [] : g.quests.signs(); }
     for (const [k, el] of this.bangs) if (!this.found.some((f) => f.key === k)) { el.remove(); this.bangs.delete(k); }
-    for (const f of this.found) { let el = this.bangs.get(f.key); if (!el) { el = document.createElement('div'); el.className = 'bang'; el.innerHTML = '<b></b>'; this.labels.append(el); this.bangs.set(f.key, el); } const b = el.firstElementChild as HTMLElement; if (b.textContent !== f.text) b.textContent = f.text; b.classList.toggle('main', f.story); const p = this.view.project({ x: f.x, y: g.terrain.height(f.x, f.z) + f.up, z: f.z }); el.hidden = !p.on || dist2(f, g.player.pos) < 14; this.stick(el, p.x, p.y); }
+    for (const f of this.found) { let el = this.bangs.get(f.key); if (!el) { el = document.createElement('div'); el.className = 'bang'; el.innerHTML = '<b></b>'; this.labels.append(el); this.bangs.set(f.key, el); } const b = el.firstElementChild as HTMLElement; if (b.textContent !== f.text) b.textContent = f.text; b.classList.toggle('main', f.story); const p = this.view.project({ x: f.x, y: g.terrain.height(f.x, f.z) + f.up, z: f.z }); el.hidden = !p.on; this.stick(el, p.x, p.y); }
   }
   /** Полоса громадины и метки на частях, которые ещё можно оторвать. */
   private boss(mx: number, my: number) {
@@ -295,19 +301,17 @@ export class Hud {
   }
   private panel() {
     const g = this.g, s = g.state, v = g.player.state, sp = g.player.spec, room = sp.grid[0] * sp.grid[1], full = used(s.trunk), parts = count(s, 'part'), tools = count(s, 'tools');
-    // Шкалы зависят от машины: перерисовываем циферблат только при её смене.
-    const top = Math.ceil((sp.vmax * 1.15) / 20) * 20, dk = `${top}:${sp.tank}`;
-    if (this.dialKey !== dk) { this.dialKey = dk; $('dSpeed').innerHTML = gauge(top, sp.vmax); }
     const m = Math.floor(s.time * 1440);
     this.set('money', `${s.money} $`); this.tag('tMoney', `${s.money}`);
-    this.set('clock', `День ${s.day}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor((m % 60) / 10) * 10).padStart(2, '0')}, ${SKY_NAME[s.sky]}${g.weather.dark ? `<br>${s.lights ? 'Фары горят, вас видно издалека' : 'Без огней, вас почти не видно'} <kbd>L</kbd>` : ''}`); this.tag('tDay', `${s.day}:${s.sky}:${s.lights}:${g.weather.dark}`);
+    this.set('clock', `День ${s.day}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor((m % 60) / 10) * 10).padStart(2, '0')}, ${SKY_NAME[s.sky]}${g.weather.dark ? `<br>${g.weather.lit ? 'Фары горят, вас видно издалека' : 'Без огней, вас почти не видно'}${lamps(v) ? ' <kbd>L</kbd>' : ', фар у кабины нет'}` : ''}`); this.tag('tDay', `${s.day}:${s.sky}:${s.lights}:${g.weather.dark}`);
     this.set('lvl', `Уровень ${s.level}${s.points ? ` <b class="gold">есть навык</b> <kbd>K</kbd>` : ''}`); $('xp').style.width = `${(s.xp / xpFor(s.level)) * 100}%`; this.tag('tLvl', `${s.level}:${s.points}:${s.xp}`);
-    this.needle('spd', Math.abs(g.player.speed * 3.6) / top); $('hpBar').style.setProperty('--k', String(Math.max(0, v.hp / sp.hp))); $('fuelBar').style.setProperty('--k', String(v.fuel / sp.tank));
-    this.set('spd', String(Math.round(Math.abs(g.player.speed) * 3.6))); this.set('fueln', `${v.fuel.toFixed(0)}<small>л${s.leak ? ' ▼' : ''}</small>`); this.set('hpn', `${Math.max(0, Math.ceil(v.hp))}<small>/ ${Math.round(sp.hp)}</small>`);
+    $('hpBar').style.setProperty('--k', String(Math.max(0, v.hp / sp.hp))); $('fuelBar').style.setProperty('--k', String(v.fuel / sp.tank));
+    this.set('fueln', `${v.fuel.toFixed(0)}<small>л${s.leak ? ' ▼' : ''}</small>`); this.set('hpn', `${Math.max(0, Math.ceil(v.hp))}<small>/ ${Math.round(sp.hp)}</small>`);
     $('fuelBar').classList.toggle('alarm', v.fuel < sp.tank * 0.15 || !!s.leak); $('hpBar').classList.toggle('alarm', v.hp < sp.hp * 0.3);
-    const own = baseOf(v.kind); if (this.shape !== own) { this.shape = own; $('car').innerHTML = carArt(own); }
+    const own = baseOf(v.kind), arms = v.guns.flatMap((k, i) => (k ? [i] : [])), look = `${own}:${arms}`; if (this.shape !== look) { this.shape = look; $('car').innerHTML = carArt(own, arms); this.stems = arms.map((i) => [i, document.querySelector<SVGGElement>(`#car [data-gun="${i}"]`)!]); this.drift(); }
     const P = v.parts, plate = $('aA'), life = v.hp / sp.hp; plate.style.strokeWidth = String(1.5 + sp.armor * 0.45); plate.style.stroke = g.lastDamage ? '#ff5a3c' : '#e6dcc0'; plate.style.fill = life > 0.7 ? '#e6dcc030' : life > 0.4 ? '#e0a03c55' : '#d8452e66';
-    for (const [id, k] of [['pE', P.engine], ['pG', P.gun], ['pB', P.gun], ['pL1', P.wheelL], ['pL2', P.wheelL], ['pR1', P.wheelR], ['pR2', P.wheelR]] as const) { const e = $(id); e.style.fill = tone(k); e.classList.toggle('bad', k < 0.4); }
+    for (const [id, k] of [['pE', P.engine], ['pL1', P.wheelL], ['pL2', P.wheelL], ['pR1', P.wheelR], ['pR2', P.wheelR]] as const) { const e = $(id); e.style.fill = tone(k); e.classList.toggle('bad', k < 0.4); }
+    for (const [, e] of this.stems) { e.style.fill = tone(P.gun); e.classList.toggle('bad', P.gun < 0.4); }
     // Цвета мало: сломанное ещё и названо словом.
     this.set('broke', ([['двигатель', P.engine], ['орудие', P.gun], ['левое колесо', P.wheelL], ['правое колесо', P.wheelR]] as const).filter(([, k]) => k < 0.4).map(([n]) => `<span>${n}</span>`).join(''));
     this.set('stock', `<span>Багажник <b>${full}/${room}</b></span><span>Инструменты <b>${tools}</b></span><span>Запчасти <b>${parts}</b></span>${s.apples ? `<span class="gold">Золотое яблоко <b>${s.apples}</b></span>` : ''}`); this.tag('tStock', `${full}:${room}:${parts}:${tools}:${s.apples}`);
