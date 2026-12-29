@@ -4,12 +4,14 @@ import * as THREE from 'three';
 import type { Vehicle } from '../sim/vehicle';
 
 interface Dent { x: number; y: number; z: number; /** Радиус и глубина в метрах. */ r: number; deep: number; /** Доля прочности сразу после удара. */ hp: number; /** Пробоина от выстрела или общая вмятина от удара. */ shot: boolean }
-/** Пробоина: чёрная дыра в рваном светлом железе. Одна форма на все машины. */
+/** Пробоина: маленькая тёмная точка с мягким полупрозрачным краем, решение по отзыву. Одна форма на все машины. */
 const HOLE = (() => {
-  const v: number[] = [], c: number[] = [], tri = (r: number, z: number, n: number, hex: number, k: number) => { const t = new THREE.Color(hex); for (let i = 0; i < n; i++) { const p = (j: number) => { const a = (j / n) * 6.283, q = r * (1 - k * (j % 2)); return [Math.cos(a) * q, Math.sin(a) * q, z]; }; v.push(0, 0, z, ...p(i), ...p((i + 1) % n)); for (let j = 0; j < 3; j++) c.push(t.r, t.g, t.b); } };
-  tri(0.115, 0.012, 10, 0xb9b2a4, 0.42); tri(0.058, 0.018, 7, 0x0d0a08, 0); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
+  const v: number[] = [], c: number[] = [], N = 8, at = (j: number, r: number) => { const f = (j / N) * 6.283; return [Math.cos(f) * r, Math.sin(f) * r, 0.012]; }, put = (p: number[], alpha: number) => { v.push(...p); c.push(0.02, 0.015, 0.012, alpha); };
+  const IN = 0.034, OUT = 0.085, A = 0.62;
+  for (let i = 0; i < N; i++) { put([0, 0, 0.012], A); put(at(i, IN), A); put(at(i + 1, IN), A); put(at(i, IN), A * 0.55); put(at(i, OUT), 0); put(at(i + 1, OUT), 0); put(at(i, IN), A * 0.55); put(at(i + 1, OUT), 0); put(at(i + 1, IN), A * 0.55); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 4)); g.computeVertexNormals(); return g;
 })();
-const HOLED = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+const HOLED = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 /** Сколько вмятин держим на машине. Дальше самые старые мелкие забываются. */
 const MOST = 26;
 const SOOT = new THREE.Color(0x17120f), BARE = new THREE.Color(0x8f8a80), rnd = (i: number) => { const s = Math.sin(i * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
@@ -45,11 +47,11 @@ export class Dents {
   private bend() {
     const g = this.mesh.geometry, P = g.getAttribute('position') as THREE.BufferAttribute, K = g.getAttribute('color') as THREE.BufferAttribute, p = P.array as Float32Array, c = K.array as Float32Array; p.set(this.pos); c.set(this.col);
     for (const q of this.list) {
-      const R = q.r * 1.7, len = Math.hypot(q.x, q.z) || 1, ix = -q.x / len, iz = -q.z / len;
+      const R = q.r * (q.shot ? 1.15 : 1.5), len = Math.hypot(q.x, q.z) || 1, ix = -q.x / len, iz = -q.z / len;
       for (let i = 0; i < p.length; i += 3) {
         const dx = this.pos[i]! - q.x, dy = this.pos[i + 1]! - q.y, dz = this.pos[i + 2]! - q.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > R) continue;
         if (d < q.r) { const k = 1 - d / q.r, /* Складки плавные: накладной лист двери мнётся вместе с бортом и не проваливается сквозь него. */ j = Math.sin((this.pos[i]! + this.pos[i + 1]! * 3 + this.pos[i + 2]! * 7) * 1.7) * 0.22, f = q.deep * k * (1 + j); p[i]! += ix * f; p[i + 1]! -= f * 0.35; p[i + 2]! += iz * f; }
-        const k = Math.min(1, (1 - d / R) * (q.shot ? 1.15 : 0.8)), t = d < q.r * 0.3 && !q.shot ? BARE : SOOT, m = k * k * (t === BARE ? 0.4 : 0.85); c[i]! += (t.r - c[i]!) * m; c[i + 1]! += (t.g - c[i + 1]!) * m; c[i + 2]! += (t.b - c[i + 2]!) * m;
+        const k = Math.min(1, (1 - d / R) * (q.shot ? 0.9 : 0.8)), t = d < q.r * 0.3 && !q.shot ? BARE : SOOT, m = k * k * (t === BARE ? 0.35 : q.shot ? 0.38 : 0.55); c[i]! += (t.r - c[i]!) * m; c[i + 1]! += (t.g - c[i + 1]!) * m; c[i + 2]! += (t.b - c[i + 2]!) * m;
       }
     }
     // Мелочь рядом с сильным ударом отлетает: фонарь, труба, канистра. Большие листы остаются на месте.
@@ -60,7 +62,7 @@ export class Dents {
   private pierce(p: Float32Array) {
     let k = 0; for (const q of this.list) {
       if (!q.shot) continue; let best = 0.5, at = -1; for (let i = 0; i < p.length; i += 9) { const x = (p[i]! + p[i + 3]! + p[i + 6]!) / 3 - q.x, y = (p[i + 1]! + p[i + 4]! + p[i + 7]!) / 3 - q.y, z = (p[i + 2]! + p[i + 5]! + p[i + 8]!) / 3 - q.z, d = x * x + y * y + z * z; if (d >= best) continue; a.set(p[i + 3]! - p[i]!, p[i + 4]! - p[i + 1]!, p[i + 5]! - p[i + 2]!).cross(b.set(p[i + 6]! - p[i]!, p[i + 7]! - p[i + 1]!, p[i + 8]! - p[i + 2]!)); if (a.length() < 0.03 || a.x * q.x + a.z * q.z <= 0) continue; best = d; at = i; }
-      if (at < 0) continue; a.set(p[at + 3]! - p[at]!, p[at + 4]! - p[at + 1]!, p[at + 5]! - p[at + 2]!).cross(b.set(p[at + 6]! - p[at]!, p[at + 7]! - p[at + 1]!, p[at + 8]! - p[at + 2]!)).normalize(); const s = 0.8 + Math.min(1.2, q.r);
+      if (at < 0) continue; a.set(p[at + 3]! - p[at]!, p[at + 4]! - p[at + 1]!, p[at + 5]! - p[at + 2]!).cross(b.set(p[at + 6]! - p[at]!, p[at + 7]! - p[at + 1]!, p[at + 8]! - p[at + 2]!)).normalize(); const s = 0.8 + Math.min(0.5, q.r * 0.5);
       this.holes.setMatrixAt(k++, m4.compose(tmp.set((p[at]! + p[at + 3]! + p[at + 6]!) / 3, (p[at + 1]! + p[at + 4]! + p[at + 7]!) / 3, (p[at + 2]! + p[at + 5]! + p[at + 8]!) / 3), qt.setFromUnitVectors(FRONT, a), b.set(s, s, s)));
     }
     this.holes.count = k; this.holes.instanceMatrix.needsUpdate = true;

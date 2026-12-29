@@ -1,4 +1,4 @@
-/** Колёса: резиновая шина с протектором на штампованном стальном колесе. Спиц, колпаков и дисков нет, решение по отзыву. */
+/** Колёса: резиновая шина с протектором на штампованном стальном колесе, из немногих крупных граней, как всё в игре. Спиц и колпаков нет, решение по отзыву. */
 import type * as THREE from 'three';
 import type { WheelId } from '../sim/data';
 import { Builder } from './build';
@@ -7,8 +7,8 @@ import { C } from './palette';
 const X = Math.PI / 2, STEEL = 0x838a87, WELL = 0x4b5452, HOLE = 0x1a1c1b, GROOVE = 0x211f1d, BLOCK = 0x2c2a27;
 const TAU = Math.PI * 2;
 
-/** Колесо с осью вдоль y, обе стороны одинаковые: одна и та же модель стоит слева и справа. few это простое колесо для запаски и дальних машин. */
-function make(r: number, w: number, type: WheelId, few = false): Builder {
+/** Подробное колесо 0.41.1. В игре его нет: оно выбивалось из стиля. Оставлено на будущее по просьбе illia. few это та же модель попроще. */
+export function fineWheel(r: number, w: number, type: WheelId, few = false): Builder {
   const b = new Builder(), field = type === 'field', n = few ? 14 : 20, deep = r * (field ? 0.12 : 0.055), base = r - deep, h = w / 2;
   // Полотно шины и покатые плечи.
   b.lathe([[base, -h * 0.74], [base, h * 0.74]], n, GROOVE);
@@ -43,11 +43,27 @@ function make(r: number, w: number, type: WheelId, few = false): Builder {
   }
   return b;
 }
+/** Колесо с осью вдоль y, обе стороны одинаковые: одна и та же модель стоит слева и справа. */
+function make(r: number, w: number, type: WheelId): Builder {
+  const b = new Builder(), h = w / 2, field = type === 'field', n = 12, deep = r * (field ? 0.1 : 0.045), base = r - deep, rim = type === 'armor' ? 0x5f686a : field ? 0x6a4236 : 0x74776f;
+  b.lathe([[r * 0.58, -h * 0.82], [r * 0.84, -h], [base, -h * 0.62], [base, h * 0.62], [r * 0.84, h], [r * 0.58, h * 0.82]], n, C.tyre, true);
+  for (const s of [-1, 1]) {
+    const side = (pts: [number, number][], c: number, k = n) => b.lathe((s > 0 ? pts : [...pts].reverse()).map(([q, y]) => [q, y * s]), k, c, true);
+    if (type === 'armor') { side([[r * 0.68, h * 0.9], [r * 0.3, h * 1.18], [0.001, h * 1.18]], rim, 8); for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.39; b.cyl(r * 0.06, r * 0.06, h * 0.14, Math.cos(a) * r * 0.46, s * h * 1.08, Math.sin(a) * r * 0.46, C.brass, 5); } continue; }
+    side([[r * 0.58, h * 0.82], [r * 0.5, h * 0.4], [r * 0.24, h * 0.72], [0.001, h * 0.72]], rim);
+    for (let i = 0; i < 6; i++) { const a = ((i + 0.5) / 6) * TAU; b.cyl(r * 0.06, r * 0.06, 0.02, Math.cos(a) * r * 0.37, s * h * 0.57, Math.sin(a) * r * 0.37, HOLE, 5, 0, -a, -s * Math.atan2(h * 0.32, r * 0.26)); }
+    b.cyl(r * 0.09, r * 0.09, h * 0.2, 0, s * h * 0.76, 0, WELL, 6);
+  }
+  // Крупные шашки: по одной на грань шины, левые и правые вразбежку.
+  const q = base * Math.cos(Math.PI / n) + deep * 0.5;
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const a = ((i + (s > 0 ? 0.5 : 0)) / n) * TAU, d = s > 0 ? q : q + base * (1 - Math.cos(Math.PI / n)); b.block(h * (field ? 1.0 : 0.72), deep * 1.3, r * (field ? 0.17 : 0.27), Math.cos(a) * d, s * h * (field ? 0.5 : 0.42), Math.sin(a) * d, a, field ? s * 0.45 : 0, BLOCK); }
+  return b;
+}
 const made = new Map<string, THREE.BufferGeometry>();
-/** Колесо машины с осью вдоль x. У одинаковых машин модель общая. few это простая модель для дальних машин. */
-export function wheelGeo(r: number, w: number, type: WheelId = 'road', few = false): THREE.BufferGeometry {
-  const key = `${r}:${w}:${type}:${few}`, old = made.get(key); if (old) return old;
-  const g = make(r, w, type === 'track' ? 'road' : type, few).turn(0, 0, X).weather(-r, r * 2, 0.12).geo(); made.set(key, g); return g;
+/** Колесо машины с осью вдоль x. У одинаковых машин модель общая. */
+export function wheelGeo(r: number, w: number, type: WheelId = 'road'): THREE.BufferGeometry {
+  const key = `${r}:${w}:${type}`, old = made.get(key); if (old) return old;
+  const g = make(r, w, type === 'track' ? 'road' : type).turn(0, 0, X).weather(-r, r * 2, 0.3).geo(); made.set(key, g); return g;
 }
 /** Запаска на кузове: axle это направление оси. */
-export const spare = (b: Builder, r: number, w: number, x: number, y: number, z: number, axle: 'x' | 'y' | 'z') => b.join(make(r, w, 'road', true), x, y, z, axle === 'z' ? X : 0, 0, axle === 'x' ? X : 0);
+export const spare = (b: Builder, r: number, w: number, x: number, y: number, z: number, axle: 'x' | 'y' | 'z') => b.join(make(r, w, 'road'), x, y, z, axle === 'z' ? X : 0, 0, axle === 'x' ? X : 0);

@@ -66,7 +66,7 @@ export class Builder {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return this.put(g, 0, 0, 0, c);
   }
   /** Тело вращения вокруг оси y: точки [радиус, y] снизу вверх. Из него собраны шины и ободья. */
-  lathe(pts: [number, number][], seg: number, c: number): this { return this.put(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg), 0, 0, 0, c); }
+  lathe(pts: [number, number][], seg: number, c: number, /** Плоские грани вместо гладкого тела. */ flat = false): this { let g: THREE.BufferGeometry = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg); if (flat) { g = g.toNonIndexed(); g.computeVertexNormals(); } return this.put(g, 0, 0, 0, c); }
   /** Шашка протектора: стоит на окружности под углом a, ось колеса вдоль y, skew поворачивает её наискось. */
   block(long: number, high: number, thick: number, x: number, y: number, z: number, a: number, skew: number, c: number): this { const g = new THREE.BoxGeometry(high, long, thick); g.rotateX(skew); return this.put(g, x, y, z, c, 0, -a, 0); }
   /** Добавляет уже собранную модель. */
