@@ -7,6 +7,7 @@ import { layTown } from './streets';
 import { RUINS, RUIN_R, layRuins } from './ruins';
 import { ARENAS, layArena } from './arenas';
 import { layDecor } from './decor';
+import { layRoadside, type Post, type Pump } from './roadside';
 import { PLANS, type Plan } from './yards';
 import { LANDS, type Gate, type LandId, type Layout } from './lands';
 
@@ -30,7 +31,8 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'bench' | 'laundry' | 'trough' | 'sentry' | 'picket' | 'planter' | 'survey' | 'level'
   | 'husk' | 'halfhouse' | 'crushed' | 'steeple' | 'cistern' | 'rubble' | 'vault' | 'stomp' | 'spoil' | 'blocks'
   | 'coop' | 'pen' | 'hens'
-  | 'boulder' | 'menhir' | 'roller' | 'portable' | 'thresher' | 'plough' | 'shovel';
+  | 'boulder' | 'menhir' | 'roller' | 'portable' | 'thresher' | 'plough' | 'shovel'
+  | 'fuelpump' | 'boom' | 'crater';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
 export interface Find { x: number; z: number; yaw: number; by: PropKind; /** Постоянный номер: по нему в сохранении помнят открытый ящик. */ n: number }
@@ -143,9 +145,11 @@ export class Terrain {
     if (L.ledge) this.layLedge(L.ledge);
     for (const b of this.bases) if (planOf(b)) this.layWatch(b);
     layDecor(this, new Rng(seed + 157), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
+    layRoadside(this, new Rng(seed + 211), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
     this.dullness();
   }
 
+  /** Заправки у дороги, посты фракций и места прошлых боёв. */ pumps: Pump[] = []; posts: Post[] = []; battles: P2[] = [];
   /** Горная дорога по уступу. Её прокладывают после всего, чтобы остальной мир остался на прежних местах. */ ledge: Ledge | null = null;
   private layLedge(plan: LedgePlan) {
     const step = 4, line = plan.line.map(([x, z]) => [x! + this.cx, z! + this.cz]); for (const i of [0, line.length - 1]) { const [x, z] = line[i]! as [number, number], r = this.nearestRoad(x, z)!, p = r.road.pts[r.i]!; line[i] = [p.x, p.z]; }
@@ -317,7 +321,7 @@ export class Terrain {
   private dullness() {
     const f = new Float32Array(this.n * this.n).fill(BOG.far), near = (p: P2, own: number) => { if (!this.outside(p.x, p.z, -BOG.far)) this.eachNear(p.x, p.z, BOG.far + own, (k, d) => { if (d - own < f[k]!) f[k] = Math.max(0, d - own); }); };
     for (const r of this.roads) { const gap = Math.max(1, Math.round(14 / r.step)); r.pts.forEach((p, i) => { if (i % gap === 0) near(p, 0); }); }
-    for (const t of this.towns) near(TOWNS[t], 150); for (const g of this.gates) near(g, 60); for (const b of this.bases) near(b, yard(b)); for (const c of this.finds) near(c, 20); for (const p of this.places) near(POIS[p], 60); for (const p of Object.values(this.spots)) near(p, 30); for (const c of this.fields) near(c, 40); for (const p of this.props) if (SIGHTS.has(p.kind)) near(p, 20);
+    for (const t of this.towns) near(TOWNS[t], 150); for (const g of this.gates) near(g, 60); for (const b of this.bases) near(b, yard(b)); for (const c of this.finds) near(c, 20); for (const c of [...this.pumps, ...this.posts, ...this.battles]) near(c, 30); for (const p of this.places) near(POIS[p], 60); for (const p of Object.values(this.spots)) near(p, 30); for (const c of this.fields) near(c, 40); for (const p of this.props) if (SIGHTS.has(p.kind)) near(p, 20);
     for (const a of ARENAS) if (a.land === this.land) near(a, a.r); for (const d of WILDS.digs) near(d, 30); for (const q of keys(QUESTS)) for (const st of QUESTS[q].stages) { if (st.x !== undefined && st.z !== undefined) near({ x: st.x, z: st.z }, 30); for (const s of st.spots ?? []) near(s, 30); }
     this.idle = f;
   }
@@ -491,11 +495,16 @@ export class Terrain {
       }
       if (spot) { spot.kind = this.bases.length % 2 ? 'ruins' : 'den'; if (this.land === 'home' && big.indexOf(r) >= big.length - 2) spot.late = true; this.bases.push(spot); ways.set(spot, lane!); }
     }
-    this.pickForts();
+    this.pickForts(); this.thin();
     for (const b of this.bases) {
       let y = 0; const R = yard(b); for (let k = 0; k < 16; k++) y += this.height(b.x + Math.cos(k * 0.393) * (k % 2 ? 10 : R * 0.8), b.z + Math.sin(k * 0.393) * (k % 2 ? 10 : R * 0.8)) / 16;
       this.eachNear(b.x, b.z, R + 32, (k, d) => { this.heights[k] = lerp(y, this.heights[k]!, smooth(R + 6, R + 31, d)); }); b.lane = this.makeRoad('dirt', 4.6, ways.get(b)!);
     }
+  }
+  /** Побережье просторнее нагорья не станет, зато на нём меньше остановок: лишние лагеря рядом с городами, местами и крепостями убираем. Крепости остаются на своих местах. */
+  private thin() {
+    const gap = this.lay.apart; if (!gap) return; const kept: P2[] = [...this.towns.map((t) => TOWNS[t]), ...this.places.map((t) => POIS[t]), ...this.bases.filter((b) => b.fort !== undefined || dist2(b, CAMP) < 1)];
+    this.bases = this.bases.filter((b) => { if (kept.includes(b)) return true; if (kept.some((q) => dist2(q, b) < gap)) return false; kept.push(b); return true; });
   }
   /** Обстановка лагерей. Середина двора и круг для объезда всегда свободны. */
   private dens(rng: Rng) {

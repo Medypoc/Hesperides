@@ -154,7 +154,7 @@ export class Bay {
       case 'fuel': return E.refuel(s, t) > 0;
       case 'up': ok = E.buyUpgrade(s, x as UpgradeId, g.town); g.refit(); return ok;
       case 'kit': ok = E.setKit(s, x as Kit); if (!ok) g.note('Не хватает денег, или груз не поместится', 'bad'); g.refit(); return ok;
-      case 'cab': case 'bed': case 'wheels': case 'engine': case 'ram': case 'gadget': { const p = E.bodyPrice(s, cmd, x as E.PartId); if (active(s)[cmd] === x) return null; ok = E.setBody(s, cmd, x as E.PartId); if (!ok) g.note(s.money < p ? 'Не хватает денег' : 'Груз не поместится. Сначала освободите багажник', 'bad'); else if (!p) ok = null; g.refit(); return ok; }
+      case 'cab': case 'bed': case 'wheels': case 'engine': case 'ram': case 'gadget': { const p = E.bodyPrice(s, cmd, x as E.PartId); if (active(s)[cmd] === x) return null; ok = E.setBody(s, cmd, x as E.PartId, t); const no = cmd === 'engine' && E.engineLock(s, x as E.PartId, t); if (!ok) g.note(no ? no : s.money < p ? 'Не хватает денег' : 'Груз не поместится. Сначала освободите багажник', 'bad'); else if (!p) ok = null; g.refit(); return ok; }
       case 'car': { const no = this.why(a), V = VEHICLES[x as VehicleKind]; ok = E.buyVehicle(s, x as VehicleKind, t); g.refit(); g.note(ok ? `Вы купили машину ${V.name}. Орудий на ней нет.` : no[0] ?? 'Не хватает денег', ok ? 'good' : 'bad'); return ok; }
       case 'use': ok = E.switchVehicle(s, +x); if (!ok) g.note('Груз не поместится в эту машину', 'bad'); g.refit(); return ok;
       case 'arms': { const from = E.donor(s); ok = from >= 0 && E.moveArms(s, from); g.refit(); return ok ? null : false; }
@@ -222,7 +222,7 @@ export class Bay {
   private parts() {
     const s = this.h.g.state, v = active(s), K = v.kind, w = this.shelf, chips = `<div class="chips">${SHELVES.map(([k, n]) => btn(`shelf:${k}`, n, false, w === k ? 'on' : '')).join('')}</div>`;
     const list: [string, string, number, boolean, boolean][] = w === 'kit' ? keys(KITS).map((k) => [k, KITS[k][0], E.kitCost(s, k), v.kit === k, false]) : E.partList(K, w).map((id) => [id, E.partDef(K, w, id).name, E.bodyPrice(s, w, id), v[w] === id, E.ownsBody(s, w, id)]);
-    return `${chips}<div class="tiles">${list.map(([id, name, p, on, own]) => this.tile(`${w}:${id}`, this.picture(w, id, v), name, on ? 'стоит' : own || !p ? 'ваше' : `${p} $`, on, !on && s.money < p)).join('')}</div><p class="note">${{ ram: 'Удар зависит от скорости и от того, кто тяжелее. Бейте носом в борт.', gadget: 'Включается кнопкой [Shift], помещается что-то одно. Запас пополняют в мастерской, ускорителю запас не нужен.', kit: 'Помещается что-то одно.' }[w as 'ram'] ?? `${device.pad ? `${pad('X')} сразу ставит деталь.` : 'Перетащите деталь на машину.'} Купленное остаётся вашим, менять его можно бесплатно.`}</p>`;
+    return `${chips}<div class="tiles">${list.map(([id, name, p, on, own]) => this.tile(`${w}:${id}`, this.picture(w, id, v), name, on ? 'стоит' : own || !p ? 'ваше' : `${p} $`, on, !on && s.money < p, w === 'engine' && E.engineLock(s, id as E.PartId, this.h.g.town) ? 'закрыто' : '')).join('')}</div><p class="note">${{ ram: 'Удар зависит от скорости и от того, кто тяжелее. Бейте носом в борт.', gadget: 'Включается кнопкой [Shift], помещается что-то одно. Запас пополняют в мастерской, ускорителю запас не нужен.', kit: 'Помещается что-то одно.' }[w as 'ram'] ?? `${device.pad ? `${pad('X')} сразу ставит деталь.` : 'Перетащите деталь на машину.'} Купленное остаётся вашим, менять его можно бесплатно.`}</p>`;
   }
   private tile(key: string, pic: string, name: string, tag: string, on: boolean, poor: boolean, lock = '') { return `<button class="tile${lock ? ' shut' : ''}${on ? ' here' : ''}${poor ? ' poor' : ''}${this.pick === key ? ' on' : ''}" data-act="pick:${key}" data-part="${key}" data-try="${key}"><span class="pic">${pic}</span><b>${name}</b><em>${tag}</em>${lock ? `<i class="lock">${PADLOCK}${lock}</i>` : ''}</button>`; }
   private cars(t: TownId) {
@@ -270,7 +270,7 @@ export class Bay {
   private service(t: TownId) {
     const s = this.h.g.state, v = active(s), sp = specOf(s), cost = E.repairCost(s), need = sp.tank - v.fuel, fp = E.fuelPrice(s, t), fuel = Math.min(s.money, Math.ceil(need * fp));
     return `<div class="card"><div><b>Ремонт</b><p>${cost ? (s.money < cost ? 'Починят на те деньги, что есть' : 'Корпус, двигатель, колёса и орудия') : 'Чинить нечего'}</p></div>${btn('repair', cost ? `${cost} $` : 'Цела', !cost || s.money < 1)}</div>
-      <div class="card"><div><b>Топливо</b><p>${v.fuel.toFixed(0)} из ${sp.tank} л, на рейс уходит около ${Math.max(1, Math.round(this.way() * sp.burn * 1.15))} л</p></div>${btn('fuel', need < 0.5 ? 'Полный' : `${Math.max(1, fuel)} $`, need < 0.5 || s.money < 1)}</div>`;
+      <div class="card"><div><b>Топливо</b><p>${v.fuel.toFixed(0)} из ${sp.tank} л, на рейс уходит около ${Math.max(1, Math.round(this.way() * sp.burn))} л. На дорожной заправке литр стоит ${E.pumpPrice(s).toFixed(2)} $, здесь ${fp.toFixed(2)} $</p></div>${btn('fuel', need < 0.5 ? 'Полный' : `${Math.max(1, fuel)} $`, need < 0.5 || s.money < 1)}</div>`;
   }
 
   /** Добыча: справа то, что лежит у обломков. */
@@ -300,7 +300,7 @@ export class Bay {
   /** Почему эту деталь сейчас не поставить. */
   private why(key: string): string[] {
     const s = this.h.g.state, v = active(s), [k, id] = key.split(':') as [string, string], out: string[] = []; if (k === 'car') { const p = E.vehiclePrice(s, id as VehicleKind); if (!s.garage.some((c) => c.kind === id)) { out.push(...this.barred(id as VehicleKind)); if (s.money < p) out.push(`Не хватает ${p - s.money} $`); } return out; }
-    if (v[k as E.Slot] === id) return out; const p = k === 'kit' ? E.kitCost(s, id as Kit) : E.bodyPrice(s, k as E.Slot, id as E.PartId); if (s.money < p) out.push(`Не хватает ${p - s.money} $`); if (!E.partFits(s, { [k]: id })) out.push('Груз из багажника не поместится'); return out;
+    if (v[k as E.Slot] === id) return out; const p = k === 'kit' ? E.kitCost(s, id as Kit) : E.bodyPrice(s, k as E.Slot, id as E.PartId), no = k === 'engine' && E.engineLock(s, id as E.PartId, this.h.g.town); if (no) out.push(no); if (s.money < p) out.push(`Не хватает ${p - s.money} $`); if (!E.partFits(s, { [k]: id })) out.push('Груз из багажника не поместится'); return out;
   }
   private whyItem(from: string, i: Item): string[] {
     const s = this.h.g.state, out: string[] = []; if (this.shop(from)) { const p = E.askPrice(s, this.h.g.town, i.id, i.trim), no = this.shut(i); if (no) out.push(no); if (s.money < p) out.push(`Не хватает ${p - s.money} $`); }

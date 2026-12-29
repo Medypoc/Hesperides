@@ -14,7 +14,7 @@ export interface Brain {
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   /** Хозяин: громадина, соперник или крепость, и место в ней. */ giant?: BossId; rival?: RivalId; fort?: number; post?: string;
   /** Лагерь, из которого машина, её дозор, место на просёлке и выехала ли она за ворота. */ camp?: Base; /** Огневая точка без тока. */ off?: boolean; beat?: 'yard' | 'lane'; laneI?: number; laneDir?: number; out?: boolean;
-  grudge?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
+  grudge?: number; /** С кем воюет чужой патруль: номер машины. */ duel?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
   /** Сдавался ли. Его судьба не меняет репутацию. */ gaveUp?: boolean; tier?: number; /** Уровень бандита: от него зависят прочность, урон, орудие и деньги. */ level?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Видит врага прямо сейчас. */ sure?: boolean; /** Уже разъехался с игроком. */ met?: boolean; /** Проехал мимо штурма и решил, вступаться ли. */ passed?: boolean;
 }

@@ -1,7 +1,7 @@
 /** Чистые правила торговли, ремонта и контрактов. Проверяются тестами без графики. */
-import { BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, FIRST, MAKES, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, townNear, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
+import { BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, FIRST, MAKES, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
 import { landAt, span, stepAt } from './lands';
-import { STASH, active, addXp, buildSpec, deed, give, has, holds, keep, mark, OTHER, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
+import { STASH, active, addXp, buildSpec, deed, give, has, holds, keep, mark, nearTown, OTHER, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
 import { quality, rollArm, trimWorth, type Trim } from './gear';
 import { clamp } from './math';
@@ -120,9 +120,15 @@ export function repair(s: GameState): PayResult {
   v.hp = specOf(s).hp; v.parts = { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }; s.leak = false;
   return 'paid';
 }
-export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * TOWNS[t].fuel * discount(s) * bonus(s, 'fuel') * (1 + trait(s, 'fuel')) * (1 + fuelShift(s, t));
-export function refuel(s: GameState, t: TownId): number {
-  const v = active(s), p = fuelPrice(s, t);
+/** Буксир до заправки: вызов и топливо, которое он зальёт. */
+export const towPrice = (s: GameState) => Math.round(CFG.towToTownFee + specOf(s).tank * CFG.fuel.tow * CFG.fuelPrice * 1.5);
+/** Литр на дорожной заправке. */
+export const pumpPrice = (s: GameState) => CFG.fuelPrice * discount(s) * (1 + trait(s, 'fuel'));
+/** В городе топливо втрое дороже, чем на дорожной заправке. */
+export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * CFG.fuel.town * TOWNS[t].fuel * discount(s) * bonus(s, 'fuel') * (1 + trait(s, 'fuel')) * (1 + fuelShift(s, t));
+/** Заливает бак до полного или на все деньги. Без города цена дорожной заправки. */
+export function refuel(s: GameState, t?: TownId): number {
+  const v = active(s), p = t ? fuelPrice(s, t) : pumpPrice(s);
   const litres = Math.min(specOf(s).tank - v.fuel, s.money / p);
   if (litres < 0.3) return 0;
   const cost = Math.min(s.money, Math.ceil(litres * p));
@@ -174,11 +180,18 @@ export const whole = (k: VehicleKind, what: Slot) => !!VEHICLES[k].maker && (wha
 export const partList = (k: VehicleKind, what: Slot): PartId[] => (whole(k, what) ? ['stock'] : what === 'cab' ? keys(CABS[baseOf(k)]) : what === 'bed' ? keys(BEDS[baseOf(k)]) : what === 'wheels' ? keys(WHEELS) : what === 'engine' ? keys(ENGINES) : what === 'ram' ? keys(RAMS) : keys(GADGETS));
 export const partDef = (k: VehicleKind, what: Slot, id: PartId): { name: string; about: string; price: number } => { const b = baseOf(k), d = whole(k, what) ? { name: what === 'cab' ? 'Своя кабина' : 'Свой кузов', about: 'Машину собрали целиком, поэтому кабину и кузов на ней не меняют. Колёса, двигатель, таран, оснастку и орудия менять можно.', price: 0 } : what === 'cab' ? CABS[b][id as CabId] : what === 'bed' ? BEDS[b][id as BedId] : what === 'wheels' ? WHEELS[id as WheelId] : what === 'engine' ? ENGINES[id as EngineId] : what === 'ram' ? RAMS[id as RamId] : GADGETS[id as GadgetId]; return { name: d.name, about: d.about, price: typeof d.price === 'number' ? d.price : d.price[b] }; };
 /** С чем машину продали: это всегда можно вернуть бесплатно. */
+/** Почему двигатель не поставить на эту машину здесь: дизель ставят на нагорье и не на лёгкую машину, бензиновый идёт гоночным машинам и машинам фракций. */
+export function engineLock(s: GameState, id: PartId, t: TownId): string | null {
+  const k = active(s).kind; if (ownsBody(s, 'engine', id) || id === 'steam') return null;
+  if (id === 'petrol') return VEHICLES[k].maker || k === 'buggy' ? null : 'Подходит только гоночным машинам и машинам фракций';
+  return k === 'light' ? `Не помещается в машину «${VEHICLES.light.name}»` : stepAt(TOWNS[t]) > 1 ? null : 'Дизель ставят только на нагорье';
+}
 export const stockPart = (k: VehicleKind, what: Slot): PartId => (what === 'wheels' || what === 'engine' ? VEHICLES[k][what] ?? STOCK[baseOf(k)][what] : what === 'ram' ? VEHICLES[k].ram ?? 'none' : what === 'gadget' ? 'none' : 'stock');
 const bodyKey = (s: GameState, what: Slot, id: string) => `${active(s).kind}:${what}:${id}`;
 export const ownsBody = (s: GameState, what: Slot, id: PartId) => id === stockPart(active(s).kind, what) || s.owned.includes(bodyKey(s, what, id));
 export const bodyPrice = (s: GameState, what: Slot, id: PartId) => (ownsBody(s, what, id) ? 0 : Math.round(partDef(active(s).kind, what, id).price * discount(s) * (what === 'engine' ? perk(s, 'prospectors') * bonus(s, 'engine') : what === 'ram' || what === 'gadget' ? perk(s, 'british') : 1)));
-export function setBody(s: GameState, what: Slot, id: PartId): boolean {
+export function setBody(s: GameState, what: Slot, id: PartId, t?: TownId): boolean {
+  if (what === 'engine' && t && engineLock(s, id, t)) return false;
   const cost = bodyPrice(s, what, id); if (active(s)[what] === id || s.money < cost || !partList(active(s).kind, what).includes(id)) return false;
   if (!rebuild(s, { [what]: id })) return false;
   s.money -= cost; if (!ownsBody(s, what, id)) s.owned.push(bodyKey(s, what, id));
@@ -395,7 +408,7 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
   if (s.level >= CFG.classLevel && warm) list.push(rng.chance(0.5)
     ? base({ type: 'express', cls: 'light', to: at(2), title: rng.pick(['Сыворотка для лазарета', 'Чертежи под сиденьем', 'Живые почтовые голуби']), text: 'Нужна лёгкая машина: ехать быстро и никого не дожидаться.', item: 'packet', pay: pay(rng.int(112, 128)), xp: 80, timeLeft: 235 })
     : base({ type: 'delivery', cls: 'heavy', to: at(2), title: rng.pick(['Турбина для насосной', 'Колокол для часовни', 'Сейф без ключа']), text: 'Нужна тяжёлая машина: лёгкую этот груз раздавит вместе с водителем.', item: 'bulky', pay: pay(rng.int(176, 200)), xp: 110 }));
-  if (t !== 'crown' && s.level > 1 && warm && (haul(TOWNS[t], TOWNS.crown) < 1.2 || rng.chance(0.3))) list.push(rng.chance(0.5)
+  if (t !== 'crown' && within(s, TOWNS.crown) && s.level > 1 && warm && (haul(TOWNS[t], TOWNS.crown) < 1.2 || rng.chance(0.3))) list.push(rng.chance(0.5)
     ? base({ type: 'delivery', to: 'crown', title: rng.pick(['Мундиры для гарнизона', 'Чайный сервиз, хрупко', 'Флаги, двадцать штук']), text: 'Британцы платят хорошо, потому что дорога к ним плохая.', item: big ? 'bulky' : 'crate', pay: pay(big ? rng.int(158, 178) : rng.int(92, 106)), xp: big ? 105 : 80 })
     : base({ type: 'express', to: 'crown', title: 'Депеша в форт', text: 'Пакет с сургучом. Если опоздать, его прочтут без уважения.', item: 'packet', pay: pay(rng.int(98, 112)), xp: 85, timeLeft: 330 }));
   // Контрактов нарочно мало: выбор на день короткий, и пропущенный завтра достанется другому. На первом уровне это всегда груз, потом любой вид работы, но груз чаще.
@@ -506,7 +519,7 @@ export function settle(s: GameState, t: TownId, id?: number): { done: Settled[];
 }
 /** Поражение: груз остаётся на месте боя, ремонт оплачивается, машина и детали сохраняются. */
 export function defeat(s: GameState, x: number, z: number): { town: TownId; cost: number; lostGoods: number } {
-  const town = townNear({ x, z });
+  const town = nearTown(s, { x, z });
   // Запчасти, инструменты и вещи по заданиям остаются у вас, остальное лежит на месте боя.
   const left = s.trunk.filter((i) => i.quest === undefined && ITEMS[i.id].kind !== 'part' && i.id !== 'tools'), lostGoods = left.reduce((n, i) => n + qty(i), 0);
   if (lostGoods) {

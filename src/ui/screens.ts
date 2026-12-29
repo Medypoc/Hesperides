@@ -11,7 +11,7 @@ import { Bay, btn, pips } from './bay';
 import { backdrop, portrait } from './art';
 import { COVER, hero, heroic, painting, speaks } from './paint';
 import { SKY_NAME } from '../sim/weather';
-import { FRAME, SIDE, STORY, WAY, esc, type Hud } from './hud';
+import { FRAME, SIDE, STORY, WAY, esc, landTint, type Hud } from './hud';
 import { clamp } from '../sim/math';
 import { caps, device, pad, type PadKey } from './keys';
 import type { Podium } from '../render/podium';
@@ -87,7 +87,7 @@ export class Screens {
   }
 
   private act(a: string) {
-    const g = this.g, s = g.state, [cmd, x = '', y = ''] = a.split(':'), t = g.town; let ok: boolean | null = null; this.hot = a;
+    const g = this.g, s = g.state, [cmd, x = '', y = ''] = a.split(':'); let ok: boolean | null = null; this.hot = a;
     switch (cmd) {
       case 'play': this.cb.play(); return;
       case 'new': if (!this.confirmNew) { this.confirmNew = true; this.render(); return; } this.cb.fresh(); return;
@@ -108,6 +108,7 @@ export class Screens {
       case 'hire': ok = g.crew.hire(x as GunnerId); if (ok) g.note(`${GUNNERS[x as GunnerId].name} садится к орудию`, 'good'); else g.note('Не хватает денег на задаток', 'bad'); break;
       case 'dismiss': g.crew.dismiss(); ok = null; break;
       case 'talk': { const o = g.bar && g.quests.options()[+x]; if (!o || o.disabled) return this.cb.sound('no'); o.run(); g.refit(); this.hot = ''; if (g.mode === 'dialog') { this.cb.sound('click'); this.show('dialog'); return; } break; }
+      case 'lands': this.hud.lands = !this.hud.lands; break;
       case 'j': this.quitting = ''; this.page = x as Page; break;
       case 'set': this.set = x as Setting; this.confirmNew = false; break;
       case 'quit': { const k = a.slice(5); if (this.quitting !== k) { this.quitting = k; break; } this.quitting = ''; if (x === 'q') g.quests.quit(y as QuestId); else g.quit(+y); break; }
@@ -119,7 +120,6 @@ export class Screens {
       case 'lootAll': g.lootAll(); this.bay.reset(); if (!g.loot?.items.length) { this.close(); g.closeLoot(); this.cb.sound('coin'); return; } g.note('Остальное не помещается', 'bad'); break;
       case 'lootEnd': this.close(); g.closeLoot(); this.cb.sound('click'); return;
       case 'learn': ok = learn(s, x as SkillId, y); g.refit(); break;
-      case 'service': ok = E.service(s, t); break;
       default: { const r = this.bay.act(cmd!, x, y, a); if (r === undefined) return; ok = r; }
     }
     this.cb.sound(ok === null ? 'click' : ok ? 'coin' : 'no'); this.render();
@@ -138,7 +138,7 @@ export class Screens {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `<img class="pano" src="${COVER}" alt="" draggable="false"><div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
       <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
-      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>Q</kbd> починка <kbd>R</kbd> перезарядка <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.38.</p></div>${this.cb.soft ? SLOW : ''}`;
+      <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>Q</kbd> починка <kbd>R</kbd> перезарядка <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип 0.39.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   /** Ползунок сдвинули: экран не перерисовываем, иначе он выскользнет из-под мыши. */
   private dial(e: HTMLInputElement) {
@@ -156,10 +156,11 @@ export class Screens {
   private graphics() { return `<section><div class="acts">${keys(MODES).map((k) => btn(`gfx:${k}`, MODES[k], false, this.cb.gfx().mode === k ? 'main' : '')).join('')}${btn('mellow', this.cb.mellow() ? 'Мягкий свет: включён' : 'Мягкий свет: выключен')}</div><p class="small">${this.cb.gfx().fps ? `Сейчас ${this.cb.gfx().fps} кадров в секунду. ` : ''}«Авто» само подбирает качество под ваш компьютер.</p>${this.cb.soft ? SLOW : ''}</section>`; }
   private map() {
     const key = (pic: string, name: string) => `<p><svg viewBox="0 0 28 28" aria-hidden="true">${pic}</svg><span>${name}</span></p>`, ink = 'stroke="#1c2422" stroke-width="2"', T = this.g.terrain.lay.name, gem = (c: string) => `<path d="M14 3l11 11-11 11L3 14z" fill="${c}" ${ink}/>`;
-    return `<div class="sheet atlas"><canvas width="1000" height="1000" aria-label="Карта местности"></canvas><div class="side"><header><h2>${T}</h2><div class="acts">${btn('journalOpen', 'Журнал')}${btn('close', 'Закрыть', false, 'main')}</div></header><div class="legend">
-      ${key(`<path d="M14 3l8 21-8-5-8 5z" fill="${WAY}" ${ink}/>`, 'Вы')}${key(gem(STORY), 'Основной сюжет')}${key(gem(SIDE), 'Доп. задания и контракты')}${this.g.state.pile ? key(`<path d="M7 18a10 10 0 1 1 14 0v7H7z" fill="#f4ecd8" ${ink}/><circle cx="10" cy="13" r="3" fill="${SIDE}"/><circle cx="18" cy="13" r="3" fill="${SIDE}"/><path d="M14 16l1.6 3h-3.2z" fill="#1c2422"/>`, 'Потерянный груз') : ''}${key(`<path d="M2 20C10 20 8 8 26 8" fill="none" stroke="#f4ecd8" stroke-width="9"/><path d="M2 20C10 20 8 8 26 8" fill="none" stroke="${WAY}" stroke-width="5"/>`, 'Лучший путь до цели')}${[...new Set(this.g.terrain.towns.map((t) => owner(this.g.state, t)))].map((f) => key(`<g fill="${FACTIONS[f].color}" ${ink}><path d="M4 23V13h9v10zM15 23V15h9v8z"/><path d="M2 13l6.5-6 6.5 6zM13 15l6.5-5 6.5 5z"/></g>`, `Город, ${FACTIONS[f].short}`)).join('')}${key('<circle cx="14" cy="14" r="8" fill="#fff6dc" stroke="#8a7048" stroke-width="3"/>', 'Место, где вы были')}${key('<circle cx="14" cy="14" r="8" fill="none" stroke="#b3ab96" stroke-width="3"/>', 'Место, где вы не были')}${this.g.fog.full ? '' : key('<rect x="3" y="3" width="22" height="22" fill="#a8966f" stroke="#1c2422" stroke-width="2"/><path d="M4 14L14 4M4 24L24 4M14 24l10-10" stroke="#4a3a28" stroke-width="2" opacity=".5"/>', 'Неизвестная земля')}${key(`<path d="M14 4l11 20H3z" fill="#c8402c" ${ink}/>`, 'Крепость бандитов')}${this.g.forts.list().some((b) => b.watch && this.g.fog.open(b) && !this.g.forts.taken(b.fort!)) ? key(`<path d="M2 14Q14 2 26 14Q14 26 2 14z" fill="#f4ecd8" ${ink}/><circle cx="14" cy="14" r="4" fill="#1c2422"/>`, 'Точка обзора у крепости') : ''}${keys(BOSSES).some((id) => this.g.giants.known(id)) ? key(`<path d="M14 4l11 20H3z" fill="#4a4038" ${ink}/>`, 'Громадина') : ''}${key('<path d="M2 14h24" stroke="#d9a066" stroke-width="6"/>', 'Большая дорога')}${key(`<path d="M4 25V13a10 10 0 0 1 20 0v12z" fill="#2b2318" stroke="#f4ecd8" stroke-width="2.5"/>`, 'Тоннель в другой регион')}${key('<path d="M2 14h24" stroke="#c08a64" stroke-width="4" stroke-dasharray="6 4"/>', 'Короткая тропа, опаснее')}
+    return `<div class="sheet atlas"><canvas width="1000" height="1000" aria-label="Карта местности"></canvas><div class="side"><header><h2>${T}</h2><div class="acts">${btn('journalOpen', 'Журнал')}${btn('close', 'Закрыть', false, 'main')}${btn('lands', this.realm() ? 'Скрыть земли фракций' : 'Показать земли фракций', false, this.realm() ? 'on' : '')}</div></header><div class="legend">
+      ${key(`<path d="M14 3l8 21-8-5-8 5z" fill="${WAY}" ${ink}/>`, 'Вы')}${key(gem(STORY), 'Основной сюжет')}${key(gem(SIDE), 'Доп. задания и контракты')}${this.g.state.pile ? key(`<path d="M7 18a10 10 0 1 1 14 0v7H7z" fill="#f4ecd8" ${ink}/><circle cx="10" cy="13" r="3" fill="${SIDE}"/><circle cx="18" cy="13" r="3" fill="${SIDE}"/><path d="M14 16l1.6 3h-3.2z" fill="#1c2422"/>`, 'Потерянный груз') : ''}${key(`<path d="M2 20C10 20 8 8 26 8" fill="none" stroke="#f4ecd8" stroke-width="9"/><path d="M2 20C10 20 8 8 26 8" fill="none" stroke="${WAY}" stroke-width="5"/>`, 'Лучший путь до цели')}${this.realm() ? '' : [...new Set(this.g.terrain.towns.map((t) => owner(this.g.state, t)))].map((f) => key(`<g fill="${FACTIONS[f].color}" ${ink}><path d="M4 23V13h9v10zM15 23V15h9v8z"/><path d="M2 13l6.5-6 6.5 6zM13 15l6.5-5 6.5 5z"/></g>`, `Город, ${FACTIONS[f].short}`)).join('')}${this.realm() ? keys(FACTIONS).map((f) => key(`<rect x="3" y="5" width="22" height="18" fill="${landTint(f)}" opacity=".75" ${ink}/>`, `Земли и города, ${FACTIONS[f].short}`)).join('') : ''}${key(`<path d="M6 23V10h5l3-5h7v18z" fill="#e6a23c" ${ink}/><path d="M10 14l6 6m0-6l-6 6" ${ink}/>`, 'Заправка')}${key('<circle cx="14" cy="14" r="8" fill="#fff6dc" stroke="#8a7048" stroke-width="3"/>', 'Место, где вы были')}${key('<circle cx="14" cy="14" r="8" fill="none" stroke="#b3ab96" stroke-width="3"/>', 'Место, где вы не были')}${this.g.fog.full ? '' : key('<rect x="3" y="3" width="22" height="22" fill="#a8966f" stroke="#1c2422" stroke-width="2"/><path d="M4 14L14 4M4 24L24 4M14 24l10-10" stroke="#4a3a28" stroke-width="2" opacity=".5"/>', 'Неизвестная земля')}${key(`<path d="M14 4l11 20H3z" fill="#c8402c" ${ink}/>`, 'Крепость бандитов')}${this.g.forts.list().some((b) => b.watch && this.g.fog.open(b) && !this.g.forts.taken(b.fort!)) ? key(`<path d="M2 14Q14 2 26 14Q14 26 2 14z" fill="#f4ecd8" ${ink}/><circle cx="14" cy="14" r="4" fill="#1c2422"/>`, 'Точка обзора у крепости') : ''}${keys(BOSSES).some((id) => this.g.giants.known(id)) ? key(`<path d="M14 4l11 20H3z" fill="#4a4038" ${ink}/>`, 'Громадина') : ''}${key('<path d="M2 14h24" stroke="#d9a066" stroke-width="6"/>', 'Большая дорога')}${key(`<path d="M4 25V13a10 10 0 0 1 20 0v12z" fill="#2b2318" stroke="#f4ecd8" stroke-width="2.5"/>`, 'Тоннель в другой регион')}${key('<path d="M2 14h24" stroke="#c08a64" stroke-width="4" stroke-dasharray="6 4"/>', 'Короткая тропа, опаснее')}
       <p class="small">${device.pad ? `Наведите прицел стиком и нажмите ${pad('A')}, чтобы проложить путь. Второе нажатие убирает метку.` : 'Щёлкните по карте, чтобы проложить путь. Второй щелчок убирает метку.'}${this.mapGoal()}${this.g.fog.full ? '' : ' Всю карту продаёт картограф. Он живёт в глуши, у его дороги стоят вышки с флагом.'}</p></div></div></div>`;
   }
+  private realm() { return this.hud.lands; }
   private mapGoal() { const g = this.g.goal(); return g ? ` Сейчас ведём к: <b>${esc(g.name)}</b>.` : ''; }
   private journal() {
     const news = this.g.quests.active().length + this.g.state.contracts.length;
@@ -275,21 +276,26 @@ export class Screens {
   }
   /** Экран поста на взятой базе. */
   private post(n: number) {
-    const g = this.g, s = g.state, f = s.holds[n]!, F = FACTIONS[f], v = active(s), sp = specOf(s), fix = E.serviceCost(s, g.town), rep = repTier(s.rep[f]);
+    const g = this.g, s = g.state, f = s.holds[n]!, F = FACTIONS[f], v = active(s), sp = specOf(s), rep = repTier(s.rep[f]);
     return `${backdrop('post')}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${FORTS[n]!.name}</h1><p>${POSTS[f].about}</p></div><div class="wallet"><b>${s.money} $</b><span class="boss"><i class="sw" style="background:${F.color}"></i>Базу держат: ${F.short}. Вы для них ${WARM[rep.name]} (${s.rep[f]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
       <nav>${TABS.map(([id, t]) => `<button data-act="tab:${id}" aria-pressed="${this.tab === id}">${id === 'bar' ? 'Комендант' : t}</button>`).join('')}${btn('rest', nightAt(s.time) ? 'Ждать утра' : 'Ждать ночи')}${btn('journalOpen', 'Журнал')}${btn('skillsOpen', `Навыки${s.points ? ` (${s.points})` : ''}`)}</nav>
       <div class="panel${this.tab === 'market' ? ' flush' : ''}">${this.tab === 'market' ? this.bay.market(g.town) : this.desk(n)}</div>
-      <footer><span>Прочность <b>${Math.round(v.hp)}/${sp.hp}</b></span><span>Топливо <b class="${v.fuel < 9 ? 'bad' : ''}">${v.fuel.toFixed(0)}/${sp.tank} л</b></span><span>Багажник <b>${used(s.trunk)}/${cellsOf(sp.grid)}</b></span><span>Инструменты <b>${count(s, 'tools')}</b></span><span>Запчасти <b>${stock(s, 'part')}</b></span>${fix ? btn('service', s.money >= fix ? `Обслужить всё за ${fix} $` : 'Обслужить на все деньги', s.money < 1, 'svc') : '<span class="ok">Машина готова</span>'}${btn('leave', 'Выехать на дорогу', false, 'main')}</footer></div>`;
+      <footer><span>Прочность <b>${Math.round(v.hp)}/${sp.hp}</b></span><span>Топливо <b class="${v.fuel < 9 ? 'bad' : ''}">${v.fuel.toFixed(0)}/${sp.tank} л</b></span><span>Багажник <b>${used(s.trunk)}/${cellsOf(sp.grid)}</b></span><span>Инструменты <b>${count(s, 'tools')}</b></span><span>Запчасти <b>${stock(s, 'part')}</b></span>${this.care(g.town)}${btn('leave', 'Выехать на дорогу', false, 'main')}</footer></div>`;
+  }
+  /** Ремонт и топливо отдельными кнопками: в городе топливо дорогое, и бак полнят не всегда. */
+  private care(t: TownId) {
+    const s = this.g.state, need = specOf(s).tank - active(s).fuel, mend = E.repairCost(s), fuel = Math.ceil(need * E.fuelPrice(s, t)), part = (p: number) => (s.money >= p ? `за ${p} $` : 'на все деньги');
+    return `<span class="svc">${mend ? btn('repair', `Починить ${part(mend)}`, s.money < 1) : '<span class="ok">Машина цела</span>'}${need < 0.5 ? '<span class="ok">Бак полный</span>' : btn('fuel', `Заправить ${part(fuel)}`, s.money < 1)}</span>`;
   }
   private town() {
     if (this.g.state.post !== null) return this.post(this.g.state.post);
-    const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), fix = E.serviceCost(s, t), here = g.quests.present(t), done = here.flatMap((c) => g.quests.due(t, c).map((k) => ({ who: CHARS[c].name, title: k.title }))), news = done.length > 0 || here.some((c) => g.quests.mark(c));
+    const g = this.g, s = g.state, t = g.town, T = TOWNS[t], v = active(s), sp = specOf(s), boss = owner(s, t), rep = repTier(s.rep[boss]), here = g.quests.present(t), done = here.flatMap((c) => g.quests.due(t, c).map((k) => ({ who: CHARS[c].name, title: k.title }))), news = done.length > 0 || here.some((c) => g.quests.mark(c));
     return `${backdrop(t)}<div class="city${this.tab === 'market' ? ' wide' : ''}"><header><div><h1>${T.name}</h1><p>${townAbout(s, t) ?? T.about}</p></div><div class="wallet"><b>${s.money} $</b><span class="boss"><i class="sw" style="background:${FACTIONS[boss].color}"></i>Город держат: ${FACTIONS[boss].short}. Вы для них ${WARM[rep.name]} (${s.rep[boss]})</span><span>День ${s.day}, ${nightAt(s.time) ? 'ночь' : 'светло'}, ${SKY_NAME[s.sky]}</span></div></header>
       ${done.length ? `<div class="report">${done.map((d) => `<p>Контракт «${esc(d.title)}» выполнен. Чтобы получить деньги, сдайте его в баре: <b>${esc(d.who)}</b></p>`).join('')}</div>` : ''}
       ${s.quests.lesson && !s.quests.lesson.done && t === 'port' ? '<div class="report"><p>Амос ждёт вас в баре. Поговорите с ним: он заплатит за рейс и расскажет, что делать дальше.</p></div>' : ''}
       <nav>${TABS.map(([id, n]) => `<button data-act="tab:${id}" aria-pressed="${this.tab === id}">${n}${id === 'bar' && news ? ' <em>!</em>' : ''}</button>`).join('')}${btn('rest', nightAt(s.time) ? 'Ждать утра' : 'Ждать ночи')}${btn('journalOpen', 'Журнал')}${btn('skillsOpen', `Навыки${s.points ? ` (${s.points})` : ''}`)}</nav>
       <div class="panel${this.tab === 'market' ? ' flush' : ''}">${this[this.tab](t)}</div>
-      <footer><span>Прочность <b>${Math.round(v.hp)}/${sp.hp}</b></span><span>Топливо <b class="${v.fuel < 9 ? 'bad' : ''}">${v.fuel.toFixed(0)}/${sp.tank} л</b></span><span>Багажник <b>${used(s.trunk)}/${cellsOf(sp.grid)}</b></span><span>Инструменты <b>${count(s, 'tools')}</b></span><span>Запчасти <b>${stock(s, 'part')}</b></span>${fix ? btn('service', s.money >= fix ? `Обслужить всё за ${fix} $` : 'Обслужить на все деньги', s.money < 1, 'svc') : '<span class="ok">Машина готова</span>'}${btn('leave', 'Выехать на дорогу', false, 'main')}</footer></div>`;
+      <footer><span>Прочность <b>${Math.round(v.hp)}/${sp.hp}</b></span><span>Топливо <b class="${v.fuel < 9 ? 'bad' : ''}">${v.fuel.toFixed(0)}/${sp.tank} л</b></span><span>Багажник <b>${used(s.trunk)}/${cellsOf(sp.grid)}</b></span><span>Инструменты <b>${count(s, 'tools')}</b></span><span>Запчасти <b>${stock(s, 'part')}</b></span>${this.care(g.town)}${btn('leave', 'Выехать на дорогу', false, 'main')}</footer></div>`;
   }
   private market(t: TownId) { return this.bay.market(t); }
   private trunk() { return this.bay.trunk(); }

@@ -1,12 +1,12 @@
 /** Ядро симуляции: постоянный шаг 60 раз в секунду, никаких ссылок на графику и браузер. */
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { FIRST, BOSSES, CFG, famOf, models, stepOf, type Fam, type Feel, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, VEHICLES, WEAPONS, WHEELS, type Weapon, keys, houseOf, townNear, NAMED, TRAITS, type TraitId, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId, type FactionId } from './data';
+import { FIRST, BOSSES, CFG, famOf, models, stepOf, type Fam, type Feel, FORTS, GOODS, ENGINES, POIS, RAMS, TOWNS, VEHICLES, WEAPONS, WHEELS, type Weapon, keys, houseOf, NAMED, TRAITS, type TraitId, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId, type FactionId } from './data';
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate, type LandId } from './lands';
 import { GRAVITY, Vehicle, idle, type Controls, type Eye, type Faction, type R } from './vehicle';
-import { fixShare, active, addXp, changeRep, count, deed, gearFx, has, keep, take, nightAt, opened, specOf, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
-import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, ready, type Place } from './economy';
+import { fixShare, active, addXp, admitted, within, changeRep, count, deed, gearFx, has, keep, take, nightAt, opened, specOf, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
+import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, pumpPrice, ready, refuel, towPrice, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
 import { Traffic } from './traffic';
@@ -53,7 +53,7 @@ export interface Option { label: string; hint: string; /** Последстви�
 /** Сказанное в длинном разговоре. */
 export interface Said { who: string; name: string; text: string }
 export interface Dialog { title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; /** Чей живописный портрет показать и с каким выражением. */ who?: string; feel?: Feel; /** Выражение лица героя на его портрете. */ mine?: Feel; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
-export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'debris' | 'claim' | 'outpost' | 'block' | 'fence';
+export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'debris' | 'claim' | 'outpost' | 'block' | 'fence' | 'pump';
 export interface Thing { /** Пролёты забора: x, z начала и конца. */ rails?: number[][]; id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; /** Деньги в обломках и чьи они. */ money?: number; name?: string; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; left: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
@@ -70,6 +70,7 @@ const SOLID: Partial<Record<PropKind, (s: number, v: number) => [number, number,
   house: (s) => [4 * s, 3.2, 3.2 * s], shed: (s) => [2.6 * s, 2, 2.2 * s], warehouse: (s) => [6 * s, 3.4, 4 * s], tank: (s) => [3 * s, 3, 3 * s],
   derrick: () => [2.2, 6, 2.2], crane: () => [1.8, 6, 1.8], lighthouse: () => [3, 10, 3], barn: () => [5, 3.4, 4], tent: () => [1.6, 1.4, 1.6], goldtree: () => [0.6, 3, 0.6], airship: () => [4.6, 5, 14],
   tower: (s) => [2.4 * s, 6, 2.4 * s], church: () => [4, 6, 7], saloon: () => [6, 4, 4.5], fountain: () => [2.6, 1, 2.6], stall: () => [1.7, 1.3, 1.1], crates: () => [1.3, 1, 1.1], barrels: () => [1, 0.8, 0.8], lamp: () => [0.18, 2.5, 0.18], pole: () => [0.2, 4, 0.2],
+  fuelpump: () => [2.3, 1.6, 0.6], boom: () => [0.4, 0.9, 0.4],
   hay: () => [1.2, 0.9, 1.2], windpump: () => [1, 5, 1], ruin: () => [3.2, 1.2, 0.5], cow: () => [0.4, 0.7, 0.9], sign: () => [0.2, 1.5, 0.2], billboard: (_, v) => BOARD_SIZE[v]!, cart: () => [1, 0.8, 1.7], mill: () => [3, 6, 3], chapel: () => [2.6, 4, 4], sandbags: () => [3.4, 0.6, 0.6],
   fir: (s) => [0.6 * s, 5, 0.6 * s], oak: (s) => [0.85 * s, 5, 0.85 * s], deadtree: () => [0.4, 3, 0.4], stump: () => [0.9, 0.7, 0.9], log: () => [4.4, 0.8, 0.7], crag: (s) => [2.7 * s, 4.5 * s, 2.5 * s], cairn: () => [0.9, 1.2, 0.8], totem: () => [0.7, 3, 0.7], traction: () => [1.4, 1.7, 2.6],
   saguaro: (s) => [0.55 * s, 4, 0.55 * s], acacia: (s) => [0.45 * s, 3, 0.45 * s], baobab: (s) => [3.7 * s, 8, 3.7 * s], palm: (s) => [0.35 * s, 4, 0.35 * s], termite: (s) => [1 * s, 1.8 * s, 1 * s], hoodoo: (s) => [2.4 * s, 5 * s, 2.4 * s],
@@ -91,7 +92,7 @@ export class Game {
   near: Thing | null = null; /** Сдавшийся рядом: разговор начинает игрок, кнопкой. */ captive: Npc | null = null; atTown: TownId | null = null; tick = 0;
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
-  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
+  private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private lowFuel = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
 
   constructor(private api: R, public state: GameState, seed = Date.now()) {
     this.rng = new Rng(seed);
@@ -109,7 +110,7 @@ export class Game {
     (w as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => {}; return w;
   }
   /** Места, жилы, ящики и потерянный груз этой локации. */
-  private furnish() { this.reveal(); if (!opened(this.state)) for (const g of this.terrain.gates) this.placeBar(g); this.wilds.plant(); this.crates.plant(); this.ruins.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); for (const w of this.state.wrecks) this.remains(w); this.state.wrecks = []; }
+  private furnish() { this.reveal(); if (!opened(this.state)) for (const g of this.terrain.gates) this.placeBar(g); this.fortBars(); this.placePumps(); this.wilds.plant(); this.crates.plant(); this.ruins.plant(); if (this.state.pile && !this.away(this.state.pile)) this.placePile(); for (const w of this.state.wrecks) this.remains(w); this.state.wrecks = []; }
 
   /** Ставит на землю места, о которых герой уже знает. */
   reveal() { this.blockRoad(); for (const id of this.terrain.places) if (this.quests.known(id) && !this.things.some((t) => t.poi === id)) this.placePoi(id); }
@@ -126,9 +127,27 @@ export class Game {
   /** Тоннель, в который въехала машина. Пока мир не сменился, время стоит. */ leaving: Gate | null = null;
   /** Шлагбаум перед закрытым тоннелем. */
   private placeBar(g: Gate) { this.addThing({ kind: 'bar', x: g.x - Math.sin(g.yaw) * 21, z: g.z - Math.cos(g.yaw) * 21, yaw: g.yaw, r: 0, label: g.name }); }
+  /** Шлагбаумы на дорогах к Форт-Виктории: стоят, пока у игрока нет пропуска. */
+  private fortBars() {
+    if (admitted(this.state) || this.terrain.land !== 'home') return; const T = TOWNS.crown;
+    for (const r of this.terrain.roads) { if (r.id !== 'track') continue; const e = dist2(r.pts[0]!, T) < 6 ? 0 : dist2(r.pts.at(-1)!, T) < 6 ? r.pts.length - 1 : -1; if (e < 0) continue; const d = e ? -1 : 1; let i = e; while (r.pts[i] && dist2(r.pts[i]!, T) < 165) i += d; const p = r.pts[i], q = r.pts[i - d]; if (p && q) this.addThing({ kind: 'bar', look: 'crown', x: p.x, z: p.z, yaw: Math.atan2(q.x - p.x, q.z - p.z), r: 0, label: T.name }); }
+  }
+  private shut() { return 'Британцы пускают в форт только с пропуском. Его даёт капитан Харгрейв по основному сюжету.'; }
+  /** Заправки у дороги. */
+  private placePumps() { for (const p of this.terrain.pumps) { const t = this.addThing({ kind: 'pump', x: p.x, z: p.z, yaw: p.yaw, r: CFG.fuel.reach, label: p.name }); t.use = () => this.pump(t); } }
+  private pump(t: Thing) {
+    if (Math.abs(this.player.speed) > 9) return this.note('Сначала остановитесь'); const s = this.state, v = active(s), was = v.fuel, cost = refuel(s);
+    if (!cost) return this.note(specOf(s).tank - was < 0.5 ? 'Бак уже полный' : 'На топливо не хватает денег', 'bad'); this.lowFuel = false; this.emptyWarned = false; this.note(`Залито ${Math.round(v.fuel - was)} л за ${cost} $`, 'good'); this.emit({ type: 'sound', name: 'coin' }); this.emit({ type: 'save' }); this.offer(t);
+  }
+  /** Надпись у заправки: сколько стоит полный бак. */
+  private offer(t: Thing) { const s = this.state, need = specOf(s).tank - active(s).fuel; t.label = need < 0.5 ? `${this.pumpAt(t).name}: бак полный` : `${this.pumpAt(t).name}: полный бак за ${Math.ceil(need * pumpPrice(s))} $`; }
+  /** Ближайшая заправка. */
+  pumpAt(p: { x: number; z: number }) { return this.terrain.pumps.reduce((a, b) => (dist2(b, p) < dist2(a, p) ? b : a)); }
   /** Говорит у закрытого тоннеля, почему он закрыт, и убирает шлагбаумы, когда путь открыт. */
   private bars() {
-    const l = this.things.filter((t) => t.kind === 'bar'); if (!l.length) return;
+    const own = this.things.filter((t) => t.kind === 'bar' && t.look === 'crown');
+    if (own.length) { if (admitted(this.state)) { for (const t of own) this.removeThing(t); this.note('Капитан Харгрейв дал вам пропуск. Форт-Виктория открыта.', 'good'); } else { const t = own.find((k) => dist2(k, this.player.pos) < 34); if (t && this.barred !== t) this.note(this.shut()); if (t || this.barred?.look) this.barred = t ?? null; if (t) return; } }
+    const l = this.things.filter((t) => t.kind === 'bar' && !t.look); if (!l.length) return;
     if (opened(this.state)) { for (const t of l) this.removeThing(t); this.note('Тоннели открыты. Можно ехать на Красное нагорье.', 'good'); return; }
     const t = l.find((k) => dist2(k, this.player.pos) < 38); if (t && this.barred !== t) this.note(`${t.label} закрыт. Компания пропускает на нагорье только свои колонны. Путь откроется по основному сюжету.`); this.barred = t ?? null;
   }
@@ -392,6 +411,8 @@ export class Game {
     const near = (list: Npc[], k = 1) => { let b: Vehicle | null = null, d = 1e9; for (const n of list) { const e = dist2(v.pos, n.v.pos) * k; if (e < d) { d = e; b = n.v; } } return { b, d }; };
     if (v.ally) { const t = near(this.npcs.filter((n) => !n.v.ally && n.brain.mood === 'fight' && (n.brain.provoked || n.v.faction === 'bandits'))); return t.d < 260 ? t.b : null; }
     const me = this.npcs.find((n) => n.v === v)?.brain;
+    // Два патруля воюют друг с другом и вас не трогают, пока вы не вмешались.
+    if (me?.duel !== undefined) { const t = this.npcs.find((n) => n.v.id === me.duel && n.brain.mood === 'fight'); if (me.provoked) me.duel = undefined; else if (t && dist2(t.v.pos, v.pos) < 300) return t.v; else { me.duel = undefined; me.mood = 'travel'; return null; } }
     let best: Vehicle | null = v.faction !== 'bandits' || this.state.rep.bandits < 25 || me?.provoked ? this.player : null, d = best ? dist2(v.pos, best.pos) : 1e9;
     const pals = near(this.npcs.filter((n) => n.v.ally && n.brain.mood !== 'flee'), 0.8); if (pals.b && pals.d < d) { d = pals.d; best = pals.b; }
     if (me?.tag === 'convoy') { const t = near(this.npcs.filter((n) => n.v.faction === 'company' && n.brain.tag === 'convoy'), this.director.convoy?.joined ? 1 : 0.25); if (t.b && t.d < d) best = t.b; }
@@ -470,18 +491,23 @@ export class Game {
     for (const c of keys(CHARS)) s.jobs[c] = makeJob(s, c, this.rng);
     this.crates.fill();
   }
+  /** Буксир ставит машину на дорогу у заправки. */
+  private towTo(p: { x: number; z: number; name: string }) {
+    const n = this.terrain.nearestRoad(p.x, p.z, true)!, a = n.road.pts[clamp(n.i, 3, n.road.pts.length - 4)]!, b = n.road.pts[clamp(n.i, 3, n.road.pts.length - 4) + 1]!; this.clearField(); this.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), this.terrain); this.state.pos = { x: a.x, z: a.z, yaw: this.player.yaw }; this.note(`Буксир привёз вас: ${p.name}`, 'good'); this.emit({ type: 'save' });
+  }
   private burnFuel(c: Controls, powered: boolean) {
     const s = this.state, v = this.player.state;
     if (!powered) {
       if (!this.emptyWarned && Math.abs(this.player.speed) < 1.5) {
-        this.emptyWarned = true; const fee = CFG.towToTownFee + 5;
-        this.ask({ title: 'Бак пуст', speaker: 'Тишина', face: 'none', text: 'Двигатель кашлянул и передумал. Вокруг очень большой континент.', options: [
-          { label: 'Дождаться буксира Компании', hint: s.money ? `Возьмут ${Math.min(s.money, fee)} $` : 'Денег нет, повезут из жалости', run: () => { s.money -= Math.min(s.money, fee); v.fuel = 5; this.emptyWarned = false; this.enterTown(townNear(this.player.pos), true); } },
+        this.emptyWarned = true; const F = CFG.fuel, tow = towPrice(s), at = this.pumpAt(this.player.pos);
+        this.ask({ title: 'Бак пуст', speaker: 'Дорога', face: 'none', text: 'Топливо кончилось, машина встала. Буксир довезёт вас до ближайшей заправки и зальёт часть бака.', options: [
+          { label: 'Вызвать буксир', hint: s.money >= tow ? `${tow} $, ${Math.round(F.tow * 100)} % бака` : s.money ? `Возьмут ${s.money} $, больше у вас нет` : 'Денег нет, довезут бесплатно', run: () => { s.money -= Math.min(s.money, tow); v.fuel = Math.max(v.fuel, this.player.spec.tank * F.tow); this.emptyWarned = this.lowFuel = false; this.towTo(at); } },
           { label: 'Слить остатки из котла', hint: '3 литра, −30 прочности', disabled: v.hp <= 40, run: () => { v.hp -= 30; v.fuel = 3; this.emptyWarned = false; } },
         ] });
       }
       return;
     }
+    if (!this.lowFuel && !this.prologue.on && v.fuel < this.player.spec.tank * CFG.fuel.low) { this.lowFuel = true; const p = this.pumpAt(this.player.pos); this.note(`Топлива мало. Ближайшая заправка: ${p.name}, ${Math.round(dist2(p, this.player.pos) / 10) * 10} м`, 'bad'); } else if (this.lowFuel && v.fuel > this.player.spec.tank * (CFG.fuel.low + 0.1)) this.lowFuel = false;
     const sp = this.player.spec, km = Math.abs(this.player.speed) * DT / 1000, load = this.player.mass / sp.mass;
     const work = 0.35 + 0.65 * Math.abs(c.throttle);
     v.fuel = Math.max(0, v.fuel - (km * sp.burn * load * work + DT * 0.0035) * (s.leak ? 3 : 1));
@@ -756,6 +782,7 @@ export class Game {
     if (this.tick % 12 === 0) for (const c of this.state.contracts) if (c.via && !c.seen && !c.lost && dist2(POIS[c.via], p.pos) < 36) { c.seen = true; this.note(`${POIS[c.via].name}: отметка есть. Теперь в ${TOWNS[c.to].name}.`, 'good'); this.emit({ type: 'sound', name: 'coin' }); this.emit({ type: 'save' }); }
     this.near = null; let best = 1e9;
     for (const t of this.things) { const d = dist2(t, p.pos); if (d < t.r && d < best) { best = d; this.near = t; } }
+    if (this.near?.kind === 'pump') this.offer(this.near);
     if (this.near?.auto && this.near.use && !this.pending) { const t = this.near; this.pending = true; p.body.setLinvel({ x: p.vel.x * 0.15, y: 0, z: p.vel.z * 0.15 }, true); p.grace = 0.3; t.auto = false; t.use!(); this.pending = false; }
     let near = 14; this.captive = null; for (const n of this.npcs) { const d = dist2(n.v.pos, p.pos); if (n.brain.mood === 'surrender' && !n.brain.ransomed && d < near) { near = d; this.captive = n; } }
   }
@@ -774,6 +801,7 @@ export class Game {
     p.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), this.terrain); this.note('Лебёдка вытащила машину на дорогу.', 'good');
   }
   enterTown(t: TownId, towed = false) {
+    if (!within(this.state, TOWNS[t])) return this.note(this.shut(), 'bad');
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
     this.fixing = null; this.player.fire = 0; this.town = t; this.state.post = null; this.state.sold = []; this.mode = 'town'; this.state.lastTown = t; if (this.state.trail.at(-1) !== t) this.state.trail = [...this.state.trail, t].slice(-8); this.bar = null; this.clearField();
     this.tales.arrive(); this.prologue.arrive(); this.quests.chain(); this.quests.arrive(t);
@@ -803,7 +831,7 @@ export class Game {
   private clearField() {
     for (const n of this.npcs) n.v.free();
     for (const n of this.npcs) if (n.brain.tag === 'escort' || n.brain.tag === 'chase') this.quests.lost(n, true); this.npcs = []; this.shots = []; this.mines = []; this.field.clear(); this.guard.sleep(); this.giants.clear(); this.forts.clear(); this.wilds.clear(); this.director.convoy = null;
-    for (const t of [...this.things]) if (!['poi', 'pile', 'wreck', 'vein', 'box', 'bar', 'clue'].includes(t.kind)) this.removeThing(t);
+    for (const t of [...this.things]) if (!['poi', 'pile', 'wreck', 'vein', 'box', 'bar', 'clue', 'pump'].includes(t.kind)) this.removeThing(t);
   }
   private lose() {
     this.fixing = null; this.rivals.won(); const p = this.player, r = defeat(this.state, p.pos.x, p.pos.z); this.emit({ type: 'boom', pos: p.pos, size: 1.6 });

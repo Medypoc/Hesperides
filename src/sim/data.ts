@@ -114,7 +114,7 @@ export interface Gadget { name: string; about: string; price: Record<OwnKind, nu
 export const RAMS = rams as Record<RamId, Ram>;
 export const GADGETS = gadgets as Record<GadgetId, Gadget>;
 /** С чем машину продают. */
-export const STOCK: Record<OwnKind, { wheels: WheelId; engine: EngineId }> = { light: { wheels: 'road', engine: 'petrol' }, medium: { wheels: 'road', engine: 'steam' }, buggy: { wheels: 'field', engine: 'petrol' } };
+export const STOCK: Record<OwnKind, { wheels: WheelId; engine: EngineId }> = { light: { wheels: 'road', engine: 'steam' }, medium: { wheels: 'road', engine: 'steam' }, buggy: { wheels: 'field', engine: 'petrol' } };
 export const CABS = cabs as Record<OwnKind, Record<CabId, Cab>>;
 export const BEDS = beds as unknown as Record<OwnKind, Record<BedId, Bed>>;
 export const WEAPONS = weapons as unknown as Record<WeaponId, Weapon>;

@@ -11,6 +11,15 @@ const wheel = (b: Builder, x: number, y: number, z: number, r: number, w: number
 };
 
 export const RELICS: Partial<Record<PropKind, () => Builder>> = {
+  // Колонка: две ручные помпы со стеклянным мерником под навесом, рукава на крюках.
+  fuelpump: () => {
+    const b = new Builder().box(5, 0.3, 1.6, 0, 0.1, 0, 0x8b8a80); for (const s of [-1, 1]) { b.box(0.7, 1.6, 0.6, s * 1.3, 1, 0, 0xb3402a).box(0.76, 0.12, 0.66, s * 1.3, 1.85, 0, C.brass).cyl(0.3, 0.3, 0.8, s * 1.3, 2.3, 0, 0xe6b45c, 9).cyl(0.34, 0.34, 0.1, s * 1.3, 2.74, 0, C.brass, 9).ball(0.26, s * 1.3, 3, 0, 0xf4e6c0).box(0.08, 0.08, 0.9, s * 1.3 + 0.4, 1.4, 0.3, C.iron, 0.5).cyl(0.06, 0.06, 1.3, s * 1.3 - 0.42, 0.95, 0.2, 0x2b2622, 6); b.box(0.16, 3.8, 0.16, s * 2.3, 1.9, -0.5, C.wood); }
+    return b.box(5.6, 0.16, 3, 0, 3.9, 0.3, 0x7a3f30, 0.08).box(3.4, 0.8, 0.12, 0, 4.7, 0.6, 0xf4e6c0).box(3.6, 0.12, 0.16, 0, 5.12, 0.6, C.brass).box(0.5, 0.5, 0.16, 0, 4.7, 0.62, 0xb3402a, 0, 0, Math.PI / 4);
+  },
+  // Поднятый шлагбаум: проезд открыт.
+  boom: () => { const b = new Builder().box(0.6, 1.1, 0.6, 0, 0.5, 0, C.dark).box(0.5, 0.6, 0.5, 0, 1, -0.7, C.iron); for (let i = 0; i < 6; i++) b.box(0.18, 1.05, 0.18, 0, 1.6 + i * 1, 0.2 + i * 0.34, i % 2 ? 0xf0e8d6 : 0xb3402a, 0.33); return b; },
+  // Воронка от снаряда: вал земли и тёмное дно.
+  crater: () => { const b = new Builder().cyl(1.7, 1.5, 0.14, 0, 0.05, 0, 0x3a322c, 10); for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2; b.ball(0.7 + (i % 3) * 0.12, Math.cos(a) * 2, 0.06, Math.sin(a) * 2, i % 2 ? 0x6a5442 : 0x5c4838, 1.1, 0.5, 0.9); } return b; },
   // Дорожный каток: широкий барабан впереди, котёл с трубой, навес.
   roller: () => {
     const b = new Builder().cyl(1.05, 1.05, 2.1, 0, 1, 3, 0x5b5f5c, 14, 0, 0, Math.PI / 2).cyl(1.08, 1.08, 0.1, 1, 1, 3, C.rust, 14, 0, 0, Math.PI / 2).cyl(1.08, 1.08, 0.1, -1, 1, 3, C.rust, 14, 0, 0, Math.PI / 2).cyl(0.16, 0.16, 2.6, 0, 1, 3, C.dark, 6, 0, 0, Math.PI / 2);

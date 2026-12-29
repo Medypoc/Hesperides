@@ -9,8 +9,11 @@ import { crowd } from './echo';
 type Peaceful = 'company' | 'british' | 'prospectors' | 'civil';
 const MIX: [Peaceful, VehicleKind, number][] = [['civil', 'farmer', 0.34], ['company', 'hauler', 0.26], ['prospectors', 'digger', 0.22], ['british', 'patrol', 0.18]];
 
+/** Кто с кем воюет на дорогах. */
+const CLASH: [[Peaceful, VehicleKind, string], [Peaceful, VehicleKind, string]][] = [[['company', 'patrol', 'Патруль Компании'], ['prospectors', 'jackal', 'Старатели']], [['british', 'patrol', 'Британский дозор'], ['company', 'patrol', 'Патруль Компании']]];
+
 export class Traffic {
-  private wait = 0; private quiet = 0; private recent: string[] = []; /** Встреч за этот рейс и метры до следующей. */ met = 0; private left = 500;
+  private wait = 0; private quiet = 0; private recent: string[] = []; /** Встреч за этот рейс и метры до следующей. */ met = 0; private left = 500; /** С какого дня возможен следующий чужой бой. */ private rested = 0;
   constructor(private g: Game) { this.leg(); }
   /** Новый рейс: счёт встреч начинается заново. */
   leg() { this.met = 0; this.left = this.g.rng.range(CFG.meet.first[0]!, CFG.meet.first[1]!); }
@@ -19,12 +22,19 @@ export class Traffic {
   get full() { return this.met >= CFG.meet.most; }
   step(dt: number) {
     const g = this.g; this.quiet -= dt; this.left -= Math.abs(g.player.speed) * dt;
-    if (this.left <= 0 && (this.wait -= dt) <= 0) { this.wait = 0.7; if (this.full) this.met = 0; if (g.npcs.filter((n) => n.brain.tag === 'traffic').length < 2 && !g.quests.racing() && this.spawn()) this.count(); }
+    if (this.left <= 0 && (this.wait -= dt) <= 0) { this.wait = 0.7; if (this.full) this.met = 0; if (g.npcs.filter((n) => n.brain.tag === 'traffic').length < 2 && !g.quests.racing() && (this.clash() || this.spawn())) this.count(); }
     if (this.quiet > 0) return;
     for (const n of g.npcs) {
       const d = dist2(n.v.pos, g.player.pos);
       if (n.v.faction === 'bandits' ? n.brain.mood === 'fight' && d < 60 && !n.brain.talked : n.brain.mood === 'travel' && d < 27 && n.brain.age - (n.brain.talked ?? -99) > 45) { n.brain.talked = n.brain.age; this.say(n, this.line(n)); this.quiet = 3.2; return; }
     }
+  }
+  /** Изредка впереди дерутся два чужих патруля. Можно проехать мимо, вмешаться или дождаться конца. */
+  private clash(): boolean {
+    const g = this.g, C = CFG.clash; if (g.state.level < C.level || g.prologue.on || g.state.day < this.rested || !g.rng.chance(C.chance)) return false;
+    const at = g.roadAhead(150, 300); if (!at || at.road.id === 'dirt' || g.terrain.towns.some((t) => dist2(TOWNS[t], at) < 260) || g.hostiles().length) return false;
+    const [a, b] = g.rng.pick(CLASH), side = (f: typeof a, k: number) => { const x = at.x + Math.cos(at.yaw) * k * 9 + Math.sin(at.yaw) * k * 14, z = at.z - Math.sin(at.yaw) * k * 9 + Math.cos(at.yaw) * k * 14, n = g.spawnNpc(f[1], f[0], x, z, at.yaw + (k > 0 ? Math.PI : 0), 'fight', k, { gun: 'mg' }); n.v.spec = { ...n.v.spec, name: f[2] }; Object.assign(n.brain, { tag: 'traffic', name: f[2], decided: true }); return n; };
+    const p = side(a, 1), q = side(b, -1); p.brain.duel = q.v.id; q.brain.duel = p.v.id; this.rested = g.state.day + 1; return true;
   }
   /** Встречная машина выезжает навстречу издалека, из-за поворота или холма. */
   spawn(): boolean {

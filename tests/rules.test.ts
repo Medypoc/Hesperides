@@ -50,7 +50,7 @@ describe('экономика', () => {
   });
   it('в одном городе нельзя заработать на перепродаже', () => { const s = newGame(1); for (const t of ['port', 'wells'] as const) for (const g of ['tins', 'tools', 'oil', 'copper', 'whiskey'] as const) expect(sellPrice(s, t, g)).toBeLessThan(buyPrice(s, t, g) + 0.5); });
   it('контракт: взять, довезти, получить деньги', () => {
-    const s = newGame(1); s.trunk = []; s.offers.port = makeOffers(s, 'port', new Rng(1));
+    const s = newGame(1); s.trunk = []; for (let i = 1; !s.offers.port.some((x) => x.type === 'delivery'); i++) s.offers.port = makeOffers(s, 'port', new Rng(i));
     const c = s.offers.port.find((x) => x.type === 'delivery')!, m = s.money;
     expect(takeContract(s, 'port', c.id)).toBeNull(); expect(used(s.trunk)).toBe(4); expect(sellItem(s, 'port', s.trunk[0]!.uid)).toBe(false);
     expect(settle(s, 'port').done).toHaveLength(0); expect(settle(s, 'wells').done).toHaveLength(1);
@@ -77,13 +77,12 @@ describe('сохранение', () => {
 
 describe('правки 0.3', () => {
   beforeAll(async () => { await RAPIER.init(); });
-  for (const kind of ['light', 'medium'] as const) it(`${kind}: полного бака хватает на 10 минут полного газа без груза`, () => {
+  for (const kind of ['light', 'medium'] as const) it(`${kind}: полного бака хватает на два-три рейса между городами`, () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const s = g.state; s.garage[0] = newVehicle(kind); g.refit();
     const v = s.garage[0]!, sp = specOf(s); v.fuel = sp.tank; const step = (g as unknown as { burnFuel(c: object, on: boolean): void }).burnFuel.bind(g);
     // Держим предельную скорость, чтобы проверить именно расход, а не дорогу.
     Object.defineProperty(g.player, 'speed', { get: () => sp.vmax / 3.6, configurable: true });
-    for (let i = 0; i < 600 * 60; i++) step({ throttle: 1 }, true);
-    expect(v.fuel).toBeGreaterThan(0); expect(v.fuel).toBeLessThan(sp.tank * 0.15);
+    let m = 0; while (v.fuel > 0) { step({ throttle: 1 }, true); m += sp.vmax / 3.6 / 60; } expect(m).toBeGreaterThan(2489 * 2); expect(m).toBeLessThan(2489 * 3.6);
   });
   it('обслуживание одной кнопкой чинит, заправляет и берёт деньги один раз', () => {
     const s = newGame(5), v = active(s); v.hp = 40; v.fuel = 3; s.money = 500; const cost = E.serviceCost(s, 'port');

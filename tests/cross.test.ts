@@ -24,7 +24,7 @@ function drive(g: Game, id: 'north' | 'south') {
 describe('въезд на нагорье по сюжету', () => {
   const shut = () => make(newGame(1921));
   it('до разговора с Амосом тоннели закрыты, контракты и новости только на побережье', () => {
-    const g = shut(), s = g.state; s.level = 9; expect(g.things.filter((t) => t.kind === 'bar')).toHaveLength(2); for (const gate of g.terrain.gates) { g.player.place(gate.x, gate.z, 0, g.terrain); for (let i = 0; i < 40; i++) g.step(idle()); expect(g.leaving).toBeNull(); }
+    const g = shut(), s = g.state; s.level = 9; expect(g.things.filter((t) => t.kind === 'bar' && !t.look)).toHaveLength(2); for (const gate of g.terrain.gates) { g.player.place(gate.x, gate.z, 0, g.terrain); for (let i = 0; i < 40; i++) g.step(idle()); expect(g.leaving).toBeNull(); }
     for (const t of ['port', 'wells', 'crown'] as const) for (let i = 0; i < 60; i++) for (const c of makeOffers(s, t, new Rng(i))) { expect(landAt(TOWNS[c.to].x, TOWNS[c.to].z)).toBe('home'); if (c.via) expect(landAt(POIS[c.via].x, POIS[c.via].z)).toBe('home'); }
     for (let i = 0; i < 200; i++) { s.news = []; turnPage(s, new Rng(i)); for (const n of s.news) expect(within(s, TOWNS[NEWS[n.id]!.town])).toBe(true); } expect(g.quests.status('strike')).toBe('locked');
   });

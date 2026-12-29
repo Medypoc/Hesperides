@@ -107,7 +107,7 @@ describe('задания', () => {
   it('похититель льва ждёт далеко от цирка', () => { const st = QUESTS.lion.stages[0]!; expect(dist2({ x: st.x!, z: st.z! }, POIS.circus)).toBeGreaterThan(500); });
   it('каждая проверка открывается ровно на нужном числе очков и доводит дело до конца', () => {
     let n = 0; for (const id of keys(QUESTS)) for (const c of [...(QUESTS[id].choices ?? []), ...QUESTS[id].stages.flatMap((s) => s.people ?? [s]).flatMap((s) => s.choices ?? [])].filter((k) => k.check)) {
-      const g = new Game(RAPIER, newGame(1921), 5), s = g.state; g.bandits = false; s.money = 400; s.level = 6; s.rep.british = 20; const Q = QUESTS[id];
+      const g = new Game(RAPIER, newGame(1921), 5), s = g.state; g.bandits = false; s.money = 400; s.level = 6; s.pass = true; s.rep.british = 20; const Q = QUESTS[id];
       for (let k: QuestId | null = Q.after; k; k = QUESTS[k].after) s.quests[k] = { stage: 0, n: 0, done: true }; for (const r of (Q.if ?? '').split('&')) if (r.startsWith('q:')) s.quests[r.slice(2) as QuestId] = { stage: 0, n: 0, done: true }; else if (r && r[0] !== '!') s.marks.push(r);
       for (const k of keys(QUESTS)) if ((Q.need || Q.branches) && k !== id) s.quests[k] = { stage: 0, n: 0, done: true };
       const k = c.check!; s.skills[k.skill] = k.need - 1; expect(g.quests.pick([c], () => {})[0]!.disabled, id).toBe(true); s.skills[k.skill] = k.need; expect(g.quests.pick([c], () => {})[0]!.disabled, id).toBe(false); run(g, id, c.label); expect(s.marks, id).toContain(c.mark); n++;

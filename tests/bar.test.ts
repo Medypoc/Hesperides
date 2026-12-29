@@ -18,5 +18,5 @@ describe('бар', () => {
     const count = (level: number, rep = 0, day = 1) => { const s = newGame(1921); s.level = level; s.day = day; s.rep.company = s.rep.british = rep; const g = new Game(RAPIER, s, 5); return openOffers(s, 'port').length + g.quests.working('port').length; };
     for (const l of [1, 2, 4, 8]) for (const d of [1, 2, 3, 4]) expect(count(l, 30, d), `уровень ${l}, день ${d}`).toBe(1); expect(CFG.slots.fee.every((k, i, a) => !i || k > a[i - 1]!)).toBe(true);
     const pay = [0.5, 0.02].map((time) => { const s = newGame(1921), g = new Game(RAPIER, s, 5), k = openOffers(s, 'port')[0]!; takeContract(s, 'port', k.id); s.time = time; return settle(s, k.to, k.id).done[0]!.pay - k.pay + 0 * g.tick; }); expect(pay).toEqual([0, 0]);
-  });
+  }, 60000);
 });

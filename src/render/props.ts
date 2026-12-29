@@ -6,7 +6,8 @@ import { cactus, cloth, flora, gear, guess, houseSkin, straw } from './skins';
 import { DESERT, DESERT_FAR } from './desert';
 import { HOUSES } from './houses';
 import { CHURCH, facade } from './facades';
-import { houseOf } from '../sim/data';
+import { FACTIONS, houseOf } from '../sim/data';
+import { FLAGS } from '../sim/roadside';
 import { C } from './palette';
 import { WOODS, WOODS_FAR } from './woods';
 import { PLANTS, PLANTS_FAR } from './foliage';
@@ -77,7 +78,9 @@ const make: Partial<Record<PropKind, () => Builder>> = {
   lookout: () => { const b = new Builder(); for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) b.cyl(0.13, 0.17, 7.4, x * 1.15, 3.5, z * 1.15, 0x5d4636, 4, -z * 0.06, 0, x * 0.06); return b.box(3.2, 0.2, 3.2, 0, 6.2, 0, C.wood).box(3.2, 0.9, 0.12, 0, 6.8, 1.55, 0x8a5a42).box(3.2, 0.9, 0.12, 0, 6.8, -1.55, 0x6a4a36).box(0.12, 0.9, 3.2, 1.55, 6.8, 0, 0x5a5550).box(3.8, 0.16, 3.8, 0, 8.8, 0, 0x7c4632, 0.1, 0, 0.06).cyl(0.07, 0.07, 2.6, 1.4, 7.6, 1.4, C.wood, 4).cyl(0.07, 0.07, 2.6, -1.4, 7.6, -1.4, C.wood, 4).box(0.14, 0.14, 3, 0, 2.6, 1.3, C.wood, 0.8).box(0.05, 0.9, 1.5, 1.5, 9.8, 0.7, 0xb3402a).cyl(0.05, 0.05, 2, 1.5, 9.5, 0, C.wood, 4); },
 };
 /** Предметы, у которых несколько видов: номер в `Prop.v`. */
-const MANY: Partial<Record<PropKind, (() => Builder)[]>> = { church: CHURCH, ...FORMS, ...BOARD_FORMS };
+/** Флаг фракции: полотнище её цвета с белой полосой. */
+const banner = (color: string) => { const c = parseInt(color.slice(1), 16); return new Builder().cyl(0.09, 0.11, 7, 0, 3.4, 0, C.wood, 5).box(0.06, 1.5, 2.6, 0, 6, 1.35, c).box(0.08, 0.3, 2.6, 0, 6, 1.35, C.bone).ball(0.16, 0, 7, 0, C.brass); };
+const MANY: Partial<Record<PropKind, (() => Builder)[]>> = { church: CHURCH, flag: FLAGS.map((f) => () => banner(FACTIONS[f].color)), ...FORMS, ...BOARD_FORMS };
 const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring', 'campfire', 'stump', 'pear', 'barrelcactus', 'agave', 'straw', 'drybush', 'skull']);
 /** Мелочь вдали не разглядеть: дальше этих расстояний её нет. */
 const RANGE: Partial<Record<PropKind, number>> = { pear: 230, barrelcactus: 170, agave: 190, straw: 130, drybush: 170, skull: 220, termite: 420, bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, barrels: 260, crates: 280, cross: 220, bones: 160, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520, stump: 200, log: 300, campfire: 170, cairn: 330, boat: 300, cargo: 420, cannon: 260, trolley: 300, topiary: 260, bench: 200, laundry: 260, trough: 220, sentry: 300, picket: 300, pen: 260, hens: 150, planter: 200, hedge: 420, traction: 380, roller: 420, portable: 420, thresher: 420, plough: 380, shovel: 520, menhir: 480 };
@@ -102,7 +105,7 @@ export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; ho
   for (const [key, list] of kinds) {
     const { kind, v } = list[0]!, house = houseOf(kind, v), dress = (b: Builder) => b.clad(skinOf(kind)).puff(S.leaves);
     const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (house) { style.far = facade(house, true).clad(houseSkin(house)).geo(); style.swap = 30; } else if (FAR[kind]) style.far = dress(FAR[kind]!()).geo();
-    const one = new Scatter(root, (house ? facade(house).clad(houseSkin(house)) : dress((MANY[kind] ? MANY[kind]![v ?? 0]! : make[kind]!)())).geo(), PLANTS[kind] ? crown : SMALL.has(kind) ? hull : cladding, list, (i, m, c) => {
+    const one = new Scatter(root, (house ? facade(house).clad(houseSkin(house)) : dress((MANY[kind] && (v !== undefined || !make[kind]) ? MANY[kind]![v ?? 0]! : make[kind]!)())).geo(), PLANTS[kind] ? crown : SMALL.has(kind) ? hull : cladding, list, (i, m, c) => {
       const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, 0)), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Посевы двух видов, дома чуть отличаются краской.

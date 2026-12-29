@@ -1,8 +1,8 @@
 /** Бот-водитель: едет по дороге, стреляет с упреждением, отвечает на события. Нужен, чтобы мерить баланс без человека. */
 import { DT, type Game } from '../src/sim/game';
 import { followRoad, newBrain, steerTo, type Brain } from '../src/sim/ai';
-import { active, learn } from '../src/sim/state';
-import { buyItem, buyPrice, buyUpgrade, buyVehicle, donor, mountGun, moveArms, openOffers, refuel, repair, sellItem, sellPrice, takeContract } from '../src/sim/economy';
+import { active, learn, specOf } from '../src/sim/state';
+import { buyItem, buyPrice, buyUpgrade, buyVehicle, donor, fuelPrice, mountGun, moveArms, openOffers, refuel, repair, sellItem, sellPrice, takeContract } from '../src/sim/economy';
 import { dist2 } from '../src/sim/math';
 import type { Road, Terrain } from '../src/sim/terrain';
 import { GOODS, TOWNS, keys, otherTown, type GoodId, type TownId } from '../src/sim/data';
@@ -56,6 +56,8 @@ head(t: TownId) {
     if (g.tick % 900 === 450) { if (!foe && Math.abs(this.b.roadI! - this.mark) < 3) { g.stuck = 4; g.interact(); this.head(this.to); } this.mark = this.b.roadI!; }
     if (g.tick % 900 === 0) { if (dist2(this.was, p.pos) < 10) { g.stuck = 4; if (foe) g.interact(); } this.was = { x: p.pos.x, z: p.pos.z }; }
     g.step(c);
+    // На дорожной заправке топливо втрое дешевле, чем в городе.
+    if (g.near?.kind === 'pump' && !foe && g.player.state.fuel < g.player.spec.tank * 0.7 && g.state.money > 20) { const v = g.player.body.linvel(); if (Math.hypot(v.x, v.z) > 8) g.player.body.setLinvel({ x: v.x * 0.5, y: v.y, z: v.z * 0.5 }, true); g.interact(); }
     if (g.atTown === this.to && !foe) g.interact();
   }
   town() {
@@ -66,7 +68,10 @@ head(t: TownId) {
     if (active(s).kind === 'medium') { if (s.money > 110) mountGun(s, 1, 'cannon'); for (const u of ['armor', 'engine'] as const) if (s.money > 110) buyUpgrade(s, u); }
     // BRANCH=trade и так далее: бот учит только одну ветку, так ветки сравнивают между собой.
     const only = process.env.BRANCH; for (const k of ['drive', 'shoot', 'mech', 'trade'] as const) if (!only || only === k) while (learn(s, k) && only);
-    refuel(s, t);
+    // В городе топливо дорогое: доливают столько, чтобы хватило на рейс, остальное на дорожной заправке.
+    { const v = active(s), full = specOf(s).tank, want = full * 0.55; if (v.fuel < want) { const m = s.money, keep = Math.max(0, m - Math.ceil((want - v.fuel) * fuelPrice(s, t))); s.money = m - keep; refuel(s, t); s.money += keep; } }
+    // Главные задания бот не проходит, а пропуск в форт игрок получает примерно на втором уровне.
+    if (s.level >= 2) s.pass = true;
     // Груз берут самый выгодный, без заездов, и едут, куда он велит. Поручения без груза берут по дороге.
     const list = openOffers(s, t).sort((a, b) => b.pay - a.pay), only2 = process.env.HOME_ONLY, box = list.find((c) => c.item && !c.via && !(only2 && this.g.away(TOWNS[c.to])) && takeContract(s, t, c.id) === null), to = box?.to ?? s.contracts.find((c) => c.item && !c.lost)?.to ?? otherTown(t);
     for (const c of list) if (!c.item && c.type !== 'salvage' && s.contracts.length < 3) takeContract(s, t, c.id);
