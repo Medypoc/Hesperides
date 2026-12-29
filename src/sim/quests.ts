@@ -1,10 +1,10 @@
 /** Сюжет, ветви героев, дела мест и поручения. Содержание лежит в src/data/quests.json и src/data/pois.json. */
-import type { Game, Npc, Option } from './game';
+import type { Effect, Game, Npc, Option } from './game';
 import { CFG, CHARS, FACTIONS, POIS, QUESTS, SKILLS, TOWNS, WEAPONS, isPlace, keys, type CharId, type Choice, type FactionId, type ItemId, type PoiId, type QuestId, type Reward, type Stage, type Told, type TownId, type Who } from './data';
 import { hearNews } from './ledger';
 import { arenaOf } from './arenas';
 import { itemName } from './gear';
-import { active, count, give, holds, keep, mark as remember, room, skilled, stock, store, take, tied, within, type Contract, type QuestState } from './state';
+import { active, count, give, has, holds, keep, mark as remember, room, skilled, stock, store, take, tied, within, type Contract, type QuestState } from './state';
 import { favor } from './echo';
 import { credit, feud, jobHint, jobSlots, makePeace, openOffers, peacePrice, questFee, ready, refuse, settle, takeContract, takeJob, type Settled } from './economy';
 import type { Vehicle } from './vehicle';
@@ -23,8 +23,34 @@ export const KIND = { lesson: 'Обучение', story: 'Основной сю�
 /** Строка разговора: тип, название и что сейчас произойдёт. */
 const title = (kind: string, name: string, act: string) => `${kind}: ${name} — ${act}`;
 
+/** Что выбор даст и чего будет стоить, без платы вперёд: её видно и так. */
+export function effects(c: Choice): Effect[] {
+  const out: Effect[] = [], put = (icon: Effect['icon'], text: string, good = true, faction?: FactionId) => out.push({ icon, text, good, faction });
+  if ((c.money ?? 0) > 0) put('coin', `+${c.money} $`);
+  for (const f of keys(c.rep ?? {})) { const n = c.rep![f]!; if (n) put('flag', `${FACTIONS[f].short} ${n > 0 ? '+' : '−'}${Math.abs(n)}`, n > 0, f); }
+  if (c.parts) put('gear', `Запчасти +${c.parts}`); if (c.engine) put('gear', 'Двигатель мощнее'); if (c.gun) put('gun', WEAPONS[c.gun].name); if (c.odd) put('star', itemName({ id: c.odd })); if ((c.apples ?? 0) > 0) put('star', 'Яблоко');
+  if (c.ambush) put('skull', 'Засада', false); if (c.hurt) put('skull', `Прочность −${c.hurt}`, false); return out;
+}
+/** Подсказка без чисел: числа уже стоят на значках. */
+export function bare(hint: string): string {
+  const l = hint.split(/(?<=\.)\s+/).map((t) => t.replace(/\.$/, '').split(/, /).filter((k) => !/\d/.test(k)).join(', ')).filter(Boolean).map((t) => t[0]!.toUpperCase() + t.slice(1)); return l.join('. ');
+}
+/** Эти задания связаны с сюжетом и могут пропасть, поэтому их предлагают всегда. */
+const URGENT: QuestId[] = ['floor', 'vigil', 'page'];
+/** Отметка консоли: видны последствия любого выбора. */
+export const SEE = 'see:all';
+
 export class Quests {
+  /** Проверкам нужны все задания сразу, а не одно в день. */ every = false;
   constructor(private g: Game) {}
+  /** Видит ли игрок последствия выбора: первый навык «Торговли» или команда в консоли. */
+  get keen() { return has(this.s, 'haggle') || this.s.marks.includes(SEE); }
+  /** Какие новые задания предлагает человек. В городе за день одно на весь бар, чтобы не сыпались все сразу; завтра очередь следующего. */
+  offers(c: Who): QuestId[] {
+    const s = this.s, open = (w: Who) => keys(QUESTS).filter((id) => this.giver(id) === w && !QUESTS[id].lvl && this.status(id) === 'available'), mine = open(c); if (isPlace(c) || this.every || !mine.length) return mine;
+    const t = CHARS[c].town, all = keys(QUESTS).filter((id) => { const w = this.giver(id); return !isPlace(w) && CHARS[w].town === t && !URGENT.includes(id) && !QUESTS[id].lvl && this.status(id) === 'available'; }), one = all[(s.day + keys(TOWNS).indexOf(t)) % Math.max(1, all.length)];
+    return mine.filter((id) => URGENT.includes(id) || id === one);
+  }
   private get s() { return this.g.state; }
   told(t: Told | undefined): string { return !t ? '' : typeof t === 'string' ? t : t.find((l) => holds(this.s, l.if))?.text ?? ''; }
   name(w: Who) { return isPlace(w) ? POIS[w].who : CHARS[w].name; }
@@ -228,7 +254,10 @@ export class Quests {
   pick(list: Choice[], then: (c: Choice, text: string) => void): Option[] {
     const s = this.s; return list.filter((c) => holds(s, c.if)).map((c) => {
       const poor = (c.money ?? 0) < 0 && s.money < -c.money! || (c.apples ?? 0) < 0 && s.apples < -c.apples! || !!c.cost && !stock(s, c.cost), shy = !!c.trust && s.rep[c.trust[0]] < c.trust[1], k = c.check, weak = !!k && skilled(s, k) < k.need;
-      return { label: c.label, hint: k ? `${SKILLS[k.skill].name}: нужно ${k.need}, у вас ${skilled(s, k)}. ${c.hint}` : shy ? `${FACTIONS[c.trust![0]].short}: нужна репутация ${c.trust![1]}` : c.hint, feel: c.feel, disabled: poor || shy || weak, run: () => {
+      // Условие и плату вперёд видят все, последствия только тот, кто умеет торговаться.
+      const need = k ? `${SKILLS[k.skill].name}: нужно ${k.need}, у вас ${skilled(s, k)}` : shy ? `${FACTIONS[c.trust![0]].short}: нужна репутация ${c.trust![1]}` : '', price = [(c.money ?? 0) < 0 ? `${-c.money!} $` : '', c.cost ? itemName({ id: c.cost }).toLowerCase() : '', (c.apples ?? 0) < 0 ? 'яблоко' : ''].filter(Boolean).join(', '), fx = effects(c), plain = !fx.length && !price && !c.mark;
+      const words = plain ? c.hint : this.keen ? bare(c.hint) : '';
+      return { label: c.label, hint: [need, price && `Цена: ${price}`, words].filter(Boolean).join('. '), fx: this.keen && fx.length ? fx : undefined, feel: c.feel, disabled: poor || shy || weak, run: () => {
         this.reward(c); then(c, c.text);
       } };
     });
@@ -329,7 +358,7 @@ export class Quests {
   /** Кто сегодня предлагает работу: по одному человеку на бар со второго уровня, потом больше. */
   working(t: TownId): CharId[] {
     const s = this.s, lvl = CFG.jobLevel as Record<string, number>, turn = (c: CharId) => { let h = s.day * 31 + s.seed; for (const ch of c) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h ^ (h >>> 13)) >>> 0; };
-    return this.present(t).filter((c) => s.level >= (lvl[CHARS[c].job] ?? 1)).sort((a, b) => turn(a) - turn(b)).slice(0, jobSlots(s));
+    return this.present(t).filter((c) => s.level >= (lvl[CHARS[c].job] ?? 1)).sort((a, b) => turn(a) - turn(b)).slice(0, jobSlots(s, t));
   }
   /** Контракты города раздают люди в баре, по кругу. Братство чужие грузы не раздаёт, а враги с вами дел не ведут, пока есть кто-то ещё. */
   deals(t: TownId, who: CharId): Contract[] {
@@ -352,7 +381,7 @@ export class Quests {
     this.s.quests[id]!.done = true; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id); delete this.s.quests[id]!.ask; if (this.s.track?.startsWith(`q:${id}`)) this.s.track = null; if (id !== 'lesson') this.s.stats.trips++;
     this.g.gainXp(Q.xp); this.g.refit(); this.g.emit({ type: 'save' }); if (Q.ending) { this.s.ending = this.s.marks.filter((m) => m.startsWith('act2:')).at(-1) ?? null; }
     this.g.reveal(); this.chain();
-    for (const k of this.open()) if (!was.includes(k) && QUESTS[k].kind !== 'place') this.g.note(`Новое дело: ${this.name(this.giver(k))}${isPlace(this.giver(k)) ? '' : `, бар в ${TOWNS[CHARS[this.giver(k) as CharId].town].name}`}`, 'good');
+    for (const k of this.open()) if (!was.includes(k) && QUESTS[k].kind !== 'place' && this.offers(this.giver(k)).includes(k)) this.g.note(`Новое дело: ${this.name(this.giver(k))}${isPlace(this.giver(k)) ? '' : `, бар в ${TOWNS[CHARS[this.giver(k) as CharId].town].name}`}`, 'good');
   }
 
   // ---------- разговор ----------
@@ -362,7 +391,7 @@ export class Quests {
   mark(c: Who): '' | '!' | '?' {
     if (this.asks().some(([id, q, st]) => st.who === c && st.type !== 'goto' && (q.stage || !QUESTS[id].lvl))) return '?';
     if (this.asks().some(([, , st]) => st.who === c && st.type !== 'goto')) return '!';
-    return keys(QUESTS).some((id) => this.giver(id) === c && !QUESTS[id].lvl && this.status(id) === 'available') ? '!' : '';
+    return this.offers(c).length ? '!' : '';
   }
   /** Чем вас встречают: самое свежее из того, что о вас помнят, иначе обычные слова. */
   greet(c: Who, first: boolean): string {
@@ -372,7 +401,8 @@ export class Quests {
   }
   /** Люди отсюда ушли: насос увезли или запруду взорвали. */
   empty(id: PoiId) { const m = POIS[id].empty; return !!m && holds(this.s, m); }
-  sit(c: CharId) { this.g.bar = { char: c, line: this.greet(c, true) }; }
+  /** Подсесть к человеку. В первый раз он представляется, а рядом с портретом видно, кто он и чего хочет. */
+  sit(c: CharId) { const s = this.s, fresh = !s.marks.includes(`hi:${c}`); remember(s, `hi:${c}`); this.g.bar = { char: c, line: fresh ? CHARS[c].hello : this.greet(c, true), fresh }; }
   /** Место в глуши: хозяин говорит сам, выбор открывается тут же, на дороге. */
   visit(id: PoiId, line?: string) {
     const g = this.g, s = this.s, P = POIS[id], first = !s.pois.includes(id); if (first) { s.pois.push(id); g.gainXp(25); }
@@ -440,7 +470,7 @@ export class Quests {
         this.finish(id);
       } });
     }
-    for (const id of keys(QUESTS)) if (this.giver(id) === c && !QUESTS[id].lvl && this.status(id) === 'available') { const Q = QUESTS[id];
+    for (const id of this.offers(c)) { const Q = QUESTS[id];
       out.push({ label: title(KIND[Q.kind], Q.title, 'взять'), hint: this.prize(id), run: () => { /* Длинный разговор сам и есть предложение. */ const one = Q.stages[0]!, st = one.people?.find((p) => p.who === c && holds(s, p.if)) ?? one; if (st.talk && st.who === c) { this.accept(id); this.converse(id, c); return; } bar.offer = id; say(this.told(Q.intro)); } }); }
     return out;
   }

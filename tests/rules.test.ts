@@ -6,7 +6,7 @@ import { damage, dps, hitPart } from '../src/sim/combat';
 import { Rng } from '../src/sim/rng';
 import { active, addXp, buildSpec, count, give, loadGame, newGame, newVehicle, repTier, specOf, stock, take, xpFor } from '../src/sim/state';
 import { buyItem, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, repair, sellItem, sellPrice, settle, takeContract } from '../src/sim/economy';
-import { BEDS, CABS, GOODS, GUNS, POIS, QUESTS, VEHICLES, WEAPONS, isPlace, keys, models, stepOf } from '../src/sim/data';
+import { BEDS, CABS, GOODS, GUNS, POIS, QUESTS, TOWNS, VEHICLES, WEAPONS, isPlace, keys, models, stepOf } from '../src/sim/data';
 import { assemble } from '../src/sim/gang';
 import { ITEMS, area, cells, fits, qty, repack, spin, stow, used, type Item, type ItemId } from '../src/sim/trunk';
 
@@ -112,8 +112,8 @@ describe('правки 0.4', () => {
     const g = new Game(RAPIER, newGame(5), 5), s = g.state; g.refreshOffers(); const free = () => keys(QUESTS).filter((id) => g.quests.status(id) === 'available' && !QUESTS[id].lvl && !isPlace(QUESTS[id].giver));
     expect(E.openOffers(s, 'port')).toHaveLength(1); expect(E.openOffers(s, 'port')[0]!.item).toBeTruthy(); expect(free()).toEqual([]); expect(g.quests.working('port')).toHaveLength(0);
     s.money = 5; expect(E.openOffers(s, 'port').some((c) => c.type === 'duty')).toBe(true); s.money = 50;
-    s.level = 4; s.day++; g.refreshOffers(); expect(E.openOffers(s, 'port')).toHaveLength(2); expect(g.quests.working('port').length).toBeLessThanOrEqual(1);
-    g.quests.chain(); expect(g.quests.status('grave')).toBe('active'); s.quests.grave!.done = true; expect(free()).toContain('heart'); expect(free().length).toBeLessThanOrEqual(5); for (const p of keys(POIS)) expect(isPlace(p)).toBe(true);
+    s.level = 4; s.day++; g.refreshOffers(); expect(E.openOffers(s, 'port')).toHaveLength(0); expect(g.quests.working('port')).toHaveLength(1); s.day++; g.refreshOffers(); expect(E.openOffers(s, 'port')).toHaveLength(1); expect(g.quests.working('port')).toHaveLength(0);
+    g.quests.chain(); expect(g.quests.status('grave')).toBe('active'); s.quests.grave!.done = true; expect(free()).toContain('heart'); for (const t of keys(TOWNS)) expect(g.quests.present(t).flatMap((c) => g.quests.offers(c)).filter((id) => QUESTS[id].fee !== 0).length, t).toBeLessThanOrEqual(1); for (const p of keys(POIS)) expect(isPlace(p)).toBe(true);
   });
 });
 

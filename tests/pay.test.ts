@@ -33,7 +33,7 @@ describe('доход', () => {
   }, 120000);
   it('на нагорье добыча богаче, но контракт всё равно выгоднее', () => {
     const s0 = newGame(1921); s0.high = true; const g = new Game(RAPIER, s0, 5); g.bandits = false; g.cross(g.terrain.gates[0]!);
-    for (const level of [5, 9]) { const s = at(level); s.high = true; s.rep.company = 30; const all = Array.from({ length: 40 }, (_, i) => makeOffers(s, 'copper', new Rng(i + 1))).flat(), pay = (t: string) => mean(all.filter((c) => c.type === t && !c.cls).map((c) => c.pay)), loot = spoils(g, 'jackal', level); console.log(`нагорье, уровень ${level}: добыча ${loot.toFixed(0)}, охота ${pay('hunt').toFixed(0)}, доставка ${pay('delivery').toFixed(0)}`); expect(pay('hunt')).toBeGreaterThan(loot * 1.3); expect(pay('delivery')).toBeGreaterThan(loot * 1.5); }
+    for (const level of [5, 9]) { const s = at(level); s.high = true; s.rep.company = 30; const all = Array.from({ length: 40 }, (_, i) => ((s.day = 2), makeOffers(s, 'copper', new Rng(i + 1)))).flat(), pay = (t: string) => mean(all.filter((c) => c.type === t && !c.cls).map((c) => c.pay)), loot = spoils(g, 'jackal', level); console.log(`нагорье, уровень ${level}: добыча ${loot.toFixed(0)}, охота ${pay('hunt').toFixed(0)}, доставка ${pay('delivery').toFixed(0)}`); expect(pay('hunt')).toBeGreaterThan(loot * 1.3); expect(pay('delivery')).toBeGreaterThan(loot * 1.5); }
     g.world.free();
   }, 120000);
   it('дополнительное задание платит не меньше двух обычных доставок своего уровня, а запчасти оплачены отдельно', () => {
@@ -55,7 +55,7 @@ describe('репутация', () => {
   });
   it('контракт засчитывает фракция того, кто его дал', () => {
     const s = newGame(1921), g = new Game(RAPIER, s, 5); let seen = 0;
-    for (const t of ['port', 'crown'] as const) for (let d = 1; d < 12; d++) { s.day = d; s.level = 4; s.contracts = []; s.trunk = []; s.offers[t] = makeOffers(s, t, new Rng(d)); g.town = t; for (const who of g.quests.present(t)) { const k = g.quests.deals(t, who).find((c) => c.type === 'delivery' && !c.cls && !c.via); if (!k || s.contracts.length) continue; g.quests.sit(who); g.quests.options().find((o) => o.label.startsWith(`Контракт: ${k.title}`))!.run(); const yes = g.quests.options()[0]!; if (yes.disabled) continue; const f = CHARS[who].faction; expect(yes.hint).toContain(`${FACTIONS[f].short} +3`); yes.run(); const was = s.rep[f]; settle(s, k.to); expect(s.rep[f]).toBe(was + 3); seen++; } }
+    for (const t of ['port', 'crown'] as const) for (let d = 1; d < 30; d++) { s.day = d; s.level = 4; s.contracts = []; s.trunk = []; s.offers[t] = makeOffers(s, t, new Rng(d)); g.town = t; for (const who of g.quests.present(t)) { const k = g.quests.deals(t, who).find((c) => c.type === 'delivery' && !c.cls && !c.via); if (!k || s.contracts.length) continue; g.quests.sit(who); g.quests.options().find((o) => o.label.startsWith(`Контракт: ${k.title}`))!.run(); const yes = g.quests.options()[0]!; if (yes.disabled) continue; const f = CHARS[who].faction; expect(yes.hint).toContain(`${FACTIONS[f].short} +3`); yes.run(); const was = s.rep[f]; settle(s, k.to); expect(s.rep[f]).toBe(was + 3); seen++; } }
     expect(seen).toBeGreaterThan(5); expect(openOffers(s, 'port').length).toBeGreaterThan(0);
   });
 });

@@ -47,7 +47,7 @@ describe('проверки в разговорах', () => {
       if (Q.lvl) { expect(need, id).toBeLessThanOrEqual(Q.lvl - 1); expect(need, id).toBeGreaterThanOrEqual(last); last = need; }
       const s = newGame(1); expect(skilled(s, c.check)).toBe(0); s.skills[skill] = need; expect(skilled(s, c.check)).toBe(need);
     }
-    expect(n).toBe(12); const s = newGame(1); s.skills.trade = 6; expect(skilled(s, { skill: 'mech', need: 4 })).toBe(0); s.picks.push('tongue'); expect(skilled(s, { skill: 'mech', need: 4 })).toBe(6);
+    expect(n).toBe(15); const s = newGame(1); s.skills.trade = 6; expect(skilled(s, { skill: 'mech', need: 4 })).toBe(0); s.picks.push('tongue'); expect(skilled(s, { skill: 'mech', need: 4 })).toBe(6);
   });
 });
 describe('пролог', () => {

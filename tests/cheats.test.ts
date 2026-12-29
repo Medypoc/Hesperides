@@ -41,5 +41,5 @@ describe('консоль', () => {
   it('обучение пропускает, а в разговоре не работает', () => {
     const g = make({ ...newGame(1921), intro: 0 }); expect(g.mode).toBe('dialog'); expect(cheat(g, 'деньги 5').ok).toBe(false); g.answer(0); expect(g.prologue.on).toBe(true); run(g, 'переход нагорье'); expect(g.prologue.on).toBe(false);
   });
-  it('помощь называет каждую команду, а опечатка объясняется', () => { const g = make(); expect(run(g, 'помощь')).toBe(help()); expect(help().split('\n')).toHaveLength(5); expect(cheat(g, 'деньжата 5').text).toContain('помощь'); expect(cheat(g, '').ok).toBe(false); });
+  it('помощь называет каждую команду, а опечатка объясняется', () => { const g = make(); expect(run(g, 'помощь')).toBe(help()); expect(help().split('\n')).toHaveLength(6); expect(cheat(g, 'деньжата 5').text).toContain('помощь'); expect(cheat(g, '').ok).toBe(false); });
 });

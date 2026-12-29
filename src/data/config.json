@@ -65,7 +65,7 @@
  "camp": { "crew": 5, "wake": 230, "gate": 45, "spot": 48, "chase": 380, "raid": 330, "fort": 85 },
  "sight": { "day": 260, "dark": 95, "lit": 235, "shot": 170, "fog": 0.62, "rain": 0.2 },
 
- "slots": { "level": [1, 2, 2, 3], "job": 3, "rep": 25 }, "classLevel": 4, "far": 620, "calm": 480,
+ "slots": { "job": 3, "fee": [1.05, 1.2, 1.3] }, "classLevel": 4, "far": 620, "calm": 480,
  "rival": { "gap": [2300, 4300] },
  "banditMin": 60,
  "banditMax": 100,

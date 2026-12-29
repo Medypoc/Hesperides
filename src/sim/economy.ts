@@ -370,8 +370,10 @@ export function routes(s: GameState, t: TownId, rng: Rng): TownId[] {
 function stopFor(s: GameState, t: TownId, to: TownId, rng: Rng): PoiId | null {
   const straight = span(TOWNS[t], TOWNS[to]), l = keys(POIS).filter((k) => !POIS[k].hid && !(POIS[k].empty && holds(s, POIS[k].empty)) && holds(s, POIS[k].if) && within(s, POIS[k])).filter((k) => { const d = span(TOWNS[t], POIS[k]) + span(POIS[k], TOWNS[to]); return d < straight * 1.55 + 250 && d > straight * 1.04; }); return l.length ? rng.pick(l) : null;
 }
+/** Контракт на день один, поэтому с уровнем он дороже: столько же раньше приносили два или три. */
+const lone = (s: GameState) => CFG.slots.fee[Math.min(s.level, CFG.slots.fee.length) - 1]!;
 export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
-  const boss = office(s, t), big = specOf(s).grid[0] >= 7, ways = routes(s, t, rng), at = (i: number) => ways[i % ways.length]!, pay = (n: number) => Math.round(n * payRate(s) * growth(s) * hard(TOWNS[t]));
+  const boss = office(s, t), big = specOf(s).grid[0] >= 7, ways = routes(s, t, rng), at = (i: number) => ways[i % ways.length]!, pay = (n: number) => Math.round(n * payRate(s) * growth(s) * hard(TOWNS[t]) * lone(s));
   // Плата, опыт и срок считаются по длине пути. За дорогу, где вас давно не видели, доплачивают.
   const base = (c: Omit<Contract, 'id' | 'from'>): Contract => { const k = c.item ? haul(TOWNS[t], TOWNS[c.to], c.via && POIS[c.via]) : 1, n = c.item && c.type !== 'duty' && !worn(s, t, c.to) ? 1 + CFG.fresh : 1; return { id: s.nextId++, from: t, ...(boss === 'company' ? {} : { faction: boss }), ...c, pay: Math.round(c.pay * fare(k, n)), xp: Math.round(c.xp * k), ...(c.timeLeft ? { timeLeft: Math.round((c.timeLeft * k) / 5) * 5 } : {}) }; };
   const list: Contract[] = [], warm = repTier(s.rep[boss]).contracts;
@@ -396,9 +398,9 @@ export function makeOffers(s: GameState, t: TownId, rng: Rng): Contract[] {
   if (t !== 'crown' && s.level > 1 && warm && (haul(TOWNS[t], TOWNS.crown) < 1.2 || rng.chance(0.3))) list.push(rng.chance(0.5)
     ? base({ type: 'delivery', to: 'crown', title: rng.pick(['Мундиры для гарнизона', 'Чайный сервиз, хрупко', 'Флаги, двадцать штук']), text: 'Британцы платят хорошо, потому что дорога к ним плохая.', item: big ? 'bulky' : 'crate', pay: pay(big ? rng.int(158, 178) : rng.int(92, 106)), xp: big ? 105 : 80 })
     : base({ type: 'express', to: 'crown', title: 'Депеша в форт', text: 'Пакет с сургучом. Если опоздать, его прочтут без уважения.', item: 'packet', pay: pay(rng.int(98, 112)), xp: 85, timeLeft: 330 }));
-  // Контрактов нарочно мало: выбор на день короткий, и пропущенный завтра достанется другому. Первым идёт груз, чтобы заработать можно было всегда.
-  const lvl = CFG.offerLevel as Partial<Record<Contract['type'], number>>, open = list.filter((c) => s.level >= (c.via ? 2 : lvl[c.type] ?? 1)).map((c) => [c, rng.range(0, 1)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c), load = open.find((c) => c.item && !c.via && !c.cls), short = load ? [load, ...open.filter((c) => c !== load)] : open;
-  list.splice(0, list.length, ...short.slice(0, slots(s, t) - jobSlots(s)));
+  // Контрактов нарочно мало: выбор на день короткий, и пропущенный завтра достанется другому. На первом уровне это всегда груз, потом любой вид работы, но груз чаще.
+  const lvl = CFG.offerLevel as Partial<Record<Contract['type'], number>>, open = list.filter((c) => s.level >= (c.via ? 2 : lvl[c.type] ?? 1)).map((c) => [c, rng.range(0, 1)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c), load = open.find((c) => c.item && !c.via && !c.cls), short = load && (s.level < 2 || rng.chance(0.4)) ? [load] : open;
+  list.splice(0, list.length, ...short.slice(0, 1 - jobSlots(s, t)));
   list.push(base({ type: 'duty', to: otherTown(t), title: 'Дежурный рейс', text: 'Мешок казённых бумаг. Платят мало, зато Компания заправит 12 литров и залатает машину за свой счёт.', item: 'sack', pay: 26, xp: 30 }));
   return list;
 }
@@ -429,15 +431,13 @@ export function refuse(s: GameState, c: Contract): string | null {
 /** Что из предложений конторы уже открыто. Виды работы добавляются с уровнем, дежурный рейс нужен только тем, кто на мели. */
 export function openOffers(s: GameState, t: TownId): Contract[] {
   const lvl = CFG.offerLevel as Partial<Record<Contract['type'], number>>, list = s.offers[t].filter((c) => c.type !== 'duty' && s.level >= (c.via ? 2 : lvl[c.type] ?? 1)), v = active(s);
-  const broke = s.money < 15 || v.fuel < 5 || v.hp < specOf(s).hp * 0.35, idle = !list.length && !s.contracts.length;
+  const broke = s.money < 15 || v.fuel < 5 || v.hp < specOf(s).hp * 0.35, idle = !list.length && !s.contracts.length && !jobSlots(s, t);
   return broke || idle ? [...list, ...s.offers[t].filter((c) => c.type === 'duty')] : list;
 }
-/** Сколько человек в баре одновременно предлагают работу. */
-export const jobSlots = (s: GameState) => (s.level >= CFG.slots.job ? 1 : 0);
-/** Сколько всего контрактов в городе на день: больше с уровнем и с доброй славой у хозяев города. */
-export const slots = (s: GameState, t: TownId) => CFG.slots.level[Math.min(s.level, CFG.slots.level.length) - 1]! + (s.rep[office(s, t)] >= CFG.slots.rep ? 1 : 0);
+/** Предлагает ли сегодня работу человек из бара. Тогда контора молчит: контракт в городе на день один. */
+export const jobSlots = (s: GameState, t: TownId) => (s.level >= CFG.slots.job && (s.day + keys(TOWNS).indexOf(t)) % 2 === 0 ? 1 : 0);
 export function makeJob(s: GameState, who: CharId, rng: Rng): Contract {
-  const c = CHARS[who], cargo = ['delivery', 'smuggle', 'courier'].includes(c.job), to = cargo ? routes(s, c.town, rng)[0]! : c.town, far = cargo ? haul(TOWNS[c.town], TOWNS[to]) : 1, pay = (n: number) => Math.round(n * fare(far) * payRate(s) * growth(s) * hard(TOWNS[c.town]));
+  const c = CHARS[who], cargo = ['delivery', 'smuggle', 'courier'].includes(c.job), to = cargo ? routes(s, c.town, rng)[0]! : c.town, far = cargo ? haul(TOWNS[c.town], TOWNS[to]) : 1, pay = (n: number) => Math.round(n * fare(far) * payRate(s) * growth(s) * hard(TOWNS[c.town]) * lone(s));
   const base = { id: s.nextId++, from: c.town, to, giver: who, faction: c.faction };
   switch (c.job) {
     case 'delivery': { const l = rng.pick(LOADS); return { ...base, type: 'delivery', title: l[0], text: l[1], item: 'long', pay: pay(rng.int(78, 90)), xp: Math.round(60 * far) }; }
