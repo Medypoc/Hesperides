@@ -109,6 +109,11 @@ if (detail > 0.) { float away = length(vViewPosition), spots = texture2D(surf, v
   gDab = dab(mix(vAt.xz, vec2(vAt.x + vAt.z, vAt.y * 1.4), step(.5, vKind.w)) / 28., 0., away); gForce = calm(.42, .14, away); diffuseColor.rgb = oilColor(diffuseColor.rgb, gDab, .7, .88); }`); oilify(s); };
 /** Дороги: место поперёк полотна лежит в вершинах. Край обрывается мазками, а не по линейке. Дорога светлее и чётче поля, чтобы её было видно. */
 export const paving = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-paving.onBeforeCompile = (s) => { wire(s, 'attribute vec2 bed; varying float vRim; varying vec3 vAt;', 'vRim = bed.y; vAt = position;', 'varying float vRim; varying vec3 vAt;', `
+paving.onBeforeCompile = (s) => { wire(s, 'attribute vec2 bed; varying float vRim; varying vec3 vAt;', 'vRim = bed.y; vAt = position;', `varying float vRim; varying vec3 vAt;
+float speck(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float grit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(speck(i), speck(i + vec2(1., 0.)), f.x), mix(speck(i + vec2(0., 1.)), speck(i + vec2(1.)), f.x), f.y); }`, `
 if (detail > 0.) { float away = length(vViewPosition); gDab = dab(vAt.xz / 14., 0., away); if (vRim > .02 && vRim + (gDab.g - .5) * .4 + (texture2D(surf, vAt.xz / 23.).r - .5) * 1.1 > .62) discard;
-  gForce = calm(.6, .4, away); diffuseColor.rgb = oilColor(diffuseColor.rgb * 1.07, gDab, .4, .92); }`); oilify(s); };
+  /* Полотно почти одного тона: мазок еле заметен, а живость даёт шум. Крупный меняет тон пятнами, средний кладёт утоптанный грунт, мелкий это песок и камешки вблизи. */
+  gForce = calm(.17, .1, away); diffuseColor.rgb = oilColor(diffuseColor.rgb * 1.05, gDab, 0., .94);
+  float big = texture2D(surf, vAt.xz / 41.).r - .5, mid = texture2D(surf, vAt.zx / 6.3 + .37).r - .5, fine = grit(vAt.xz * 9.) * .6 + grit(vAt.xz * 23.) * .4 - .5, close = smoothstep(34., 6., away);
+  diffuseColor.rgb *= 1. + big * .34 + mid * .26 * smoothstep(120., 30., away) + fine * .2 * close; diffuseColor.rgb *= 1. - .22 * close * smoothstep(.86, .93, grit(vAt.xz * 4.3)); }`); oilify(s); };
