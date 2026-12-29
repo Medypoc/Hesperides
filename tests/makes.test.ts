@@ -15,8 +15,8 @@ describe('машины фракций', () => {
   });
   it('продают после поездки на нагорье и с репутацией 60', () => {
     const s = rich(); s.marks = []; expect(visited(s)).toBe(false); expect(E.carLock(s, 'adit')).toMatchObject({ far: true, left: 0 }); expect(E.buyVehicle(s, 'adit', 'wells')).toBe(false);
-    s.marks.push('high:in'); s.rep.prospectors = 42; expect(E.carLock(s, 'adit')).toMatchObject({ who: 'prospectors', far: false, left: 18 }); expect(E.buyVehicle(s, 'adit', 'wells')).toBe(false);
-    s.rep.prospectors = 60; expect(E.carLock(s, 'adit')).toBeNull(); expect(E.buyVehicle(s, 'adit', 'port')).toBe(false); expect(E.buyVehicle(s, 'adit', 'wells')).toBe(true); expect(E.buyVehicle(s, 'adit', 'wells')).toBe(false);
+    s.marks.push('high:in'); s.rep.prospectors = 32; expect(E.carLock(s, 'adit')).toMatchObject({ who: 'prospectors', far: false, left: 18 }); expect(E.buyVehicle(s, 'adit', 'wells')).toBe(false);
+    s.rep.prospectors = 50; expect(E.carLock(s, 'mammoth')).toMatchObject({ left: 30 }); s.rep.prospectors = 80; expect(E.carLock(s, 'mammoth')).toBeNull(); s.rep.prospectors = 50; expect(E.carLock(s, 'adit')).toBeNull(); expect(E.buyVehicle(s, 'adit', 'port')).toBe(false); expect(E.buyVehicle(s, 'adit', 'wells')).toBe(true); expect(E.buyVehicle(s, 'adit', 'wells')).toBe(false);
   });
   it('обычные машины продают всем и везде', () => { const s = newGame(1); for (const k of OWN) expect(E.carLock(s, k)).toBeNull(); });
   it.each(MAKES)('%s: лучше обычной машины на той же раме и дороже её', (k) => {

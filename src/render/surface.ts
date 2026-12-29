@@ -89,13 +89,13 @@ function lace(): THREE.MeshDepthMaterial {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; uniform sampler2D sprigs;').replace('void main() {', 'void main() {\nif (vLeaf.x > 0. && texture2D(sprigs, vLeaf).a < .4) discard;'); }; return m;
 }
 /** Модели: слой лежит в вершинах (`mat`), мазки ложатся по грани в метрах модели. grime темнит у земли, crown это деревья. Дома и деревья это фон, мазки на них слабые, машины и вещи (hull) главные. */
-function clad(o: { side?: THREE.Side; grime?: boolean; crown?: boolean; color?: number } = {}): THREE.MeshLambertMaterial {
+function clad(o: { side?: THREE.Side; grime?: boolean; crown?: boolean; color?: number; /** Люди и мелочь: выглядят как вещи, но в дымке тонут наравне с домами. */ plain?: boolean } = {}): THREE.MeshLambertMaterial {
   const back = !!(o.grime || o.crown), m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.side ?? THREE.FrontSide, alphaToCoverage: !!o.crown, color: o.color ?? 0xffffff });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, LEAVES); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 blown; fly(blown, objectNormal);');
     wire(s, `${WIND}${FLY}\nattribute float mat; flat varying float vMat; varying vec3 vAt, vUp;`, 'transformed += blown; vMat = mat; vAt = position; vUp = normal;', 'flat varying float vMat; varying vec3 vAt, vUp;', `
 ${o.crown ? `bool leafy = vMat > ${LEAF - 1}.; int lay = leafy ? 0 : int(vMat + .02);` : 'int lay = int(vMat + .02);'} vec3 face = abs(normalize(cross(dFdx(vAt), dFdy(vAt)))); bool wide = face.x > face.z * 1.03 + .02; vec2 suv = face.y > max(face.x, face.z) * 1.02 + .01 ? (wide ? vec2(vAt.z, vUp.x < 0. ? vAt.x : -vAt.x) : vec2(vAt.x, vUp.z < 0. ? vAt.z : -vAt.z)) / vec2(1., max(.6, face.y)) : vec2(wide ? vAt.z : vAt.x, vAt.y);
-float gloss = GLOSS[lay] * detail * (.5 + wet * .35), far = length(vViewPosition); gStar = ${back ? '0.' : '1.'}; gForce = ${back ? 'calm(.13, .06, far)' : 'calm(.16, .1, far)'};
+float gloss = GLOSS[lay] * detail * (.5 + wet * .35), far = length(vViewPosition); gStar = ${back ? '0.' : '1.'}; gClear = ${back || o.plain ? '0.' : '1.'}; gForce = ${back ? 'calm(.13, .06, far)' : 'calm(.16, .1, far)'};
 if (lay == ${S.pane} && night > 0.) { /* Жёлтые стёкла горят все, из тёмных только часть: хозяева уже спят. */ float warm = step(diffuseColor.b * 1.15, diffuseColor.r), some = step(.56, vMat - float(lay)); gGlow = vec3(1., .62, .26) * night * (warm * .95 + (1. - warm) * some * .55); }
 if (lay > 0 && detail > 0.) {
   /* Доски, стволы и крыши пишем вдоль, остальное вразнобой. */ bool turn = lay == ${S.siding} || lay == ${S.woodh}, along = turn || lay == ${S.wood} || lay == ${S.bark} || lay == ${S.tiles};
@@ -120,10 +120,10 @@ if (gloss > 0.) { vec3 eyeward = normalize(vViewPosition), back = reflect(-eyewa
       // Лист светится одинаково с обеих сторон: нормаль у него от всей кроны.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (leafy) normal = normalize(vNormal);');
   };
-  m.customProgramCacheKey = () => `clad${o.grime ? 'g' : ''}${o.crown ? 'c' : ''}`; return m;
+  m.customProgramCacheKey = () => `clad${o.grime ? 'g' : ''}${o.crown ? 'c' : ''}${o.plain ? 'p' : ''}`; return m;
 }
-/** cladding постройки, cliffs обрывы, hull машины и вещи, crown деревья, char сгоревшие машины. */
-export const cladding = clad({ grime: true }), cliffs = clad({ grime: true, side: THREE.DoubleSide }), hull = clad(), crown = clad({ grime: true, crown: true, side: THREE.DoubleSide }), char = clad({ color: 0x6b645d }), /** Полотнище, которое красят отдельно. */ dyed = () => clad();
+/** cladding постройки, cliffs обрывы, hull машины и вещи, plain люди и мелочь, crown деревья, char сгоревшие машины. */
+export const cladding = clad({ grime: true }), cliffs = clad({ grime: true, side: THREE.DoubleSide }), hull = clad(), /** Люди, кусты, столбы: фон. */ plain = clad({ plain: true }), crown = clad({ grime: true, crown: true, side: THREE.DoubleSide }), char = clad({ color: 0x6b645d }), /** Полотнище, которое красят отдельно. */ dyed = () => clad({ plain: true });
 crown.userData.depth = lace(); crown.userData.order = ORDER.crown;
 /** Земля: четыре доли (трава, почва, песок, скала), остаток гравий. Это фон: мазок еле заметен и вдали пропадает. */
 export const ground = new THREE.MeshLambertMaterial({ vertexColors: true });

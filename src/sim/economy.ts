@@ -30,10 +30,10 @@ const cheap = (s: GameState) => bonus(s, 'goods');
 /** Инструменты всюду стоят одинаково (`shelf`): ни город, ни скидки, ни события цену покупки не меняют. */
 export function buyPrice(s: GameState, t: TownId, g: GoodId): number {
   const flat = GOODS[g].shelf; if (flat) return flat;
-  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s) * (1 + CFG.spread) * (has(s, 'haggle') ? 0.96 : 1) * Math.max(1, discount(s))));
+  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s) * (1 + CFG.spread) * (has(s, 'haggle') ? 1 - CFG.haggle : 1) * Math.max(1, discount(s))));
 }
 export function sellPrice(s: GameState, t: TownId, g: GoodId): number {
-  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s) * (1 - CFG.spread) * (has(s, 'haggle') ? 1.04 : 1)));
+  return Math.max(1, Math.round(midPrice(s, t, g) * cheap(s) * (1 - CFG.spread) * (has(s, 'haggle') ? 1 + CFG.haggle : 1)));
 }
 /** Цена любого предмета в магазине: товары зависят от города, детали и орудия нет. */
 export function askPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
@@ -44,7 +44,7 @@ export function askPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): numb
 }
 export function bidPrice(s: GameState, t: TownId, id: ItemId, trim?: Trim): number {
   const d = ITEMS[id]; if (d.kind === 'good') return sellPrice(s, t, id as GoodId);
-  return Math.max(1, Math.round((d.kind === 'gun' ? WEAPONS[id as GunId].price * CFG.arms.resale : (d.price ?? 0) * 0.4) * (has(s, 'haggle') ? 1.1 : 1) * trimWorth(trim)));
+  return Math.max(1, Math.round((d.kind === 'gun' ? WEAPONS[id as GunId].price * CFG.arms.resale : (d.price ?? 0) * 0.4) * (has(s, 'haggle') ? 1 + CFG.haggle : 1) * trimWorth(trim)));
 }
 /** Что лежит на прилавке. */
 export const SHELF = keys(ITEMS).filter((id) => ITEMS[id].kind === 'good' || ITEMS[id].kind === 'part');
@@ -305,9 +305,11 @@ export function service(s: GameState, t: TownId): boolean {
 export const vehiclePrice = (s: GameState, k: VehicleKind) => Math.round(VEHICLES[k].price * discount(s));
 /** Машины фракций, которые стоят в этом городе. Машины Братства стоят только на взятых базах, кому бы базу ни отдали. */
 export const makesAt = (s: GameState, t: TownId): MakeId[] => MAKES.filter((k) => { const f = VEHICLES[k].maker!; return holder(s) ? f === 'bandits' : f !== 'bandits' && owner(s, t) === f; });
+/** Вторая, тяжёлая машина каждой фракции: доверие к ней нужно больше. */
+const HEAVY = new Set<VehicleKind>(MAKES.filter((k) => VEHICLES[k].class === 'Тяжёлый'));
 /** Чего не хватает, чтобы купить машину фракции: поездки на нагорье и репутации. null, если продадут. */
 export function carLock(s: GameState, k: VehicleKind): { who: FactionId; need: number; left: number; far: boolean } | null {
-  const who = VEHICLES[k].maker === 'bandits' ? holder(s) ?? 'bandits' : VEHICLES[k].maker; if (!who) return null; const need = CFG.feud.tech, left = Math.max(0, Math.ceil(need - s.rep[who])), far = !visited(s); return left || far ? { who, need, left, far } : null;
+  const who = VEHICLES[k].maker === 'bandits' ? holder(s) ?? 'bandits' : VEHICLES[k].maker; if (!who) return null; const need = CFG.feud.cars[HEAVY.has(k) ? 1 : 0]!, left = Math.max(0, Math.ceil(need - s.rep[who])), far = !visited(s); return left || far ? { who, need, left, far } : null;
 }
 const sold = (s: GameState, t: TownId, k: VehicleKind) => !VEHICLES[k].maker || (makesAt(s, t).includes(k as MakeId) && !carLock(s, k));
 export function buyVehicle(s: GameState, k: VehicleKind, t: TownId = s.lastTown): boolean {

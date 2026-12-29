@@ -1,7 +1,7 @@
 /** Экраны города, диалоги, навыки, карта и пауза. */
 import { effectRow } from './effects';
 import type { Dialog, Game } from '../sim/game';
-import { BOSSES, FORTS, POSTS, GUNNERS, RIVALS, type GunnerId, type RivalId, CFG, CHARS, EPILOGUE, FACTIONS, MAKES, POIS, QUESTS, SKILLS, TOWNS, TRAITS, VEHICLES, keys, moodOf, type CharId, type Feel, type QuestId, type SkillId, type TownId, type TraitId, PERKS } from '../sim/data';
+import { BOSSES, FORTS, POSTS, GUNNERS, RIVALS, type GunnerId, type RivalId, CFG, CHARS, EPILOGUE, FACTIONS, MAKES, POIS, QUESTS, SKILLS, TOWNS, TRAITS, VEHICLES, keys, moodOf, type CharId, type FactionId, type Feel, type QuestId, type SkillId, type TownId, type TraitId, PERKS } from '../sim/data';
 import * as E from '../sim/economy';
 import { active, count, learn, nightAt, repTier, specOf, stock, xpFor, type Contract } from '../sim/state';
 import { used, type Size } from '../sim/trunk';
@@ -23,6 +23,8 @@ import { MODES, type Mode } from '../render/quality';
 
 type Tab = 'bar' | 'market';
 type Page = 'jobs' | 'places' | 'fame' | 'hero' | 'wanted';
+/** Машины фракции: сначала первая, потом тяжёлая. */
+const cars = (f: FactionId) => MAKES.filter((k) => VEHICLES[k].maker === f).sort((a, b) => VEHICLES[a].price - VEHICLES[b].price).map((k) => VEHICLES[k].name);
 const PAGES: [Page, string][] = [['jobs', 'Задания'], ['places', 'Места'], ['fame', 'Репутация'], ['hero', 'Персонаж'], ['wanted', 'Розыск']];
 type Setting = 'controls' | 'audio' | 'graphics';
 /** Вкладки паузы. Статистика лежит в журнале, на странице персонажа. */
@@ -190,7 +192,7 @@ export class Screens {
   }
   private fame() {
     const s = this.g.state;
-    return `<section>${keys(FACTIONS).map((f) => { const F = FACTIONS[f], r = s.rep[f]; return `<div class="rep"><b><i class="sw" style="background:${F.color}"></i>${F.name}</b><span>${repTier(r).name.toLowerCase()}, ${r}</span><i class="bar scale"><i style="left:${Math.min(50, 50 + r / 2)}%;width:${Math.abs(r) / 2}%;background:${F.color}"></i></i><p class="small ${r >= 25 ? 'good' : ''}">С 25: ${F.perk}. ${F.aid}.</p><p class="small ${r >= 60 ? 'good' : ''}">С 60: ${F.tech}, а после поездки на нагорье и машину ${VEHICLES[MAKES.find((k) => VEHICLES[k].maker === f)!].name}.</p><p class="small">Их враги: ${F.foes.map((x) => FACTIONS[x].short).join(', ')}. Помощь одним портит отношения с другими.</p></div>`; }).join('')}</section><section>${this.changes()}</section>`;
+    return `<section>${keys(FACTIONS).map((f) => { const F = FACTIONS[f], r = s.rep[f]; return `<div class="rep"><b><i class="sw" style="background:${F.color}"></i>${F.name}</b><span>${repTier(r).name.toLowerCase()}, ${r}</span><i class="bar scale"><i style="left:${Math.min(50, 50 + r / 2)}%;width:${Math.abs(r) / 2}%;background:${F.color}"></i></i><p class="small ${r >= 25 ? 'good' : ''}">С 25: ${F.perk}. ${F.aid}.</p><p class="small ${r >= 60 ? 'good' : ''}">С 60: ${F.tech}. После поездки на нагорье: с ${CFG.feud.cars[0]} машина ${cars(f)[0]}, с ${CFG.feud.cars[1]} машина ${cars(f)[1]}.</p><p class="small">Их враги: ${F.foes.map((x) => FACTIONS[x].short).join(', ')}. Помощь одним портит отношения с другими.</p></div>`; }).join('')}</section><section>${this.changes()}</section>`;
   }
   /** Черта с переключателем. Выключенная не действует ни плюсом, ни минусом. */
   private trait(t: TraitId) { const g = this.g, off = g.state.muted.includes(t), town = g.mode === 'town'; return `<div class="card${off ? ' off' : ''}"><div><b>${TRAITS[t].name}${off ? ' (выключена)' : ''}</b><p class="good">${TRAITS[t].plus}</p><p class="bad">${TRAITS[t].minus}</p>${town ? '' : '<small>Переключить можно в городе</small>'}</div>${btn(`trait:${t}`, off ? 'Включить' : 'Выключить', !town)}</div>`; }

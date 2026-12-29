@@ -30,7 +30,7 @@ export const OIL = { dabs: { get value() { return (sheet ??= paint()); } } };
 /** Мазок в точке. Вдали мазки крупнее: гора написана тем же мастихином, что и стена рядом. */
 export const OIL_GLSL = `uniform highp sampler2DArray dabs;
 vec4 gDab = vec4(.5);
-/* Сила мазка: везде еле заметная, резкие мазки похожи на сбой тени. gStar это вещь, на которую надо смотреть. */ float gForce = 1., gStar = 0.;
+/* Сила мазка: везде еле заметная, резкие мазки похожи на сбой тени. gStar это вещь, на которую надо смотреть. */ float gForce = 1., gStar = 0.; /* Машины и добычу дымка закрывает чуть позже, но закрывает целиком. */ float gClear = 0.;
 float calm(float near, float far, float dist) { return mix(near, far, smoothstep(22., 120., dist)); }
 vec4 dab(vec2 uv, float lay, float dist) { float z = max(0., log2(dist / 26.)), f = floor(z), k = exp2(-f); vec2 a = uv * k, b = a * .5; vec4 s = textureGrad(dabs, vec3(a, lay), dFdx(uv) * k, dFdy(uv) * k); return z > f + .75 ? mix(s, textureGrad(dabs, vec3(b, lay), dFdx(uv) * k * .5, dFdy(uv) * k * .5), smoothstep(.75, 1., z - f)) : s; }
 /* Мелкий шум вместо резких мазков. */
@@ -56,7 +56,7 @@ if (gPool + gSheen > 0.) { vec3 eye = normalize(vViewPosition); float flatly = 1
 `;
 /** Дымка ложится ровно, без мазков. */
 export const OIL_FOG = `#ifdef USE_FOG
-{ float f = smoothstep(fogNear, fogFar, vFogDepth); vec3 tint = fogColor; if (airOn > 0.) { vec3 way = (vec4(-vViewPosition, 0.) * viewMatrix).xyz; f = airAt(way, cameraPosition.y) * mix(1., .6, gStar); tint = airTint(fogColor, normalize(way)); } gl_FragColor.rgb = mix(gl_FragColor.rgb, tint, f); if (airOn > 0.) gl_FragColor.rgb = grade(gl_FragColor.rgb); }
+{ float f = smoothstep(fogNear, fogFar, vFogDepth); vec3 tint = fogColor; if (airOn > 0.) { vec3 way = (vec4(-vViewPosition, 0.) * viewMatrix).xyz; f = airAt(way * (1. - .2 * gClear), cameraPosition.y); tint = airTint(fogColor, normalize(way)); } gl_FragColor.rgb = mix(gl_FragColor.rgb, tint, f); if (airOn > 0.) gl_FragColor.rgb = grade(gl_FragColor.rgb); }
 #endif`;
 export const oilify = (s: { uniforms: Record<string, unknown>; fragmentShader: string }) => {
   Object.assign(s.uniforms, OIL, airUniforms);

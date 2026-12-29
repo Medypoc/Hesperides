@@ -1,6 +1,7 @@
 /** Щиты и указатели. Железо и доски собирает Builder, а надписи и плакаты игра рисует на одном общем холсте: файлов картинок нет, страница с диска их в модель загрузить не может. */
 import * as THREE from 'three';
 import { Rng } from '../sim/rng';
+import { aired } from './air';
 import type { TownId } from '../sim/data';
 import type { Prop, PropKind, Terrain } from '../sim/terrain';
 import { Builder } from './build';
@@ -48,11 +49,11 @@ export const BOARD_FORMS: Partial<Record<PropKind, (() => Builder)[]>> = { billb
 // ---- Холст. Верх: двенадцать широких плакатов и четыре узких, ниже восемь предупреждений, стрелки, а внизу ещё восемь широких плакатов.
 const W = 2048, H = 2560, ARMS = 96;
 type Ctx = CanvasRenderingContext2D;
-const SERIF = 'Oranienbaum, Georgia, serif', SANS = '"PT Sans", Arial, sans-serif';
+const BOLD = '"PT Sans Narrow", "Arial Narrow", sans-serif', SANS = '"PT Sans", Arial, sans-serif';
 /** Заливка широкими мазками: плоско, без бликов и зерна. */
 const wash = (c: Ctx, w: number, h: number, hue: string, r: Rng, n = 26, a = 0.1) => { c.fillStyle = hue; c.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { c.save(); c.translate(r.range(0, w), r.range(0, h)); c.rotate(r.range(-0.5, 0.5)); c.fillStyle = i % 2 ? `rgba(255,236,190,${a})` : `rgba(30,24,40,${a})`; const l = r.range(50, 170), t = r.range(16, 44); c.beginPath(); c.moveTo(-l, -t * 0.4); c.lineTo(l * 0.9, -t * 0.6); c.lineTo(l, t * 0.4); c.lineTo(-l * 0.92, t * 0.6); c.fill(); c.restore(); } };
 /** Строка, которая не вылезает за ширину. */
-const word = (c: Ctx, s: string, x: number, y: number, size: number, max: number, color: string, font = SERIF, align: CanvasTextAlign = 'center') => { c.textAlign = align; c.textBaseline = 'middle'; c.font = `700 ${size}px ${font}`; const k = Math.min(1, max / c.measureText(s).width); c.font = `700 ${size * k}px ${font}`; c.fillStyle = color; c.fillText(s, x, y); };
+const word = (c: Ctx, s: string, x: number, y: number, size: number, max: number, color: string, font = BOLD, align: CanvasTextAlign = 'center') => { c.textAlign = align; c.textBaseline = 'middle'; c.font = `700 ${size}px ${font}`; const k = Math.min(1, max / c.measureText(s).width); c.font = `700 ${size * k}px ${font}`; c.fillStyle = color; c.fillText(s, x, y); };
 const poly = (c: Ctx, color: string, ...p: number[]) => { c.fillStyle = color; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i]!, p[i + 1]!); c.closePath(); c.fill(); };
 const disc = (c: Ctx, color: string, x: number, y: number, r: number, ry = r) => { c.fillStyle = color; c.beginPath(); c.ellipse(x, y, r, ry, 0, 0, 7); c.fill(); };
 const rays = (c: Ctx, color: string, x: number, y: number, r: number, n: number) => { for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, d = 3.1416 / n / 1.6; poly(c, color, x, y, x + Math.cos(a - d) * r, y + Math.sin(a - d) * r, x + Math.cos(a + d) * r, y + Math.sin(a + d) * r); } };
@@ -108,12 +109,12 @@ const WARN: Record<string, Art> = {
 };
 /** Старение: выцветшие пятна, оборванные клочья и потёки. */
 const age = (c: Ctx, w: number, h: number, r: Rng, back: string) => { for (let i = 0; i < 7; i++) { const x = r.range(0, w), l = r.range(20, h * 0.7); poly(c, 'rgba(70,42,24,.16)', x, 0, x + r.range(6, 16), 0, x + 5, l); } for (let i = 0; i < 3; i++) { const x = r.chance(0.5) ? r.range(-10, w * 0.12) : r.range(w * 0.88, w + 10), y = r.chance(0.5) ? r.range(-8, h * 0.1) : r.range(h * 0.9, h + 8), k = r.range(14, 34); poly(c, back, x - k, y - k * 0.5, x + k * 0.3, y - k, x + k, y + k * 0.2, x + k * 0.1, y + k * 0.9, x - k * 0.7, y + k * 0.6); } };
-const arm = (c: Ctx, text: string, left: boolean, r: Rng) => { const [name, far] = text.split('|') as [string, string?], pale = r.chance(0.5), back = pale ? '#dccfae' : ['#3f5f58', '#7a3a2a', '#3c4f63'][r.int(0, 2)]!, ink = pale ? INK : BONE; c.save(); const p = left ? [250, 5, 28, 5, 4, 32, 28, 59, 250, 59, 245, 32] : [6, 5, 228, 5, 252, 32, 228, 59, 6, 59, 11, 32]; const edge = () => { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i]!, p[i + 1]!); c.closePath(); }; edge(); c.clip(); wash(c, 256, 64, back, r, 7, 0.09); edge(); c.strokeStyle = ink; c.lineWidth = 6; c.stroke(); const x0 = left ? 32 : 18; word(c, name, x0, far ? 25 : 33, 33, 206, ink, SERIF, 'left'); if (far) word(c, far, left ? 238 : 224, 49, 18, 110, pale ? '#7c2c20' : '#e9c878', SANS, 'right'); c.restore(); };
+const arm = (c: Ctx, text: string, left: boolean, r: Rng) => { const [name, far] = text.split('|') as [string, string?], pale = r.chance(0.5), back = pale ? '#dccfae' : ['#3f5f58', '#7a3a2a', '#3c4f63'][r.int(0, 2)]!, ink = pale ? INK : BONE; c.save(); const p = left ? [250, 5, 28, 5, 4, 32, 28, 59, 250, 59, 245, 32] : [6, 5, 228, 5, 252, 32, 228, 59, 6, 59, 11, 32]; const edge = () => { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i]!, p[i + 1]!); c.closePath(); }; edge(); c.clip(); wash(c, 256, 64, back, r, 7, 0.09); edge(); c.strokeStyle = ink; c.lineWidth = 6; c.stroke(); const x0 = left ? 32 : 18; word(c, name, x0, far ? 25 : 33, 33, 206, ink, BOLD, 'left'); if (far) word(c, far, left ? 238 : 224, 49, 18, 110, pale ? '#7c2c20' : '#e9c878', SANS, 'right'); c.restore(); };
 
 let sheet: { cv: HTMLCanvasElement; tex: THREE.CanvasTexture; mat: THREE.MeshLambertMaterial } | null = null;
 function paper() {
   if (sheet) return sheet; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 }); return (sheet = { cv, tex, mat });
+  const mat = aired(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 })); return (sheet = { cv, tex, mat });
 }
 type Cell = [x: number, y: number, w: number, h: number];
 /** Все картинки локации одной сеткой: один вызов рисования. hide убирает картинки сломанного предмета. */

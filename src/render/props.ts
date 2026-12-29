@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import type { Bulk } from './reel';
 import { Builder } from './build';
-import { S, cladding, crown, hull } from './surface';
+import { aired } from './air';
+import { S, cladding, crown, plain } from './surface';
 import { cactus, cloth, flora, gear, guess, houseSkin, straw } from './skins';
 import { DESERT, DESERT_FAR } from './desert';
 import { HOUSES } from './houses';
@@ -107,7 +108,7 @@ export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; ho
   for (const [key, list] of kinds) {
     const { kind, v } = list[0]!, house = houseOf(kind, v), dress = (b: Builder) => b.clad(skinOf(kind)).puff(S.leaves);
     const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (house) { style.far = facade(house, true).clad(houseSkin(house)).geo(); style.swap = 30; } else if (FAR[kind]) style.far = dress(FAR[kind]!()).geo();
-    const one = new Scatter(root, (house ? facade(house).clad(houseSkin(house)) : dress((MANY[kind] && (v !== undefined || !make[kind]) ? MANY[kind]![v ?? 0]! : make[kind]!)())).geo(), PLANTS[kind] ? crown : SMALL.has(kind) ? hull : cladding, list, (i, m, c) => {
+    const one = new Scatter(root, (house ? facade(house).clad(houseSkin(house)) : dress((MANY[kind] && (v !== undefined || !make[kind]) ? MANY[kind]![v ?? 0]! : make[kind]!)())).geo(), PLANTS[kind] ? crown : SMALL.has(kind) ? plain : cladding, list, (i, m, c) => {
       const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, p.lean ?? 0, 'YXZ')), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Посевы двух видов, дома чуть отличаются краской.
@@ -121,7 +122,7 @@ export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; ho
   // Телеграфные провода между столбами.
   const line: number[] = [];
   for (const w of t.wires) for (let i = 0; i + 5 < w.length; i += 3) if (Math.hypot(w[i + 3]! - w[i]!, w[i + 5]! - w[i + 2]!) < 60) for (const off of [-0.1, -0.8]) line.push(w[i]!, w[i + 1]! + off, w[i + 2]!, (w[i]! + w[i + 3]!) / 2, (w[i + 1]! + w[i + 4]!) / 2 + off - 0.9, (w[i + 2]! + w[i + 5]!) / 2, (w[i]! + w[i + 3]!) / 2, (w[i + 1]! + w[i + 4]!) / 2 + off - 0.9, (w[i + 2]! + w[i + 5]!) / 2, w[i + 3]!, w[i + 4]! + off, w[i + 5]!);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(line, 3)); root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2a302f, transparent: true, opacity: 0.55 })));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(line, 3)); root.add(new THREE.LineSegments(g, aired(new THREE.LineBasicMaterial({ color: 0x2a302f, transparent: true, opacity: 0.55 }))));
   // Со сломанным столбом на землю падают и провода.
   const drop = (x: number, z: number) => { const p = g.getAttribute('position') as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - x, p.getZ(i) - z) < 2) p.setY(i, t.height(x, z) + 0.25); p.needsUpdate = true; };
   return { root, list: out, homes, bulk, hide: (i) => { const p = t.props[i]!; by.get(p.v === undefined ? p.kind : `${p.kind}:${p.v}`)!.hide(place[i]!); faces.hide(i); if (p.kind === 'pole') drop(p.x, p.z); } };

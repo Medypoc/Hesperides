@@ -189,7 +189,7 @@ export interface Stage {
   if?: string; choices?: Choice[]; /** Разговор по ролям вместо одного абзаца. */ talk?: Script; /** Погода, которая встречает у этого места. */ sky?: 'rain' | 'fog'; /** Куда уходить от стража. */ exit?: [number, number]; /** Кого нужно победить на арене. */ boss?: BossId;
   enemies?: VehicleKind[]; names?: string[]; guns?: GunId[]; side?: FactionId; tough?: number; allies?: { if: string; kind: VehicleKind; name: string; gun: GunId }[];
   /** Сразу после прошлого разговора игрока увозит через этот тоннель, а сцена начинается на той стороне. */ gate?: 'north' | 'south'; /** Надписи в темноте вместо названия тоннеля: переезд начинается со взрыва. */ dark?: string[];
-  n?: number; time?: number; points?: number[][]; to?: TownId; /** Точки, которые объезжают в любом порядке. */ spots?: { name: string; x: number; z: number; text: string }[];
+  n?: number; time?: number; points?: number[][]; to?: TownId; /** Точки, которые объезжают в любом порядке. */ spots?: { name: string; /** Точка места: берётся из pois.json, поэтому переезжает вместе с ним. */ poi: PoiId; x: number; z: number; text: string }[];
   /** С кем поговорить в любом порядке: у каждого свой разговор, свой выбор и своё условие. */ people?: (Stage & { who: Who; name: string })[]; /** Разговор только в темноте: днём на этом месте никого нет. */ night?: boolean;
 }
 export type QuestKind = 'lesson' | 'story' | 'branch' | 'place' | 'side';
@@ -203,6 +203,7 @@ export interface Echo { id: string; if: string; title: string; text: string; tow
 export const ECHOES = echoesRaw as unknown as Echo[];
 export const CHARS = characters as unknown as Record<CharId, Character>;
 export const QUESTS = quests as unknown as Record<QuestId, Quest>;
+for (const Q of Object.values(QUESTS)) for (const st of Q.stages) for (const o of st.spots ?? []) { o.x = POIS[o.poi].x; o.z = POIS[o.poi].z; }
 export interface Tale { kind: 'event' | 'chain'; chain?: string; step?: number; after?: TaleId; wait?: number; if?: string; look: 'people' | 'cart' | 'crate' | 'camp'; label: string; notice: string; title: string; speaker: string; face?: string[]; /** Чей живописный портрет показать. */ who?: string; text: Told; choices: Choice[] }
 export const TALES = tales.tales as unknown as Record<TaleId, Tale>;
 /** Безымянные люди с живописным портретом: водитель заглохшей машины, сдавшийся бандит, механик буксира. */

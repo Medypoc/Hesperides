@@ -30,7 +30,7 @@ import type { Quality } from './quality';
 import { Sky } from './sky';
 import { AIR, Rays, tone } from './air';
 import { Reel, type Bulk } from './reel';
-import { SKIN, CANOPY, char, dyed, flagShade } from './surface';
+import { SKIN, CANOPY, char, dyed, flagShade, plain } from './surface';
 import { cloth as clothSkin } from './skins';
 
 const SKY: [number, number, number, number, number][] = [
@@ -68,7 +68,7 @@ export class View {
       r.rotation.x = -Math.PI / 2; r.position.set(t.x, g.terrain.height(t.x, t.z) + 0.3, t.z); this.scene.add(r); this.rings.push(r); this.world.push(r);
       // Флаг над площадью показывает, кто держит город. В Порт-Мёрси его убрали по отзыву: он стоял посреди проезда.
       if (id === 'port') continue;
-      const pole = new Builder().cyl(0.12, 0.16, 15, 0, 7.5, 0, C.wood, 6).mesh(), cloth = new THREE.Mesh(new Builder().sail(0.08, 2.4, 4.4, 0, 13.4, 2.3, 0xffffff, 0).clad(clothSkin).geo(), dyed()), at = [t.x + 16, t.z + 16] as const; pole.position.set(at[0], g.terrain.height(...at), at[1]); cloth.castShadow = true; cloth.customDepthMaterial = flagShade; pole.add(cloth); this.scene.add(pole); this.world.push(pole); this.flags.push([id, cloth]);
+      const pole = new Builder().cyl(0.12, 0.16, 15, 0, 7.5, 0, C.wood, 6).mesh(), cloth = new THREE.Mesh(new Builder().sail(0.08, 2.4, 4.4, 0, 13.4, 2.3, 0xffffff, 0).clad(clothSkin).geo(), dyed()), at = [t.x + 16, t.z + 16] as const; pole.material = plain; pole.position.set(at[0], g.terrain.height(...at), at[1]); cloth.castShadow = true; cloth.customDepthMaterial = flagShade; pole.add(cloth); this.scene.add(pole); this.world.push(pole); this.flags.push([id, cloth]);
     }
     this.dirty = true; this.first = true; this.tracks.clear(); this.life?.settle(); this.lamps?.dispose(); this.lamps = new Lamps(g.terrain); this.scene.add(this.lamps.root); this.water.survey(g.terrain);
   }
@@ -227,7 +227,7 @@ export class View {
       const d = this.gaze(), [, tall, long] = v.spec.size as [number, number, number], py = y + 1.55 + tall * 0.55, want = 3 + this.zoom * 0.06 + long * 0.52 + Math.max(0, long - 6) * 1.1, w = this.g.world, big = (c: { halfExtents(): { x: number; z: number } | null }) => { const e = c.halfExtents(); return !e || Math.max(e.x, e.z) > 1.7; };
       const h = w.castRay(this.g.ray({ x, y: py, z }, { x: -d.x, y: -d.y, z: -d.z }), want + 0.6, true, this.g.fixedOnly, undefined, undefined, undefined, big as never), free = h ? Math.max(2.6, h.timeOfImpact - 0.6) : want;
       this.dist = this.first || free < this.dist ? free : lerp(this.dist, free, 1 - Math.exp(-dt * 3)); const cx = x - d.x * this.dist, cz = z - d.z * this.dist, cy = Math.max(py - d.y * this.dist, this.g.terrain.height(cx, cz) + 0.9);
-      this.rush = lerp(this.rush, v.boost > 0 ? 1 : 0, 1 - Math.exp(-dt * (v.boost > 0 ? 7 : 2.5))); this.cam.fov = 58 + this.rush * 12; this.cam.position.set(cx + r(), cy + r(), cz); this.cam.lookAt(cx + d.x * 50, cy + d.y * 50, cz + d.z * 50);
+      this.rush = lerp(this.rush, v.boost > 0 ? 1 : 0, 1 - Math.exp(-dt * (v.boost > 0 ? 7 : 2.5))); this.cam.fov = 58 + this.rush * 8; this.cam.position.set(cx + r(), cy + r(), cz); this.cam.lookAt(cx + d.x * 50, cy + d.y * 50, cz + d.z * 50);
     } else {
       const pitch = (50 * Math.PI) / 180, D = this.zoom * Math.max(1, 1.3 / this.cam.aspect); this.cam.fov = 30; this.cam.position.set(this.focus.x + r(), y + Math.sin(pitch) * D + r(), this.focus.z + Math.cos(pitch) * D); this.cam.lookAt(this.focus);
     }

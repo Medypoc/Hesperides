@@ -20,6 +20,10 @@ export function aimedPart(side: Side, lx: number, ly: number, lz: number, half: 
   if (side === 'side' ? lz > l * 0.45 && ly > h * 0.45 : side === 'front' && ly < -h * 0.1 && Math.abs(lx) < w * 0.65) return 'engine';
   return null;
 }
+/** Попал ли снаряд в навесной бак. У лёгкой рамы он один, на левом борту, у средней и тяжёлой по баку с каждой стороны. Числа те же, что у модели в `rig()`. */
+export function tankHit(side: Side, lx: number, ly: number, lz: number, half: number[], big: boolean): boolean {
+  if (side !== 'side' || (!big && lx < 0)) return false; const y = (big ? 0.7 : 0.56) - half[1]!; return Math.abs(ly - y) < (big ? 0.5 : 0.42) && Math.abs(lz + 0.1) < (big ? 0.8 : 0.65);
+}
 /** Доля прочности части, которую снимает попадание. */
 export const partDamage = (dmg: number, maxHp: number, mul: number) => (dmg / maxHp) * 2.6 * mul;
 

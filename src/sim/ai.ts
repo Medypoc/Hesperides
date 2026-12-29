@@ -13,11 +13,13 @@ export interface Brain {
   mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; /** Сколько раз подряд застрял. */ jam?: number; reverse: number; think: number;
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   /** Хозяин: громадина, соперник или крепость, и место в ней. */ giant?: BossId; rival?: RivalId; fort?: number; post?: string;
-  /** Лагерь, из которого машина, её дозор, место на просёлке и выехала ли она за ворота. */ camp?: Base; /** Огневая точка без тока. */ off?: boolean; /** До какого тика огневая точка базы отвечает на дальний обстрел. */ far?: number; beat?: 'yard' | 'lane'; laneI?: number; laneDir?: number; out?: boolean;
+  /** Лагерь, из которого машина, её дозор, место на просёлке и выехала ли она за ворота. */ camp?: Base; /** Огневая точка без тока. */ off?: boolean; /** До какого тика огневая точка базы отвечает на дальний обстрел. */ far?: number; /** Сколько раз подряд в неё попали издали и на каком тике в последний раз. */ stung?: [number, number]; beat?: 'yard' | 'lane'; laneI?: number; laneDir?: number; out?: boolean;
   grudge?: number; /** С кем воюет чужой патруль: номер машины. */ duel?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
   /** Сдавался ли. Его судьба не меняет репутацию. */ gaveUp?: boolean; tier?: number; /** Уровень бандита: от него зависят прочность, урон, орудие и деньги. */ level?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Видит врага прямо сейчас. */ sure?: boolean; /** Уже разъехался с игроком. */ met?: boolean; /** Проехал мимо штурма и решил, вступаться ли. */ passed?: boolean;
 }
+/** С какого расстояния ИИ обычно открывает огонь из этого орудия. */
+export const usual = (w: { range: number }) => Math.min(78, w.range * 0.49);
 export const newBrain = (mood: Mood, orbit = 1): Brain => ({
   mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,
 });
@@ -158,7 +160,7 @@ export function think(g: Game, v: Vehicle, b: Brain, dt: number): Controls {
   if (gun && v.state.parts.gun > 0.12) {
     const w = WEAPONS[gun], fam = w.fam, slow = w.wait > 0 && fam !== 'shotgun', aim = lead(v, foe, w.speed);
     c.aim = { x: aim.x, y: fam === 'rocket' ? foe.pos.y - 0.5 : foe.pos.y, z: aim.z };
-    const range = fam === 'flamer' ? 14 : role === 'dive' ? CFG.raid.dive.close : (b.far ?? 0) > g.tick ? CFG.raid.far.sight : Math.min(78, w.range * 0.49), off = v.off(c.aim);
+    const range = fam === 'flamer' ? 14 : role === 'dive' ? CFG.raid.dive.close : (b.far ?? 0) > g.tick ? CFG.raid.far.sight : usual(w), off = v.off(c.aim);
     if (slow) {
       // Перед выстрелом тяжёлое орудие замирает: это окно, чтобы уйти с линии.
       if (b.windup > 0) { b.windup -= dt; c.aim = b.aimLock ?? c.aim; if (b.windup <= 0) c.fire = true; }

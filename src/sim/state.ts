@@ -71,7 +71,7 @@ export function loadGame(raw: unknown): GameState | null {
   const base = newGame(s.seed);
   // Новые детали появляются в старых сохранениях со значениями по умолчанию.
   s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ...((v.kit as string) === 'mines' ? { kit: 'none' as Kit, gadget: 'mines' as GadgetId } : {}) })); for (const v of s.garage) delete (v as { ammo?: unknown }).ammo; /* До 0.36 патроны кончались. */ s.stash ??= [];
-  for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!, (p) => p === 'haggle' && s.skills.trade > 0).grid)) if (tied(i) || (!stow(s.stash, STASH, i) && !stow((s.depots ??= {})[s.lastTown] ??= [], DEPOT, i))) s.trunk.push(i);
+  for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!).grid)) if (tied(i) || (!stow(s.stash, STASH, i) && !stow((s.depots ??= {})[s.lastTown] ??= [], DEPOT, i))) s.trunk.push(i);
   mend(s.stash, STASH);
   for (const v of s.garage) v.trims?.forEach(renew); for (const i of [...s.trunk, ...s.stash, ...(s.pile?.items ?? []), ...Object.values(s.rare ?? {})]) renew(i?.trim);
   // До 1.5.6 каждая вещь лежала отдельно: собираем одинаковые в стопки.
@@ -157,22 +157,26 @@ export const perks = (s: GameState): Perks => (id) => has(s, id);
 export const trait = (s: GameState, key: string) => s.traits.reduce((n, t) => n + (s.muted.includes(t) ? 0 : TRAITS[t].fx[key] ?? 0), s.gunner ? GUNNERS[s.gunner].fx[key] ?? 0 : 0);
 export const gearFx = (v: VehicleState): Fx => { const out: Fx = {}, add = (f: Fx) => { for (const [k, n] of Object.entries(f)) out[k] = (out[k] ?? 0) + n; }; for (const d of v.dash ?? []) add(trimFx(d.trim)); for (const k of ['cab', 'bed', 'wheels', 'engine'] as const) add(trimFx({ tunes: v.tunes?.[`${k}:${v[k]}`] })); return out; };
 /** Итоговые характеристики: рама, кабина, кузов, улучшения, доработки, приборы и навыки. */
+/** Во сколько раз больше топлива уходит на километр, когда машина едет в r раз быстрее. */
+export const tempo = (r: number) => 0.6 + 0.4 * r * r;
 export function buildSpec(v: VehicleState, P: Perks = () => false): Spec {
   const b = VEHICLES[v.kind], u = v.upgrades, cab = CABS[v.kind as OwnKind]?.[v.cab], bed = BEDS[v.kind as OwnKind]?.[v.bed], W = WHEELS[v.wheels], E = ENGINES[v.engine], M = RAMS[v.ram], S = stretch(b, bed), grid = bed?.grid ?? b.grid, f = gearFx(v), x = (k: string) => 1 + (f[k] ?? 0);
   const plates = b.armor + (cab?.armor ?? 0) + (bed?.armor ?? 0) + u.armor + (P('plated') ? 2 : 0) + (f.armor ?? 0);
+  // Расход растёт вместе с полной массой и скоростью машины, решение по отзыву. Навык «Знаток дорог» прибавляет скорость даром.
+  const mass = (b.mass + (cab?.mass ?? 0) + (bed?.mass ?? 0)) * (1 + 0.08 * u.armor + W.mass + M.mass), vmax = (b.vmax + (cab?.vmax ?? 0)) * (1 + W.vmax + E.vmax + M.vmax) * (1 + 0.05 * Math.min(3, u.engine) + 0.03 * Math.max(0, u.engine - 3)) * x('vmax');
   return {
     ...b, ...S,
     accel: (b.accel + (cab?.accel ?? 0)) * E.pull * (1 + 0.13 * u.engine) * (P('boiler') ? 1.18 : 1) * (P('nimble') ? 1.15 : 1) * x('accel'),
-    vmax: (b.vmax + (cab?.vmax ?? 0)) * (1 + W.vmax + E.vmax + M.vmax) * (1 + 0.05 * Math.min(3, u.engine) + 0.03 * Math.max(0, u.engine - 3)) * (P('roads') ? 1.08 : 1) * x('vmax'),
+    vmax: vmax * (P('roads') ? 1.08 : 1),
     hp: Math.round((b.hp + (cab?.hp ?? 0) + (bed?.hp ?? 0)) * (1 + 0.08 * u.armor) * (P('boiler') ? 1.15 : 1) * x('hp')),
     // Сколько листов ни навесь, рама держит только свой предел брони.
     armor: Math.min(b.cap ?? plates, plates), plates,
-    mass: (b.mass + (cab?.mass ?? 0) + (bed?.mass ?? 0)) * (1 + 0.05 * u.armor + W.mass + M.mass),
+    mass,
     steer: S.steer * W.steer * (P('nimble') ? 1.1 : 1) * x('steer'),
-    burn: b.burn * E.burn * (1 + 0.04 * u.armor) * (P('roads') ? 0.75 : 1) * x('burn'),
+    burn: b.burn * E.burn * (mass / b.mass) * tempo(vmax / b.vmax) * (P('roads') ? 0.75 : 1) * x('burn'),
     tank: Math.round(b.tank * (v.kit === 'tank' ? 1.5 : 1) * x('tank')),
     guns: b.guns + (bed?.guns ?? 0),
-    grid: [grid[0] + (P('haggle') ? 1 : 0), grid[1] + (v.kit === 'rack' ? 1 : 0)],
+    grid: [grid[0], grid[1] + (v.kit === 'rack' ? 1 : 0)],
     turretSpeed: b.turretSpeed * (P('turret') ? 1.3 : 1) * x('turretSpeed'),
   };
 }

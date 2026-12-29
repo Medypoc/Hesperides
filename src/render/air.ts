@@ -21,11 +21,14 @@ float airAt(vec3 way, float eye) { float far = length(way), up = way.y / 70., lo
 /* Цвет воздуха: к солнцу тёплый и светлый, от солнца холоднее. */
 vec3 airTint(vec3 haze, vec3 d) { float s = max(dot(d, airSun), 0.); return haze * hazeTone * mix(vec3(.9, .97, 1.06), vec3(1.05, 1., .94), s) + airGlow * (pow(s, 3.) * .13 + pow(s, 14.) * .17); }
 `;
-/** Море и реки рисует обычный материал, у них дымка без мазков. */
-export function airify(s: { uniforms: Record<string, unknown>; fragmentShader: string }) {
+/** Та же дымка для обычных материалов: вода, щиты, провода, дым. Без неё предмет виден сквозь туман, потому что простая дымка Three.js считает иначе. */
+export function airify(s: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) {
   Object.assign(s.uniforms, airUniforms);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${AIR_GLSL}`).replace('#include <fog_fragment>', `if (airOn > 0.) { vec3 way = (vec4(-vViewPosition, 0.) * viewMatrix).xyz; gl_FragColor.rgb = mix(gl_FragColor.rgb, airTint(fogColor, normalize(way)), airAt(way, cameraPosition.y)); gl_FragColor.rgb = grade(gl_FragColor.rgb); } else {\n#include <fog_fragment>\n}`);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAirAt;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvAirAt = mvPosition.xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAirAt;\n${AIR_GLSL}`).replace('#include <fog_fragment>', `if (airOn > 0.) { vec3 way = (vec4(vAirAt, 0.) * viewMatrix).xyz; gl_FragColor.rgb = mix(gl_FragColor.rgb, airTint(fogColor, normalize(way)), airAt(way, cameraPosition.y)); gl_FragColor.rgb = grade(gl_FragColor.rgb); } else {\n#include <fog_fragment>\n}`);
 }
+/** Материал в той же дымке, что и всё вокруг. */
+export function aired<T extends THREE.Material>(m: T): T { m.onBeforeCompile = (s) => airify(s); m.customProgramCacheKey = () => 'aired'; return m; }
 
 const VERT = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const pass = (frag: string, uniforms: Record<string, THREE.IUniform>, o: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: `varying vec2 at;\n${frag}`, uniforms, depthTest: false, depthWrite: false, ...o });

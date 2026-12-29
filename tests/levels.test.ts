@@ -71,7 +71,7 @@ describe('контрабанда и трофейные машины', () => {
   it('машины бандитов продают только на взятой базе, кому бы её ни отдали', () => {
     for (const f of ['company', 'bandits', 'british', 'prospectors'] as const) {
       const s = newGame(1); s.money = 9999; s.marks.push('high:in'); s.rep.bandits = s.rep[f] = 80; for (const t of keys(TOWNS)) { expect(E.makesAt(s, t).some((k) => VEHICLES[k].maker === 'bandits')).toBe(false); expect(E.buyVehicle(s, 'viper', t)).toBe(false); }
-      s.holds[0] = f; s.post = 0; expect(E.makesAt(s, 'port').sort()).toEqual(['juggernaut', 'viper']); s.rep[f] = 20; expect(E.carLock(s, 'viper')).toMatchObject({ who: f, left: 40 }); s.rep[f] = 60; expect(E.buyVehicle(s, 'viper', 'port')).toBe(true); expect(active(s).kind).toBe('viper');
+      s.holds[0] = f; s.post = 0; expect(E.makesAt(s, 'port').sort()).toEqual(['juggernaut', 'viper']); s.rep[f] = 20; expect(E.carLock(s, 'viper')).toMatchObject({ who: f, left: 30 }); s.rep[f] = 60; expect(E.buyVehicle(s, 'viper', 'port')).toBe(true); expect(active(s).kind).toBe('viper');
     }
   });
   it('старое сохранение открывается', () => { const s = newGame(3); expect(loadGame(JSON.parse(JSON.stringify(s)))).toBeTruthy(); });

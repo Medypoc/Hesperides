@@ -24,6 +24,8 @@ export const pips = (n: number, max: number) => `<span class="pips" aria-label="
 /** Чем колесо отличается на деле: слова и полоски, без таблиц. */
 const five = (n: number) => pips(Math.max(1, Math.min(5, Math.round(n))), 5);
 const landFacts = (id: WheelId) => { const w = WHEELS[id]; return `<span>дорога ${five(w.grip[0]! * 5 - 0.2)}</span><span>поле ${five((w.grip[1]! * w.top[1]!) * 2.8)}</span><span>грязь ${five((w.grip[2]! * w.top[2]!) * 1.2)}</span><span>живучесть ${five(w.tough * 1.5)}</span>`; };
+/** На сколько процентов вырастет или упадёт расход топлива. */
+const thirst = (k: number) => (Math.round(k * 100) ? `<span class="${k > 0 ? 'bad' : 'good'}">расход ${k > 0 ? '+' : '−'}${Math.abs(Math.round(k * 100))} %</span>` : '');
 const motorFacts = (id: EngineId) => { const e = ENGINES[id]; return `<span>разгон с места ${five(5 - e.spool * 1.4)}</span><span>тяга с грузом ${five((e.pull - e.load * 0.5) * 4.2)}</span><span>экономия ${five(6.4 - e.burn * 3.6)}</span>${e.fire ? '<span class="bad">может загореться</span>' : '<span class="good">не горит</span>'}`; };
 
 const ramFacts = (id: RamId) => { const r = RAMS[id]; return `<span>урон врагу ${five(r.deal * 2.2)}</span><span>защита носа ${five((1.2 - r.take) * 5)}</span>${r.part > 1 ? '<span class="good">рвёт колёса</span>' : ''}${r.push ? '<span class="good">отбрасывает</span>' : ''}`; };
@@ -56,7 +58,7 @@ type Shelf = E.Slot | 'kit';
 const SHELVES: [Shelf, string][] = [['cab', 'Кабина'], ['bed', 'Кузов'], ['wheels', 'Колёса'], ['engine', 'Двигатель'], ['ram', 'Таран'], ['gadget', 'Оснастка'], ['kit', 'Навесное']];
 type Job = 'body' | 'tunes' | 'paint';
 const JOBS: [Job, string][] = [['body', 'Улучшения'], ['tunes', 'Доработки'], ['paint', 'Покраска']];
-const KITS: Record<Kit, [string, string]> = { none: ['Ничего', 'Лишний вес остаётся в гараже.'], tank: ['Дополнительный бак', 'Бак больше в полтора раза.'], rack: ['Багажник на крыше', 'Ещё один ряд клеток.'] };
+const KITS: Record<Kit, [string, string]> = { none: ['Ничего', 'Лишний вес остаётся в гараже.'], tank: ['Дополнительный бак', 'Бак больше в полтора раза. Висит снаружи: если в него попасть, он может взорваться, и урон будет впятеро больше.'], rack: ['Багажник на крыше', 'Ещё один ряд клеток.'] };
 /** Рисунки того, что на машине толком не видно. */
 const svg = (x: string) => `<svg viewBox="0 0 80 56" aria-hidden="true">${x}</svg>`;
 const ICON: Record<string, string> = {
@@ -263,7 +265,7 @@ export class Bay {
   private cars(t: TownId) {
     const s = this.h.g.state, here = E.makesAt(s, t), own = MAKES.filter((k) => !here.includes(k) && s.garage.some((c) => c.kind === k));
     const row = (l: VehicleKind[]) => `<div class="tiles big">${l.map((k) => { const i = s.garage.findIndex((c) => c.kind === k), p = E.vehiclePrice(s, k), L = i < 0 ? E.carLock(s, k) : null; return this.tile(`car:${k}`, this.picture('car', k, active(s)), VEHICLES[k].name, i === s.active ? 'вы за рулём' : i >= 0 ? 'в гараже' : `${p} $`, i === s.active, i < 0 && s.money < p, L ? (L.left ? `ещё ${L.left}` : 'закрыто') : ''); }).join('')}</div>`;
-    return `${row([...OWN, ...own])}${here.length ? `<h3>${holder(s) ? 'Трофейные машины бандитов' : 'Машины фракций'}</h3>${row(here)}<p class="note">${holder(s) ? 'Машины бандитов продают только на взятых базах' : 'Их продают только в городе своей фракции'}, тем, кто побывал на Красном нагорье и заслужил ${holder(s) ? 'у хозяев базы ' : ''}репутацию ${CFG.feud.tech}.</p>` : ''}`;
+    return `${row([...OWN, ...own])}${here.length ? `<h3>${holder(s) ? 'Трофейные машины бандитов' : 'Машины фракций'}</h3>${row(here)}<p class="note">${holder(s) ? 'Машины бандитов продают только на взятых базах' : 'Их продают только в городе своей фракции'}, тем, кто побывал на Красном нагорье и заслужил ${holder(s) ? 'у хозяев базы ' : ''}репутацию: ${CFG.feud.cars[0]} для первой машины, ${CFG.feud.cars[1]} для тяжёлой.</p>` : ''}`;
   }
   /** Почему машину фракции не продадут. */
   private barred(k: VehicleKind): string[] { const L = E.carLock(this.h.g.state, k); return L ? [...(L.far ? ['Продают тем, кто уже побывал на Красном нагорье'] : []), ...(L.left ? [this.needs(L.who, L.need)] : [])] : []; }
@@ -319,7 +321,7 @@ export class Bay {
   private dull(id?: NamedId) { const s = this.h.g.state, sp = specOf(s); return id && (NAMED[id].fx as { armor?: number } | undefined)?.armor && !active(s).dash?.some((d) => d?.trim?.named === id) && (sp.plates ?? 0) >= sp.cap! ? `<span class="bad">брони не прибавит: предел этой машины ${sp.cap}</span>` : ''; }
   private partFacts(what: Shelf, id: string): string {
     const s = this.h.g.state, v = active(s), base = specOf(s), sp = buildSpec({ ...v, [what]: id }, perks(s)), sign = (n: number, u: string) => (Math.round(n) ? `<span class="${n > 0 ? 'good' : 'bad'}">${u} ${n > 0 ? '+' : '−'}${Math.abs(Math.round(n))}</span>` : '');
-    return [sign(sp.vmax - base.vmax, 'скорость'), sign(sp.hp - base.hp, 'прочность'), sign(sp.armor - base.armor, 'броня'), this.full({ ...v, [what]: id }), sign(sp.tank - base.tank, 'бак'), what === 'bed' ? `<span>багажник ${sp.grid.join(' × ')}</span><span>${sp.guns > 1 ? 'два орудия' : 'одно орудие'}</span>` : '', what === 'wheels' ? landFacts(id as WheelId) : '', what === 'engine' ? motorFacts(id as EngineId) : '', what === 'ram' && id !== 'none' ? ramFacts(id as RamId) : ''].join('');
+    return [sign(sp.vmax - base.vmax, 'скорость'), sign(sp.hp - base.hp, 'прочность'), sign(sp.armor - base.armor, 'броня'), this.full({ ...v, [what]: id }), sign(sp.tank - base.tank, 'бак'), thirst(sp.burn / base.burn - 1), what === 'bed' ? `<span>багажник ${sp.grid.join(' × ')}</span><span>${sp.guns > 1 ? 'два орудия' : 'одно орудие'}</span>` : '', what === 'wheels' ? landFacts(id as WheelId) : '', what === 'engine' ? motorFacts(id as EngineId) : '', what === 'ram' && id !== 'none' ? ramFacts(id as RamId) : ''].join('');
   }
   /** Почему эту деталь сейчас не поставить. */
   private why(key: string): string[] {

@@ -65,7 +65,7 @@ describe('0.12: навыки и черты', () => {
       for (const w of ['mg', 'shotgun', 'hmg'] as const) { const p = WEAPONS[w].foe! * CFG.grade.power[0]!; expect(damage(p, sp.armor, CFG.bite)).toBeGreaterThanOrEqual(p * 0.3 - 1e-9); }
     }
   });
-  it('навыки меняют характеристики', () => { const s = newGame(1), P = perks(s), a = buildSpec(active(s), P); s.skills = { drive: 6, shoot: 6, mech: 6, trade: 6 } as Record<SkillId, number>; s.picks = ['plated']; const b = specOf(s); expect(b.armor).toBe(a.armor + 2); expect(b.vmax).toBeGreaterThan(a.vmax); expect(b.grid[0]).toBe(a.grid[0] + 1); });
+  it('навыки меняют характеристики', () => { const s = newGame(1), P = perks(s), a = buildSpec(active(s), P); s.skills = { drive: 6, shoot: 6, mech: 6, trade: 6 } as Record<SkillId, number>; s.picks = ['plated']; const b = specOf(s); expect(b.armor).toBe(a.armor + 2); expect(b.vmax).toBeGreaterThan(a.vmax); expect(b.grid[0]).toBe(a.grid[0]); });
   it('черта приходит за поступки и несёт плюс и минус', () => { const s = newGame(1); let t = null; for (let i = 0; i < TRAITS.robber.need; i++) t = deed(s, 'rob'); expect(t).toBe('robber'); expect(trait(s, 'ransom')).toBeGreaterThan(0); expect(trait(s, 'pay')).toBeLessThan(0); expect(deed(s, 'rob')).toBeNull(); for (const k of keys(TRAITS)) expect(TRAITS[k].plus && TRAITS[k].minus).toBeTruthy(); });
   it('трофеи открываются победами', () => { const s = newGame(1); expect(trophies(s)).toEqual(['none']); s.stats.kills = 10; expect(trophies(s)).toContain('jaw'); });
   it('запчасть падает с четверти врагов, с навыком с половины, и только одна', () => {

@@ -1,6 +1,7 @@
 /** Дым, пыль, искры и трассеры одним набором инстансов. */
 import { famOf, type Fam } from '../sim/data';
 import * as THREE from 'three';
+import { aired, airify } from './air';
 import type { Game, Shot } from '../sim/game';
 import type { Spill } from '../sim/field';
 interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; g: number; c: THREE.Color; spin: number; soft: number; hot: boolean }
@@ -10,12 +11,12 @@ const SHAPE: Record<Fam, [number, number]> = { mg: [0.11, 2.6], hmg: [0.19, 3.4]
 export class Fx {
   root = new THREE.Group(); private list: P[] = []; private mesh: THREE.InstancedMesh; private glow: THREE.InstancedMesh; private puffs: THREE.InstancedMesh; private fade = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); private tracer: THREE.InstancedMesh; private rings: { m: THREE.Mesh; t: number; s: number }[] = [];
   constructor() {
-    const plain = new THREE.MeshLambertMaterial({ flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.12 });
+    const plain = aired(new THREE.MeshLambertMaterial({ flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.12 }));
     this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 0), plain, MAX); this.mesh.frustumCulled = false; this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.tracer = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }), SHOTS); this.tracer.frustumCulled = false; this.tracer.setColorAt(0, new THREE.Color(1, 1, 1));
     // Дым и пыль просвечивают: прозрачность у каждого клуба своя и тает со временем.
     const haze = new THREE.MeshLambertMaterial({ flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.1, transparent: true, depthWrite: false });
-    haze.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fade; varying float vFade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;'); };
+    haze.onBeforeCompile = (s) => { airify(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fade; varying float vFade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;'); };
     const pg = new THREE.IcosahedronGeometry(0.5, 0); pg.setAttribute('fade', this.fade); this.puffs = new THREE.InstancedMesh(pg, haze, MAX); this.puffs.frustumCulled = false; this.puffs.renderOrder = 3; this.puffs.setColorAt(0, new THREE.Color(1, 1, 1));
     // Огонь светится сам и не выцветает на солнце.
     this.glow = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 0), new THREE.MeshBasicMaterial({ toneMapped: false }), MAX); this.glow.frustumCulled = false; this.glow.setColorAt(0, new THREE.Color(1, 1, 1));

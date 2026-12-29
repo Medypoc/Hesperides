@@ -1,8 +1,10 @@
 /** Крепости бандитов: ворота, турели, охрана, вожак и склад. У базы с планом (yards.ts) есть ещё сирена, генератор, цистерна и три входа, а после победы её отдают фракции. */
 import type { Game, Npc, Thing } from './game';
-import { CFG, FACTIONS, FORTS, POSTS, VEHICLES, keys, type FactionId, type Fam, type GunId, type VehicleKind } from './data';
+import { CFG, FACTIONS, FORTS, POSTS, VEHICLES, WEAPONS, keys, type FactionId, type Fam, type GunId, type VehicleKind } from './data';
 import { favor } from './echo';
 import { guide, zoneOf, type P } from './yards';
+import { usual } from './ai';
+import type { Vehicle } from './vehicle';
 import type { Role } from './gang';
 import { newVehicle } from './state';
 import { FORT_R, planOf, type Base } from './terrain';
@@ -57,7 +59,7 @@ export class Forts {
     const q = this.at(b, 0, -20), t: Thing = g.addThing({ kind: 'store', x: q.x, z: q.z, yaw: b.yaw + 0.3, r: 12, label: `Склад: ${F.name}` }); t.use = () => this.open(n, t);
   }
   step() {
-    const g = this.g, p = g.player.pos; if (g.tick % 20) return;
+    const g = this.g, p = g.player.pos; if (g.tick % 20) return; for (const k of g.npcs) if (k.brain.stung && !this.beyond(k)) k.brain.stung = undefined;
     for (const b of this.list()) {
       const n = b.fort!, d = dist2(b, p), plan = planOf(b); if (plan) this.spy(b); if (this.taken(n)) { if (d > CFG.far) for (const t of g.things.filter((t) => t.kind === 'awning' && dist2(t, b) < FORT_R)) g.removeThing(t); if (plan) this.settled(b, d); continue; } const here = g.things.some((t) => t.kind === 'store' && dist2(t, b) < FORT_R);
       if (!here) { if (d < CFG.far) this.build(b); continue; }
@@ -75,12 +77,16 @@ export class Forts {
   }
   /** Въехал ли игрок во двор. До этого вожак сидит под навесом, и достать его нельзя, решение по отзыву: иначе базу расстреливали с горы. */
   private entered(b: Base) { const p = this.g.player.pos; return planOf(b) ? zoneOf(this.local(b, p)) !== 'out' : dist2(b, p) < FORT_R - 3; }
-  /** По базе стреляют: тревога. Огневые точки отвечают и дальше обычного, а охрана, в которую попали, идёт в бой, решение по отзыву. */
-  struck(k: Npc) {
-    const n = k.brain.fort!, g = this.g; this.raise(n); for (const t of this.crew(n)) if (t.v.rail && t.v.state.guns[0]) t.brain.far = g.tick + CFG.raid.far.sec * 60;
+  /** По базе стреляют: тревога. Охрана, в которую попали, идёт в бой, решение по отзыву.
+   *  Огневая точка отвечает дальше обычного, только если игрок сам обстреливает её издали: пять попаданий подряд, ни разу не заехав в её обычную дальность. Остальные точки базы при этом молчат. */
+  struck(k: Npc, by: Vehicle | null) {
+    const n = k.brain.fort!, g = this.g, F = CFG.raid.far; this.raise(n);
+    if (k.v.rail && k.v.state.guns[0] && by === g.player && this.beyond(k)) { const [hits, at] = k.brain.stung ?? [0, -99], now = g.tick - at > 3 ? hits + 1 : hits; /* Картечь одного залпа это одно попадание. */ k.brain.stung = [now, g.tick]; if (now >= F.hits) k.brain.far = g.tick + F.sec * 60; }
     if (k.v.cover) { if (g.tick > this.told) { this.told = g.tick + 900; g.note('Вожак под железным навесом, снаружи его не достать. Он выедет, когда вы ворвётесь во двор', 'bad'); } }
     else if (!k.v.rail && k.brain.mood === 'parked') { k.brain.mood = 'fight'; k.brain.age = 0; }
   }
+  /** Стоит ли игрок дальше обычной дальности огневой точки. */
+  private beyond(k: Npc) { const gun = k.v.state.guns[0]; return !!gun && dist2(k.v.pos, this.g.player.pos) > usual(WEAPONS[gun]); }
   private told = 0;
   /** Вычёркивает выбывшего и объявляет победу, когда не осталось никого. */
   gone(n: Npc) {

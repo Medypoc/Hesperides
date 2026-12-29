@@ -1,5 +1,5 @@
 /** Чужие машины собираются из тех же кабин, кузовов и колёс, что стоят в гараже игрока. */
-import { BEDS, CABS, ENGINES, PAINTS, VEHICLES, WHEELS, keys, stretch, type BedId, type CabId, type EngineId, type GunId, type OwnKind, type PaintId, type Spec, type VehicleKind, type WheelId } from './data';
+import { BEDS, CABS, CFG, ENGINES, PAINTS, VEHICLES, WHEELS, keys, stretch, type BedId, type CabId, type EngineId, type GunId, type OwnKind, type PaintId, type Spec, type VehicleKind, type WheelId } from './data';
 import { newVehicle, type VehicleState } from './state';
 import type { Faction } from './vehicle';
 import type { Rng } from './rng';
@@ -34,6 +34,8 @@ export function assemble(kind: VehicleKind, faction: Faction, tier: number, gun:
   const pick = <T,>(l: T[]) => l[Math.min(l.length - 1, rng.int(0, 1 + tier))]!, frame = pick(R.frame);
   Object.assign(st, { frame, cab: pick(R.cab), bed: pick(R.bed), wheels: pick(R.wheels), engine: pick(R.engine), upgrades: { engine: 0, armor: tier > 1 ? rng.int(0, tier) : 0 } });
   st.ram = role === 'ram' ? (kind === 'bull' ? 'plow' : 'spikes') : 'none'; st.gadget = role === 'mine' ? (tier > 0 && rng.chance(0.4) ? 'oil' : 'mines') : role === 'far' && tier > 0 ? 'smoke' : 'none';
+  // Навесной бак у бандита это слабое место, в которое можно целиться.
+  if (faction === 'bandits' && rng.chance(CFG.burst.foes)) st.kit = 'tank';
   if (faction === 'bandits') st.paint = rng.pick(keys(PAINTS).filter((p) => PAINTS[p].gang)) as PaintId;
   // У отборных на кузове с турелью стоит второе орудие.
   if (BEDS[frame][st.bed].guns && tier >= 2 && kind !== 'miner') st.guns.push('mg');

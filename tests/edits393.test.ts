@@ -15,7 +15,7 @@ const make = (level = 3) => { const s = newGame(1921); s.level = level; const g 
 const O = { x: 0, y: 0, z: 0 };
 
 describe('штурм базы издали', () => {
-  it('турели отвечают дальше обычного, и попадает примерно половина выстрелов', () => {
+  it('турели отвечают дальше обычного после пяти попаданий, и попадает примерно половина выстрелов', () => {
     const rate: number[] = []; for (const n of [0, 1]) {
       const g = make(6), s = g.state; g.bandits = true; g.camps.step = () => {}; g.rivals.step = () => {}; const b = g.forts.list()[n]!; s.garage[0] = newVehicle('medium', ['cannon']); g.refit(); const run = (sec: number, each = () => {}) => { for (let i = 0; i < sec * 60; i++) { s.time = 0.5; s.sky = 'clear'; g.player.spec.hp = g.player.state.hp = 9e5; if (g.dialog) g.answer(0); each(); g.step({ ...idle(), handbrake: true, aim: O }); } };
       // Место напротив ворот, которое турель видит по прямой: ни холма, ни дерева между ними.
@@ -23,7 +23,7 @@ describe('штурм базы издали', () => {
       let at = far, best = -1; for (let f = 125; f < 165; f += 4) for (let a = -60; a <= 60; a += 4) { const p = g.forts.at(b, a, f), y = T.height(p.x, p.z) + 1.2; if (y < 1.5) continue; let see = 0; for (const k of guns) { const m = k.v.muzzle(0), l = Math.hypot(p.x - m.x, y - m.y, p.z - m.z), h = g.world.castRay(new RAPIER.Ray(m, { x: (p.x - m.x) / l, y: (y - m.y) / l, z: (p.z - m.z) / l }), l - 1, true, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC); see += h ? h.timeOfImpact / l : 1; } if (see > best) { best = see; at = p; } }
       g.player.place(at.x, at.z, b.yaw + Math.PI, T); run(1);
       let shots = 0, hits = 0; const emit = g.emit.bind(g); g.emit = (e) => { if (e.type === 'shot' && !e.own) shots++; if (e.type === 'hit' && e.own) hits++; emit(e); };
-      run(6); expect(shots, 'пока по базе не стреляют, она молчит').toBe(0); let t = 0; run(45, () => { if (t++ % 300 === 0) g.wound(guns[0]!.v, 1, 'side', O, 1, g.player, guns[0]!.v.pos); }); console.log(FORTS[n]!.name, FORTS[n]!.turrets, 'выстрелов', shots, 'попаданий', hits, 'видно', best); expect(shots).toBeGreaterThan(8); rate.push(hits / shots);
+      run(6); expect(shots, 'пока по базе не стреляют, она молчит').toBe(0); let t = 0; run(45, () => { if (t++ % 120 === 0) g.wound(guns[0]!.v, 1, 'side', O, 1, g.player, guns[0]!.v.pos); }); console.log(FORTS[n]!.name, FORTS[n]!.turrets, 'выстрелов', shots, 'попаданий', hits, 'видно', best); expect(shots).toBeGreaterThan(8); rate.push(hits / shots);
     }
     const k = rate.reduce((a, b) => a + b) / rate.length; expect(k).toBeGreaterThan(0.3); expect(k).toBeLessThan(0.7);
   }, 120000);
