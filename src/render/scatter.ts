@@ -37,6 +37,8 @@ export class Scatter {
     this.near = make(geo, this.shadow); this.far = make(o.far ?? geo, false);
   }
   dispose() { for (const m of [this.near, this.far]) { m.removeFromParent(); m.dispose(); } }
+  /** Сколько места занимает модель вместе с кроной: радиус и высота. */
+  bounds(): [r: number, top: number] { const p = this.near.geometry.getAttribute('position'); let r = 0, top = 0; for (let i = 0; i < p.count; i++) { r = Math.max(r, Math.hypot(p.getX(i), p.getZ(i))); top = Math.max(top, p.getY(i)); } return [r, top]; }
   /** Убирает один предмет: его сломали. */
   hide(i: number) { const k = this.at[i]! * 16; for (let j = 0; j < 12; j++) this.mats[k + j] = 0; this.keys = [NaN, NaN]; }
   /** Ближние держим со всех сторон, иначе пропадут тени от того, что за спиной. Дальние только в кадре. */

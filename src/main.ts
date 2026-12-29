@@ -37,7 +37,7 @@ async function boot() {
   for (const d of Object.keys(DIALS) as Dial[]) { const kept = storage.pref(`vol.${d}`) ?? (d === 'music' ? { off: '0', low: '55', mid: '80', high: '100' }[storage.pref('music') ?? ''] : null); if (kept && isFinite(+kept)) sound.tune(d, +kept); }
   const save = () => { if (!stopped) void storage.save(g.snapshot()).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
-    play: () => { sound.start(); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
+    play: () => { sound.start(); reel(false); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
     fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => location.reload()); },
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     mellow: (on?: boolean) => { if (on !== undefined) { view.mellow(on); storage.pref('soft', on ? '1' : '0'); } return storage.pref('soft') !== '0'; },
@@ -46,6 +46,9 @@ async function boot() {
   });
   /** Команда консоли выполнена: город показывает новые числа, а уехавшим из города и в другую локацию консоль больше не нужна. Переезд начинаем сразу: кадр, увидев `leaving`, до событий не дойдёт. */
   const term = new Console(g, () => { if (screens.open === 'town') { if (g.mode === 'town') screens.show('town'); else { screens.close(); term.hide(); } } sound.ui('coin'); if (g.leaving) { term.hide(); tunnel(); } });
+  /** Заставка в меню. Картинку вместо неё показываем там, где живая сцена шла бы рывками. */
+  let slow = 0, seen = 0, still0 = card.soft || matchMedia('(prefers-reduced-motion: reduce)').matches; const reel = (on: boolean) => { let ok = false; try { ok = view.film(on && !still0); } catch (e) { console.warn(e); still0 = true; } document.body.classList.toggle('reel', ok && seen > 0.2); if (!ok) seen = slow = 0; return ok; };
+  const film = (dt: number) => { if (!reel(true)) return; view.render(1, dt); seen += dt; /* Две секунды подряд медленнее 25 кадров: дальше только картинка. */ if (seen > 3) { slow = dt > 0.04 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 2) { still0 = true; reel(false); } } };
   const grab = () => { if (view.chase && !input.pad && !term.open && !screens.open && g.mode === 'drive') input.lock(); };
   /** Когда Esc закрыл экран и когда снятый захват открыл паузу. */ let shut = -1e4, paused = -1e4;
   const act = (a: Action) => {
@@ -164,7 +167,7 @@ async function boot() {
     hudEl.hidden = screens.open === 'title' || g.mode === 'town'; document.body.classList.toggle('driving', running);
     sound.step(g, controls.throttle); if (screens.open !== 'title') sound.music?.step(dt, g, !running);
     // Город и заставка закрывают дорогу целиком, а под остальными окнами она стоит: хватает пары кадров в секунду.
-    podium.step(dt); if (screens.open === 'town') { /* город закрывает дорогу целиком */ } else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open !== 'title' && (still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
+    podium.step(dt); if (screens.open === 'town') { /* город закрывает дорогу целиком */ } else if (running) view.render(Math.min(1, acc / DT), dt); else if (screens.open === 'title') film(dt); else if ((still -= dt) <= 0) { still = 0.4; view.render(1, 0); }
     hud.all = input.info || (running && pad.held('L3'));
     const on = g.sight.point, spot = on && view.project(on); if (spot?.on) hud.frame(dt, spot.x, spot.y); else if (view.chase) hud.frame(dt, innerWidth / 2, innerHeight / 2); else hud.frame(dt, (input.nx * 0.5 + 0.5) * innerWidth, (-input.ny * 0.5 + 0.5) * innerHeight);
   }

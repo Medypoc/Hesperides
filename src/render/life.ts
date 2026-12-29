@@ -28,7 +28,7 @@ export class Life {
   readonly root = new THREE.Group(); private clock = 0; private u = { clock: { value: 0 }, haze: { value: new THREE.Color() }, light: { value: 1 }, veil: { value: 300 }, sun: { value: new THREE.Vector3(0, 1, 0) }, dust: { value: 0 }, leaf: { value: 0 }, tint: { value: new THREE.Color() }, foliage: { value: new THREE.Color() }, tall: { value: 700 } };
   private geo = winged(); private at = new THREE.InstancedBufferAttribute(new Float32Array(WINGS * 4), 4); private form = new THREE.InstancedBufferAttribute(new Float32Array(WINGS * 4), 4); private hue = new THREE.InstancedBufferAttribute(new Float32Array(WINGS * 3), 3);
   private motes: THREE.Points; private leaves: THREE.Mesh; private flocks: Flock[] = []; private flies: Fly[] = []; private check = 0; private woods = 0; private trees: Prop[] = []; private c = new THREE.Color(); private n = 0;
-  constructor(private g: Game) {
+  constructor(public g: Game) {
     const wrapped = 'uniform float clock; vec3 roam(vec3 p, vec3 box) { return mod(p - cameraPosition + box * .5, box) - box * .5 + cameraPosition; }';
     for (const [k, a] of [['at', this.at], ['form', this.form], ['hue', this.hue]] as const) { a.setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute(k, a); } this.geo.instanceCount = 0;
     // form: размер, взмах, наклон в повороте, задирание носа.

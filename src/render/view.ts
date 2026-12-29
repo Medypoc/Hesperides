@@ -29,6 +29,7 @@ import { Eyes, frame, type Scatter } from './scatter';
 import type { Quality } from './quality';
 import { Sky } from './sky';
 import { AIR, Rays, tone } from './air';
+import { Reel, type Bulk } from './reel';
 import { SKIN, CANOPY, char } from './surface';
 
 const SKY: [number, number, number, number, number][] = [
@@ -60,7 +61,7 @@ export class View {
   /** Строит землю той локации, в которой стоит игрок, а прежнюю убирает. */
   settle() {
     const g = this.g; for (const o of this.world) { o.removeFromParent(); o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); } for (const p of this.props) p.dispose(); this.folk?.dispose(); this.land?.grass.dispose(); this.world = []; this.rings = []; this.flags = [];
-    frame(g.terrain); this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.homes = props.homes; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z)); this.folk = new Folk(g); this.world.push(this.land.root, props.root, this.folk.root); this.scene.add(this.land.root, props.root, this.folk.root);
+    frame(g.terrain); this.land = buildGround(g.terrain); const props = buildProps(g.terrain); this.props = props.list; this.homes = props.homes; this.bulk = props.bulk; this.smash = props.hide; this.eyes = new Eyes((x, z) => g.terrain.height(x, z)); this.folk = new Folk(g); this.world.push(this.land.root, props.root, this.folk.root); this.scene.add(this.land.root, props.root, this.folk.root);
     for (const id of g.terrain.towns) {
       const t = TOWNS[id], r = new THREE.Mesh(new THREE.RingGeometry(25.4, 26.4, 48), new THREE.MeshBasicMaterial({ color: C.apple, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));
       r.rotation.x = -Math.PI / 2; r.position.set(t.x, g.terrain.height(t.x, t.z) + 0.3, t.z); this.scene.add(r); this.rings.push(r); this.world.push(r);
@@ -79,6 +80,14 @@ export class View {
   }
   /** Включает и выключает мягкий свет. */
   mellow(on: boolean) { this.soft = on; AIR.on.value = on ? 1 : 0; AIR.airBase.value = this.g.player.pos.y; this.sky.mesh.visible = on; SKIN.soft.value = on ? 1 : 0; this.sun.shadow.radius = on ? 2.6 : 1; this.hemi.groundColor.setHex(on ? 0xa48c68 : 0x8a7448); this.count = 0; }
+  /** Место, занятое предметами: по нему заставка ищет свободный путь для камеры. */ private bulk: Bulk[] = []; /** Заставка в меню. */ reel: Reel | null = null; private own: { g: Game; chase: boolean } | null = null;
+  /** Включает заставку: вместо игры рисуем машину игрока на дороге. Возвращает false, если снять её негде. */
+  film(on: boolean): boolean {
+    if (on === !!this.reel) return on;
+    if (on) { const reel = new Reel(this.g, this.bulk, this.ground); if (reel.empty) return false; this.own = { g: this.g, chase: this.chase }; this.reel = reel; this.g = reel.g; this.chase = true; }
+    else { this.g = this.own!.g; this.chase = this.own!.chase; this.own = this.reel = null; this.cam.clearViewOffset(); this.renderer.domElement.style.opacity = ''; this.faceCar(); }
+    if (this.life) this.life.g = this.g; if (this.signs) this.signs.root.visible = !on; for (const o of this.rings) o.visible = !on; this.mark = null; this.dirty = this.first = true; this.count = 0; this.tracks.clear(); this.look.set(0, 0, 0); return on;
+  }
   /** Угол обзора по горизонтали, половина. Симуляции нужно знать, что игрок сейчас видит. */
   eye() { return this.chase ? { yaw: this.camYaw, half: Math.atan(Math.tan((58 * Math.PI) / 360) * this.cam.aspect), far: this.q.level.sight } : { yaw: this.camYaw, half: Math.PI, far: this.zoom + 60 }; }
   /** Ставит взгляд за корму: после города и при смене вида. */
@@ -93,6 +102,7 @@ export class View {
   /** Столбы света над целями заданий и вешками гонки. */
   /** Столбы света над целями. Машину, которую вы сопровождаете, они не подсвечивают: её видно и так, а метка есть на карте. */
   private marks() {
+    if (this.reel) { for (const m of this.beams) m.visible = false; return; }
     const p = this.g.player.pos, list = this.g.quests.targets().filter((t) => !t.rides);
     this.beams.forEach((m, i) => {
       const t = list[i]; m.visible = !!t && dist2(t, p) < 420 && !keys(TOWNS).some((id) => dist2(TOWNS[id], t) < 5); if (!m.visible || !t) return;
@@ -205,6 +215,9 @@ export class View {
     if (Math.random() < dt * 3) this.fx.smoke(b.x, b.y + 1.6, b.z, false, 0.6);
   }
   private camera(a: number, dt: number) {
+    if (this.reel) { // Слева в меню текст, поэтому машину держим правее середины.
+      const w = innerWidth, h = innerHeight, p = this.g.player.pos, wide = w > h * 1.2; if (wide) this.cam.setViewOffset(w, h, -w * 0.17, 0, w, h); else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); this.first = false; CANOPY.eye.value.copy(this.cam.position); CANOPY.car.value.set(p.x, p.y + 1.2, p.z); return;
+    }
     const v = this.g.player, x = lerp(v.prevPos.x, v.pos.x, a), y = lerp(v.prevPos.y, v.pos.y, a), z = lerp(v.prevPos.z, v.pos.z, a), k = this.first ? 1 : 1 - Math.exp(-dt * 2.6);
     const lead = this.chase ? 0 : 0.55; this.look.lerp(new THREE.Vector3(v.vel.x * lead, 0, v.vel.z * lead), k);
     this.focus.set(x + this.look.x, y, z + this.look.z); this.shake = Math.max(0, this.shake - dt * 2.4); const s = this.shake * this.shake, r = () => (dt ? (Math.random() - 0.5) * s : 0); // Под открытым окном время стоит (dt = 0): камера не дрожит.
@@ -238,8 +251,8 @@ export class View {
   }
   render(alpha: number, dt: number) {
     this.part = alpha;
-    this.time += dt; const driving = this.g.mode === 'drive';
-    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.cam, this.time); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncGuard(alpha, dt); this.hearth(dt); this.folk.step(dt, at); (this.signs ??= this.hang()).step(dt, this.folk, at); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
+    this.time += dt; if (this.reel) { this.camYaw = this.reel.step(dt, this.cam); this.renderer.domElement.style.opacity = `${this.reel.shade}`; } const driving = !!this.reel || this.g.mode === 'drive';
+    this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.cam, this.time); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncGuard(alpha, dt); this.hearth(dt); this.folk.step(dt, at); if (!this.reel) (this.signs ??= this.hang()).step(dt, this.folk, at); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
     this.tracks.step(this.g, driving ? dt : 0, at); this.alive(driving ? dt : 0, at); this.lamps?.step(); if (this.soft) this.bolts.step(driving ? dt : 0, this.g.weather.rain, at, this.camYaw, this.ground); else this.bolts.mesh.visible = false; this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;
