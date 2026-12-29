@@ -6,7 +6,7 @@ import { MADE, madeMesh } from './guns';
 import { C } from './palette';
 import { rig } from './rigs';
 import { Dents } from './dents';
-import { spare, wheelGeo } from './wheels';
+import { wheelGeo } from './wheels';
 import { PAINTS, VEHICLES, baseOf, famOf, type GunId, type OwnKind, type VehicleKind } from '../sim/data';
 import type { VehicleState } from '../sim/state';
 import { mountAt, type Faction, type Vehicle } from '../sim/vehicle';
@@ -94,8 +94,7 @@ function body(l: Look): THREE.Mesh {
     // Граммофонная труба вместо гудка и печная труба с крышкой из кабины.
     if (l.faction !== 'bandits') b.cyl(0.04, 0.04, 0.4, hw * 0.82, Y(1.28), 0.42, C.iron, 5, 0.9).cyl(0.24, 0.05, 0.42, hw * 0.86, Y(1.5), 0.66, C.brass, 8, 1.15).cyl(0.2, 0.2, 0.03, hw * 0.86, Y(1.58), 0.85, C.dark, 8, 1.15);
     b.cyl(0.07, 0.08, 0.75, -hw * 0.62, Y(1.72), -0.42, tin, 6, 0, 0, 0.14).cone(0.17, 0.14, -hw * 0.68, Y(2.16), -0.42, primer, 6);
-    // Хлам: запаска, скатка, канистра, фонарь, ведро.
-    spare(b, 0.38, 0.2, -hw * 1.02, Y(0.76), -hd * 0.2, 'x');
+    // Хлам: скатка, канистра, фонарь, ведро.
     b.cyl(0.13, 0.13, w * 0.6, 0.1, Y(0.86), -hd * 1.0, 0x6d6a4c, 7, 0, 0, X).cyl(0.14, 0.14, 0.06, 0.4, Y(0.86), -hd * 1.0, C.wood, 7, 0, 0, X).cyl(0.14, 0.14, 0.06, -0.2, Y(0.86), -hd * 1.0, C.wood, 7, 0, 0, X);
     b.box(0.14, 0.4, 0.32, hw * 1.0, Y(0.52), -0.42, 0x5c6b4a).cyl(0.04, 0.04, 0.1, hw * 1.0, Y(0.76), -0.34, C.brass, 5); lantern(-hw * 0.7, Y(0.46), -hd * 1.08); b.cyl(0.13, 0.09, 0.2, hw * 0.3, Y(0.24), -hd * 1.06, tin, 7);
   } else {
@@ -118,7 +117,7 @@ function body(l: Look): THREE.Mesh {
     b.cyl(0.34, 0.07, 0.6, hw * 0.62, Y(1.98), hd * 0.28, C.brass, 9, 1.3).cyl(0.28, 0.28, 0.03, hw * 0.62, Y(2.06), hd * 0.28 + 0.29, C.dark, 9, 1.3);
     b.box(w * 0.4, 0.4, 0.5, -hw * 0.5, Y(0.92), -hd * 0.06, C.iron, 0, 0.06); for (let i = 0; i < 5; i++) b.ball(0.15 + r(i + 70) * 0.07, -hw * 0.5 + (i - 2) * 0.2, Y(1.15), -hd * 0.06 + (r(i + 80) - 0.5) * 0.25, 0x211f1e);
     lamp(hw * 0.68, Y(0.95), hd * 1.0, 0.25, true); lamp(-hw * 0.7, Y(0.82), hd * 1.0, 0.17, true); lamp(0.1, Y(1.86), hd * 0.3, 0.14, l.faction !== 'player');
-    b.box(w * 0.96, 0.2, 0.18, 0, Y(0.18), hd * 1.04, C.iron, 0, 0, 0.03); spare(b, 0.44, 0.24, hw * 0.45, Y(0.42), -hd * 1.06, 'z');
+    b.box(w * 0.96, 0.2, 0.18, 0, Y(0.18), hd * 1.04, C.iron, 0, 0, 0.03);
     b.cyl(0.22, 0.22, 0.7, -hw * 1.06, Y(0.5), -hd * 0.12, 0x5c6b4a, 8, X).box(0.3, 0.34, 0.7, hw * 1.04, Y(0.42), -hd * 0.1, C.wood).box(0.32, 0.05, 0.72, hw * 1.04, Y(0.58), -hd * 0.1, C.brass); lantern(-hw * 0.8, Y(0.5), -hd * 1.08); b.cyl(0.16, 0.16, w * 0.5, -0.2, Y(1.24), -hd * 0.99, 0x6d6a4c, 7, 0, 0, X);
   }
   // Приметы соперников: силуэт читается раньше, чем подпись.

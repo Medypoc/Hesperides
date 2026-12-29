@@ -8,7 +8,7 @@ import { active, addXp, buildSpec, count, give, loadGame, newGame, newVehicle, r
 import { buyItem, buyPrice, buyVehicle, defeat, makeOffers, mountGun, newDay, repair, sellItem, sellPrice, settle, takeContract } from '../src/sim/economy';
 import { BEDS, CABS, GOODS, GUNS, POIS, QUESTS, TOWNS, VEHICLES, WEAPONS, isPlace, keys, models, stepOf } from '../src/sim/data';
 import { assemble } from '../src/sim/gang';
-import { ITEMS, area, cells, fits, qty, repack, spin, stow, used, type Item, type ItemId } from '../src/sim/trunk';
+import { ITEMS, area, cells, fits, mend, qty, repack, spin, stow, used, type Item, type ItemId } from '../src/sim/trunk';
 
 describe('бой', () => {
   it('урон = max(0,15·A, A − B)', () => { expect(damage(36, 12)).toBe(24); expect(damage(5, 12)).toBeCloseTo(0.75); expect(damage(5, 0)).toBe(5); });
@@ -41,8 +41,8 @@ describe('экономика', () => {
     const s = newGame(1); s.money = 500;
     const buy = buyPrice(s, 'port', 'tins'), sell = sellPrice(s, 'wells', 'tins');
     expect(sell).toBeGreaterThan(buy + 1);
-    s.money = 5000; for (let i = 0; i < 21; i++) expect(buyItem(s, 'port', 'tins')).toBe(true);
-    expect(buyItem(s, 'port', 'tins')).toBe(false); // семь стопок по три, свободна одна клетка из пятнадцати
+    s.money = 5000; for (let i = 0; i < 33; i++) expect(buyItem(s, 'port', 'tins')).toBe(true);
+    expect(buyItem(s, 'port', 'tins')).toBe(false); // одиннадцать стопок по три, свободна одна клетка из двадцати четырёх
     for (const i of [...s.trunk]) expect(sellItem(s, 'wells', i.uid)).toBe(true);
     const low = sellPrice(s, 'wells', 'tins'); expect(low).toBeLessThan(sell);
     for (let i = 0; i < 6; i++) newDay(s);
@@ -130,7 +130,7 @@ describe('багажник', () => {
   it('купленная вещь ложится туда, куда её положили', () => { const s = newGame(1); s.trunk = []; s.money = 200; expect(buyItem(s, 'port', 'copper', { x: 4, y: 0, rot: 1 })).toBe(true); expect(s.trunk[0]).toMatchObject({ x: 4, y: 0, rot: 1 }); expect(buyItem(s, 'port', 'tins', { x: 3, y: 0, rot: 0 })).toBe(false); expect(E.moveItem(s.trunk, s.trunk, specOf(s).grid, s.trunk[0]!.uid, { x: 0, y: 0, rot: 0 })).toBe(true); });
   it('добыча: берёшь, что влезло, остальное ждёт на месте', () => {
     const g = new Game(RAPIER, newGame(5), 5); g.bandits = false; const t = g.addThing({ kind: 'wreck', x: g.player.pos.x + 5, z: g.player.pos.z, yaw: 0, r: 11, label: '', items: g.bundle([...Array(10).fill('whiskey'), 'part'] as ItemId[]) });
-    g.openLoot(t, '', ''); g.lootAll(); expect(g.state.trunk.length).toBeGreaterThan(1); expect(g.loot!.items.length).toBeGreaterThan(0); const u = g.state.trunk[0]!.uid; expect(g.lootLeave(u)).toBe(true); expect(g.lootTake(u)).toBe(true); g.closeLoot(); expect(g.mode).toBe('drive'); expect(g.things).toContain(t);
+    for (let i = 0; i < 15; i++) give(g.state, 'tins'); g.openLoot(t, '', ''); g.lootAll(); expect(g.state.trunk.length).toBeGreaterThan(1); expect(g.loot!.items.length).toBeGreaterThan(0); const u = g.state.trunk[0]!.uid; expect(g.lootLeave(u)).toBe(true); expect(g.lootTake(u)).toBe(true); g.closeLoot(); expect(g.mode).toBe('drive'); expect(g.things).toContain(t);
     g.openLoot(t, '', ''); g.state.trunk = []; g.lootAll(); g.closeLoot(); expect(g.things).not.toContain(t);
   });
 });
@@ -151,6 +151,11 @@ describe('1.5.6: стопки и редкие находки', () => {
     expect(E.moveItem(s.trunk, s.trunk, size, a.uid, { x: b.x, y: b.y, rot: 0 })).toBe(true); expect(s.trunk).toEqual([b]); expect(qty(b)).toBe(2);
     s.stash = [{ uid: 900, id: 'oil', x: 0, y: 0, rot: 0, n: 3 }]; expect(E.moveItem(s.stash, s.trunk, size, 900, { x: b.x, y: b.y, rot: 0 })).toBe(true); expect(qty(b)).toBe(3); expect(qty(s.stash[0]!)).toBe(2); expect(E.moveItem(s.stash, s.trunk, size, 900, { x: b.x, y: b.y, rot: 0 })).toBe(false);
     s.money = 500; expect(buyItem(s, 'port', 'oil', { x: b.x, y: b.y, rot: 0 })).toBe(false); expect(take(s, 'oil')).toBe(true); expect(buyItem(s, 'port', 'oil', { x: b.x, y: b.y, rot: 0 })).toBe(true); expect(qty(b)).toBe(3);
+  });
+  it('багажник 5 на 3 из старого сохранения целиком входит в нынешний, а в тесном груз по заданию остаётся', () => {
+    const s = newGame(1); expect(specOf(s).grid).toEqual([6, 4]); s.trunk = Array.from({ length: 15 }, (_, i) => ({ uid: 900 + i, id: 'tools' as const, x: i % 5, y: Math.floor(i / 5), rot: 0, n: 3 }));
+    expect(loadGame(JSON.parse(JSON.stringify(s)))!.trunk.reduce((n, i) => n + qty(i), 0)).toBe(45);
+    const list: Item[] = s.trunk.map((i) => ({ ...i })); list[14]!.quest = 'floor'; expect(mend(list, [7, 2])).toHaveLength(1); expect(list.some((i) => i.uid === 914)).toBe(true);
   });
   it('полный багажник берёт из добычи столько, сколько войдёт в начатую стопку', () => { const s = newGame(1); s.trunk = []; const size = specOf(s).grid; while (s.trunk.length < size[0] * size[1]) give(s, 'part', { quest: 'grave' }); s.trunk.pop(); give(s, 'part'); give(s, 'part'); const loot: Item[] = [{ uid: 901, id: 'part', x: 0, y: 0, rot: 0, n: 5 }]; expect(E.moveItem(loot, s.trunk, size, 901)).toBe(true); expect(count(s, 'part')).toBe(5); expect(qty(loot[0]!)).toBe(2); });
   it('старое сохранение собирает одинаковые вещи в стопки и ничего не теряет', () => {

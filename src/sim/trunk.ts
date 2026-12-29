@@ -39,12 +39,13 @@ export function repack(list: Item[], size: Size): Item[] | null {
   for (const i of [...list].sort((a, b) => span(b) - span(a) || a.uid - b.uid)) { const p = spot(out, size, i.id); if (!p) return null; out.push({ ...i, ...p }); }
   return out;
 }
+const own = (i: Item) => i.contract !== undefined || i.quest !== undefined;
 /** Сохранение могло помнить старые формы: выправляет повороты и разнимает то, что легло внахлёст. Лишнее возвращает. */
 export function mend(list: Item[], size: Size): Item[] {
   for (const i of list) i.rot = spin(i.id, i.rot);
   if (list.every((i) => fits(list, size, i.id, i.x, i.y, i.rot, i.uid))) return [];
   const all = repack(list, size); if (all) { list.splice(0, list.length, ...all); return []; }
-  const out: Item[] = [], rest: Item[] = []; for (const i of list) { const p = spot(out, size, i.id); if (p) out.push({ ...i, ...p }); else rest.push(i); }
+  const out: Item[] = [], rest: Item[] = []; /* Груз по заданию укладываем первым: остальное можно отдать на склад. */ for (const i of [...list].sort((a, b) => +own(b) - +own(a))) { const p = spot(out, size, i.id); if (p) out.push({ ...i, ...p }); else rest.push(i); }
   list.splice(0, list.length, ...out); return rest;
 }
 // ---------- стопки ----------

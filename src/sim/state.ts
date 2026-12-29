@@ -71,7 +71,7 @@ export function loadGame(raw: unknown): GameState | null {
   const base = newGame(s.seed);
   // Новые детали появляются в старых сохранениях со значениями по умолчанию.
   s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ...((v.kit as string) === 'mines' ? { kit: 'none' as Kit, gadget: 'mines' as GadgetId } : {}) })); for (const v of s.garage) delete (v as { ammo?: unknown }).ammo; /* До 0.36 патроны кончались. */ s.stash ??= [];
-  for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!, (p) => p === 'haggle' && s.skills.trade > 0).grid)) if (!stow(s.stash, STASH, i) && tied(i)) s.trunk.push(i);
+  for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!, (p) => p === 'haggle' && s.skills.trade > 0).grid)) if (tied(i) || (!stow(s.stash, STASH, i) && !stow((s.depots ??= {})[s.lastTown] ??= [], DEPOT, i))) s.trunk.push(i);
   mend(s.stash, STASH);
   for (const v of s.garage) v.trims?.forEach(renew); for (const i of [...s.trunk, ...s.stash, ...(s.pile?.items ?? []), ...Object.values(s.rare ?? {})]) renew(i?.trim);
   // До 1.5.6 каждая вещь лежала отдельно: собираем одинаковые в стопки.

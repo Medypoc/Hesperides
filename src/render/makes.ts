@@ -1,5 +1,4 @@
 /** Машины фракций: кузов цельный, кабину и борта отдельно не меняют. Рама, колёса и броневые листы общие с машинами игрока. */
-import { spare } from './wheels';
 import { C } from './palette';
 import { CREAM, GLASS, LEATHER, OAK, PINE, LIT, PITCH, PLATE, SOOT, STEEL, X, boiler, bolts, lamp, seat, stack, tube, window3, type Part } from './fittings';
 import type { MakeId } from '../sim/data';
@@ -47,7 +46,7 @@ const uhlan: Part = (b, r) => {
   for (const [x, y, z, w, d] of [[0.3, 0.965, 1.05, 0.34, 0.5], [-0.2, 0.93, 1.3, 0.3, 0.34], [-0.2, 0.935, -1.3, 0.44, 0.46]] as const) b.box(w, 0.03, d, x, Y(y), z, KHAKI, 0.17 * Math.sign(z), 0.4);
   for (const s of [-1, 1]) {
     b.box(0.03, 0.5, 0.52, s * 0.755, Y(0.6), -0.02, dark).cyl(0.03, 0.03, 0.14, s * 0.78, Y(0.66), -0.18, C.brass, 6, X).box(0.05, 0.07, 0.3, s * 0.66, Y(1.12), -0.1, PITCH, 0, 0, s * 0.42); bolts(b, s * 0.76, Y(0.28), -0.06, 7, 0.17, true);
-    spare(b, 0.36, 0.2, s * 0.86, Y(0.66), 0.62, 'x');
+   
     lamp(b, s * 0.46, Y(0.88), hd * 0.96, 0.15);
   }
   // Башня с куполом и кольцо пулемётчика на корме.

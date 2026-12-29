@@ -65,5 +65,5 @@ export function wheelGeo(r: number, w: number, type: WheelId = 'road'): THREE.Bu
   const key = `${r}:${w}:${type}`, old = made.get(key); if (old) return old;
   const g = make(r, w, type === 'track' ? 'road' : type).turn(0, 0, X).weather(-r, r * 2, 0.3).geo(); made.set(key, g); return g;
 }
-/** Запаска на кузове: axle это направление оси. */
+/** Отдельное колесо для обстановки гаража: axle это направление оси. На машинах запасок нет, решение по отзыву. */
 export const spare = (b: Builder, r: number, w: number, x: number, y: number, z: number, axle: 'x' | 'y' | 'z') => b.join(make(r, w, 'road'), x, y, z, axle === 'z' ? X : 0, 0, axle === 'x' ? X : 0);
