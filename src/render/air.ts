@@ -3,7 +3,8 @@ import * as THREE from 'three';
 
 /** Общие для всех поверхностей числа. on: 0 простая дымка, 1 новая. */
 export const AIR = { on: { value: 0 }, /** Метры, на которых дымка съедает около двух третей. */ airLong: { value: 330 }, /** Высота игрока: дымка лежит в низинах. */ airBase: { value: 0 }, airSun: { value: new THREE.Vector3(0, 1, 0) }, airGlow: { value: new THREE.Color() },
-  /** Тон региона: цвет дымки, теней, светлых мест, сочность и поправка зелени. */ hazeTone: { value: new THREE.Color(1, 1, 1) }, gradeLow: { value: new THREE.Color(1, 1, 1) }, gradeHigh: { value: new THREE.Color(1, 1, 1) }, gradeRich: { value: 1 }, leafTone: { value: new THREE.Color(1, 1, 1) } };
+  /** Тон региона: цвет дымки, теней, светлых мест, сочность и поправка зелени. */ hazeTone: { value: new THREE.Color(1, 1, 1) }, gradeLow: { value: new THREE.Color(1, 1, 1) }, gradeHigh: { value: new THREE.Color(1, 1, 1) }, gradeRich: { value: 1 }, leafTone: { value: new THREE.Color(1, 1, 1) },
+  /** Ночь: светятся окна. Мокро: темнеет земля, на дорогах лужи. rainy: идёт дождь, по лужам бегут круги. */ night: { value: 0 }, wet: { value: 0 }, rainy: { value: 0 }, airTime: { value: 0 } };
 /** Тона регионов: побережье это раннее лето, нагорье выгорело на солнце. */
 type Tone = { haze: RGB; low: RGB; high: RGB; rich: number; leaf: RGB }; type RGB = [number, number, number];
 export const TONES: Record<"home" | "high", Tone> = {
@@ -11,8 +12,8 @@ export const TONES: Record<"home" | "high", Tone> = {
   high: { haze: [1.1, 0.96, 0.88], low: [1.0, 0.94, 1.05], high: [1.07, 0.98, 0.9], rich: 1.06, leaf: [1, 1, 1] },
 };
 export function tone(land: keyof typeof TONES) { const t = TONES[land]; AIR.hazeTone.value.setRGB(...t.haze); AIR.gradeLow.value.setRGB(...t.low); AIR.gradeHigh.value.setRGB(...t.high); AIR.gradeRich.value = t.rich; AIR.leafTone.value.setRGB(...t.leaf); }
-export const airUniforms = { airOn: AIR.on, airLong: AIR.airLong, airBase: AIR.airBase, airSun: AIR.airSun, airGlow: AIR.airGlow, hazeTone: AIR.hazeTone, gradeLow: AIR.gradeLow, gradeHigh: AIR.gradeHigh, gradeRich: AIR.gradeRich, leafTone: AIR.leafTone };
-export const AIR_GLSL = `uniform float airOn, airLong, airBase; uniform vec3 airSun, airGlow, hazeTone, gradeLow, gradeHigh, leafTone; uniform float gradeRich; /* Лист: просвечивает против солнца. */ float gLeaf = 0.;
+export const airUniforms = { airOn: AIR.on, airLong: AIR.airLong, airBase: AIR.airBase, airSun: AIR.airSun, airGlow: AIR.airGlow, hazeTone: AIR.hazeTone, gradeLow: AIR.gradeLow, gradeHigh: AIR.gradeHigh, gradeRich: AIR.gradeRich, leafTone: AIR.leafTone, night: AIR.night, wet: AIR.wet, rainy: AIR.rainy, airTime: AIR.airTime };
+export const AIR_GLSL = `uniform float airOn, airLong, airBase; uniform vec3 airSun, airGlow, hazeTone, gradeLow, gradeHigh, leafTone; uniform float gradeRich, night, wet, rainy, airTime; /* Свет окна или фонаря и доля лужи в точке. */ vec3 gGlow = vec3(0.); float gPool = 0., gSheen = 0.; /* Лист: просвечивает против солнца. */ float gLeaf = 0.;
 vec3 grade(vec3 c) { float l = dot(c, vec3(.3, .59, .11)); c = max(vec3(0.), mix(vec3(l), c, gradeRich)); return c * mix(gradeLow, gradeHigh, smoothstep(.1, .75, l)); }
 vec3 leafy(vec3 c) { return airOn > 0. ? c * mix(vec3(1.), leafTone, smoothstep(1.6, 1.1, c.r / max(c.g, 1e-3))) : c; }
 /* Сколько воздуха между камерой и точкой: внизу он гуще, чем на холмах. */

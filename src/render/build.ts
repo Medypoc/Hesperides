@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gear } from './skins';
-import { LEAF, WEAR, hull } from './surface';
+import { LEAF, S, WEAR, hull } from './surface';
 
 export const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const col = new THREE.Color();
@@ -26,7 +26,7 @@ export class Builder {
   private clothed = false;
   /** Раздаёт деталям поверхности: по цвету детали решаем, из чего она сделана. Слои в surface.ts. Без вызова детали считаются частями машины (`gear`). */
   clad(of: (color: number, slab: boolean, size: THREE.Vector3) => number): this {
-    this.clothed = true; const size = new THREE.Vector3(); this.parts.forEach((g, i) => { g.computeBoundingBox(); g.boundingBox!.getSize(size); const h = this.hues[i]!, a = new Float32Array(g.getAttribute('position').count).fill(h.leaf ? LEAF : of(h.color, h.slab, size) + WEAR * 0.45); g.setAttribute('mat', new THREE.BufferAttribute(a, 1)); }); return this;
+    this.clothed = true; const size = new THREE.Vector3(); this.parts.forEach((g, i) => { g.computeBoundingBox(); g.boundingBox!.getSize(size); const h = this.hues[i]!, a = new Float32Array(g.getAttribute('position').count).fill(h.leaf ? LEAF : of(h.color, h.slab, size) + WEAR * 0.45); /* У окна дробь это жребий: горит оно ночью или нет. */ if (Math.floor(a[0]!) === S.pane) a.fill(S.pane + ((i * 0.618) % 1) * 0.9); g.setAttribute('mat', new THREE.BufferAttribute(a, 1)); }); return this;
   }
   /** Мягкий объём для крон: шапка чуть кривая, и свет огибает её, а не ломается по граням. */
   puff(of: number): this { const c = new THREE.Vector3(), v = new THREE.Vector3(); for (const g of this.parts) { if (Math.floor(g.getAttribute('mat').getX(0)) !== of) continue; g.computeBoundingBox(); g.boundingBox!.getCenter(c); const p = g.getAttribute('position'), n = g.getAttribute('normal'); for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)); const k = 1 + Math.sin(v.x * 3.1 + v.z * 1.7) * Math.sin(v.y * 2.3 + v.z * 2.9 + v.x) * 0.13; v.sub(c); p.setXYZ(i, c.x + v.x * k, c.y + v.y * k, c.z + v.z * k); v.normalize().multiplyScalar(1.6); n.setXYZ(i, ...v.add(new THREE.Vector3(n.getX(i), n.getY(i), n.getZ(i))).normalize().toArray()); } } return this; }

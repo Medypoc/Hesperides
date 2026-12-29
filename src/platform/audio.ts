@@ -42,6 +42,8 @@ export class Sound {
   private tone(vol: number, len: number, a: number, b: number, type: OscillatorType = 'triangle', wait = 0) {
     const c = this.ctx!, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + wait; o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, b), t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(this.fx); o.start(t); o.stop(t + len);
   }
+  /** Гром доходит через секунду с лишним после вспышки: чем дальше ударило, тем позже и глуше. */
+  thunder(far: number) { setTimeout(() => { if (!this.ctx || this.ctx.state !== 'running') return; const k = clamp(1.25 - far / 620, 0.3, 0.8); this.hiss(0.8 * k, 3.4, 420 * k + 120, 'lowpass', 45); this.tone(0.45 * k, 1.8, 62, 24); setTimeout(() => this.ctx && this.hiss(0.4 * k, 2.6, 240, 'lowpass', 40), 700); }, (far / 340) * 1000); }
   ui(name: 'click' | 'coin' | 'no') { if (!this.ctx) return; if (name === 'coin') { this.tone(0.16, 0.12, 1250, 1250); this.tone(0.14, 0.2, 1700, 1650, 'triangle', 0.07); } else if (name === 'no') this.tone(0.14, 0.16, 170, 120, 'square'); else this.tone(0.1, 0.05, 620, 480); }
   play(e: Out, ear: V3) {
     if (!this.ctx) return; const near = (p: V3) => clamp(1 - dist2(p, ear) / 130, 0.05, 1);

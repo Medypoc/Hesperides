@@ -91,7 +91,7 @@ async function boot() {
   };
   /** Прицел на враге: камера с геймпада поворачивается медленнее, чтобы его не проскочить. */
   const sticky = () => (g.hostiles().some((n) => { const q = view.project(n.v.pos); return q.on && Math.hypot(q.x - innerWidth / 2, q.y - innerHeight / 2) < innerHeight * 0.07; }) ? 0.5 : 1);
-  view.mellow(storage.pref('soft') !== '0'); view.chase = storage.pref('cam') !== 'top'; canvas.addEventListener('pointerdown', grab);
+  view.thunder = (far) => sound.thunder(far); view.mellow(storage.pref('soft') !== '0'); view.chase = storage.pref('cam') !== 'top'; canvas.addEventListener('pointerdown', grab);
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { sound.sleep(document.hidden); if (document.hidden) { save(); if (!screens.open && g.mode === 'drive') screens.show('menu'); } });
 

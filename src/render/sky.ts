@@ -5,12 +5,13 @@ import { OIL, OIL_GLSL } from './oil';
 import { AIR_GLSL, airUniforms } from './air';
 
 export class Sky {
-  mesh: THREE.Mesh; private u = { haze: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, day: { value: 1 }, gray: { value: 0 }, clock: { value: 0 }, surf: SKIN.surf, ...OIL, ...airUniforms };
+  mesh: THREE.Mesh; private u = { haze: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, day: { value: 1 }, gray: { value: 0 }, clock: { value: 0 }, dark: { value: 0 }, flash: { value: 0 }, surf: SKIN.surf, ...OIL, ...airUniforms };
   constructor() {
     // Небо рисуем последним и на самой дальней глубине: видеокарта считает его только там, где ничего не стоит.
     const m = new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 way; void main() { way = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); p.z = p.w * .999999; gl_Position = p; }',
-      fragmentShader: `precision highp sampler2DArray; varying vec3 way; uniform vec3 haze, glow, sun; uniform float day, gray, clock; uniform sampler2D surf;
+      fragmentShader: `precision highp sampler2DArray; varying vec3 way; uniform vec3 haze, glow, sun; uniform float day, gray, clock, dark, flash;
+float star(vec3 d, float n, float keep) { vec3 q = d * n, c = floor(q); vec3 h = fract(sin(vec3(dot(c, vec3(127.1, 311.7, 74.7)), dot(c, vec3(269.5, 183.3, 246.1)), dot(c, vec3(113.5, 271.9, 124.6)))) * 43758.5453); if (h.x > keep) return 0.; float r = length(fract(q) - .3 - h * .4); return smoothstep(.13, .03, r) * (.35 + h.y * .65) * (.82 + .18 * sin(clock * (.7 + h.z * 1.6) + h.y * 40.)); } uniform sampler2D surf;
 ${OIL_GLSL}${AIR_GLSL}
 void main() {
   vec3 d = normalize(way); float up = max(0., d.y), near = max(0., dot(d, sun)); vec3 deep = mix(haze * .55, haze * vec3(.42, .62, .86), day);
@@ -23,8 +24,11 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   if (airOn > 0.) { float disc = smoothstep(.9975, .9992, near) * (1. - gray); vec3 mist = airTint(sRGBTransferOETF(vec4(haze, 1.)).rgb, d); gl_FragColor.rgb = grade(mix(gl_FragColor.rgb, mist, exp(-up * 7.) * .97)); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1., .97, .86), disc * .9 * day); }
+  /* Звёзды гаснут у горизонта, луна светит оттуда же, откуда падают ночные тени. */
+  if (dark > 0.) { float clear = dark * (1. - gray), s = (star(d, 58., .11) + star(d, 104., .09) * .6) * smoothstep(.04, .3, d.y); vec3 m = d - sun * dot(d, sun); vec2 face = vec2(dot(m, normalize(vec3(sun.z, 0., -sun.x))), m.y); float r = length(face), moon = near > 0. ? smoothstep(.046, .043, r) : 0., spots = smoothstep(.5, .56, textureLod(surf, face * 5. + .3, 2.).r); gl_FragColor.rgb += vec3(.95, .93, .84) * s * clear * (1. - moon); gl_FragColor.rgb += vec3(.34, .4, .5) * exp(-r * 9.) * step(0., near) * clear * .55; gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.96, .93, .82) - spots * .13, moon * clear); }
+  gl_FragColor.rgb += vec3(.5, .55, .68) * flash * mix(.4, 1., dark) * (.35 + .65 * smoothstep(.6, 0., d.y));
 }` });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); this.mesh.renderOrder = ORDER.sky; this.mesh.frustumCulled = false;
   }
-  step(haze: THREE.Color, sun: THREE.Color, power: number, at: THREE.Vector3, day: number, gray: number, clock: number) { const u = this.u; u.haze.value.copy(haze); u.glow.value.copy(sun).multiplyScalar(Math.min(1, power / 2.5)); u.sun.value.copy(at).normalize(); u.day.value = day; u.gray.value = gray; u.clock.value = clock; }
+  step(haze: THREE.Color, sun: THREE.Color, power: number, at: THREE.Vector3, day: number, gray: number, clock: number, dark: number, flash: number) { const u = this.u; u.haze.value.copy(haze); u.glow.value.copy(sun).multiplyScalar(Math.min(1, power / 2.5)); u.sun.value.copy(at).normalize(); u.day.value = day; u.gray.value = gray; u.clock.value = clock; u.dark.value = dark; u.flash.value = flash; }
 }

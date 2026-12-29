@@ -13,6 +13,8 @@ import { Folk } from './folk';
 import { Signs } from './signs';
 import { Fx } from './fx';
 import { Tracks } from './tracks';
+import { Life } from './life';
+import { Lamps, Storm } from './night';
 import { VehicleView, lookOf, type Look } from './vehicles';
 import { Builder } from './build';
 import { GiantView } from './giants';
@@ -47,7 +49,7 @@ export class View {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.25;
     this.renderer.shadowMap.autoUpdate = false;
-    this.scene.add(this.sky.mesh, this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.tracks.mesh, this.water.mesh, this.fx.root, this.storm.mesh);
+    this.scene.add(this.sky.mesh, this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.bolts.mesh, this.tracks.mesh, this.water.mesh, this.fx.root, this.storm.mesh);
     this.scene.fog = new THREE.Fog(0xffffff, 200, 700); this.scene.background = new THREE.Color();
     this.settle();
     this.aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), new THREE.LineBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.85 })); this.aimLine.frustumCulled = false; this.scene.add(this.aimLine);
@@ -66,7 +68,7 @@ export class View {
       if (id === 'port') continue;
       const pole = new Builder().cyl(0.12, 0.16, 15, 0, 7.5, 0, C.wood, 6).mesh(), cloth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), new THREE.MeshLambertMaterial()), at = [t.x + 16, t.z + 16] as const; pole.position.set(at[0], g.terrain.height(...at), at[1]); cloth.position.set(0, 13.4, 2.3); pole.add(cloth); this.scene.add(pole); this.world.push(pole); this.flags.push([id, cloth]);
     }
-    this.dirty = true; this.first = true; this.tracks.clear();
+    this.dirty = true; this.first = true; this.tracks.clear(); this.life?.settle(); this.lamps?.dispose(); this.lamps = new Lamps(g.terrain); this.scene.add(this.lamps.root); this.water.survey(g.terrain);
   }
   /** После смены локации: новая земля, прежний вид. */
   move() { this.settle(); this.faceCar(); this.tune(); }
@@ -129,6 +131,8 @@ export class View {
   /** Видимая поверхность: полотно дороги и площади лежит выше сетки земли. */
   private ground = (x: number, z: number) => { const t = this.g.terrain, r = t.nearestRoad(x, z), on = (r && r.d < r.road.width / 2 + 0.3) || t.towns.some((id) => dist2(TOWNS[id], { x, z }) < 16); return t.height(x, z) + (on ? 0.13 : 0.02); };
 
+  /** Птицы, бабочки, листья и пыльца. */ private life: Life | null = null; private alive(dt: number, at: THREE.Vector3) { if (!this.life) { this.life = new Life(this.g); this.scene.add(this.life.root); } const W = this.g.weather, t = this.g.state.time, fog = this.scene.fog as THREE.Fog; this.life.root.visible = this.soft; if (this.soft) this.life.step(dt, at, { haze: c1.copy(fog.color).convertLinearToSRGB(), veil: fog.far * this.airy, sun: AIR.airSun.value, day: smooth(0.22, 0.32, t) * (1 - smooth(0.76, 0.86, t)), rain: W.rain, fog: W.fog, tall: this.renderer.domElement.height }); }
+  /** Свет фонарей и гроза. */ private lamps?: Lamps; private bolts = new Storm((far) => this.thunder(far)); /** Гром: куда его передать, решает main. */ thunder: (far: number) => void = () => {};
   /** Следы шин. */ private tracks = new Tracks(this.ground);
   private thingModel(t: Thing): THREE.Object3D {
     const g = new THREE.Group();
@@ -224,7 +228,11 @@ export class View {
     this.sun.color.setHex(a[2]).lerp(c2.setHex(b[2]), k); this.sun.intensity = lerp(a[3], b[3], k) * murk * (W.dark ? 0.62 : 1); this.hemi.intensity = lerp(a[4], b[4], k) * (1 - 0.12 * gray) * (W.dark ? 0.55 : 1);
     const day = clamp((t - 0.24) / 0.6, 0.12, 0.88), ang = Math.PI * day, P = this.g.player.pos, ahead = this.chase ? 26 : 0, f = { x: P.x + Math.sin(this.camYaw) * ahead, y: P.y, z: P.z + Math.cos(this.camYaw) * ahead }, R = 52 + this.zoom * 0.35, cam = this.sun.shadow.camera;
     this.sun.target.position.set(f.x + this.look.x, f.y, f.z + this.look.z); this.sun.position.set(f.x + this.look.x + Math.cos(ang) * 90, f.y + 35 + Math.sin(ang) * 85 - (AIR.on.value ? 46 * (1 - smooth(0.36, 0.8, Math.sin(ang))) : 0), f.z + this.look.z - 45); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = 5; cam.far = 260; cam.updateProjectionMatrix();
-    if (this.soft) { this.hemi.intensity *= 1.3; this.sky.step(sky, this.sun.color, this.sun.intensity, this.sun.position.clone().sub(this.sun.target.position), smooth(0.24, 0.36, t) * (1 - smooth(0.7, 0.84, t)), gray, this.time); }
+    // Ночью тени даёт луна: она всходит на закате и садится к рассвету. Пока светила меняются, прямой свет гаснет.
+    const moon = this.soft && (t > 0.865 || t < 0.215), flash = this.soft ? this.bolts.flash : 0; if (this.soft) this.sun.intensity *= Math.min(1, smooth(0, 0.03, Math.abs(t - 0.865)) + 0.02, smooth(0, 0.03, Math.abs(t - 0.215)) + 0.02);
+    if (moon) { const a = Math.PI * (0.22 + 0.56 * (((t - 0.865 + 1) % 1) / 0.35)); this.sun.position.set(this.sun.target.position.x + Math.cos(a) * 80, f.y + 26 + Math.sin(a) * 34, this.sun.target.position.z - 62); }
+    AIR.night.value = this.soft ? 1 - smooth(0.2, 0.29, t) * (1 - smooth(0.77, 0.86, t)) : 0; AIR.wet.value = this.soft ? W.wet : 0; AIR.rainy.value = W.rain; AIR.airTime.value = this.time;
+    if (this.soft) { this.hemi.intensity *= 1.3; this.sky.step(sky, this.sun.color, this.sun.intensity, this.sun.position.clone().sub(this.sun.target.position), smooth(0.24, 0.36, t) * (1 - smooth(0.7, 0.84, t)), gray, this.time, moon ? smooth(0.86, 0.92, t) + 1 - smooth(0.17, 0.22, t) : 0, flash); this.hemi.intensity *= 1 + flash * (W.dark ? 1.6 : 0.5); }
     const A = AIR; if (A.on.value) { tone(this.g.terrain.land); A.airLong.value = fog.far * this.airy; A.airSun.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); A.airGlow.value.copy(this.sun.color).multiplyScalar(Math.min(1, this.sun.intensity / 2.5) * smooth(0.22, 0.3, t) * (1 - smooth(0.78, 0.86, t)) * (1 - gray)); A.airBase.value += (P.y - A.airBase.value) * 0.04; }
     const v = this.g.player, dark = 1 - smooth(0.2, 0.3, t) * (1 - smooth(0.76, 0.85, t)), h = v.toWorld({ x: 0, y: 0.6, z: v.half[2] }), e = v.toWorld({ x: 0, y: -1.2, z: 24 }); this.lamp.intensity = (this.g.state.lights && lamps(v.state) ? dark : 0) * 420; this.lamp.position.set(h.x, h.y, h.z); this.lamp.target.position.set(e.x, e.y, e.z);
   }
@@ -232,7 +240,7 @@ export class View {
     this.part = alpha;
     this.time += dt; const driving = this.g.mode === 'drive';
     this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.cam, this.time); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncGuard(alpha, dt); this.hearth(dt); this.folk.step(dt, at); (this.signs ??= this.hang()).step(dt, this.folk, at); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
-    this.tracks.step(this.g, driving ? dt : 0, at); this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
+    this.tracks.step(this.g, driving ? dt : 0, at); this.alive(driving ? dt : 0, at); this.lamps?.step(); if (this.soft) this.bolts.step(driving ? dt : 0, this.g.weather.rain, at, this.camYaw, this.ground); else this.bolts.mesh.visible = false; this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;
     if (bull) { const m = bull.v.muzzle(0), p = bull.brain.aimLock!, at = this.aimLine.geometry.getAttribute('position') as THREE.BufferAttribute; at.setXYZ(0, m.x, m.y, m.z); at.setXYZ(1, p.x, p.y, p.z); at.needsUpdate = true; }

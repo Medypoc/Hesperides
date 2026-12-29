@@ -7,7 +7,7 @@ import type { Ledge } from '../sim/ledge';
 import { Builder } from './build';
 import { S, cliffs, ground, paving } from './surface';
 import { CELL, type P2, type Terrain } from '../sim/terrain';
-import { dist2, smooth } from '../sim/math';
+import { clamp, dist2, smooth } from '../sim/math';
 import { TOWNS, POIS, type TownId } from '../sim/data';
 import { Meadow } from './meadow';
 
@@ -172,10 +172,13 @@ function buildRoads(t: Terrain): THREE.Mesh[] {
 }
 
 function riverMesh(t: Terrain): THREE.Mesh {
-  const pos: number[] = [], P = t.river, edge = (i: number, s: number) => { const a = P[Math.max(0, i - 1)]!, b = P[Math.min(P.length - 1, i + 1)]!, l = Math.hypot(b.x - a.x, b.z - a.z), p = P[i]!; return [p.x + ((b.z - a.z) / l) * s * 9, p.y, p.z - ((b.x - a.x) / l) * s * 9]; };
-  for (let i = 1; i < P.length; i++) { const a = edge(i - 1, -1), b = edge(i - 1, 1), c = edge(i, -1), d = edge(i, 1); pos.push(...a, ...b, ...d, ...a, ...d, ...c); }
+  const pos: number[] = [], bank: number[] = [], P = t.river, edge = (i: number, s: number) => { const a = P[Math.max(0, i - 1)]!, b = P[Math.min(P.length - 1, i + 1)]!, l = Math.hypot(b.x - a.x, b.z - a.z), p = P[i]!; return [p.x + ((b.z - a.z) / l) * s * 9, p.y, p.z - ((b.x - a.x) / l) * s * 9]; };
+  for (let i = 1; i < P.length; i++) { const a = edge(i - 1, -1), b = edge(i - 1, 1), c = edge(i, -1), d = edge(i, 1); pos.push(...a, ...b, ...d, ...a, ...d, ...c); const u = i * 3; bank.push(-1, u - 3, 1, u - 3, 1, u, -1, u - 3, 1, u, -1, u); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-  const m = new THREE.MeshLambertMaterial({ color: 0x4f979c, flatShading: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide }); m.onBeforeCompile = airify; return new THREE.Mesh(g, m);
+  const m = new THREE.MeshLambertMaterial({ color: 0x4f979c, flatShading: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide }); g.setAttribute('bank', new THREE.Float32BufferAttribute(bank, 2));
+  // Пена вдоль берегов и редкие блики по течению.
+  m.onBeforeCompile = (s) => { airify(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 bank; varying vec2 vBank;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBank = bank;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBank;').replace('#include <color_fragment>', `#include <color_fragment>
+{ float t = airTime, rag = sin(vBank.y * .9 - t * .8) * .5 + sin(vBank.y * 2.3 + t * .5) * .3, side = abs(vBank.x), foam = smoothstep(.8 + rag * .05, .88 + rag * .05, side), run = smoothstep(.965, .99, sin(vBank.x * 17. + sin(vBank.y * .4 - t * .5) * 2.) * .5 + sin(vBank.y * .7 - t * 1.6 + vBank.x * 9.) * .5) * smoothstep(.62, .4, side); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .9, .84), max(foam * .55, run * .5)); }`); }; return new THREE.Mesh(g, m);
 }
 
 /** Луг: цвет травы берём у земли под ней, густота зависит от того, сколько там травы. На сухом нагорье её меньше. */
@@ -183,14 +186,24 @@ function meadow(t: Terrain, root: THREE.Group): Meadow {
   const k = [0, 0, 0, 0], high = t.land === 'high', tone = new THREE.Color(0.84, 0.92, 0.7); return new Meadow(t, root, (x, z, c) => { const h = t.height(x, z), slope = Math.hypot(t.height(x + 3, z) - h, t.height(x, z + 3) - h) / 3; groundColor(t, x, z, slope, c); groundKind(t, x, z, slope, k); if (c.g > c.r) c.multiply(tone); return k[0]! * (high ? 0.75 : 1) + k[1]! * (high ? 0.1 : 0.22); });
 }
 
+/** Пена у берега: полосы накатывают к суше и рвутся, на отмели вода светлее. */
+const FOAM = `#include <color_fragment>
+{ vec2 at = (vSea.xz - bedded.xy) * bedded.zw; if (at.x > 0. && at.x < 1. && at.y > 0. && at.y < 1.) { float deep = vSea.y - (texture2D(bed, at).r * 6. - 5.), rag = sin(vSea.z * .31 + sin(vSea.x * .23) * 2.) * .5 + sin(vSea.z * .83 + clock * .4) * .3 + sin(vSea.x * 1.1 + vSea.z * 1.7) * .2;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26, .62, .58), smoothstep(3.2, .3, deep) * .55); float roll = fract(deep * .42 + clock * .16 + rag * .1), wave = smoothstep(.8, .9, roll) * smoothstep(1., .96, roll) * smoothstep(3., .7, deep) * smoothstep(-.45, .1, rag), edge = smoothstep(.55 + rag * .16, .32 + rag * .16, deep); float foam = max(wave * .8, edge); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .84), foam); diffuseColor.a = mix(diffuseColor.a, .95, foam); } }`;
 export class Water {
-  mesh: THREE.Mesh; private clock = { value: 0 };
+  mesh: THREE.Mesh; private clock = { value: 0 }; private bed: { value: THREE.DataTexture | null } = { value: null };
   constructor() {
     const g = new THREE.PlaneGeometry(700, 2000, 32, 80); g.rotateX(-Math.PI / 2);
     // Волну считает видеокарта, процессор только передаёт время.
     const mat = new THREE.MeshLambertMaterial({ color: 0x3f7f86, flatShading: true, transparent: true, opacity: 0.86 });
-    mat.onBeforeCompile = (s) => { airify(s); s.uniforms.clock = this.clock; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float clock;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += sin(position.x * 0.12 + clock * 0.9) * 0.22 + sin(position.z * 0.09 - clock * 0.7 + position.x * 0.05) * 0.2 - 0.1;'); };
+    mat.onBeforeCompile = (s) => { airify(s); s.uniforms.clock = this.clock; s.uniforms.bed = this.bed; s.uniforms.bedded = this.bedded; s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSea; uniform float clock; uniform sampler2D bed; uniform vec4 bedded;`).replace('#include <color_fragment>', FOAM); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float clock; varying vec3 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += sin(position.x * 0.12 + clock * 0.9) * 0.22 + sin(position.z * 0.09 - clock * 0.7 + position.x * 0.05) * 0.2 - 0.1;\nvSea = (modelMatrix * vec4(transformed, 1.)).xyz;'); };
     this.mesh = new THREE.Mesh(g, mat); this.mesh.position.set(-1356, 0, 0); this.mesh.frustumCulled = false;
+  }
+  private bedded = { value: new THREE.Vector4(-1420, 1, 1 / 480, 1) };
+  /** Глубина у берега: по ней ложатся пена и светлая вода отмели. Нужна только на побережье. */
+  survey(t: Terrain) {
+    this.bed.value?.dispose(); this.bed.value = null; if (t.land !== 'home') return; const X0 = -1420, W = 160, STEP = 3, Z0 = -t.half, H = Math.ceil((t.half * 2) / STEP), d = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) d[j * W + i] = clamp((t.height(X0 + (i + 0.5) * STEP, Z0 + (j + 0.5) * STEP) + 5) / 6, 0, 1) * 255;
+    const x = new THREE.DataTexture(d, W, H, THREE.RedFormat); x.magFilter = x.minFilter = THREE.LinearFilter; x.unpackAlignment = 1; x.needsUpdate = true; this.bed.value = x; this.bedded.value.set(X0, Z0, 1 / (W * STEP), 1 / (H * STEP));
   }
   /** Плоскость моря едет вдоль берега вслед за игроком. Вдали от берега её не рисуем. */
   step(t: number, x: number, z: number, sight: number) { this.mesh.visible = x + 1006 < sight; this.mesh.position.z = Math.round(z / 40) * 40; this.clock.value = t; }

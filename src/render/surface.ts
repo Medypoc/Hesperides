@@ -5,11 +5,11 @@ import { LEAF_GLSL, LEAVES } from './sprigs';
 import { oilify } from './oil';
 
 /** Из чего сделана вещь: от этого зависят блеск, ржавчина и направление мазков. */
-export const S = { none: 0, grass: 1, soil: 2, gravel: 3, sand: 4, rock: 5, brick: 6, siding: 7, plaster: 8, tiles: 9, stone: 10, cobble: 11, wood: 12, woodh: 13, paint: 14, plate: 15, iron: 16, brass: 17, rubber: 18, cloth: 19, leaves: 20, bark: 21, ribs: 22, glass: 23 } as const;
+export const S = { none: 0, grass: 1, soil: 2, gravel: 3, sand: 4, rock: 5, brick: 6, siding: 7, plaster: 8, tiles: 9, stone: 10, cobble: 11, wood: 12, woodh: 13, paint: 14, plate: 15, iron: 16, brass: 17, rubber: 18, cloth: 19, leaves: 20, bark: 21, ribs: 22, glass: 23, /** Окна домов и фонари: ночью светятся. */ pane: 24 } as const;
 const N = 512, LAYERS = Object.keys(S).length, each = (o: Record<number, number>) => Array.from({ length: LAYERS }, (_, i) => o[i] ?? 0);
 
 /** Блеск слоя: металл ловит небо и солнце, дерево и ткань нет. */
-const GLOSS = each({ [S.paint]: 0.55, [S.plate]: 0.4, [S.iron]: 0.6, [S.brass]: 1.2, [S.rubber]: 0.12, [S.glass]: 1.3 });
+const GLOSS = each({ [S.paint]: 0.55, [S.plate]: 0.4, [S.iron]: 0.6, [S.brass]: 1.2, [S.rubber]: 0.12, [S.glass]: 1.3, [S.pane]: 0.8 });
 /** Слои, которые ржавеют. */
 const RUSTY = each({ [S.paint]: 1, [S.plate]: 1, [S.iron]: 0.8 });
 /** Полная потёртость: дробная часть номера слоя в вершине. */
@@ -74,7 +74,8 @@ function clad(o: { side?: THREE.Side; grime?: boolean; crown?: boolean; color?: 
   m.onBeforeCompile = (s) => {
     wire(s, 'attribute float mat; flat varying float vMat; varying vec3 vAt, vUp;', 'vMat = mat; vAt = position; vUp = normal;', 'flat varying float vMat; varying vec3 vAt, vUp;', `
 ${o.crown ? `bool leafy = vMat > ${LEAF - 1}.; int lay = leafy ? 0 : int(vMat + .02);` : 'int lay = int(vMat + .02);'} vec3 face = abs(normalize(cross(dFdx(vAt), dFdy(vAt)))); bool wide = face.x > face.z * 1.03 + .02; vec2 suv = face.y > max(face.x, face.z) * 1.02 + .01 ? (wide ? vec2(vAt.z, vUp.x < 0. ? vAt.x : -vAt.x) : vec2(vAt.x, vUp.z < 0. ? vAt.z : -vAt.z)) / vec2(1., max(.6, face.y)) : vec2(wide ? vAt.z : vAt.x, vAt.y);
-float gloss = GLOSS[lay] * detail * .5, far = length(vViewPosition); gStar = ${back ? '0.' : '1.'}; gForce = ${back ? 'calm(.5, .16, far)' : 'calm(1., .7, far)'};
+float gloss = GLOSS[lay] * detail * (.5 + wet * .35), far = length(vViewPosition); gStar = ${back ? '0.' : '1.'}; gForce = ${back ? 'calm(.5, .16, far)' : 'calm(1., .7, far)'};
+if (lay == ${S.pane} && night > 0.) { /* Жёлтые стёкла горят все, из тёмных только часть: хозяева уже спят. */ float warm = step(diffuseColor.b * 1.15, diffuseColor.r), some = step(.56, vMat - float(lay)); gGlow = vec3(1., .62, .26) * night * (warm * .95 + (1. - warm) * some * .55); }
 if (lay > 0 && detail > 0.) {
   /* Доски, стволы и крыши пишем вдоль, остальное вразнобой. */ bool turn = lay == ${S.siding} || lay == ${S.woodh}, along = turn || lay == ${S.wood} || lay == ${S.bark} || lay == ${S.tiles};
   gDab = dab((turn ? suv.yx : suv) / ${o.grime ? '5.2' : '2.6'}, along ? 1. : 0., far); diffuseColor.rgb = oilColor(diffuseColor.rgb, gDab, ${o.grime ? '1.' : '.6'}, ${back ? '1.1' : '1.36'});
@@ -106,6 +107,7 @@ export const ground = new THREE.MeshLambertMaterial({ vertexColors: true });
 ground.onBeforeCompile = (s) => { wire(s, 'attribute vec4 kind; varying vec4 vKind; varying vec3 vAt;', 'vKind = kind; vAt = position;', 'varying vec4 vKind; varying vec3 vAt;', `
 if (detail > 0.) { float away = length(vViewPosition), spots = texture2D(surf, vAt.xz / 57.).r; diffuseColor.rgb *= mix(vec3(1.), vec3(.84, .92, .7), vKind.x * smoothstep(-.03, .04, diffuseColor.g - diffuseColor.r)) * (.8 + spots * .4);
   diffuseColor.rgb = mix(diffuseColor.rgb, leafy(diffuseColor.rgb), vKind.x * .75);
+  diffuseColor.rgb *= 1. - wet * mix(.3, .14, vKind.x);
   gDab = dab(mix(vAt.xz, vec2(vAt.x + vAt.z, vAt.y * 1.4), step(.5, vKind.w)) / 28., 0., away); gForce = calm(.42, .14, away); diffuseColor.rgb = oilColor(diffuseColor.rgb, gDab, .7, .88); }`); oilify(s); };
 /** Дороги: место поперёк полотна лежит в вершинах. Край обрывается мазками, а не по линейке. Дорога светлее и чётче поля, чтобы её было видно. */
 export const paving = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -116,4 +118,7 @@ if (detail > 0.) { float away = length(vViewPosition); gDab = dab(vAt.xz / 14., 
   /* Полотно почти одного тона: мазок еле заметен, а живость даёт шум. Крупный меняет тон пятнами, средний кладёт утоптанный грунт, мелкий это песок и камешки вблизи. */
   gForce = calm(.17, .1, away); diffuseColor.rgb = oilColor(diffuseColor.rgb * 1.05, gDab, 0., .94);
   float big = texture2D(surf, vAt.xz / 41.).r - .5, mid = texture2D(surf, vAt.zx / 6.3 + .37).r - .5, fine = grit(vAt.xz * 9.) * .6 + grit(vAt.xz * 23.) * .4 - .5, close = smoothstep(34., 6., away);
-  diffuseColor.rgb *= 1. + big * .34 + mid * .26 * smoothstep(120., 30., away) + fine * .2 * close; diffuseColor.rgb *= 1. - .22 * close * smoothstep(.86, .93, grit(vAt.xz * 4.3)); }`); oilify(s); };
+  diffuseColor.rgb *= 1. + big * .34 + mid * .26 * smoothstep(120., 30., away) + fine * .2 * close; diffuseColor.rgb *= 1. - .22 * close * smoothstep(.86, .93, grit(vAt.xz * 4.3));
+  /* Лужи собираются в низких пятнах полотна и высыхают с краёв. В дождь по ним бегут круги. */
+  if (wet > 0.) { float low = texture2D(surf, vAt.xz / 19. + .61).r + mid * .22, pool = smoothstep(.0, .035, .415 - (1. - wet) * .13 - low) * step(vRim, .3) * smoothstep(150., 90., away); diffuseColor.rgb *= 1. - wet * .34; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.5, .52, .56), pool); gPool = pool; gSheen = wet * .8;
+    if (rainy > 0. && pool > 0. && away < 40.) { vec2 c = floor(vAt.xz * 2.2), f = fract(vAt.xz * 2.2) - .5; float h = speck(c + 7.), t = fract(airTime * (.9 + h * .5) + h * 9.), r = length(f); gPool += rainy * (1. - t) * .5 * smoothstep(.05, .0, abs(r - t * .46)) * smoothstep(40., 20., away) * pool; } } }`); oilify(s); };

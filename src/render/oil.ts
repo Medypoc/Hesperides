@@ -46,6 +46,11 @@ export const OIL_LIGHT = `#if NUM_DIR_LIGHTS > 0
   if (airOn > 0. && gLeaf > 0.) { vec3 L = directionalLights[0].direction; float back = pow(max(dot(-normalize(vViewPosition), L), 0.), 2.5), thin = max(dot(-normal, L), 0.); glow += diffuseColor.rgb * sun * .3183 * vec3(.95, 1.4, .3) * gLeaf * (back * 1.3 + .08) * (.7 + gDab.g * .6); cool += diffuseColor.rgb * sun * .3183 * vec3(.85, 1.4, .28) * gLeaf * (back * 1.9 + thin * .16) * (.6 + gDab.g * .8); }
   outgoingLight = mix(outgoingLight, mix(cool, glow, smoothstep(.16, .32, lit)), day); }
 #endif
+outgoingLight += gGlow;
+#ifdef USE_FOG
+/* Мокрая дорога и лужи отражают небо: чем острее взгляд, тем сильнее. */
+if (gPool + gSheen > 0.) { vec3 eye = normalize(vViewPosition); float flatly = 1. - max(dot(eye, normal), 0.), f = .12 + .88 * flatly * flatly * flatly; vec3 sky = fogColor * mix(vec3(.4, .54, .72), vec3(.96), f) + airGlow * .06; outgoingLight = mix(outgoingLight, sky, clamp(gPool * (.35 + f * .6) + gSheen * f * .55, 0., .92)); }
+#endif
 `;
 /** Дымка ложится мазками, а не ровной пеленой. */
 export const OIL_FOG = `#ifdef USE_FOG
