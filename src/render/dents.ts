@@ -25,7 +25,7 @@ export class Dents {
   private get share() { return Math.max(0, Math.min(1, this.v.state.hp / this.v.spec.hp)); }
   /** Побитая машина приехала издалека или из сохранения: где её били, неизвестно, поэтому следы раскладываем сами, каждый раз одинаково. */
   private guess() {
-    const n = Math.round((1 - this.last) * 14), [w, h, d] = this.half, salt = this.v.state.kind.length * 5; for (let i = 0; i < n; i++) { const a = rnd(i + salt) * 6.283, k = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); this.list.push({ x: (Math.cos(a) / k) * w, y: (rnd(i + salt + 40) - 0.35) * h * 1.6, z: (Math.sin(a) / k) * d, r: 0.45 + rnd(i + 70) * 0.35, deep: 0.12 + rnd(i + 90) * 0.16, hp: 1 - (i + 1) / 14.5, shot: i % 3 > 0 }); } this.dirty = n > 0;
+    const n = Math.round((1 - this.last) * 14), [w, h, d] = this.half, salt = this.v.state.kind.length * 5; for (let i = 0; i < n; i++) { const a = rnd(i + salt) * 6.283, k = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); this.list.push({ x: (Math.cos(a) / k) * w, y: (rnd(i + salt + 40) - 0.35) * h * 1.6, z: (Math.sin(a) / k) * d, r: 0.45 + rnd(i + 70) * 0.35, deep: (0.12 + rnd(i + 90) * 0.16) * Math.min(1, 0.35 + (1 - this.last)), hp: 1 - (i + 1) / 14.5, shot: i % 3 > 0 }); } this.dirty = n > 0;
   }
   /** Удар в местной точке машины. power это доля прочности, снятая ударом. */
   hit(at: { x: number; y: number; z: number }, power: number, shot: boolean) {
@@ -48,7 +48,7 @@ export class Dents {
       const R = q.r * 1.7, len = Math.hypot(q.x, q.z) || 1, ix = -q.x / len, iz = -q.z / len;
       for (let i = 0; i < p.length; i += 3) {
         const dx = this.pos[i]! - q.x, dy = this.pos[i + 1]! - q.y, dz = this.pos[i + 2]! - q.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > R) continue;
-        if (d < q.r) { const k = 1 - d / q.r, j = (rnd(Math.round((this.pos[i]! + this.pos[i + 1]! * 3 + this.pos[i + 2]! * 7) * 20)) - 0.5) * 0.5, f = q.deep * k * (1 + j); p[i]! += ix * f; p[i + 1]! -= f * 0.35; p[i + 2]! += iz * f; }
+        if (d < q.r) { const k = 1 - d / q.r, /* Складки плавные: накладной лист двери мнётся вместе с бортом и не проваливается сквозь него. */ j = Math.sin((this.pos[i]! + this.pos[i + 1]! * 3 + this.pos[i + 2]! * 7) * 1.7) * 0.22, f = q.deep * k * (1 + j); p[i]! += ix * f; p[i + 1]! -= f * 0.35; p[i + 2]! += iz * f; }
         const k = Math.min(1, (1 - d / R) * (q.shot ? 1.15 : 0.8)), t = d < q.r * 0.3 && !q.shot ? BARE : SOOT, m = k * k * (t === BARE ? 0.4 : 0.85); c[i]! += (t.r - c[i]!) * m; c[i + 1]! += (t.g - c[i + 1]!) * m; c[i + 2]! += (t.b - c[i + 2]!) * m;
       }
     }

@@ -19,7 +19,7 @@ vec3 leafy(vec3 c) { return airOn > 0. ? c * mix(vec3(1.), leafTone, smoothstep(
 /* Сколько воздуха между камерой и точкой: внизу он гуще, чем на холмах. */
 float airAt(vec3 way, float eye) { float far = length(way), up = way.y / 70., low = exp(-clamp((eye - airBase) / 70., -.6, 3.)), rise = abs(up) < .01 ? 1. : (1. - exp(-clamp(up, -1.2, 9.))) / clamp(up, -1.2, 9.); return 1. - exp(-pow(far / airLong * clamp(low * rise, .12, 1.7), 1.35)); }
 /* Цвет воздуха: к солнцу тёплый и светлый, от солнца холоднее. */
-vec3 airTint(vec3 haze, vec3 d) { float s = max(dot(d, airSun), 0.); return haze * hazeTone * mix(vec3(.9, .97, 1.06), vec3(1.05, 1., .94), s) + airGlow * (pow(s, 3.) * .13 + pow(s, 14.) * .3); }
+vec3 airTint(vec3 haze, vec3 d) { float s = max(dot(d, airSun), 0.); return haze * hazeTone * mix(vec3(.9, .97, 1.06), vec3(1.05, 1., .94), s) + airGlow * (pow(s, 3.) * .13 + pow(s, 14.) * .17); }
 `;
 /** Море и реки рисует обычный материал, у них дымка без мазков. */
 export function airify(s: { uniforms: Record<string, unknown>; fragmentShader: string }) {
@@ -33,9 +33,9 @@ const pass = (frag: string, uniforms: Record<string, THREE.IUniform>, o: THREE.S
 export class Rays {
   power = 0; private shot: THREE.FramebufferTexture | null = null; private a = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); private b = this.a.clone(); private size = new THREE.Vector2(); private p = new THREE.Vector3();
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); private stage = new THREE.Scene(); private eye = new THREE.Camera(); private sun = { value: new THREE.Vector2() }; private wide = { value: 1 };
-  private pick = pass(`uniform sampler2D shot; uniform vec2 sun; uniform float wide; void main() { vec3 c = texture2D(shot, at).rgb; vec2 q = (at - sun) * vec2(wide, 1.); float l = dot(c, vec3(.3, .55, .15)); gl_FragColor = vec4(vec3(smoothstep(.5, .8, l) * pow(smoothstep(.62, 0., length(q)), 1.6)), 1.); }`, { shot: { value: null }, sun: this.sun, wide: this.wide });
+  private pick = pass(`uniform sampler2D shot; uniform vec2 sun; uniform float wide; void main() { vec3 c = texture2D(shot, at).rgb; vec2 q = (at - sun) * vec2(wide, 1.); float l = dot(c, vec3(.3, .55, .15)); /* Светлая листва лучей не даёт, только небо. */ float air = smoothstep(.35, .62, c.b / max(max(c.r, c.g), .01)); gl_FragColor = vec4(vec3(smoothstep(.5, .8, l) * air * pow(smoothstep(.62, 0., length(q)), 1.6)), 1.); }`, { shot: { value: null }, sun: this.sun, wide: this.wide });
   private pull = pass(`uniform sampler2D mask; uniform vec2 sun; uniform float reach; void main() { vec2 d = (sun - at) * reach / 14.; float s = 0., k = 1., n = 0.; vec2 p = at; for (int i = 0; i < 14; i++) { vec2 q = clamp(p, vec2(.002), vec2(.998)); s += texture2D(mask, q).r * k; n += k; k *= .97; p += d; } gl_FragColor = vec4(vec3(s / n), 1.); }`, { mask: { value: null }, sun: this.sun, reach: { value: 1 } });
-  private add = pass(`uniform sampler2D mask; uniform vec3 tone; uniform vec2 sun; /* Солнце открыто: лучей почти нет, иначе свет прячет врагов у горизонта. */ void main() { float open = texture2D(mask, clamp(sun, vec2(.01), vec2(.99))).r; gl_FragColor = vec4(tone * texture2D(mask, at).r * mix(1., .22, smoothstep(.45, .9, open)), 1.); }`, { sun: this.sun, mask: { value: null }, tone: { value: new THREE.Color() } }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor });
+  private add = pass(`uniform sampler2D mask; uniform vec3 tone; uniform vec2 sun; /* Солнце открыто: лучей почти нет, иначе свет прячет врагов у горизонта. */ void main() { float open = texture2D(mask, clamp(sun, vec2(.01), vec2(.99))).r; gl_FragColor = vec4(tone * min(texture2D(mask, at).r, .5) * mix(1., .45, smoothstep(.3, .9, open)), 1.); }`, { sun: this.sun, mask: { value: null }, tone: { value: new THREE.Color() } }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor });
   constructor() { this.quad.frustumCulled = false; this.stage.add(this.quad); }
   private go(r: THREE.WebGLRenderer, m: THREE.Material, to: THREE.WebGLRenderTarget | null) { this.quad.material = m; r.setRenderTarget(to); r.render(this.stage, this.eye); }
   render(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, sun: THREE.Vector3, tone: THREE.Color, day: number) {
@@ -46,7 +46,7 @@ export class Rays {
     this.sun.value.set(v.x / 2 + 0.5, v.y / 2 + 0.5); this.wide.value = w / h; const clear = r.autoClear, need = r.shadowMap.needsUpdate; r.autoClear = false; r.shadowMap.needsUpdate = false;
     r.copyFramebufferToTexture(this.shot); this.pick.uniforms.shot!.value = this.shot; this.go(r, this.pick, this.a);
     const u = this.pull.uniforms; u.mask!.value = this.a.texture; u.reach!.value = 0.1; this.go(r, this.pull, this.b); u.mask!.value = this.b.texture; u.reach!.value = 0.95; this.go(r, this.pull, this.a);
-    this.add.uniforms.mask!.value = this.a.texture; (this.add.uniforms.tone!.value as THREE.Color).copy(tone).multiplyScalar(1.35 * this.power); this.go(r, this.add, null); r.autoClear = clear; r.shadowMap.needsUpdate = need;
+    this.add.uniforms.mask!.value = this.a.texture; (this.add.uniforms.tone!.value as THREE.Color).copy(tone).multiplyScalar(0.55 * this.power); this.go(r, this.add, null); r.autoClear = clear; r.shadowMap.needsUpdate = need;
   }
 }
 /** Гараж и картинки машин рисуем без дымки и тона региона. */

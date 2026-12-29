@@ -79,7 +79,7 @@ export class View {
     this.eyes.sight = l.sight; this.eyes.shadows = l.shadow > 0; for (const p of this.props) p.thin = p.range < 200 ? Math.max(0.3, l.thin) : 1; for (const p of this.homes) p.swap = l.homes; this.land.grass.range = l.grass; this.land.grass.thin = l.thin; this.count = 0; this.resize();
   }
   /** Включает и выключает мягкий свет. */
-  mellow(on: boolean) { this.soft = on; AIR.on.value = on ? 1 : 0; AIR.airBase.value = this.g.player.pos.y; this.sky.mesh.visible = on; SKIN.soft.value = on ? 1 : 0; this.sun.shadow.radius = on ? 2.6 : 1; this.hemi.groundColor.setHex(on ? 0xa48c68 : 0x8a7448); this.count = 0; }
+  mellow(on: boolean) { this.soft = on; AIR.on.value = on ? 1 : 0; AIR.airBase.value = this.g.player.pos.y; this.sky.mesh.visible = on; SKIN.soft.value = on ? 1 : 0; this.sun.shadow.radius = on ? 1.5 : 1; this.hemi.groundColor.setHex(on ? 0xa48c68 : 0x8a7448); this.count = 0; }
   /** Место, занятое предметами: по нему заставка ищет свободный путь для камеры. */ private bulk: Bulk[] = []; /** Заставка в меню. */ reel: Reel | null = null; private own: { g: Game; chase: boolean } | null = null;
   /** Включает заставку: вместо игры рисуем машину игрока на дороге. Возвращает false, если снять её негде. */
   film(on: boolean): boolean {
