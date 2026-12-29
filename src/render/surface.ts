@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { LEAF_GLSL, LEAVES } from './sprigs';
 import { oilify } from './oil';
+import { AIR } from './air';
 
 /** Из чего сделана вещь: от этого зависят блеск, ржавчина и направление мазков. */
 export const S = { none: 0, grass: 1, soil: 2, gravel: 3, sand: 4, rock: 5, brick: 6, siding: 7, plaster: 8, tiles: 9, stone: 10, cobble: 11, wood: 12, woodh: 13, paint: 14, plate: 15, iron: 16, brass: 17, rubber: 18, cloth: 19, leaves: 20, bark: 21, ribs: 22, glass: 23 } as const;
@@ -53,15 +54,15 @@ const wire = (s: Shader, vert: string, vmain: string, frag: string, color: strin
 export const CANOPY = { eye: { value: new THREE.Vector3() }, car: { value: new THREE.Vector3() } };
 /** Листья чуть качает ветер, чем дальше от земли, тем сильнее. */
 const SWAY = `
-attribute vec2 leaf; varying vec2 vLeaf; uniform float wind;
-void sway(inout vec3 p) { vLeaf = vec2(leaf.x, leaf.y > 1.5 ? leaf.y - 2. : leaf.y); if (leaf.x <= 0.) return; float at = wind * 1.5 + p.x * .8 + p.z * .7;
+attribute vec2 leaf; varying vec2 vLeaf; uniform float wind, airOn;
+void sway(inout vec3 p) { vLeaf = vec2(leaf.x, leaf.y > 1.5 ? leaf.y - 2. : leaf.y); if (leaf.x <= 0.) return; float at = wind * 1.5 + p.x * .8 + p.z * .7, gust = 0.;
 #ifdef USE_INSTANCING
-  at += instanceMatrix[3].x * .13 + instanceMatrix[3].z * .11;
+  at += instanceMatrix[3].x * .13 + instanceMatrix[3].z * .11; gust = sin(wind * .5 - instanceMatrix[3].x * .025 + instanceMatrix[3].z * .015);
 #endif
-  p += vec3(sin(at), sin(at * 1.7) * .4, cos(at * .83)) * min(.09, .02 + p.y * .012); }`;
+  p += vec3(sin(at), sin(at * 1.7) * .4, cos(at * .83)) * mix(min(.09, .02 + p.y * .012), min(.2, .04 + p.y * .02) * (1. + .55 * gust), airOn); }`;
 /** Тень от листвы тоже с просветами. */
 function lace(): THREE.MeshDepthMaterial {
-  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, LEAVES);
+  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, LEAVES, { airOn: AIR.on });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${SWAY}`).replace('#include <project_vertex>', 'sway(transformed); if (leaf.y > 1.5) transformed = vec3(0.);\n#include <project_vertex>');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; uniform sampler2D sprigs;').replace('void main() {', 'void main() {\nif (vLeaf.x > 0. && texture2D(sprigs, vLeaf).a < .4) discard;'); }; return m;
 }
