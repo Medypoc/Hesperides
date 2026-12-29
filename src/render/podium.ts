@@ -1,4 +1,5 @@
 /** Мастерская на экране машины: машину можно осмотреть со всех сторон, а слоты стоят по краям. Ещё здесь снимки деталей для карточек. */
+import { spare } from './wheels';
 import { still } from './air';
 import * as THREE from 'three';
 import type { VehicleState } from '../sim/state';
@@ -44,7 +45,7 @@ export class Podium {
     const back = room.clad(() => S.wood).weather(0, 5, 0.22).mesh(); back.traverse((o) => { o.castShadow = false; o.receiveShadow = true; });
     const corner = (x: number, z: number, b: Builder) => { const mesh = b.weather(0, 5, 0.22).mesh(); this.corners.push({ mesh, x, z }); this.room.add(mesh); };
     for (const [x, z, c] of [[4.6, -4.6, C.rust], [-4.7, 4.4, 0x5c6b4a], [4.9, 4.7, C.company]] as const) corner(x, z, new Builder().cyl(0.55, 0.55, 1.1, x, 0.55, z, c, 10).cyl(0.4, 0.4, 0.08, x, 1.12, z, C.iron, 10));
-    const pile = new Builder(); for (let i = 0; i < 3; i++) pile.cyl(0.62, 0.62, 0.34, -4.7, 0.2 + i * 0.35, -4.5, C.tyre, 12); corner(-4.7, -4.5, pile);
+    const pile = new Builder(); for (let i = 0; i < 3; i++) spare(pile, 0.62, 0.36, -4.7 + i * 0.05, 0.2 + i * 0.37, -4.5, 'y'); corner(-4.7, -4.5, pile);
     this.room.add(back); this.table.add(this.room); this.scene.add(this.table);
   }
   mount(slot: HTMLElement) { if (!this.renderer) this.start(); if (this.canvas.parentElement !== slot) { slot.append(this.canvas); this.dirty = true; } }

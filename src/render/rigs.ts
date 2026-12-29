@@ -1,4 +1,5 @@
 /** Машины игрока: рама, кабина и кузов собираются отдельно, как в гараже. */
+import { spare } from './wheels';
 import { Builder } from './build';
 import { C } from './palette';
 import { EMBLEMS, VEHICLES, type MakeId, type OwnKind } from '../sim/data';
@@ -64,7 +65,7 @@ const lightBeds: Record<string, Part> = {
     const { hd, Y, main } = r, z = -hd * 0.66, L = 1.3; b.box(1.44, 0.08, L, 0, Y(0.32), z, OAK);
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.box(0.06, 0.13, L, s * (0.74 + i * 0.03), Y(0.44 + i * 0.17), z, i === 2 ? main : i ? PINE : OAK, 0, 0, s * -0.12);
     for (const s of [-1, 1]) for (const k of [-0.5, 0, 0.5]) b.box(0.05, 0.56, 0.06, s * 0.83, Y(0.58), z + k * (L - 0.1), PITCH, 0, 0, s * -0.12);
-    for (let i = 0; i < 3; i++) b.box(1.46 + i * 0.05, 0.13, 0.06, 0, Y(0.44 + i * 0.17), z - L / 2, i === 2 ? main : PINE); b.cyl(0.38, 0.38, 0.15, 0, Y(0.58), -hd - 0.12, C.tyre, 12, X).cyl(0.2, 0.2, 0.17, 0, Y(0.58), -hd - 0.12, C.brass, 8, X);
+    for (let i = 0; i < 3; i++) b.box(1.46 + i * 0.05, 0.13, 0.06, 0, Y(0.44 + i * 0.17), z - L / 2, i === 2 ? main : PINE); spare(b, 0.42, 0.24, 0, Y(0.58), -hd - 0.14, 'z');
   },
   van(b, r) {
     const { hd, Y, main } = r, z = -hd * 0.66, L = 1.36, a = z + L / 2, e = z - L / 2;
@@ -130,7 +131,7 @@ const mediumBeds: Record<string, Part> = {
     for (let i = 0; i < 3; i++) b.box(2.36, 0.2, 0.08, 0, Y(0.68 + i * 0.25), e, [OAK, PINE, main][i]!);
     // Площадка для второго орудия стоит на раме над грузом.
     const top = Y(1.98), zc = -hd * 0.55, len = 2.0; for (const s of [-1, 1]) { for (const k of [-0.5, 0.5]) b.box(0.11, 1.0, 0.11, s * 1.08, Y(1.48), zc + k * (len - 0.12), PITCH); b.box(0.07, 1.15, 0.07, s * 1.08, Y(1.46), zc, C.iron, s * 0.95).box(0.05, 0.05, len, s * 1.08, top + 0.32, zc, C.brass); for (const k of [-0.48, 0, 0.48]) b.box(0.05, 0.32, 0.05, s * 1.08, top + 0.16, zc + k * len, C.brass); }
-    for (let i = 0; i < 6; i++) b.box(0.36, 0.08, len, (i - 2.5) * 0.38, top, zc, i % 2 ? PINE : OAK); b.cyl(0.58, 0.58, 0.08, 0, top + 0.08, -hd * 0.62, STEEL, 14); b.cyl(0.48, 0.48, 0.2, 0.5, Y(0.66), e - 0.16, C.tyre, 12, X).cyl(0.24, 0.24, 0.22, 0.5, Y(0.66), e - 0.16, C.brass, 8, X);
+    for (let i = 0; i < 6; i++) b.box(0.36, 0.08, len, (i - 2.5) * 0.38, top, zc, i % 2 ? PINE : OAK); b.cyl(0.58, 0.58, 0.08, 0, top + 0.08, -hd * 0.62, STEEL, 14); spare(b, 0.52, 0.28, 0.5, Y(0.66), e - 0.18, 'z');
   },
   van(b, r) {
     const { hd, Y, main, dark } = r, a = -0.2, e = -hd - 0.1, z = (a + e) / 2, L = a - e;

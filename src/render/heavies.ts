@@ -1,4 +1,5 @@
 /** Тяжёлые машины фракций: рама длиннее и выше, чем у «Хаулера», корпус у каждой свой. */
+import { spare } from './wheels';
 import { VEHICLES } from '../sim/data';
 import { C } from './palette';
 import { CREAM, GLASS, LIT, OAK, PINE, PITCH, PLATE, SOOT, STEEL, X, boiler, bolts, lamp, stack, tube, type Part } from './fittings';
@@ -124,7 +125,7 @@ const juggernaut: Part = (b, r) => {
     // Рваные стяги.
     b.cyl(0.04, 0.04, 2.0, s * 1.02, Y(2.1), -hd + 0.1, C.wood, 6, -0.12).box(0.04, 0.7, 0.8, s * 1.02, Y(2.76), -hd - 0.4, RED, 0.08).box(0.05, 0.3, 0.3, s * 1.02, Y(2.8), -hd - 0.36, C.bone);
   }
-  b.box(2.4, 0.16, 2.5, 0, Y(0.5), -hd * 0.66, PITCH).box(2.36, 0.8, 0.1, 0, Y(0.84), -hd - 0.1, main, 0.08).cyl(0.44, 0.44, 0.3, 0, Y(0.9), -hd - 0.28, C.tyre, 14, X).cyl(0.2, 0.2, 0.34, 0, Y(0.9), -hd - 0.28, RED, 10, X);
+  b.box(2.4, 0.16, 2.5, 0, Y(0.5), -hd * 0.66, PITCH).box(2.36, 0.8, 0.1, 0, Y(0.84), -hd - 0.1, main, 0.08); spare(b, 0.5, 0.32, 0, Y(0.9), -hd - 0.28, 'z');
   b.cyl(0.5, 0.74, 1.6, 0, Y(1.36), AFT, PLATE, 10).cyl(0.7, 0.7, 0.08, 0, Y(2.2), AFT, C.brass, 16); for (let i = 0; i < 6; i++) b.box(0.08, 1.5, 0.08, Math.sin(i * 1.047) * 0.64, Y(1.34), AFT + Math.cos(i * 1.047) * 0.64, RED, 0, i * 1.047); ring(b, Y(2.36), AFT, 0.56, PITCH);
 };
 export const HEAVIES = { magistrate, dreadnought, mammoth, juggernaut };

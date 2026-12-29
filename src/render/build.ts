@@ -65,6 +65,12 @@ export class Builder {
     const a = ring(cuts[0]!), b = ring(cuts[cuts.length - 1]!); tri(a[0]!, a[2]!, a[1]!); tri(a[0]!, a[3]!, a[2]!); tri(b[0]!, b[1]!, b[2]!); tri(b[0]!, b[2]!, b[3]!);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return this.put(g, 0, 0, 0, c);
   }
+  /** Тело вращения вокруг оси y: точки [радиус, y] снизу вверх. Из него собраны шины и ободья. */
+  lathe(pts: [number, number][], seg: number, c: number): this { return this.put(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg), 0, 0, 0, c); }
+  /** Шашка протектора: стоит на окружности под углом a, ось колеса вдоль y, skew поворачивает её наискось. */
+  block(long: number, high: number, thick: number, x: number, y: number, z: number, a: number, skew: number, c: number): this { const g = new THREE.BoxGeometry(high, long, thick); g.rotateX(skew); return this.put(g, x, y, z, c, 0, -a, 0); }
+  /** Добавляет уже собранную модель. */
+  join(o: Builder, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): this { const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)); for (const p of o.parts) p.applyMatrix4(m); this.parts.push(...o.parts); this.hues.push(...o.hues); return this; }
   /** Поворачивает всё, что уже собрано. */
   turn(rx: number, ry: number, rz: number): this { const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)); for (const p of this.parts) p.applyMatrix4(m); return this; }
   /** Опускает собранное, например в песок. */

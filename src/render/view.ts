@@ -129,7 +129,7 @@ export class View {
         const l = this.lookOf(v), key = JSON.stringify(l);
         if (!w || w.key !== key) { const spin = w?.spin ?? 0; if (w) { this.scene.remove(w.root); w.dispose(); } w = new VehicleView(v, l); w.key = key; w.spin = spin; this.cars.set(v, w); this.scene.add(w.root); }
       }
-      w.sync(a, dt, this.ground); w.root.visible = dist2(v.pos, this.g.player.pos) < this.eyes.sight; w.blob.visible = !this.eyes.shadows; if (w instanceof GiantView && dt) for (const q of w.smoke) if (Math.random() < dt * 7) this.fx.smoke(q.x, q.y, q.z, true, 1.1);
+      w.sync(a, dt, this.ground); const off = dist2(v.pos, this.g.player.pos); w.root.visible = off < this.eyes.sight; if (w instanceof VehicleView) w.far(off > 40); w.blob.visible = !this.eyes.shadows; if (w instanceof GiantView && dt) for (const q of w.smoke) if (Math.random() < dt * 7) this.fx.smoke(q.x, q.y, q.z, true, 1.1);
     }
     if (this.dirty) for (const [id, m] of this.flags) m.material.color.set(FACTIONS[owner(this.g.state, id)].color);
     this.dirty = false; this.outline.set(this.mark && live.has(this.mark) ? this.cars.get(this.mark)!.root : null);
