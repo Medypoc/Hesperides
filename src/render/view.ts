@@ -12,6 +12,7 @@ import { buildProps } from './props';
 import { Folk } from './folk';
 import { Signs } from './signs';
 import { Fx } from './fx';
+import { Tracks } from './tracks';
 import { VehicleView, lookOf, type Look } from './vehicles';
 import { Builder } from './build';
 import { GiantView } from './giants';
@@ -46,7 +47,7 @@ export class View {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.25;
     this.renderer.shadowMap.autoUpdate = false;
-    this.scene.add(this.sky.mesh, this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.water.mesh, this.fx.root, this.storm.mesh);
+    this.scene.add(this.sky.mesh, this.sun, this.sun.target, this.hemi, this.lamp, this.lamp.target, this.tracks.mesh, this.water.mesh, this.fx.root, this.storm.mesh);
     this.scene.fog = new THREE.Fog(0xffffff, 200, 700); this.scene.background = new THREE.Color();
     this.settle();
     this.aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), new THREE.LineBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.85 })); this.aimLine.frustumCulled = false; this.scene.add(this.aimLine);
@@ -65,7 +66,7 @@ export class View {
       if (id === 'port') continue;
       const pole = new Builder().cyl(0.12, 0.16, 15, 0, 7.5, 0, C.wood, 6).mesh(), cloth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), new THREE.MeshLambertMaterial()), at = [t.x + 16, t.z + 16] as const; pole.position.set(at[0], g.terrain.height(...at), at[1]); cloth.position.set(0, 13.4, 2.3); pole.add(cloth); this.scene.add(pole); this.world.push(pole); this.flags.push([id, cloth]);
     }
-    this.dirty = true; this.first = true;
+    this.dirty = true; this.first = true; this.tracks.clear();
   }
   /** После смены локации: новая земля, прежний вид. */
   move() { this.settle(); this.faceCar(); this.tune(); }
@@ -122,10 +123,13 @@ export class View {
     this.dirty = false; this.outline.set(this.mark && live.has(this.mark) ? this.cars.get(this.mark)!.root : null);
   }
   /** Враг под прицелом: его обводит контур, и над ним видна полоска прочности. */ mark: Vehicle | null = null; private outline = new Outline();
+  /** Попадание мнёт модель в том месте, куда пришлось. */
+  dent(e: { who: Vehicle; at: V3; dmg: number; cause: string }) { const w = this.cars.get(e.who); if (w instanceof VehicleView) w.hit(e.at, e.dmg / e.who.spec.hp, e.cause === 'shot'); }
   dirty = true; private flags: [TownId, THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>][] = [];
   /** Видимая поверхность: полотно дороги и площади лежит выше сетки земли. */
   private ground = (x: number, z: number) => { const t = this.g.terrain, r = t.nearestRoad(x, z), on = (r && r.d < r.road.width / 2 + 0.3) || t.towns.some((id) => dist2(TOWNS[id], { x, z }) < 16); return t.height(x, z) + (on ? 0.13 : 0.02); };
 
+  /** Следы шин. */ private tracks = new Tracks(this.ground);
   private thingModel(t: Thing): THREE.Object3D {
     const g = new THREE.Group();
     if (t.kind === 'stalled' || t.kind === 'wreck' || t.kind === 'wreckSmoke') {
@@ -228,7 +232,7 @@ export class View {
     this.part = alpha;
     this.time += dt; const driving = this.g.mode === 'drive';
     this.light(); this.camera(alpha, dt); this.cam.updateMatrixWorld(); this.marks(); const at = this.cam.position, l = this.q.level; this.eyes.look(this.cam, at.x, at.z); for (const p of this.props) p.step(this.eyes); this.land.grass.step(this.cam, this.time); this.land.step(at.x, at.z, l.sight); this.syncCars(alpha, dt); this.syncField(alpha, driving ? dt : 0); this.syncGuard(alpha, dt); this.hearth(dt); this.folk.step(dt, at); (this.signs ??= this.hang()).step(dt, this.folk, at); this.syncThings(driving ? dt : 0); this.water.step(this.time, at.x, at.z, l.sight); this.renderer.shadowMap.needsUpdate = l.shadow > 0 && this.count++ % l.every === 0;
-    this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
+    this.tracks.step(this.g, driving ? dt : 0, at); this.storm.step(dt, this.cam, this.g.weather.rain); if (driving) { this.fx.trail(this.g, dt); this.fx.step(dt, this.g.shots, alpha); }
     for (const r of this.rings) (r.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 3) * 0.25;
     const bull = this.g.npcs.find((n) => n.brain.windup > 0 && n.brain.aimLock); this.aimLine.visible = !!bull;
     if (bull) { const m = bull.v.muzzle(0), p = bull.brain.aimLock!, at = this.aimLine.geometry.getAttribute('position') as THREE.BufferAttribute; at.setXYZ(0, m.x, m.y, m.z); at.setXYZ(1, p.x, p.y, p.z); at.needsUpdate = true; }

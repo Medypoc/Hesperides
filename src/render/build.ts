@@ -78,7 +78,7 @@ export class Builder {
   /** Старит краску: снизу налипает грязь, по граням ползут ржавчина и копоть. */
   weather(y0: number, h: number, k: number): this { this.wear = { y0, h, k }; return this; }
   private age(g: THREE.BufferGeometry): THREE.BufferGeometry {
-    const { y0, h, k } = this.wear!, p = g.getAttribute('position').array, n = g.getAttribute('normal').array, c = g.getAttribute('color').array, s = g.getAttribute('mat').array, worn = Math.min(1, k) * WEAR, P: number[] = [], N: number[] = [], K: number[] = [], M: number[] = [], tint = new THREE.Color(), mud = new THREE.Color(0x6b5236), rust = new THREE.Color(0x74381f), soot = new THREE.Color(0x26221f), grime = new THREE.Color(0x6e5f49);
+    const { y0, h, k } = this.wear!, p = g.getAttribute('position').array, n = g.getAttribute('normal').array, c = g.getAttribute('color').array, s = g.getAttribute('mat').array, worn = Math.min(1, k) * WEAR, ranges: [number, number][] = [], P: number[] = [], N: number[] = [], K: number[] = [], M: number[] = [], tint = new THREE.Color(), mud = new THREE.Color(0x6b5236), rust = new THREE.Color(0x74381f), soot = new THREE.Color(0x26221f), grime = new THREE.Color(0x6e5f49);
     // Крупные грани дробим, иначе ржавчина ложится целыми стенами, а не пятнами.
     const cut = (t: number[], i: number, deep: number) => {
       let far = 0, edge = 0; for (let e = 0; e < 3; e++) { const a = e * 6, b = ((e + 1) % 3) * 6, d = Math.hypot(t[a]! - t[b]!, t[a + 1]! - t[b + 1]!, t[a + 2]! - t[b + 2]!); if (d > far) { far = d; edge = e; } }
@@ -88,11 +88,12 @@ export class Builder {
       col.setRGB(c[i]!, c[i + 1]!, c[i + 2]!).lerp(grime, 0.14 * k); if (q < 0.2 * k) col.lerp(rust, 0.04 + r * 0.1); else if (q > 1 - 0.16 * k) col.lerp(soot, 0.1);
       for (let j = 0; j < 3; j++) { const o = j * 6, low = Math.max(0, 1 - (t[o + 1]! - y0) / (h * 0.7)); tint.copy(col).lerp(mud, Math.min(0.8, low * (0.6 + r * 0.2) * k)); P.push(t[o]!, t[o + 1]!, t[o + 2]!); N.push(t[o + 3]!, t[o + 4]!, t[o + 5]!); K.push(tint.r, tint.g, tint.b); M.push(Math.floor(s[i / 3]!) + worn); }
     };
-    for (let i = 0; i < p.length; i += 9) cut([0, 3, 6].flatMap((o) => [p[i + o]!, p[i + o + 1]!, p[i + o + 2]!, n[i + o]!, n[i + o + 1]!, n[i + o + 2]!]), i, 0);
-    g.dispose(); const out = new THREE.BufferGeometry(); for (const [name, v] of [['position', P], ['normal', N], ['color', K]] as const) out.setAttribute(name, new THREE.Float32BufferAttribute(v, 3)); out.setAttribute('mat', new THREE.Float32BufferAttribute(M, 1)); return out;
+    const spans = (g.userData.parts as [number, number][]).values(); let span = spans.next().value, from = 0;
+    for (let i = 0; i < p.length; i += 9) { cut([0, 3, 6].flatMap((o) => [p[i + o]!, p[i + o + 1]!, p[i + o + 2]!, n[i + o]!, n[i + o + 1]!, n[i + o + 2]!]), i, 0); if (span && i / 3 + 3 >= span[1]) { ranges.push([from, P.length / 3]); from = P.length / 3; span = spans.next().value; } }
+    g.dispose(); const out = new THREE.BufferGeometry(); for (const [name, v] of [['position', P], ['normal', N], ['color', K]] as const) out.setAttribute(name, new THREE.Float32BufferAttribute(v, 3)); out.setAttribute('mat', new THREE.Float32BufferAttribute(M, 1)); out.userData.parts = ranges; return out;
   }
   /** В густой кроне каждая вторая веточка не бросает тень: тень та же, а рисовать вдвое меньше. Помечена она лишней двойкой в развёртке, читает её `lace()` (surface.ts). */
   private sparse() { const cards = this.parts.filter((_, i) => this.hues[i]!.leaf); if (cards.length > 40) cards.forEach((g, i) => { const uv = g.getAttribute('leaf'); if (i % 2) for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) + 2); }); }
-  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); if (this.hues.some((h) => h.leaf)) for (const p of this.parts) if (!p.hasAttribute('leaf')) p.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 2), 2)); this.sparse(); const g = mergeGeometries(this.parts); for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
+  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); if (this.hues.some((h) => h.leaf)) for (const p of this.parts) if (!p.hasAttribute('leaf')) p.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 2), 2)); this.sparse(); const g = mergeGeometries(this.parts); /* Где в общей сетке какая деталь: повреждения (dents.ts) сбивают их по одной. */ let from = 0; g.userData = { parts: this.parts.map((p) => [from, (from += p.getAttribute('position').count)]) }; for (const p of this.parts) p.dispose(); return this.wear ? this.age(g) : g; }
   mesh(shadow = true): THREE.Mesh { const m = new THREE.Mesh(this.geo(), hull); m.castShadow = shadow; m.receiveShadow = true; return m; }
 }

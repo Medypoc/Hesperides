@@ -138,7 +138,7 @@ async function boot() {
       sound.play(e, g.player.pos);
       switch (e.type) {
         case 'toast': toasts.add(e.text, e.tone); break;
-        case 'hit': hud.pop(e); view.fx.burst(e.pos, e.crit ? 14 : e.weak ? 4 : 7, e.crit ? 0xffe08a : e.weak ? 0xcfe0e0 : 0xffc65c, e.crit ? 9 : 6, 0.22, 0.35); if (e.own) view.shake = Math.min(1.3, view.shake + e.dmg * 0.035); break;
+        case 'hit': hud.pop(e); view.dent(e); view.fx.burst(e.pos, e.crit ? 14 : e.weak ? 4 : 7, e.crit ? 0xffe08a : e.weak ? 0xcfe0e0 : 0xffc65c, e.crit ? 9 : 6, 0.22, 0.35); if (e.own) view.shake = Math.min(1.3, view.shake + e.dmg * 0.035); break;
         case 'shot': {
           e.pos = { x: e.pos.x - e.dir.x * 0.4, y: e.pos.y - 0.12, z: e.pos.z - e.dir.z * 0.4 }; // Орудия нарисованы мельче, чем считает стрельба: вспышка стоит у среза ствола.
           const big = { mg: 0.6, hmg: 0.95, shotgun: 1.4, cannon: 1.7, rocket: 1.5, harpoon: 0.8, flamer: 0.5, mine: 1 }[famOf(e.gun)]; view.fx.add(e.pos.x, e.pos.y, e.pos.z, { color: famOf(e.gun) === 'flamer' ? 0xff9a3a : 0xffe08a, size: big, life: 0.09 });

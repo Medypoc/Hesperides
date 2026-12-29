@@ -44,7 +44,7 @@ export const DT = 1 / 60;
 export type Tone = 'good' | 'bad' | 'plain';
 export type Out =
   | { type: 'toast'; text: string; tone?: Tone } | { type: 'shot'; gun: GunId; pos: V3; dir: V3; own: boolean }
-  | { type: 'hit'; pos: V3; dmg: number; side: Side; weak: boolean; mine: boolean; own: boolean; cause: 'shot' | 'mine' | 'crash'; part?: string; /** Точное попадание игрока: урон выше. */ crit?: 'двигатель' | 'орудие' } | { type: 'dirt'; pos: V3; big: boolean }
+  | { type: 'hit'; pos: V3; dmg: number; side: Side; weak: boolean; mine: boolean; own: boolean; cause: 'shot' | 'mine' | 'crash'; /** В кого попали и куда, в местных точках машины: по ним мнётся модель. */ who: Vehicle; at: V3; part?: string; /** Точное попадание игрока: урон выше. */ crit?: 'двигатель' | 'орудие' } | { type: 'dirt'; pos: V3; big: boolean }
   | { type: 'fall' } | { type: 'boom'; pos: V3; size: number } | { type: 'sound'; name: string } | { type: 'crash'; pos: V3; power: number }
   | { type: 'level'; level: number } | { type: 'defeat'; text: string } | { type: 'save' } | { type: 'say'; id: number; name: string; faction: Faction; text: string } | { type: 'model' } | { type: 'ending' } | { type: 'gate' } | { type: 'stomp'; pos: V3 } | { type: 'clear'; i: number } | { type: 'break'; i: number; kind: PropKind; pos: V3; vel: V3 };
 /** Последствие выбора: значок, короткая подпись и к добру ли оно. */
@@ -611,7 +611,7 @@ export class Game {
       if (part === 'engine' && ENGINES[v.state.engine].fire && v.state.parts.engine < 0.55 && this.rng.chance(by === this.player && has(this.state, 'pyro') ? 0.6 : 0.3)) this.ignite(v, 5, by);
       if (before >= 0.4 && v.state.parts[part] < 0.4) broke = { engine: 'Двигатель', wheelL: 'Левое колесо', wheelR: 'Правое колесо', gun: 'Орудие' }[part];
     }
-    this.emit({ type: 'hit', pos, dmg, side, weak: dmg < power * 0.45, mine: by === this.player, part: broke, crit: crit ? zone === 'engine' ? 'двигатель' : 'орудие' : undefined, own: v === this.player, cause });
+    this.emit({ type: 'hit', pos, dmg, side, weak: dmg < power * 0.45, mine: by === this.player, part: broke, crit: crit ? zone === 'engine' ? 'двигатель' : 'орудие' : undefined, own: v === this.player, cause, who: v, at: l });
     if (v === this.player) { if (this.fixing !== null) this.dropFix('Починка сорвалась: в вас попали'); this.lastDamage = { side, t: 0.8 }; if (broke) this.note(`Повреждено: ${broke.toLowerCase()}`, 'bad'); this.pierced(dmg); }
     else if (by === this.player && !this.quests.tamed(v)) {
       const n = this.npcs.find((x) => x.v === v);

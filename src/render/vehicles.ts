@@ -5,6 +5,7 @@ import { hull } from './surface';
 import { MADE, madeMesh } from './guns';
 import { C } from './palette';
 import { rig } from './rigs';
+import { Dents } from './dents';
 import { PAINTS, VEHICLES, baseOf, famOf, type GunId, type OwnKind, type VehicleKind, type WheelId } from '../sim/data';
 import type { VehicleState } from '../sim/state';
 import { mountAt, type Faction, type Vehicle } from '../sim/vehicle';
@@ -171,6 +172,9 @@ export class VehicleView {
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(1, 14), blobMat); this.blob.rotation.x = -Math.PI / 2; this.blob.scale.set(s.size[0]! * 0.72, s.size[2]! * 0.62, 1); this.blob.position.y = -s.size[1]! / 2 - 0.3 - s.wheelRadius + 0.1; this.blob.visible = false; this.root.add(this.blob);
     look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i, s.lift); m.userData.i = i; m.position.set(at.x, at.y, at.z); const fam = famOf(k); const q = GUN * (light && fam !== 'mg' ? (fam === 'shotgun' ? 0.84 : 0.72) : 1); m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; this.bodyMesh.add(m); /* Орудие держится за кузов, а не за раму: дрожат и качаются они вместе. */ this.guns.push(m); });
   }
+  /** Вмятины и копоть. Заводим их только побитой машине. */ private dents: Dents | null = null;
+  private battered(): Dents { return (this.dents ??= new Dents(this.bodyMesh, this.v!, [this.v!.half[0], this.v!.half[1], this.v!.half[2]])); }
+  hit(at: { x: number; y: number; z: number }, power: number, shot: boolean) { if (this.v && !this.v.rail) this.battered().hit(at, power, shot); }
   /** Задние колёса лёгких машин крупнее передних: отсюда посадка кузнечика. */
   private fit(i: number) { const F = frameOf(this.look); return F === 'buggy' ? (this.look.wheels === 'track' ? 1 : i < 2 ? 0.86 : 1.12) : !LIGHT.has(F) || F === 'light' ? 1 : i < 2 ? 0.92 : 1.16; }
   /** Прокручивает ленты на столько же, на сколько повернулись колёса. */
@@ -182,7 +186,7 @@ export class VehicleView {
     qa.set(v.prevRot.x, v.prevRot.y, v.prevRot.z, v.prevRot.w); qb.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w); this.root.quaternion.slerpQuaternions(qa, qb, a);
     this.spin += (v.speed / v.spec.wheelRadius) * dt;
     this.roll();
-    const broken = v.state.parts;
+    const broken = v.state.parts; if (this.dents || v.state.hp < v.spec.hp * 0.9) this.battered().step(dt);
     for (let i = 0; i < 4; i++) {
       const w = v.wheel(i), m = this.wheels[i]!, worn = (i % 2 ? broken.wheelR : broken.wheelL) < 0.4;
       m.position.set(w.x, w.y + (this.fit(i) - 1) * v.spec.wheelRadius, w.z); m.rotation.set(i > 1 && this.look.wheels === 'track' ? 0 : this.spin, i < 2 ? v.steer : 0, worn ? (i % 2 ? -0.22 : 0.22) : 0);
