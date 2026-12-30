@@ -17,7 +17,7 @@ export function loadPortraits() {
   for (const [who, feels] of Object.entries(PORTRAITS)) for (const f of feels ?? []) { const n = `${who}-${f}`, i = new Image(); i.onload = () => ready.set(n, i); i.onerror = () => console.warn(`Портрет не загрузился: ${n}`); i.src = url(n); }
 }
 /** Кто на картине смотрит влево. Собеседник стоит слева, а герой справа, поэтому их зеркалим: в разговоре люди смотрят друг на друга. */
-const LEFT = new Set(['amos', 'accountant', 'airship', 'ashworth', 'burke', 'cemetery', 'cole', 'conrad', 'cricket', 'grist', 'hamlet', 'hank', 'hotel', 'iris', 'nan', 'osip', 'singh', 'surveyor', 'tailor', 'tow', 'tweed', 'vane', 'widow', 'windmill', 'zhuk']);
+const LEFT = new Set(['amos', 'airship', 'ashworth', 'burke', 'cemetery', 'cole', 'conrad', 'cricket', 'grist', 'hamlet', 'hank', 'hotel', 'iris', 'nan', 'osip', 'singh', 'surveyor', 'tailor', 'tow', 'tweed', 'vane', 'widow', 'windmill', 'zhuk']);
 /** Герой в разговоре: на своей картине он смотрит вправо, а нужно влево, на собеседника. */
 export const hero = (feel?: Feel) => painting('edward', feel, true);
 export function painting(who?: string, feel?: Feel, flip = LEFT.has(who ?? '')): string | null {

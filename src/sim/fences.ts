@@ -58,7 +58,7 @@ export function layFences(T: Terrain, rng: Rng, add: Add) {
   for (const k in YARDS) { const p = spots[k], y = YARDS[k]!; if (p) ring((a, b) => ({ x: p.x + a, z: p.z + b }), [-y[0], y[0], -y[1], y[1]]); }
 
   // Ряды вдоль дорог: ряд, потом простор, сторона меняется случайно.
-  const poi = [...Object.values(spots), ...T.pumps, ...T.posts, ...T.battles], free = (b: Bar) => T.clear(b.x, b.z, FENCE.road - 2.5, 42, FENCE.town) && !poi.some((q) => dist2(q, b) < 42) && !T.gates.some((g) => dist2(g, b) < 90) && !T.finds.some((f) => dist2(f, b) < 24) && !leads(b.x, b.z) && !ARENAS.some((a) => a.land === T.land && dist2(a, b) < a.r + 18) && !(T.waste && dist2(T.waste, b) < 130) && !(T.ledge && T.ledge.rows.some((q) => Math.hypot(q.x - b.x, q.z - b.z) < 45)) && !T.bases.some((c) => dist2(c, b) < 70 || (c.watch && dist2(c.watch, b) < 40));
+  const poi = [...Object.values(spots), ...T.pumps, ...T.posts, ...T.battles], free = (b: Bar) => T.clear(b.x, b.z, FENCE.road - 2.5, 42, FENCE.town) && !poi.some((q) => dist2(q, b) < 42) && !T.gates.some((g) => dist2(g, b) < 90) && !T.finds.some((f) => dist2(f, b) < 24) && !leads(b.x, b.z) && !ARENAS.some((a) => a.land === T.land && dist2(a, b) < a.r + 18) && !(T.waste && dist2(T.waste, b) < 130) && !(T.ledge && T.ledge.rows.some((q) => Math.hypot(q.x - b.x, q.z - b.z) < 45)) && !T.bases.some((c) => dist2(c, b) < 70);
   const laid: Bar[] = [];
   for (const r of T.roads) {
     if (r.id !== 'main' && r.id !== 'track') continue; const [g0, g1] = FENCE.gap[T.land], n = r.pts.length;

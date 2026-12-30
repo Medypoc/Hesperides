@@ -27,8 +27,8 @@ describe('погода и ночь', () => {
   });
 });
 describe('истории в дороге', () => {
-  it('пять коротких событий и одна цепочка из трёх частей, без медведя и почты', () => {
-    const all = keys(TALES).map((k) => TALES[k]); expect(all.filter((t) => t.kind === 'event')).toHaveLength(5); const chains = new Set(all.filter((t) => t.chain).map((t) => t.chain)); expect(chains.size).toBe(1); expect(all.filter((t) => t.chain)).toHaveLength(3); expect(keys(TALES).some((k) => /bear|post/.test(k))).toBe(false);
+  it('четыре коротких события, без медведя, почты, ящика и бухгалтера', () => {
+    const all = keys(TALES).map((k) => TALES[k]); expect(all.filter((t) => t.kind === 'event')).toHaveLength(4); expect(all.filter((t) => t.chain)).toHaveLength(0); expect(keys(TALES).some((k) => /bear|post|crate|case/.test(k))).toBe(false);
   });
   it('каждый путь цепочки проходится до конца, выбор есть всегда', () => {
     for (const chain of new Set(keys(TALES).map((k) => TALES[k].chain).filter(Boolean))) {
@@ -39,9 +39,6 @@ describe('истории в дороге', () => {
   it('каждую сценку можно открыть, выбрать и поехать дальше', () => {
     const g = make(9); g.state.money = 500; keep(g.state, 'part');
     for (const id of keys(TALES)) { g.state.marks = []; const n = TALES[id].choices.length; for (let i = 0; i < n; i++) { const p = g.player.pos, t = g.tales.place(id, { x: p.x + 5, z: p.z, yaw: 0, dir: 1 }); t.use!(); expect(g.mode, id).toBe('dialog'); const o = g.dialog!.options[i]; if (!o || o.disabled) { g.removeThing(t); g.dialog = null; g.mode = 'drive'; continue; } g.answer(i); expect(g.dialog!.text.length).toBeGreaterThan(20); g.answer(0); expect(g.mode).toBe('drive'); expect(g.things.includes(t)).toBe(false); g.state.rider = null; for (const k of [...g.npcs]) g.drop(k); } }
-  });
-  it('продолжение приходит только через несколько дней', () => {
-    const g = make(); expect(g.tales.ready('chain')).toContain('case1'); expect(g.tales.ready('chain')).not.toContain('case2'); g.state.tales.case1 = 1; expect(g.tales.ready('chain')).not.toContain('case2'); g.state.day = 3; expect(g.tales.ready('chain')).toContain('case2');
   });
   it('попутчик платит по приезде', () => {
     const g = make(); g.tales.seat('wounded'); const m = g.state.money; g.enterTown('wells'); expect(g.state.money).toBe(m + RIDERS.wounded.money!); expect(g.state.rider).toBeNull();

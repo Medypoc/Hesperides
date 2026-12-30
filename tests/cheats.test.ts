@@ -33,7 +33,7 @@ describe('консоль', () => {
   });
   it('перевозит на нагорье и обратно, сюжет стоит на месте', () => {
     const g = make(); roll(g); const q = JSON.stringify(g.state.quests); run(g, 'переход нагорье'); expect(g.leaving?.to).toBe('high'); expect(cheat(g, 'деньги 5').ok).toBe(false); g.cross(g.leaving!); expect(g.terrain.land).toBe('high'); roll(g); expect(g.leaving).toBeNull(); expect(opened(g.state)).toBe(true); expect(JSON.stringify(g.state.quests)).toBe(q);
-    expect(cheat(g, 'go high').ok).toBe(false); run(g, 'go home'); g.cross(g.leaving!); expect(g.terrain.land).toBe('home'); roll(g); expect(g.things.some((t) => t.kind === 'bar')).toBe(false);
+    expect(cheat(g, 'go high').ok).toBe(false); run(g, 'go home'); g.cross(g.leaving!); expect(g.terrain.land).toBe('home'); roll(g); expect(g.things.some((t) => t.kind === 'bar' && !t.look)).toBe(false);
   });
   it('ставит к воротам любого города, и из города тоже', () => {
     const g = make(); g.enterTown('port'); for (const t of [...keys(TOWNS), ...keys(TOWNS)].reverse()) { run(g, `переход ${TOWNS[t].name}`); if (g.leaving) g.cross(g.leaving); expect(g.mode).toBe('drive'); expect(dist2(g.player.pos, TOWNS[t]), t).toBeLessThan(80); roll(g); expect(g.leaving).toBeNull(); expect(dist2(g.player.pos, TOWNS[t]), t).toBeLessThan(80); g.enterTown(t); expect(g.mode).toBe('town'); }
@@ -41,5 +41,5 @@ describe('консоль', () => {
   it('обучение пропускает, а в разговоре не работает', () => {
     const g = make({ ...newGame(1921), intro: 0 }); expect(g.mode).toBe('dialog'); expect(cheat(g, 'деньги 5').ok).toBe(false); g.answer(0); expect(g.prologue.on).toBe(true); run(g, 'переход нагорье'); expect(g.prologue.on).toBe(false);
   });
-  it('помощь называет каждую команду, а опечатка объясняется', () => { const g = make(); expect(run(g, 'помощь')).toBe(help()); expect(help().split('\n')).toHaveLength(6); expect(cheat(g, 'деньжата 5').text).toContain('помощь'); expect(cheat(g, '').ok).toBe(false); });
+  it('помощь называет каждую команду, а опечатка объясняется', () => { const g = make(); expect(run(g, 'помощь')).toBe(help()); expect(help().split('\n')).toHaveLength(9); expect(cheat(g, 'деньжата 5').text).toContain('помощь'); expect(cheat(g, '').ok).toBe(false); });
 });

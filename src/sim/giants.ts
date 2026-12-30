@@ -43,11 +43,11 @@ export class Giants {
   left(id: BossId) { return this.cars(id).flatMap((n) => n.v.segs ?? []).filter((s) => s.hp > 0).length; }
 
   private build(id: BossId) {
-    const g = this.g, B = BOSSES[id], w = this.track(id), power = 1 + Math.max(0, g.state.level - B.level) * 0.05;
+    const g = this.g, B = BOSSES[id], w = this.track(id), up = 1 + Math.max(0, g.state.level - B.level) * 0.05, /* Прибавка прочности, как у всех врагов. Урон громадин прежний: бой с ними и так стал в полтора раза дольше. */ firm = up * CFG.foe.buff.hp;
     B.cars.forEach((c, i) => {
-      const st = newVehicle(c.kind, c.guns as GunId[]); st.guns = [...(c.guns as GunId[])]; const spec = { ...VEHICLES[c.kind], name: i || B.track ? `${B.name}: ${VEHICLES[c.kind].name.toLowerCase()}` : B.name }; if (c.kind === 'loco') spec.name = B.name; spec.hp = Math.round(spec.hp * power); st.hp = spec.hp;
+      const st = newVehicle(c.kind, c.guns as GunId[]); st.guns = [...(c.guns as GunId[])]; const spec = { ...VEHICLES[c.kind], name: i || B.track ? `${B.name}: ${VEHICLES[c.kind].name.toLowerCase()}` : B.name }; if (c.kind === 'loco') spec.name = B.name; spec.hp = Math.round(spec.hp * firm); st.hp = spec.hp;
       const p = B.track ? this.at(w.s - w.dir * this.gap(id, i)) : { x: w.x, z: w.z }, n = g.addNpc(c.kind, 'bandits', p.x, p.z, w.yaw, 'parked', { st, spec });
-      n.v.anchor(g.rapier); n.v.mounts = c.mounts.map(V); n.v.power = (B.might ?? 0.9) * power; n.v.pierce = B.pierce ?? 0; n.v.segs = c.segs.map((s) => ({ ...s, hp: Math.round(s.hp * power), max: Math.round(s.hp * power), at: V(s.at), r: V(s.r) })) as Seg[];
+      n.v.anchor(g.rapier); n.v.mounts = c.mounts.map(V); n.v.power = (B.might ?? 0.9) * up; n.v.pierce = B.pierce ?? 0; n.v.segs = c.segs.map((s) => ({ ...s, hp: Math.round(s.hp * firm), max: Math.round(s.hp * firm), at: V(s.at), r: V(s.r) })) as Seg[];
       Object.assign(n.brain, { giant: id, tag: 'giant', decided: true, name: spec.name, tier: 2 }); this.lay(n.v, p.x, p.z, w.yaw, true);
     });
   }

@@ -48,13 +48,13 @@ const GUN_X = 45, gunY = (i: number, all: number) => (i ? 106 : all > 1 ? 76 : 8
 const stem = (i: number, all: number) => { const y = gunY(i, all), r = all > 1 ? 9 : 11, l = all > 1 ? 25 : 30; return `<g class="stem" data-gun="${i}"><rect x="${GUN_X - 2.5}" y="${y - l}" width="5" height="${l}" rx="2"/><circle cx="${GUN_X}" cy="${y}" r="${r}"/></g>`; };
 const carArt = (k: OwnKind, arms: number[]) => `<g class="wh">${wheel('pL1', 6, 26, 26)}${wheel('pR1', 72, 26, 26)}${wheel('pL2', k === 'medium' ? 4 : 6, 88, k === 'medium' ? 36 : 28)}${wheel('pR2', k === 'medium' ? 74 : 72, 88, k === 'medium' ? 36 : 28)}</g><path id="aA" d="${HULL[k]}"/><rect id="pE" x="32" y="16" width="26" height="26" rx="6"/><rect x="29" y="48" width="32" height="20" rx="5" class="glass"/>${arms.map((i) => stem(i, arms.length)).join('')}`;
 
-/** Что отмечают на плане осмотренной базы. */
+/** Что отмечают на плане найденной базы. */
 interface Spot { id: string; name: string; kind: 'way' | 'gun' | 'post'; a: number; f: number }
 const spots = (b: Base, plan: Plan): Spot[] => [
   { id: 'gate', name: 'Ворота', kind: 'way', a: 0, f: 34 }, { id: 'weak', name: 'Гнилой забор', kind: 'way', a: 32.3, f: -10.5 }, { id: 'rear', name: 'Пролом', kind: 'way', a: -10.5, f: -32.3 },
-  ...FORTS[b.fort!]!.turrets.map((_, i): Spot => ({ id: `turret${i}`, name: 'Турель', kind: 'gun', a: i ? -13 : 13, f: 37 })), ...plan.posts.filter((p) => p.id !== 'weak').map((p): Spot => ({ id: p.id, name: p.id === 'tower' ? 'Башня' : p.name, kind: 'post', a: p.at[0], f: p.at[1] })),
+  ...FORTS[b.fort!]!.turrets.map((_, i): Spot => ({ id: `turret${i}`, name: 'Турель', kind: 'gun', a: i ? -13 : 13, f: 37 })), ...plan.posts.filter((p) => p.id !== 'weak').map((p): Spot => ({ id: p.id, name: p.name, kind: 'post', a: p.at[0], f: p.at[1] })),
 ];
-const INK: Record<string, string> = { way: '#5f9a4c', gun: '#c8402c', siren: '#e0862c', power: '#4a7fb0', fuel: '#b3402a', tower: '#8a7a5a' };
+const INK: Record<string, string> = { way: '#5f9a4c', gun: '#c8402c', siren: '#e0862c' };
 /** Значок: вход это зелёный круг, турель красный треугольник, постройка квадрат со своей буквой. */
 function sign(x: CanvasRenderingContext2D, u: number, v: number, r: number, s: Spot) {
   x.beginPath(); if (s.kind === 'way') x.arc(u, v, r * 0.8, 0, 7); else if (s.kind === 'gun') { x.moveTo(u, v - r); x.lineTo(u + r, v + r * 0.8); x.lineTo(u - r, v + r * 0.8); x.closePath(); } else x.rect(u - r * 0.9, v - r * 0.9, r * 1.8, r * 1.8);
@@ -162,8 +162,6 @@ export class Hud {
     const hut = (u: number, v: number, k: number, c: string) => { x.save(); x.translate(u, v); x.scale(k, k); x.lineWidth = 2; x.lineJoin = 'round'; x.strokeStyle = '#1c2422'; x.fillStyle = c; x.beginPath(); x.moveTo(-6, 7); x.lineTo(-6, -1); x.lineTo(-9, -1); x.lineTo(0, -9); x.lineTo(9, -1); x.lineTo(6, -1); x.lineTo(6, 7); x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#1c2422'; x.fillRect(-2, 1, 4, 6); x.restore(); };
     // Канистра: заправка.
     const can = (u: number, v: number, k: number) => { x.save(); x.translate(u, v); x.scale(k, k); x.lineWidth = 2; x.lineJoin = 'round'; x.strokeStyle = '#1c2422'; x.fillStyle = '#e6a23c'; x.beginPath(); x.moveTo(-7, 9); x.lineTo(-7, -4); x.lineTo(-2, -4); x.lineTo(1, -9); x.lineTo(7, -9); x.lineTo(7, 9); x.closePath(); x.fill(); x.stroke(); x.beginPath(); x.moveTo(-3, 0); x.lineTo(3, 6); x.moveTo(3, 0); x.lineTo(-3, 6); x.stroke(); x.restore(); };
-    // Глаз: пригорок, с которого виден двор базы.
-    const lookout = (u: number, v: number, r: number, done: boolean) => { x.beginPath(); x.moveTo(u - r, v); x.quadraticCurveTo(u, v - r * 1.1, u + r, v); x.quadraticCurveTo(u, v + r * 1.1, u - r, v); x.closePath(); x.fillStyle = done ? '#b9b09a' : '#f4ecd8'; x.fill(); x.lineWidth = 2; x.strokeStyle = '#1c2422'; x.stroke(); x.beginPath(); x.arc(u, v, r * 0.34, 0, 7); x.fillStyle = '#1c2422'; x.fill(); };
     const trail = (w: number) => { if (this.way.length < 2) return; x.lineCap = x.lineJoin = 'round'; for (const [c, k] of [['#f4ecd8', w + 4], [WAY, w]] as const) { x.strokeStyle = c; x.lineWidth = k; x.beginPath(); this.way.forEach((q, i) => (i ? x.lineTo(X(q.x), Z(q.z)) : x.moveTo(X(q.x), Z(q.z)))); x.stroke(); } };
     // Несколько меток в одном месте встают рядом.
     const flags = () => { const rows = new Map<string, { x: number; z: number; story: boolean; lost?: boolean }[]>(); for (const e of g.errands()) { const q = full ? e : g.here(e); if (full && g.away(e)) continue; const k = `${Math.round(q.x / 30)}:${Math.round(q.z / 30)}`, l = rows.get(k) ?? []; if (!l.some((o) => o.story === e.story && o.lost === e.lost)) l.push({ x: q.x, z: q.z, story: e.story, lost: e.lost }); rows.set(k, l); } return [...rows.values()].map((l) => l.sort((a, b) => +a.story - +b.story)); };
@@ -185,13 +183,13 @@ export class Hud {
       for (const q of pumps) can(X(q.x), Z(q.z), 1.5);
       for (const q of T.gates) { if (!opened(g.state) && !g.fog.open(q)) continue; x.beginPath(); const u = X(q.x), v = Z(q.z); x.moveTo(u - 14, v + 13); x.lineTo(u - 14, v - 2); x.arc(u, v - 2, 14, Math.PI, 0); x.lineTo(u + 14, v + 13); x.closePath(); x.fillStyle = '#2b2318'; x.fill(); x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = '#f4ecd8'; x.stroke(); text(q, `${q.to === 'high' ? 'На нагорье' : 'На побережье'}${opened(g.state) ? '' : ', закрыто'}`, 24, '#4a2c1c'); }
       for (const id of known) { const T = TOWNS[id]; town(X(T.x), Z(T.z), 1.9, lord(id)); text(T, T.name, 36, '#2b2318', 20); }
-      for (const b of g.forts.list()) if (g.fog.open(b)) { const who = g.forts.holder(b.fort!); if (who) { hut(X(b.x), Z(b.z), 1.6, FACTIONS[who].color); text(b, FORTS[b.fort!]!.name, 23); } else tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c'); if (b.watch && !g.forts.taken(b.fort!)) lookout(X(b.watch.x), Z(b.watch.z), 13, g.forts.spied(b.fort!)); }
+      for (const b of g.forts.list()) if (g.fog.open(b)) { const who = g.forts.holder(b.fort!); if (who) { hut(X(b.x), Z(b.z), 1.6, FACTIONS[who].color); text(b, FORTS[b.fort!]!.name, 23); } else tri(X(b.x), Z(b.z), 12, g.forts.taken(b.fort!) ? '#8fae5a' : '#c8402c'); }
       for (const id of T.places) { if (!g.fog.charted(id)) continue; const P = POIS[id], seen = g.state.pois.includes(id); x.beginPath(); x.arc(X(P.x), Z(P.z), 7, 0, 7); x.lineWidth = 3; x.strokeStyle = '#2b2318'; x.fillStyle = seen ? '#fff6dc' : 'rgba(255,246,220,.25)'; x.fill(); x.stroke(); if (seen) text(P, `${P.name}${g.quests.mark(id) === '!' ? ' !' : ''}`, 23); }
       for (const t of veins) { if (!g.fog.open(t)) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#2b2318'; x.lineWidth = 2; x.beginPath(); x.rect(X(t.x) - 6, Z(t.z) - 6, 12, 12); x.fill(); x.stroke(); }
       for (const id of keys(BOSSES)) if (g.giants.known(id) && !g.giants.done(id)) { const w = g.giants.where(id); if (!g.fog.open(w)) continue; tri(X(w.x), Z(w.z), 14, '#4a4038'); text(w, BOSSES[id].name, 23, '#2b2318'); }
       for (const l of flags()) l.forEach((t, i) => late.push(() => badge(X(t.x) + (i - (l.length - 1) / 2) * 30, Z(t.z) - (T.towns.some((k) => dist2(TOWNS[k], t) < 40) ? 42 : 0), 13, t)));
       if (goal) { x.strokeStyle = WAY; x.lineWidth = 5; x.beginPath(); x.arc(X(goal.x), Z(goal.z), T.towns.some((k) => dist2(TOWNS[k], goal) < 40) ? 38 : 21, 0, 7); x.stroke(); if (!keys(TOWNS).some((t) => dist2(TOWNS[t], goal) < 40) && !keys(POIS).some((k) => g.state.pois.includes(k) && dist2(POIS[k], goal) < 40)) text(goal, goal.name, 25, '#17507f'); }
-      for (const f of late) f(); for (const b of g.forts.list()) if (planOf(b) && g.forts.spied(b.fort!) && !g.forts.taken(b.fort!) && (dist2(b, g.player.pos) < 700 || g.state.track === `w:fort:${b.fort}`)) this.plan(x, W, b, X(b.x) < W / 2);
+      for (const f of late) f(); for (const b of g.forts.list()) if (planOf(b) && g.fog.open(b) && !g.forts.taken(b.fort!) && (dist2(b, g.player.pos) < 700 || g.state.track === `w:fort:${b.fort}`)) this.plan(x, W, b, X(b.x) < W / 2);
     } else {
       // Радар: дорога, города и цели, а из машин только те, кого видно или с кем идёт бой.
       const near = (a: { x: number; z: number }) => { const [u, v, out] = edge(a); return out || Math.hypot(u - W / 2, v - W / 2) > W / 2 - 8 ? null : ([u, v] as const); };
@@ -207,9 +205,9 @@ export class Hud {
       for (const id of T.places) if (g.fog.charted(id) && near(POIS[id])) dot(POIS[id], g.state.pois.includes(id) ? '#f4ecd8' : '#6d6250', 6);
       for (const t of veins) { const q = near(t); if (!q) continue; x.fillStyle = t.look === 'oil' ? '#2a2624' : '#d07c4a'; x.strokeStyle = '#f4ecd8'; x.lineWidth = 2; x.beginPath(); x.rect(q[0] - 5, q[1] - 5, 10, 10); x.fill(); x.stroke(); }
       for (const b of g.forts.list()) {
-        const n = b.fort!, q = near(b), who = g.forts.holder(n), plan = planOf(b); if (q && who) hut(...q, 0.9, FACTIONS[who].color); else if (q && !(plan && g.forts.spied(n) && !g.forts.taken(n))) tri(...q, 9, g.forts.taken(n) ? '#8fae5a' : '#c8402c');
-        if (g.forts.taken(n)) continue; if (b.watch && !g.forts.spied(n)) { const w = near(b.watch); if (w && dist2(b.watch, p) < 260) lookout(...w, 9, false); }
-        if (plan && g.forts.spied(n)) for (const s of spots(b, plan)) { const w = near(g.forts.at(b, s.a, s.f)); if (w && !g.forts.broken(n, s.id)) sign(x, w[0], w[1], 8, s); }
+        const n = b.fort!, q = near(b), who = g.forts.holder(n), plan = planOf(b); if (q && who) hut(...q, 0.9, FACTIONS[who].color); else if (q && !(plan && g.fog.open(b) && !g.forts.taken(n))) tri(...q, 9, g.forts.taken(n) ? '#8fae5a' : '#c8402c');
+        if (g.forts.taken(n)) continue;
+        if (plan && g.fog.open(b)) for (const s of spots(b, plan)) { const w = near(g.forts.at(b, s.a, s.f)); if (w && !g.forts.broken(n, s.id)) sign(x, w[0], w[1], 8, s); }
       }
       for (const l of flags()) l.forEach((t, i) => { const [u, v] = edge(t); badge(u + (i - (l.length - 1) / 2) * 15, v, 8, t); });
       for (const t of g.things) if ((t.event || (t.kind === 'pile' && dist2(t, g.state.pile ?? { x: 1e9, z: 0 }) > 3)) && near(t)) dot(t, t.event ? '#ffffff' : '#c9a15c', 6);
@@ -219,7 +217,7 @@ export class Hud {
     x.save(); x.translate(X(p.x), Z(p.z)); x.rotate(-g.player.yaw + Math.PI); if (full) x.scale(1.9, 1.9); else x.scale(1.3, 1.3); x.beginPath(); x.moveTo(0, -9); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fillStyle = full ? '#2f86cf' : '#fff'; x.fill(); x.strokeStyle = '#1c2422'; x.lineWidth = 2; x.stroke(); x.restore();
   }
 
-  /** План осмотренной базы в углу большой карты: входы и постройки с подписями. */
+  /** План найденной базы в углу большой карты: входы и постройки с подписями. */
   private plan(x: CanvasRenderingContext2D, W: number, b: Base, right: boolean) {
     const plan = planOf(b)!, g = this.g, n = b.fort!, S = 500, u0 = right ? W - S - 14 : 14, v0 = W - S - 14, k = S / 118, U = (a: number) => u0 + S / 2 - a * k, V = (f: number) => v0 + S / 2 + 20 - f * k;
     x.save(); x.fillStyle = 'rgba(244,236,216,.96)'; x.strokeStyle = '#2b2318'; x.lineWidth = 3; x.fillRect(u0, v0, S, S); x.strokeRect(u0, v0, S, S); x.beginPath(); x.rect(u0, v0, S, S); x.clip();

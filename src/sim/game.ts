@@ -3,11 +3,12 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { FIRST, BOSSES, CFG, famOf, models, stepOf, type Fam, type Feel, FORTS, GOODS, heavy, ENGINES, POIS, RAMS, TOWNS, VEHICLES, WEAPONS, WHEELS, type Weapon, keys, houseOf, NAMED, TRAITS, type TraitId, type BossId, type GunId, type NamedId, type Spec, type PoiId, type TownId, type GoodId, type VehicleKind, type CharId, type QuestId, type FactionId } from './data';
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
+import { PASS, WALL, passes } from './streets';
 import { LANDS, gateOf, landAt, type Gate, type LandId } from './lands';
 import { GRAVITY, Vehicle, idle, type Controls, type Eye, type Faction, type R } from './vehicle';
 import { RULES, rule } from './rules';
 import { fixShare, active, tempo, addXp, admitted, within, changeRep, count, deed, gearFx, has, keep, take, nightAt, opened, specOf, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
-import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, pumpPrice, ready, refuel, towPrice, type Place } from './economy';
+import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, pumpPrice, ready, refuel, seat, towPrice, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
 import { Quests } from './quests';
 import { Traffic } from './traffic';
@@ -54,7 +55,7 @@ export interface Option { label: string; hint: string; /** Последстви�
 /** Сказанное в длинном разговоре. */
 export interface Said { who: string; name: string; text: string }
 export interface Dialog { /** Карточка знакомства: что о человеке стоит знать. */ facts?: [string, string][]; title: string; speaker: string; face: 'traveler' | 'guard' | 'bandit' | 'none'; look?: string[]; /** Чей живописный портрет показать и с каким выражением. */ who?: string; feel?: Feel; /** Выражение лица героя на его портрете. */ mine?: Feel; text: string; options: Option[]; /** Весь разговор по ролям и номер, с которого идут новые реплики. */ log?: Said[]; fresh?: number }
-export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'debris' | 'awning' | 'claim' | 'outpost' | 'block' | 'fence' | 'pump';
+export type ThingKind = 'stalled' | 'wreckSmoke' | 'wreck' | 'pile' | 'poi' | 'oilcan' | 'junk' | 'store' | 'tale' | 'vein' | 'box' | 'bar' | 'clue' | 'awning' | 'claim' | 'outpost' | 'block' | 'fence' | 'pump';
 export interface Thing { /** Пролёты забора: x, z начала и конца. */ rails?: number[][]; id: number; kind: ThingKind; x: number; z: number; y: number; yaw: number; r: number; label: string; /** Какую сценку рисовать. */ look?: string; event?: boolean; auto?: boolean; used?: boolean; life?: number; vehicle?: VehicleKind; poi?: PoiId; items?: Item[]; /** Из чего была собрана машина, от которой остались обломки. */ build?: VehicleState; /** Деньги в обломках и чьи они. */ money?: number; name?: string; body?: RAPIER.RigidBody; use?: () => void }
 export interface Shot { id: number; gun: GunId; pos: V3; prev: V3; vel: V3; /** Сколько секунд снаряд летит до предела дальности. */ left: number; /** Как быстро он падает, м/с². */ g: number; owner: Vehicle; power: number; partMul: number; /** Именные свойства: сила огня и гарпуна. */ fire?: number; tear?: number; /** Взорвётся ли навесной бак, если в него попасть. Картечь одного залпа решает это один раз. */ luck: { bang?: boolean } }
 /** Открытый чужой багажник: обломки, брошенный груз, находка. */
@@ -77,7 +78,7 @@ const SOLID: Partial<Record<PropKind, (s: number, v: number) => [number, number,
   hay: () => [1.2, 0.9, 1.2], windpump: () => [1, 5, 1], ruin: () => [3.2, 1.2, 0.5], cow: () => [0.4, 0.7, 0.9], sign: () => [0.2, 1.5, 0.2], billboard: (_, v) => BOARD_SIZE[v]!, cart: () => [1, 0.8, 1.7], mill: () => [3, 6, 3], chapel: () => [2.6, 4, 4], sandbags: () => [3.4, 0.6, 0.6],
   fir: (s) => [0.6 * s, 5, 0.6 * s], oak: (s) => [0.85 * s, 5, 0.85 * s], deadtree: () => [0.4, 3, 0.4], stump: () => [0.9, 0.7, 0.9], log: () => [4.4, 0.8, 0.7], crag: (s) => [2.7 * s, 4.5 * s, 2.5 * s], cairn: () => [0.9, 1.2, 0.8], totem: () => [0.7, 3, 0.7], traction: () => [1.4, 1.7, 2.6],
   saguaro: (s) => [0.55 * s, 4, 0.55 * s], acacia: (s) => [0.45 * s, 3, 0.45 * s], baobab: (s) => [3.7 * s, 8, 3.7 * s], palm: (s) => [0.35 * s, 4, 0.35 * s], termite: (s) => [1 * s, 1.8 * s, 1 * s], hoodoo: (s) => [2.4 * s, 5 * s, 2.4 * s],
-  terrace: () => [3.95, 5, 3.6], clocktower: () => [2.6, 9, 2.6], cargo: () => [2.4, 1.9, 1.3], boat: () => [1.1, 0.9, 2.9], falsefront: () => [3.9, 3, 4.6], pumpjack: () => [1.1, 2.5, 3.5], cottage: () => [3.8, 3.4, 3.2], barrack: () => [7.6, 2.8, 3.6], rampart: () => [6.1, 2.9, 1.2], bastion: () => [3.8, 5, 3.8], cannon: () => [0.9, 0.8, 1.6],
+  terrace: () => [3.95, 5, 3.6], clocktower: () => [2.6, 9, 2.6], cargo: () => [2.4, 1.9, 1.3], boat: () => [1.1, 0.9, 2.9], falsefront: () => [3.9, 3, 4.6], pumpjack: () => [1.1, 2.5, 3.5], cottage: () => [3.8, 3.4, 3.2], barrack: () => [7.6, 2.8, 3.6], gatepost: () => [1.5, 4, 1.7], rampart: () => [6.1, 2.9, 1.2], bastion: () => [3.8, 5, 3.8], cannon: () => [0.9, 0.8, 1.6],
   adobe: (s) => [3.9 * s, 3, 3.3 * s], smelter: () => [7.6, 4, 4], slag: (s) => [4 * s, 1.8, 3.2 * s], trolley: () => [0.8, 0.9, 3.6], villa: () => [4.2, 4, 3.4], gazebo: () => [3.2, 2.6, 3.2], glasshouse: () => [6.1, 2.5, 3.1],
   bench: () => [0.9, 0.5, 0.35], trough: () => [1.1, 0.5, 0.45], sentry: () => [0.7, 1.3, 0.7], planter: () => [0.7, 0.5, 0.7],
   husk: (s) => [4.6 * s, 3, 4 * s], halfhouse: (s) => [5 * s, 3, 3.9 * s], crushed: (s) => [4.6 * s, 0.9, 3.9 * s], steeple: () => [4.6, 5, 8.4], cistern: () => [3.6, 2.2, 2.6], vault: () => [3.6, 2.6, 3.2],
@@ -131,11 +132,19 @@ export class Game {
   /** Тоннель, в который въехала машина. Пока мир не сменился, время стоит. */ leaving: Gate | null = null;
   /** Шлагбаум перед закрытым тоннелем. */
   private placeBar(g: Gate) { this.addThing({ kind: 'bar', x: g.x - Math.sin(g.yaw) * 21, z: g.z - Math.cos(g.yaw) * 21, yaw: g.yaw, r: 0, label: g.name }); }
-  /** Шлагбаумы на дорогах к Форт-Виктории: стоят, пока у игрока нет пропуска. */
+  /** Шлагбаумы на КПП Форт-Виктории: опущены, пока у игрока нет пропуска, потом подняты. */
   private fortBars() {
-    if (admitted(this.state) || this.terrain.land !== 'home') return; const T = TOWNS.crown;
-    for (const r of this.terrain.roads) { if (r.id !== 'track') continue; const e = dist2(r.pts[0]!, T) < 6 ? 0 : dist2(r.pts.at(-1)!, T) < 6 ? r.pts.length - 1 : -1; if (e < 0) continue; const d = e ? -1 : 1; let i = e; while (r.pts[i] && dist2(r.pts[i]!, T) < 165) i += d; const p = r.pts[i], q = r.pts[i - d]; if (p && q) this.addThing({ kind: 'bar', look: 'crown', x: p.x, z: p.z, yaw: Math.atan2(q.x - p.x, q.z - p.z), r: 0, label: T.name }); }
+    if (this.terrain.land !== 'home') return; const open = admitted(this.state), T = TOWNS.crown, own = this.things.filter((t) => t.kind === 'bar' && t.look?.startsWith('crown')); for (const t of own) this.removeThing(t);
+    for (const p of passes(this.terrain)) this.addThing({ kind: 'bar', look: open ? 'crown:open' : 'crown', x: p.x, z: p.z, yaw: p.yaw, r: 0, label: T.name });
+    // Без пропуска за стеной делать нечего: кто въехал туда раньше, пока её можно было объехать, выезжает к ближайшему КПП.
+    const P = this.player.pos; if (!open && this.mode === 'drive' && Math.max(Math.abs(P.x - T.x), Math.abs(P.z - T.z)) < WALL + 4) { const at = this.outside(P); this.player.place(at.x, at.z, at.yaw, this.terrain); this.state.pos = at; }
   }
+  /** Место на дороге перед ближайшим КПП Форт-Виктории, лицом от города. */
+  private outside(from: { x: number; z: number }) {
+    const g = passes(this.terrain).reduce((a, b) => (dist2(b, from) < dist2(a, from) ? b : a)), l = g.road.pts, i = clamp(g.i + g.out * 6, 0, l.length - 1), p = l[i]!, q = l[clamp(i + g.out, 0, l.length - 1)]!; return { x: p.x, z: p.z, yaw: Math.atan2(q.x - p.x, q.z - p.z) };
+  }
+  /** Город в конце дороги за закрытым КПП. */
+  shutAt(p: { x: number; z: number }) { return this.terrain.land === 'home' && dist2(p, TOWNS.crown) < 6 && !admitted(this.state); }
   private shut() { return 'Британцы пускают в форт только с пропуском. Его даёт капитан Харгрейв по основному сюжету.'; }
   /** Заправки у дороги. */
   private placePumps() { for (const p of this.terrain.pumps) { const t = this.addThing({ kind: 'pump', x: p.x, z: p.z, yaw: p.yaw, r: CFG.fuel.reach, label: p.name }); t.use = () => this.pump(t); } }
@@ -150,7 +159,7 @@ export class Game {
   /** Говорит у закрытого тоннеля, почему он закрыт, и убирает шлагбаумы, когда путь открыт. */
   private bars() {
     const own = this.things.filter((t) => t.kind === 'bar' && t.look === 'crown');
-    if (own.length) { if (admitted(this.state)) { for (const t of own) this.removeThing(t); this.note('Капитан Харгрейв дал вам пропуск. Форт-Виктория открыта.', 'good'); } else { const t = own.find((k) => dist2(k, this.player.pos) < 34); if (t && this.barred !== t) this.note(this.shut()); if (t || this.barred?.look) this.barred = t ?? null; if (t) return; } }
+    if (own.length) { if (admitted(this.state)) { this.fortBars(); this.note('Капитан Харгрейв дал вам пропуск. Форт-Виктория открыта.', 'good'); } else { const t = own.find((k) => dist2(k, this.player.pos) < 34); if (t && this.barred !== t) this.note(this.shut()); if (t || this.barred?.look) this.barred = t ?? null; if (t) return; } }
     const l = this.things.filter((t) => t.kind === 'bar' && !t.look); if (!l.length) return;
     if (opened(this.state)) { for (const t of l) this.removeThing(t); this.note('Тоннели открыты. Можно ехать на Красное нагорье.', 'good'); return; }
     const t = l.find((k) => dist2(k, this.player.pos) < 38); if (t && this.barred !== t) this.note(`${t.label} закрыт. Компания пропускает на нагорье только свои колонны. Путь откроется по основному сюжету.`); this.barred = t ?? null;
@@ -241,10 +250,9 @@ export class Game {
       th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed().setTranslation(t.x, th.y + 0.9, t.z).setRotation(yawQuat(t.yaw)));
       this.world.createCollider(this.api.ColliderDesc.cuboid(1, 0.8, 2).setFriction(0.1), th.body);
     }
-    if (t.kind === 'bar') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed().setTranslation(t.x, th.y + 1.2, t.z).setRotation(yawQuat(t.yaw))); this.world.createCollider(this.api.ColliderDesc.cuboid(17, 4, 0.35).setFriction(0.2), th.body); }
+    if (t.kind === 'bar' && t.look !== 'crown:open') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed().setTranslation(t.x, th.y + 1.2, t.z).setRotation(yawQuat(t.yaw))); this.world.createCollider(this.api.ColliderDesc.cuboid(t.look ? PASS + 0.6 : 17, 4, 0.35).setFriction(0.2), th.body); }
     if (t.kind === 'block') this.wall(th, [[0, 1.4, 0, 1.4, 1.5, 3.4]]);
     if (t.kind === 'fence') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed()); for (const [a, b, c, d] of t.rails! as [number, number, number, number][]) { const x = (a + c) / 2, z = (b + d) / 2; this.world.createCollider(this.api.ColliderDesc.cuboid(0.25, 1.4, Math.hypot(c - a, d - b) / 2 + 0.2).setTranslation(x, this.terrain.height(x, z) + 1.2, z).setRotation(yawQuat(Math.atan2(c - a, d - b))).setFriction(0.1), th.body); } }
-    if (t.kind === 'debris') this.wall(th, [[0, 1.1, 0, 4.6, 1.6, 4.6]]);
     if (t.kind === 'outpost') this.wall(th, POST_WALLS);
     this.things.push(th); return th;
   }
@@ -374,8 +382,8 @@ export class Game {
     const G = CFG.grade; if (this.state.level < G.green) return 0; const { share } = this.harsh; let r = this.rng.next(), k = 0; while (k < 3 && (r -= share[k]!) >= 0) k++;
     return Math.max(0, k - (this.forts.calm(at) ? 1 : 0));
   }
-  /** Уровень бандита: догоняет игрока, но отстаёт тем сильнее, чем хуже выучка, и не выходит за пределы локации. Без автолевелинга уровень случайный и от игрока не зависит. */
-  foeLevel(tier: number): number { if (!this.state.rules.auto) return this.rng.int(...RULES.fixed[this.terrain.land]); const F = CFG.foe, [lo, hi] = this.harsh.level; return clamp(this.state.level - F.lag[tier]! - this.rng.int(0, F.jitter), lo!, hi!); }
+  /** Уровень бандита: такой же, как у игрока, или чуть выше, решение по отзыву. За предел локации не выходит, а новичку до уровня `green` попадаются только ровни. Без автолевелинга уровень случайный и от игрока не зависит. */
+  foeLevel(tier: number): number { if (!this.state.rules.auto) return this.rng.int(...RULES.fixed[this.terrain.land]); const F = CFG.foe, [lo, hi] = this.harsh.level, own = this.state.level; return clamp(own + (own < CFG.grade.green ? 0 : F.over[tier]! + this.rng.int(0, F.jitter)), lo!, hi!); }
   /** Уровень именного врага: выше игрока на over, а предел локации ему можно превысить на столько же. */
   eliteLevel(over: number): number { const [lo, hi] = this.harsh.level; return clamp(this.state.level, lo!, hi!) + over; }
   /** Прочность врага: столько, чтобы обычное для этого уровня орудие подбило равного за `ttk.sec` секунд, а каждый уровень разницы менял это время на 20 %. Слабым орудием дольше, но не больше чем в полтора раза. Тяжёлые машины крепче, именные враги держатся ещё дольше. */
@@ -386,7 +394,7 @@ export class Game {
     const norm = two ? base * Math.max(1, real / base) ** T.pair : base;
     // Врага своего уровня нельзя подбить меньше чем тремя попаданиями, а с двумя орудиями тремя залпами: иначе пушка кончала бы бой раньше, чем он начался.
     const shot = v.guns.reduce((n, k, i) => { const w = k ? weaponOf(k, v.trims?.[i]) : null; return n + (w ? damage(w.power, armor) * w.pellets : 0); }, 0) * (own - lv <= T.near ? T.hits : 0);
-    return Math.round(Math.max(shot, Math.min(norm * sec, Math.max(real, T.least) * most) * gap));
+    return Math.round(Math.max(shot, Math.min(norm * sec, Math.max(real, T.least) * most) * gap) * CFG.foe.buff.hp);
   }
   /** Во сколько раз уровень сверх начального для локации меняет число. */
   byLevel(lv: number, k: number): number { return 1 + k * Math.max(0, lv - this.harsh.level[0]!); }
@@ -405,7 +413,7 @@ export class Game {
     const up = this.harsh; if (war) { spec.armor += up.armor + (o.elite ? F.elite.armor : 0) + (tier >= 3 ? 1 : 0); spec.hp = Math.round(this.vigor(kind, lv, spec.armor, o.elite) * (o.tough ?? 1)); } else spec.hp = Math.round(spec.hp * up.power); /* Мирные держатся под усиленным огнём столько же. */
     const n = this.addNpc(kind, faction, x, z, yaw, mood, { st, spec }); n.brain.orbit = orbit;
     if (war) n.v.frail = Math.min(1, spec.hp / VEHICLES[kind].hp);
-    n.v.power = war ? D.power[tier]! * up.power * this.byLevel(lv, F.power) : 1; n.brain.tier = tier; if (war) n.brain.level = lv; n.brain.role = role; if (st.gadget === 'smoke') n.brain.mines = 1; return n;
+    n.v.power = war ? D.power[tier]! * up.power * this.byLevel(lv, F.power) * F.buff.dmg : 1; n.brain.tier = tier; if (war) n.brain.level = lv; n.brain.role = role; if (st.gadget === 'smoke') n.brain.mines = 1; return n;
   }
   /** Ставит в мир готовую машину. */
   addNpc(kind: VehicleKind, faction: Faction, x: number, z: number, yaw: number, mood: Mood, { st, spec }: { st: VehicleState; spec: Spec }): Npc {
@@ -428,8 +436,10 @@ export class Game {
     const far = best === this.player && v.faction === 'bandits' ? (me?.far ?? 0) > this.tick ? CFG.raid.far.sight : this.weather.reach * (me?.sure ? 1.5 : 1) : 260, ok = !!best && dist2(v.pos, best.pos) < far; if (me) me.sure = ok; return ok ? best : null;
   }
   /** Доля свободного пути по направлению, 1 означает, что преграды нет. */
-  obstacle(v: Vehicle, yaw: number, reach: number, off = 0): number {
+  obstacle(v: Vehicle, yaw: number, reach: number, off = 0, low = false): number {
     const from = { x: v.pos.x + Math.cos(yaw) * off, y: v.pos.y + 0.5, z: v.pos.z - Math.sin(yaw) * off }, dir = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
+    // Водитель смотрит вдоль земли: иначе луч проходит над пнём, бревном и валуном, а на склоне уходит в небо.
+    if (low) { const T = this.terrain, h = T.height(from.x, from.z); from.y = Math.min(from.y, h + 0.8); dir.y = clamp((T.height(from.x + dir.x * reach, from.z + dir.z * reach) + 0.8 - from.y) / reach, -0.5, 0.5); }
     const h = this.world.castRayAndGetNormal(new this.api.Ray(from, dir), reach, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, v.body);
     // Пологий подъём впереди не препятствие.
     return h && h.normal.y < 0.6 && h.collider.parent()?.handle !== this.player.body.handle ? h.timeOfImpact / reach : 1;
@@ -698,7 +708,8 @@ export class Game {
     if (other?.rail && other.faction !== v.faction) this.wound(other, (dv - 2.2) * 8 * RAMS[v.state.ram].deal * Math.sqrt(v.mass / 1500) * (v === this.player && has(this.state, 'ramming') ? 1.45 : 1), 'front', other.toLocal(v.pos), 1, v, v.pos, 'crash');
     // Дерево на обочине наказывает игрока мягко, а до 40 км/ч почти не наказывает.
     if (v === this.player && !other) { const B = CFG.bump; this.wound(v, Math.min(((Math.min(dv, B.easy) - 2.2) * B.mild + Math.max(0, dv - B.easy) * B.hard) * soft, v.spec.hp * B.cap), side, { x: push.x, y: 0.2, z: push.z }, B.part[dv > B.easy ? 1 : 0]!, null, v.pos, 'crash'); return; }
-    this.wound(v, other ? (dv - 2.2) * 7.5 * soft : Math.min((dv - 2.2) * 4.4 * soft, v.spec.hp * 0.4), side, { x: push.x, y: 0.2, z: push.z }, part, other, v.pos, 'crash');
+    // Чужую машину дерево тоже не убивает: иначе враги гибли бы сами, не доехав до боя.
+    this.wound(v, other ? (dv - 2.2) * 7.5 * soft : Math.min((dv - 2.2) * CFG.avoid.hurt[0]! * soft, v.spec.hp * CFG.avoid.hurt[1]!), side, { x: push.x, y: 0.2, z: push.z }, part, other, v.pos, 'crash');
   }
   private kill(v: Vehicle, by: Vehicle | null) {
     const s = this.state, n = this.npcs.find((x) => x.v === v)!; if (n.brain.tag === 'wasp') { this.giants.wasps.burst(n); return; } v.dead = true;
@@ -842,11 +853,12 @@ export class Game {
   /** Пост фракции на взятой базе: тот же город, только маленький. Товар ему возят из города хозяина. */
   enterPost(n: number) {
     const f = this.state.holds[n]; if (!f) return; if (this.hostiles().length) return this.note('Ворота закрыты, пока за вами погоня', 'bad'); if (Math.abs(this.player.speed) > 9) return this.note('Сначала остановитесь');
-    this.fixing = null; this.player.fire = 0; this.town = FACTIONS[f].shop as TownId; this.state.post = n; this.state.sold = []; this.mode = 'town'; this.bar = null; this.clearField(); this.tales.arrive(); this.refreshOffers(); this.refit(); this.parkAt(n); this.emit({ type: 'save' });
+    this.fixing = null; this.player.fire = 0; this.town = seat(f, this.forts.list().find((k) => k.fort === n) ?? this.player.pos); this.state.post = n; this.state.sold = []; this.mode = 'town'; this.bar = null; this.clearField(); this.tales.arrive(); this.refreshOffers(); this.refit(); this.parkAt(n); this.emit({ type: 'save' });
   }
   private parkAt(n: number) { const b = this.forts.list().find((k) => k.fort === n); if (!b) return; const p = this.forts.at(b, 0, 30); this.player.place(p.x, p.z, b.yaw, this.terrain); this.state.pos = { ...p, yaw: b.yaw }; }
   atGate(t: TownId) { this.parkIn(t); }
   private parkIn(t: TownId) {
+    if (t === 'crown' && !within(this.state, TOWNS[t])) { const p = this.outside(this.player.pos); this.player.place(p.x, p.z, p.yaw, this.terrain); this.state.pos = p; return; }
     const road = this.gateRoad(t), main = road.pts, at = this.gate(t, road), d = at < main.length / 2 ? 1 : -1, i = clamp(at + d * 3, 3, main.length - 4), a = main[i]!, b = main[i + d * 2]!;
     this.player.place(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z), this.terrain);
     this.state.pos = { x: a.x, z: a.z, yaw: this.player.yaw };
@@ -882,7 +894,7 @@ export class Game {
   /** Где искать того, кто в розыске: «fort:2» или «boss:whale». */
   wanted(id: string): { x: number; z: number; name: string } | null {
     const [kind, k] = id.split(':') as [string, string];
-    if (this.state.marks.includes(id) && !(kind === 'fort' && FORTS[+k]?.plan)) return null;
+    if (this.state.marks.includes(id) && kind !== 'fort') return null;
     if (kind === 'fort') { const b = this.forts.list().find((f) => f.fort === +k); return b ? { x: b.x, z: b.z, name: FORTS[+k]!.name } : null; }
     if (kind === 'boss' && k in BOSSES) { const p = this.giants.where(k as BossId); return { x: p.x, z: p.z, name: BOSSES[k as BossId].name }; }
     return null;
