@@ -16,6 +16,7 @@ import { Console } from './ui/console';
 import { PadNav } from './ui/padnav';
 import { loadPortraits } from './ui/paint';
 import { idle } from './sim/vehicle';
+import { rule } from './sim/rules';
 import { CFG, famOf } from './sim/data';
 import { LANDS, type Gate } from './sim/lands';
 
@@ -38,7 +39,7 @@ async function boot() {
   const save = () => { if (!stopped) void storage.save(g.snapshot()).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); reel(false); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
-    fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0 }).then(() => location.reload()); },
+    fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0, rules: g.state.rules }).then(() => location.reload()); },
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     mellow: (on?: boolean) => { if (on !== undefined) { view.mellow(on); storage.pref('soft', on ? '1' : '0'); } return storage.pref('soft') !== '0'; },
     tune: (d: Dial, v?: number) => { const n = sound.tune(d, v); if (v !== undefined) storage.pref(`vol.${d}`, `${n}`); return n; },
@@ -136,7 +137,7 @@ async function boot() {
     view.zoom = Math.min(125, Math.max(42, view.zoom + input.wheel * 6)); input.wheel = 0;
     const running = !term.open && !screens.open && g.mode === 'drive', look = input.turn(dt); if (running && !was) { grab(); if (left) view.faceCar(); left = false; } if (!running && was) { input.unlock(); quality.rest(); still = 0; } if (g.mode === 'town') { left = true; view.shake = 0; } was = running; if (!input.pad) g.sight.lock = null; if (running && view.chase) { const k = input.pad && (look.yaw || look.pitch) ? sticky() : 1; if (!(input.pad && guide(dt, look))) view.turn(look.yaw * k, look.pitch * k); }
     controls = running ? input.read((x, y) => (view.chase ? view.aim(0, 0) : view.aim(x, y))) : { ...idle(), aim: g.aim };
-    if (running) { controls.eye = view.eye(); quality.frame(dt); acc += dt; let n = 0; while (acc >= DT && n++ < 6 && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= 6) acc = 0; }
+    if (running) { controls.eye = view.eye(); quality.frame(dt); const pace = rule(g.state, 'speed'), most = Math.ceil(6 * Math.max(1, pace)); acc += dt * pace; let n = 0; while (acc >= DT && n++ < most && g.mode === 'drive') { g.step(controls); acc -= DT; } if (n >= most) acc = 0; }
     for (const e of g.drain()) {
       sound.play(e, g.player.pos);
       switch (e.type) {

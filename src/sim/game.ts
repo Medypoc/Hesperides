@@ -5,6 +5,7 @@ import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { LANDS, gateOf, landAt, type Gate, type LandId } from './lands';
 import { GRAVITY, Vehicle, idle, type Controls, type Eye, type Faction, type R } from './vehicle';
+import { RULES, rule } from './rules';
 import { fixShare, active, tempo, addXp, admitted, within, changeRep, count, deed, gearFx, has, keep, take, nightAt, opened, specOf, tied, trait, type Contract, type GameState, type VehicleState, type Wreck } from './state';
 import { defeat, dropPile, makeJob, makeOffers, moveItem, newDay, pumpPrice, ready, refuel, towPrice, type Place } from './economy';
 import { ITEMS, area, heft, qty, stow, type Item, type ItemId, type Size } from './trunk';
@@ -373,8 +374,8 @@ export class Game {
     const G = CFG.grade; if (this.state.level < G.green) return 0; const { share } = this.harsh; let r = this.rng.next(), k = 0; while (k < 3 && (r -= share[k]!) >= 0) k++;
     return Math.max(0, k - (this.forts.calm(at) ? 1 : 0));
   }
-  /** Уровень бандита: догоняет игрока, но отстаёт тем сильнее, чем хуже выучка, и не выходит за пределы локации. */
-  foeLevel(tier: number): number { const F = CFG.foe, [lo, hi] = this.harsh.level; return clamp(this.state.level - F.lag[tier]! - this.rng.int(0, F.jitter), lo!, hi!); }
+  /** Уровень бандита: догоняет игрока, но отстаёт тем сильнее, чем хуже выучка, и не выходит за пределы локации. Без автолевелинга уровень случайный и от игрока не зависит. */
+  foeLevel(tier: number): number { if (!this.state.rules.auto) return this.rng.int(...RULES.fixed[this.terrain.land]); const F = CFG.foe, [lo, hi] = this.harsh.level; return clamp(this.state.level - F.lag[tier]! - this.rng.int(0, F.jitter), lo!, hi!); }
   /** Уровень именного врага: выше игрока на over, а предел локации ему можно превысить на столько же. */
   eliteLevel(over: number): number { const [lo, hi] = this.harsh.level; return clamp(this.state.level, lo!, hi!) + over; }
   /** Прочность врага: столько, чтобы обычное для этого уровня орудие подбило равного за `ttk.sec` секунд, а каждый уровень разницы менял это время на 20 %. Слабым орудием дольше, но не больше чем в полтора раза. Тяжёлые машины крепче, именные враги держатся ещё дольше. */
@@ -517,7 +518,7 @@ export class Game {
     if (!this.lowFuel && !this.prologue.on && v.fuel < this.player.spec.tank * CFG.fuel.low) { this.lowFuel = true; const p = this.pumpAt(this.player.pos); this.note(`Топлива мало. Ближайшая заправка: ${p.name}, ${Math.round(dist2(p, this.player.pos) / 10) * 10} м`, 'bad'); } else if (this.lowFuel && v.fuel > this.player.spec.tank * (CFG.fuel.low + 0.1)) this.lowFuel = false;
     const sp = this.player.spec, km = Math.abs(this.player.speed) * DT / 1000, load = this.player.mass / sp.mass;
     const work = 0.35 + 0.65 * Math.abs(c.throttle), fast = Math.abs(this.player.speed) * 3.6 / sp.vmax, rush = this.player.boost > 0 ? Math.max(1, fast) : 1; // На ускорителе топливо уходит ещё и во столько раз быстрее, во сколько выросла скорость.
-    v.fuel = Math.max(0, v.fuel - (km * sp.burn * load * work * tempo(fast) * rush + DT * 0.0035) * (s.leak ? 3 : 1));
+    v.fuel = Math.max(0, v.fuel - (km * sp.burn * load * work * tempo(fast) * rush + DT * 0.0035) * (s.leak ? 3 : 1) * (this.prologue.on ? 1 : rule(s, 'burn')));
   }
 
   // ---------- бой ----------
@@ -606,11 +607,16 @@ export class Game {
       b.prev = b.pos; b.pos = to; return (b.left -= DT) > (b.g ? -4 : 0);
     });
   }
+  /** Настройки сложности: насколько сильнее или слабее бьют враги по игроку и игрок по остальным. Свои аварии и столкновения с мирными не меняются. */
+  private might(v: Vehicle, by: Vehicle | null, cause: 'shot' | 'mine' | 'crash' | 'fire'): number {
+    if (!by || v === by) return 1; if (by === this.player) return rule(this.state, 'deal'); if (v !== this.player) return 1;
+    return cause !== 'crash' || by.faction === 'bandits' || this.npcs.some((n) => n.v === by && n.brain.mood === 'fight') ? rule(this.state, 'harm') : 1;
+  }
   /** Попадание. Детали бьются только у машин: у ворот, турелей и громадин их нет. */
   wound(v: Vehicle, power: number, side: Side, l: V3, partMul: number, by: Vehicle | null, pos: V3, cause: 'shot' | 'mine' | 'crash' = 'shot', shot?: Shot) {
     if (v.dead) return; if (v.cover) { const n = this.npcs.find((x) => x.v === v); if (n?.brain.fort !== undefined && (by === this.player || by?.ally)) this.forts.struck(n, by); return; }
     const mine = by === this.player && v !== by, zone = mine && cause === 'shot' && !v.segs && !v.rail ? aimedPart(side, l.x, l.y, l.z, v.half) : null, bang = !!shot && this.bursts(v, shot, side, l), crit = !bang && (zone === 'engine' || zone === 'gun');
-    const raw = damage(power, v.spec.armor * (1 - (cause === 'crash' ? 0 : by?.pierce ?? 0)), v === this.player ? CFG.bite : undefined) * (cause === 'crash' ? v.frail : 1) * (bang ? CFG.burst.dmg : crit ? CFG.crit : 1), dmg = v.segs ? this.giants.hit(v, raw, l, by, pos) : raw, part = v.segs || v.rail ? null : mine && cause === 'shot' ? zone : hitPart(side, l.x, l.y, l.z, v.half, this.rng);
+    const might = this.might(v, by, cause), raw = might * damage(power, v.spec.armor * (1 - (cause === 'crash' ? 0 : by?.pierce ?? 0)), v === this.player ? CFG.bite : undefined) * (cause === 'crash' ? v.frail : 1) * (bang ? CFG.burst.dmg : crit ? CFG.crit : 1), dmg = v.segs ? this.giants.hit(v, raw, l, by, pos) : raw, part = v.segs || v.rail ? null : mine && cause === 'shot' ? zone : hitPart(side, l.x, l.y, l.z, v.half, this.rng);
     if (!v.segs) v.state.hp -= dmg;
     let broke: string | undefined;
     if (part) {
@@ -618,7 +624,7 @@ export class Game {
       if (part === 'engine' && ENGINES[v.state.engine].fire && v.state.parts.engine < 0.55 && this.rng.chance(by === this.player && has(this.state, 'pyro') ? 0.6 : 0.3)) this.ignite(v, 5, by);
       if (before >= 0.4 && v.state.parts[part] < 0.4) broke = { engine: 'Двигатель', wheelL: 'Левое колесо', wheelR: 'Правое колесо', gun: 'Орудие' }[part];
     }
-    this.emit({ type: 'hit', pos, dmg, side, weak: dmg < power * 0.45, mine: by === this.player, part: broke, crit: bang ? 'взрыв бака' : crit ? zone === 'engine' ? 'двигатель' : 'орудие' : undefined, own: v === this.player, cause, who: v, at: l });
+    this.emit({ type: 'hit', pos, dmg, side, weak: dmg < power * might * 0.45, mine: by === this.player, part: broke, crit: bang ? 'взрыв бака' : crit ? zone === 'engine' ? 'двигатель' : 'орудие' : undefined, own: v === this.player, cause, who: v, at: l });
     if (v === this.player) { if (this.fixing !== null) this.dropFix('Починка сорвалась: в вас попали'); this.lastDamage = { side, t: 0.8 }; if (broke) this.note(`Повреждено: ${broke.toLowerCase()}`, 'bad'); this.pierced(dmg); }
     else if (by === this.player && !this.quests.tamed(v)) {
       const n = this.npcs.find((x) => x.v === v);
@@ -656,7 +662,7 @@ export class Game {
   private smoulder(v: Vehicle) {
     if (v.fire <= 0) return; v.fire = v.surface === 'water' ? 0 : v.fire - DT; if (v.dead || this.tick % 30) return;
     // Огню всё равно, какая броня.
-    v.state.hp -= (v.spec.hp * 0.012 + 2) * v.burnMul; if (v.state.hp <= 0 && v !== this.player) this.kill(v, v.arson && !this.npcs.some((n) => n.v === v.arson) && v.arson !== this.player ? null : v.arson);
+    v.state.hp -= (v.spec.hp * 0.012 + 2) * v.burnMul * this.might(v, v.arson, 'fire'); if (v.state.hp <= 0 && v !== this.player) this.kill(v, v.arson && !this.npcs.some((n) => n.v === v.arson) && v.arson !== this.player ? null : v.arson);
   }
   layMine(v: Vehicle, pos: V3) { this.mines.push({ id: this.ids++, pos, arm: 0.9, owner: v }); this.emit({ type: 'sound', name: 'mine' }); }
   private stepMines() {

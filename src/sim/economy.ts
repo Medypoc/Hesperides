@@ -1,6 +1,7 @@
 /** Чистые правила торговли, ремонта и контрактов. Проверяются тестами без графики. */
 import { BEDS, CABS, CFG, ENGINES, GADGETS, GUNNERS, GOODS, NEWS, PAINTS, RAMS, STOCK, TUNES, TOWNS, WHEELS, UPGRADES, VEHICLES, WEAPONS, GUNS, FIRST, MAKES, NAMED, baseOf, heavy, stepOf, famOf, isPlace, keys, otherTown, type BedId, type CabId, type EngineId, type GadgetId, type PaintId, type RamId, type TuneId, type WheelId, type GoodId, type GunId, type MakeId, type TownId, type UpgradeId, type VehicleKind, CHARS, FACTIONS, type CharId, type FactionId, POIS, QUESTS, type PoiId, type QuestId } from './data';
 import { landAt, span, stepAt } from './lands';
+import { rule } from './rules';
 import { STASH, active, addXp, buildSpec, deed, give, has, holds, keep, mark, nearTown, OTHER, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
 import { quality, rollArm, rollGizmo, trimWorth, type Trim } from './gear';
@@ -105,7 +106,7 @@ export function repairCost(s: GameState): number {
   const v = active(s), spec = specOf(s), p = v.parts;
   const parts = [p.engine, p.wheelL, p.wheelR, p.gun].reduce((n, x) => n + (1 - x) * CFG.partRepair, 0);
   const raw = (Math.max(0, spec.hp - v.hp) * CFG.repairPerHp + parts) * (has(s, 'field') ? 0.6 : 1) * (1 + trait(s, 'repair') + echo(s, 'repair'));
-  return raw < 0.05 ? 0 : Math.max(1, Math.round(raw * discount(s) * bonus(s, 'repair')));
+  return raw < 0.05 ? 0 : Math.max(1, Math.round(raw * discount(s) * bonus(s, 'repair') * rule(s, 'mend')));
 }
 export type PayResult = 'paid' | 'part' | 'no';
 export function repair(s: GameState): PayResult {
@@ -123,11 +124,11 @@ export function repair(s: GameState): PayResult {
   return 'paid';
 }
 /** Буксир до заправки: вызов и топливо, которое он зальёт. */
-export const towPrice = (s: GameState) => Math.round(CFG.towToTownFee + specOf(s).tank * CFG.fuel.tow * CFG.fuelPrice * 1.5);
+export const towPrice = (s: GameState) => Math.round(CFG.towToTownFee + specOf(s).tank * CFG.fuel.tow * CFG.fuelPrice * 1.5 * rule(s, 'fuel'));
 /** Литр на дорожной заправке. */
-export const pumpPrice = (s: GameState) => CFG.fuelPrice * discount(s) * (1 + trait(s, 'fuel'));
+export const pumpPrice = (s: GameState) => CFG.fuelPrice * discount(s) * (1 + trait(s, 'fuel')) * rule(s, 'fuel');
 /** В городе топливо втрое дороже, чем на дорожной заправке. */
-export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * CFG.fuel.town * TOWNS[t].fuel * discount(s) * bonus(s, 'fuel') * (1 + trait(s, 'fuel')) * (1 + fuelShift(s, t));
+export const fuelPrice = (s: GameState, t: TownId) => CFG.fuelPrice * CFG.fuel.town * TOWNS[t].fuel * discount(s) * bonus(s, 'fuel') * (1 + trait(s, 'fuel')) * (1 + fuelShift(s, t)) * rule(s, 'fuel');
 /** Заливает бак до полного или на все деньги. Без города цена дорожной заправки. */
 export function refuel(s: GameState, t?: TownId): number {
   const v = active(s), p = t ? fuelPrice(s, t) : pumpPrice(s);
@@ -553,7 +554,7 @@ export function defeat(s: GameState, x: number, z: number): { town: TownId; cost
     for (const c of s.contracts) if (left.some((i) => i.contract === c.id)) c.lost = true;
     s.trunk = s.trunk.filter((i) => !left.includes(i));
   }
-  const v = active(s), spec = specOf(s), cost = Math.min(s.money, Math.round((CFG.defeatRepairFee + CFG.towToTownFee) * (has(s, 'bigman') ? 0.5 : 1)));
+  const v = active(s), spec = specOf(s), cost = Math.min(s.money, Math.round((CFG.defeatRepairFee * rule(s, 'mend') + CFG.towToTownFee) * (has(s, 'bigman') ? 0.5 : 1)));
   s.money -= cost;
   v.hp = Math.round(spec.hp * 0.75); v.parts = { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }; v.fuel = Math.max(v.fuel, 10);
   s.leak = false; s.stats.defeats++;

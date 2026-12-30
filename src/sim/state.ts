@@ -1,4 +1,5 @@
 /** Всё, что попадает в сохранение. Обычный JSON без ссылок на движок. */
+import { newRules, readRules, rule, type Rules } from './rules';
 import { FIRST, BEDS, CABS, CFG, MAKES, OWN, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, stretch, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { renew, trimFx, type Fx, type Trim } from './gear';
 import { LANDS, landAt, type LandId } from './lands';
@@ -44,6 +45,7 @@ export interface GameState {
   news: NewsState[]; orders: Partial<Record<TownId, Order>>; rare: Partial<Record<TownId, Rarity>>; /** Орудия на прилавках, меняются каждый день. */ arms: Partial<Record<TownId, Item[]>>; /** Приборы на прилавках, тоже на день. */ gears: Partial<Record<TownId, Item[]>>; /** Урок пролога, −1 означает, что он пройден. */ intro: number; /** Когда друзья приезжали на выручку. */ aidDay: number;
   /** Кому отданы взятые базы, на какой из них вы стоите и работа у комендантов на день. */ holds: Record<number, FactionId>; post: number | null; tasks: Record<number, { day: number; c: Contract | null }>;
   pos: { x: number; z: number; yaw: number }; hint: number;
+  /** Настройки сложности из паузы. */ rules: Rules;
   stats: { trips: number; kills: number; defeats: number; earned: number; seconds: number; secondsToMule: number };
 }
 
@@ -60,6 +62,7 @@ export function newGame(seed: number): GameState {
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'tools', x: 0, y: 0, rot: 0 }], stash: [], depots: {}, sold: [], wrecks: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
     pois: [], marks: [], pass: false, ending: null, quests: {}, shelved: {}, track: null, jobs: {}, pile: null, leak: false, holds: {}, post: null, tasks: {}, lastTown: 'port', pos: { x: -816, z: 716, yaw: -2.5 }, hint: 0, rivals: {}, gunner: null, friendDay: 0, aidDay: 0, intro: -1, sky: 'clear', skyLeft: 200, lights: true, tales: {}, rider: null, heardDay: {}, dug: {}, boxes: {}, lands: 3, high: false, rush: true, seen: {}, drove: [], news: [], orders: {}, rare: {}, arms: {}, gears: {},
+    rules: newRules(),
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }
@@ -68,7 +71,7 @@ export function loadGame(raw: unknown): GameState | null {
   const s = raw as GameState | null;
   if (!s || typeof s !== 'object' || s.version !== SAVE_VERSION || !Array.isArray(s.garage) || !s.garage[s.active] || !Array.isArray(s.trunk)) return null;
   if (!s.garage.every((v) => v && v.kind in VEHICLES && Number.isFinite(v.hp))) return null;
-  const base = newGame(s.seed);
+  const base = newGame(s.seed); s.rules = readRules(s.rules);
   // Новые детали появляются в старых сохранениях со значениями по умолчанию.
   s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ...((v.kit as string) === 'mines' ? { kit: 'none' as Kit, gadget: 'mines' as GadgetId } : {}) })); for (const v of s.garage) delete (v as { ammo?: unknown }).ammo; /* До 0.36 патроны кончались. */ s.stash ??= [];
   for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!).grid)) if (tied(i) || (!stow(s.stash, STASH, i) && !stow((s.depots ??= {})[s.lastTown] ??= [], DEPOT, i))) s.trunk.push(i);
@@ -228,7 +231,7 @@ export const mark = (s: GameState, m?: string) => { if (m && !s.marks.includes(m
 /** Первые пять уровней быстрые, дальше каждый следующий заметно длиннее. */
 export const xpFor = (level: number) => Math.round(CFG.xpBase * Math.pow(level, 1.3) * (1 + Math.max(0, level - 5) * CFG.xpSlow));
 export function addXp(s: GameState, n: number): number {
-  s.xp += Math.round(n);
+  s.xp += Math.round(n * rule(s, 'xp'));
   let ups = 0;
   while (s.level < CFG.maxLevel && s.xp >= xpFor(s.level)) { s.xp -= xpFor(s.level); s.level++; s.points++; ups++; }
   return ups;
