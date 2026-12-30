@@ -15,7 +15,7 @@ const FIRST: Record<Open, string[]> = {
 };
 const SCROLLS = '.log,.shelf,.panel,.say,.legend,.finale', NOT_NOW = 0.28;
 const box = () => document.getElementById('screen')!;
-const key4 = (e: HTMLElement) => (e.matches('.it') ? `.it[data-uid="${e.dataset.uid}"]` : e.dataset.vol ? `[data-vol=${e.dataset.vol}]` : e.dataset.act ? `[data-act="${CSS.escape(e.dataset.act)}"]` : '');
+const key4 = (e: HTMLElement) => (e.matches('.it') ? `.it[data-uid="${e.dataset.uid}"]` : e.dataset.vol ? `[data-vol=${e.dataset.vol}]` : e.dataset.rule ? `[data-rule=${e.dataset.rule}]` : e.dataset.act ? `[data-act="${CSS.escape(e.dataset.act)}"]` : '');
 const off = (e: HTMLElement) => (e as HTMLButtonElement).disabled || !e.offsetWidth;
 interface Spot { key: string; /** Родня: вещи из той же сетки. */ kin: string; x: number; y: number }
 

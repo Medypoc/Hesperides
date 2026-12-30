@@ -1,4 +1,5 @@
 /** Страж: древняя шагающая машина. Её нельзя подбить, от неё можно только уйти. Числа в guard (src/data/config.json). */
+import { rule } from './rules';
 import type { Game } from './game';
 import { CFG } from './data';
 import { clamp, dist2, wrap, type V3 } from './math';
@@ -18,7 +19,7 @@ export class Guard {
     this.yaw += clamp(wrap(to - this.yaw), -0.9 * dt, 0.9 * dt); const k = d < 6 ? 0 : sp * dt; this.pos = { x: this.pos.x + Math.sin(this.yaw) * k, y: 0, z: this.pos.z + Math.cos(this.yaw) * k }; this.pos.y = g.terrain.height(this.pos.x, this.pos.z);
     const was = Math.floor(this.gait / Math.PI); this.gait += (k / G.stride) * Math.PI; if (Math.floor(this.gait / Math.PI) !== was) { g.brittle.trample(this.pos, G.foot); g.emit({ type: 'stomp', pos: { ...this.pos } }); }
     if (d < G.reach && this.cool <= 0) {
-      this.cool = G.pause; const l = P.toLocal(this.pos); g.wound(P, G.power, Math.abs(l.x) > Math.abs(l.z) ? 'side' : l.z > 0 ? 'front' : 'rear', l, 0.6, null, P.pos, 'crash');
+      this.cool = G.pause; const l = P.toLocal(this.pos); g.wound(P, G.power * rule(g.state, 'harm'), Math.abs(l.x) > Math.abs(l.z) ? 'side' : l.z > 0 ? 'front' : 'rear', l, 0.6, null, P.pos, 'crash');
       const f = { x: Math.sin(this.yaw), z: Math.cos(this.yaw) }; P.body.applyImpulse({ x: f.x * P.mass * 7, y: P.mass * 2, z: f.z * P.mass * 7 }, true); P.grace = 0.4; g.emit({ type: 'stomp', pos: { ...P.pos } });
     }
   }

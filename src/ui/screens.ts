@@ -20,15 +20,16 @@ import { caps, device, pad, type PadKey } from './keys';
 import type { Podium } from '../render/podium';
 import { DIALS, type Dial } from '../platform/music';
 import { MODES, type Mode } from '../render/quality';
+import { RULES, pickPreset, settings, tuneRule, type RuleId, type Rules } from '../sim/rules';
 
 type Tab = 'bar' | 'market';
 type Page = 'jobs' | 'places' | 'fame' | 'hero' | 'wanted';
 /** Машины фракции: сначала первая, потом тяжёлая. */
 const cars = (f: FactionId) => MAKES.filter((k) => VEHICLES[k].maker === f).sort((a, b) => VEHICLES[a].price - VEHICLES[b].price).map((k) => VEHICLES[k].name);
 const PAGES: [Page, string][] = [['jobs', 'Задания'], ['places', 'Места'], ['fame', 'Репутация'], ['hero', 'Персонаж'], ['wanted', 'Розыск']];
-type Setting = 'controls' | 'audio' | 'graphics';
+type Setting = 'game' | 'controls' | 'audio' | 'graphics';
 /** Вкладки паузы. Статистика лежит в журнале, на странице персонажа. */
-const SET: [Setting, string][] = [['controls', 'Управление'], ['audio', 'Звук'], ['graphics', 'Графика']];
+const SET: [Setting, string][] = [['controls', 'Управление'], ['audio', 'Звук'], ['graphics', 'Графика'], ['game', 'Игра']];
 const TABS: [Tab, string][] = [['bar', 'Бар'], ['market', 'Гараж и торговля']];
 /** Как хозяева города зовут вас за глаза. */
 const WARM: Record<string, string> = { Враг: 'враг', Подозрение: 'подозрительный тип', Нейтралитет: 'никто', Союзник: 'друг', Свой: 'свой' };
@@ -36,6 +37,9 @@ const cellsOf = ([w, h]: Size) => w * h;
 const box = () => document.getElementById('screen')!;
 const hush = (muted: boolean) => (muted ? 'Включить звук' : 'Выключить звук');
 const dial = (d: Dial, v: number) => `<label><span>${DIALS[d]}</span><input type="range" min="0" max="100" step="5" value="${v}" data-vol="${d}" style="--v:${v}%"><b>${v} %</b></label>`;
+/** Ползунок настроек игры: закрашенная часть считается от его начала, а не от нуля. */
+const fill = (id: RuleId, v: number) => { const S = RULES.sliders[id]; return `${((v - S.min) / (S.max - S.min)) * 100}%`; };
+const lever = (id: RuleId, v: number) => { const S = RULES.sliders[id]; return `<label><span>${S.name}<small>${S.hint}</small></span><input type="range" min="${S.min}" max="${S.max}" step="${RULES.step}" value="${v}" data-rule="${id}" style="--v:${fill(id, v)}"><b>${v} %</b></label>`; };
 /** Подсказка для тех, у кого браузер не пускает игру к видеокарте. */
 const SLOW = `<div class="slow"><b>Видеокарта не работает</b><p>Браузер рисует игру процессором, поэтому она тормозит. В Chrome и Edge откройте «Настройки», раздел «Система», включите аппаратное (графическое) ускорение и перезапустите браузер. Если оно уже включено, верните в chrome://flags пункт «Choose ANGLE graphics backend» в положение Default.</p></div>`;
 
@@ -98,6 +102,8 @@ export class Screens {
       case 'new': if (!this.confirmNew) { this.confirmNew = true; this.render(); return; } this.cb.fresh(); return;
       case 'mute': this.cb.mute(); break;
       case 'gfx': this.cb.gfx(x as Mode); this.cb.sound('click'); break;
+      case 'preset': pickPreset(this.g.state, x as Rules['preset']); this.cb.sound('click'); break;
+      case 'autolevel': this.g.state.rules = { ...this.g.state.rules, auto: !this.g.state.rules.auto }; this.cb.sound('click'); break;
       case 'mellow': this.cb.mellow(!this.cb.mellow()); this.cb.sound('click'); break;
       case 'close': this.escape(); return;
       case 'skipIntro': this.close(); g.prologue.skip(); this.cb.sound('click'); return;
@@ -148,6 +154,7 @@ export class Screens {
   }
   /** Ползунок сдвинули: экран не перерисовываем, иначе он выскользнет из-под мыши. */
   private dial(e: HTMLInputElement) {
+    const r = e.dataset.rule as RuleId | undefined; if (r) { const v = tuneRule(this.g.state, r, +e.value); e.style.setProperty('--v', fill(r, v)); e.nextElementSibling!.textContent = `${v} %`; for (const b of box().querySelectorAll<HTMLElement>('[data-act^="preset:"]')) b.classList.toggle('main', b.dataset.act === 'preset:own'); return; }
     const d = e.dataset.vol as Dial | undefined; if (!d) return; const v = this.cb.tune(d, +e.value); e.style.setProperty('--v', `${v}%`); e.nextElementSibling!.textContent = `${v} %`; const m = box().querySelector('[data-act=mute]'); if (m) m.textContent = hush(this.cb.muted());
   }
   private menu() {
@@ -159,6 +166,12 @@ export class Screens {
     return [l.slice(0, half), l.slice(half)].map((k) => `<section><table>${k.map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('')}</table></section>`).join('');
   }
   private audio() { return `<section><div class="dials">${keys(DIALS).map((k) => dial(k, this.cb.tune(k))).join('')}</div><div class="acts">${btn('mute', hush(this.cb.muted()))}</div></section>`; }
+  /** Сложность: готовые наборы, ползунки и автолевелинг. Меняется в любой момент. */
+  private game() {
+    const s = this.g.state, now = settings(s), P = RULES.presets, F = RULES.fixed, on = s.rules.auto;
+    return `<section class="rules"><div class="acts">${keys(P).map((k) => btn(`preset:${k}`, P[k].name, false, s.rules.preset === k ? 'main' : '')).join('')}${btn('preset:own', RULES.own, false, s.rules.preset === 'own' ? 'main' : '')}</div><div class="dials">${keys(RULES.sliders).map((k) => lever(k, now[k])).join('')}</div>
+      <button class="tick" role="checkbox" aria-checked="${on}" data-act="autolevel"><i></i><span>Автолевелинг<small>${on ? 'враги растут вместе с вами' : `уровень врагов случайный: ${F.home.join('–')} на побережье, ${F.high.join('–')} на нагорье`}</small></span></button></section>`;
+  }
   private graphics() { return `<section><div class="acts">${keys(MODES).map((k) => btn(`gfx:${k}`, MODES[k], false, this.cb.gfx().mode === k ? 'main' : '')).join('')}${btn('mellow', this.cb.mellow() ? 'Мягкий свет: включён' : 'Мягкий свет: выключен')}</div><p class="small">${this.cb.gfx().fps ? `Сейчас ${this.cb.gfx().fps} кадров в секунду. ` : ''}«Авто» само подбирает качество под ваш компьютер.</p>${this.cb.soft ? SLOW : ''}</section>`; }
   private map() {
     const key = (pic: string, name: string) => `<p><svg viewBox="0 0 28 28" aria-hidden="true">${pic}</svg><span>${name}</span></p>`, ink = 'stroke="#1c2422" stroke-width="2"', T = this.g.terrain.lay.name, gem = (c: string) => `<path d="M14 3l11 11-11 11L3 14z" fill="${c}" ${ink}/>`;
