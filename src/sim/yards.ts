@@ -6,13 +6,13 @@ import type { VehicleKind } from './data';
 export type Zone = 'front' | 'back' | 'out';
 type Spot = [a: number, f: number];
 export interface P { a: number; f: number }
-/** Проход между половинами или вход на базу. `need`: что надо сломать, чтобы он открылся, `shut`: что его завалит. */
-export interface Portal { id: string; name: string; ends: [[Zone, ...Spot], [Zone, ...Spot]]; need?: string; shut?: string }
+/** Проход между половинами или вход на базу. `need`: что надо сломать, чтобы он открылся. */
+export interface Portal { id: string; name: string; ends: [[Zone, ...Spot], [Zone, ...Spot]]; need?: string }
 /** Постройка, которую можно сломать. */
 export interface Post { id: string; kind: VehicleKind; at: Spot; turn: number; name: string }
 export interface Plan {
   props: [PropKind, a: number, f: number, rot: number, r: number, size?: number][]; /** Звенья забора, которых нет: пролом сзади и гнилое место. */ gaps: number[];
-  portals: Portal[]; posts: Post[]; /** Сдвиг машин во дворе и дозорный круг по задней половине. */ cars: Record<string, Spot>; ring: { f: number; a: number; r: number }; store: Spot; /** Завал: середина и половины сторон. */ fall: { at: Spot; half: Spot }; /** Где стоит шатёр коменданта, когда у базы есть хозяин. */ home: Spot;
+  portals: Portal[]; posts: Post[]; /** Сдвиг машин во дворе и дозорный круг по задней половине. */ cars: Record<string, Spot>; ring: { f: number; a: number; r: number }; store: Spot; /** Где стоит шатёр коменданта, когда у базы есть хозяин. */ home: Spot;
 }
 /** Полуширина ряда сараев и радиус забора. */
 export const BAND = 6, WALL = 34;
@@ -23,25 +23,23 @@ export const PLANS = {
     gaps: [9, 16, 17],
     props: [
       ['coop', -3.6, 3.2, 0, 4.6], ['coop', -3.6, -3.2, Math.PI, 4.6], ['coop', -23, 3.2, 0, 4.6], ['coop', -23, -3.2, Math.PI, 4.6], ['coop', 24, 3.2, 0, 4.6], ['coop', 24, -3.2, Math.PI, 4.6],
-      ['tank', -31, 0, 0.4, 3], ['tank', 31.4, 0, 0, 3],
       ['pen', -21, 9.5, 0, 0], ['pen', -25, 9.5, 0, 0], ['pen', -18.8, 12, 1.57, 0], ['pen', -21, 14.4, 0, 0], ['pen', -25, 14.4, 0, 0], ['pen', 21.5, 9.5, 0, 0], ['pen', 25.5, 9.5, 0, 0], ['pen', 19.4, 12, 1.57, 0], ['pen', 21.5, 14.4, 0, 0], ['pen', 25.5, 14.4, 0, 0],
       ['hens', -22.5, 12, 0.3, 0], ['hens', 23, 12, 2, 0], ['hens', -7, 14, 1, 0], ['hens', 9, -16, 4, 0],
       ['cabin', -18.5, 21.5, 2.5, 3], ['hay', 20, 20, 0.4, 1.2], ['hay', 22.5, 18.5, 1.2, 1.2], ['trough', 6.5, 13, 0.2, 1], ['trough', -8, 18, 1.4, 1], ['crates', 13, 23.5, 0.3, 1.4], ['laundry', -10, 24, 0.4, 0], ['tent', 25, -26, -0.9, 1.8, 0.8], ['tent', -27, -9.5, 1.5, 1.8], ['crates', 11, -30, 0.2, 1.4], ['barrels', -16, -26, 0.4, 1], ['campfire', 8, -23, 0, 0],
-      ['lookout', -15, 26, 0, 2], ['lookout', 15, 26, 0, 2], ['sandbags', -13, 43, -0.3, 3], ['sandbags', 13, 43, 0.3, 3], ['flag', -5.6, 35.5, 0, 0.3], ['flag', 5.6, 35.5, 0, 0.3], ['bones', -9, -44, 0.4, 0], ['sign', -19, -38, 2.6, 0.4],
+      ['sandbags', -13, 43, -0.3, 3], ['sandbags', 13, 43, 0.3, 3], ['flag', -5.6, 35.5, 0, 0.3], ['flag', 5.6, 35.5, 0, 0.3], ['bones', -9, -44, 0.4, 0], ['sign', -19, -38, 2.6, 0.4],
     ],
     portals: [
       { id: 'left', name: 'Левый проход', ends: [['front', -13.3, 9.5], ['back', -13.3, -9.5]] },
-      { id: 'right', name: 'Правый проход', ends: [['front', 14.6, 9.5], ['back', 14.6, -9.5]], shut: 'tower' },
+      { id: 'right', name: 'Правый проход', ends: [['front', 14.6, 9.5], ['back', 14.6, -9.5]] },
       { id: 'gate', name: 'Ворота', ends: [['front', 0, 26], ['out', 0, 44]], need: 'gate' },
       { id: 'weak', name: 'Гнилой забор', ends: [['back', 25.6, -9.6], ['out', 41, -14.5]], need: 'weak' },
       { id: 'rear', name: 'Пролом сзади', ends: [['back', -8.4, -25], ['out', -13.5, -42]] },
     ],
     posts: [
-      { id: 'siren', kind: 'siren', at: [-23, -17], turn: 0, name: 'Сирена' }, { id: 'power', kind: 'generator', at: [19, -25], turn: -0.6, name: 'Генератор' },
-      { id: 'fuel', kind: 'fueltank', at: [-4.6, -10.6], turn: 1.57, name: 'Цистерна' }, { id: 'tower', kind: 'feedtower', at: [6, 0], turn: 0, name: 'Зерновая башня' }, { id: 'weak', kind: 'weakwall', at: [32.3, -10.5], turn: 1.885, name: 'Гнилой забор' },
+      { id: 'siren', kind: 'siren', at: [-23, -17], turn: 0, name: 'Сирена' }, { id: 'weak', kind: 'weakwall', at: [32.3, -10.5], turn: 1.885, name: 'Гнилой забор' },
     ],
     cars: { guard0: [-3.4, 47], guard1: [4, -16], guard2: [-9, -19], boss: [12, -17] },
-    ring: { f: -20, a: 12, r: 4.5 }, store: [3, -30], fall: { at: [14.6, 0], half: [4.6, 5] }, home: [0, 17],
+    ring: { f: -20, a: 12, r: 4.5 }, store: [3, -30], home: [0, 17],
   },
 } satisfies Record<string, Plan>;
 export type PlanId = keyof typeof PLANS;
@@ -60,7 +58,7 @@ function around(p: P, q: P): P {
 }
 /** Куда ехать прямо сейчас, чтобы попасть из `p` в `q`. null: преград нет, едем сами. `gone`: что на базе уже сломано. */
 export function guide(plan: Plan, gone: (id: string) => boolean, p: P, q: P): P | null {
-  const open = plan.portals.filter((k) => (!k.need || gone(k.need)) && !(k.shut && gone(k.shut))), goal = zoneOf(q), end = (e: Portal['ends'][number]): P => ({ a: e[1], f: e[2] });
+  const open = plan.portals.filter((k) => (!k.need || gone(k.need))), goal = zoneOf(q), end = (e: Portal['ends'][number]): P => ({ a: e[1], f: e[2] });
   // Перебираем цепочки проходов: их пять, и длиннее трёх пути не бывает.
   let best = Infinity, first: { portal: Portal; to: 0 | 1 } | null = null; const inside = throat(plan, p);
   const walk = (zone: Zone, at: P, cost: number, used: Portal[], start: { portal: Portal; to: 0 | 1 } | null) => {

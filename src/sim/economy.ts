@@ -4,7 +4,7 @@ import { landAt, span, stepAt } from './lands';
 import { STASH, active, addXp, buildSpec, deed, give, has, holds, keep, mark, nearTown, OTHER, newVehicle, perks, repTier, room, specOf, stock, take, tied, trait, visited, within, type Contract, type GameState, type Kit, type VehicleState } from './state';
 import { ITEMS, area, canStow, fits, gather, pour, qty, repack, spot, stow, under, type Item, type ItemId, type Size } from './trunk';
 import { quality, rollArm, rollGizmo, trimWorth, type Trim } from './gear';
-import { clamp } from './math';
+import { clamp, dist2 } from './math';
 import { running } from './ledger';
 import { bonus, holder, echo, makerOf, techAt, favor, fuelShift, goodShift, office, owner } from './echo';
 import { Rng } from './rng';
@@ -491,10 +491,12 @@ export function takeJob(s: GameState, who: CharId): string | null {
   delete s.jobs[who]; s.contracts.push(c); if (c.item) give(s, c.item, { contract: c.id });
   return null;
 }
+/** Город, откуда посту возят товар: лавка фракции, а если она в другой местности, то ближайший город. */
+export function seat(f: FactionId, at: { x: number; z: number }): TownId { const t = FACTIONS[f].shop as TownId, d = (k: TownId) => dist2(TOWNS[k], at); return d(t) < 5000 ? t : keys(TOWNS).sort((a, b) => d(a) - d(b))[0]!; }
 /** Работа коменданта на взятой базе: одна на день, какая, зависит от фракции. */
 export function postTask(s: GameState, n: number, at: { x: number; z: number }, rng: Rng): Contract | null {
   const f = s.holds[n]; if (!f) return null; const old = s.tasks[n]; if (old?.day === s.day) return old.c;
-  const t = FACTIONS[f].shop as TownId, pay = (k: number) => Math.round(k * payRate(s) * growth(s) * hard(at)), base = { id: s.nextId++, from: t, to: t, faction: f }; let c: Contract;
+  const t = seat(f, at), pay = (k: number) => Math.round(k * payRate(s) * growth(s) * hard(at)), base = { id: s.nextId++, from: t, to: t, faction: f }; let c: Contract;
   if (f === 'company') { const to = routes(s, t, rng)[0]!, far = haul(at, TOWNS[to]), l = rng.pick(LOADS); c = { ...base, to, type: 'delivery', title: l[0], text: l[1], item: 'crate', pay: Math.round(pay(rng.int(70, 82)) * fare(far)), xp: Math.round(58 * far) }; }
   else if (f === 'british') c = { ...base, type: 'hunt', title: 'Очистить дорогу у поста', text: 'Подбить или заставить сдаться две бандитские машины. Награда ждёт в любом городе.', pay: pay(CFG.pay.target * 2), xp: 100, need: 2, progress: 0 };
   else if (f === 'prospectors') c = { ...base, type: 'salvage', title: 'Запчасти для мастерской', text: 'Привезти 3 запчасти в любой город. Оттуда их заберут старатели.', pay: pay(rng.int(110, 122)), xp: 40, need: 3 };

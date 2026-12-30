@@ -1,4 +1,4 @@
-/** Крепости бандитов: ворота, турели, охрана, вожак и склад. У базы с планом (yards.ts) есть ещё сирена, генератор, цистерна и три входа, а после победы её отдают фракции. */
+/** Крепости бандитов: ворота, турели, охрана, вожак и склад. У базы с планом (yards.ts) есть ещё сирена и три входа. База взята, как только подбиты все машины, и тогда её отдают фракции. */
 import type { Game, Npc, Thing } from './game';
 import { CFG, FACTIONS, FORTS, POSTS, VEHICLES, WEAPONS, keys, type FactionId, type Fam, type GunId, type VehicleKind } from './data';
 import { favor } from './echo';
@@ -12,8 +12,11 @@ import { dist2 } from './math';
 import type { ItemId } from './trunk';
 import type { Trim } from './gear';
 
+/** Где на базе без плана стоят щит и посёлок хозяина. */
+const HOME = [0, 17] as const;
+
 export class Forts {
-  /** Кого уже выбили сегодня: сбежать и вернуться к целой базе нельзя. */ private lost: Record<number, { day: number; who: string[] }> = {}; /** База, где подняли тревогу. */ alarm: number | null = null;
+  /** Кого уже выбили в этом штурме. Не взяли базу и уехали или погибли, и бандиты возвращаются все, решение по отзыву. */ private lost: Record<number, string[]> = {}; /** База, где подняли тревогу. */ alarm: number | null = null;
   /** Сирена воет: когда началось и позвали ли уже подмогу. */ private call: { n: number; at: number; done: boolean } | null = null;
   constructor(private g: Game) {}
   list(): Base[] { return this.g.terrain.bases.filter((b) => b.fort !== undefined).sort((a, b) => a.fort! - b.fort!); }
@@ -24,12 +27,10 @@ export class Forts {
   at(b: Base, a: number, f: number) { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); return { x: b.x + a * c + f * s, z: b.z - a * s + f * c }; }
   /** Точка мира в местных осях базы. */
   local(b: Base, p: { x: number; z: number }): P { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), x = p.x - b.x, z = p.z - b.z; return { a: x * c - z * s, f: x * s + z * c }; }
-  /** Сломана ли сегодня эта постройка. */
-  broken(n: number, id: string) { return this.taken(n) ? id !== 'tower' || this.g.state.marks.includes(`fall:${n}`) : this.lost[n]?.day === this.g.state.day && this.lost[n]!.who.includes(id); }
+  /** Сломана ли эта постройка. */
+  broken(n: number, id: string) { return this.taken(n) || !!this.lost[n]?.includes(id); }
   /** Куда ехать по двору с планом, чтобы попасть к цели. null, если прямая дорога свободна. */
   way(b: Base, from: { x: number; z: number }, to: { x: number; z: number }) { const plan = planOf(b), w = plan && guide(plan, (id) => this.broken(b.fort!, id), this.local(b, from), this.local(b, to)); return w ? this.at(b, w.a, w.f) : null; }
-  /** Осмотрена ли база с точки обзора. */
-  spied(n: number) { return this.g.state.marks.includes(`spy:${n}`); }
   /** Кому отдана база. */
   holder(n: number): FactionId | null { return this.g.state.holds[n] ?? null; }
   /** База Братства рядом: здешние бандиты вас не трогают. */
@@ -39,9 +40,9 @@ export class Forts {
 
   private build(b: Base) {
     const plan = planOf(b), R = CFG.raid;
-    const g = this.g, n = b.fort!, F = FORTS[n]!, mem = this.lost[n]?.day === g.state.day ? this.lost[n]!.who : (this.lost[n] = { day: g.state.day, who: [] }).who;
+    const g = this.g, n = b.fort!, F = FORTS[n]!, mem = (this.lost[n] ??= []);
     const post = (id: string, kind: VehicleKind, a: number, f: number, turn: number, gun: GunId | null, hp: number) => {
-      if (mem.includes(id)) return; const st = newVehicle(kind, [gun]), spec = { ...VEHICLES[kind] }; spec.hp = st.hp = Math.round(spec.hp * hp * (gun ? g.harsh.post : 1)); const p = this.at(b, a, f), k = g.addNpc(kind, 'bandits', p.x, p.z, b.yaw + turn, 'parked', { st, spec }); k.v.anchor(g.rapier); k.v.power = CFG.grade.power[Math.min(3, n)]! * g.harsh.power; if (gun) { k.v.mounts = [{ x: 0, y: k.v.half[1] + 0.35, z: 0 }]; }
+      if (mem.includes(id)) return; const st = newVehicle(kind, [gun]), spec = { ...VEHICLES[kind] }; spec.hp = st.hp = Math.round(spec.hp * hp * (gun ? g.harsh.post * CFG.foe.buff.hp : 1)); const p = this.at(b, a, f), k = g.addNpc(kind, 'bandits', p.x, p.z, b.yaw + turn, 'parked', { st, spec }); k.v.anchor(g.rapier); k.v.power = CFG.grade.power[Math.min(3, n)]! * g.harsh.power * CFG.foe.buff.dmg; if (gun) { k.v.mounts = [{ x: 0, y: k.v.half[1] + 0.35, z: 0 }]; }
       Object.assign(k.brain, { fort: n, tag: 'fort', post: id, decided: true, tier: Math.min(3, n) });
     };
     const car = (id: string, i: number, kind: VehicleKind, a: number, f: number, gun: GunId, tough: number, name?: string, role?: Role) => {
@@ -49,21 +50,24 @@ export class Forts {
     };
     post('gate', 'gate', 0, FORT_R, 0, null, (1 + n * 0.2) * R.gate); F.turrets.forEach((t, i) => post(`turret${i}`, 'turret', i ? -11 : 11, FORT_R + 2.6, 0, t as GunId, 1 + n * 0.15));
     if (plan) {
-      for (const k of plan.posts) { post(k.id, k.kind, k.at[0], k.at[1], k.turn, null, 1); if (mem.includes(k.id) && k.id === 'tower') this.debris(b); }
+      for (const k of plan.posts) post(k.id, k.kind, k.at[0], k.at[1], k.turn, null, 1);
       for (let i = 0; i < F.guards; i++) { const [a, f] = plan.cars[`guard${i}`]!; car(`guard${i}`, i, i === 2 ? 'miner' : 'jackal', a, f, g.model(F.guns[i % F.guns.length] as Fam, Math.min(3, n)), i ? 0.8 : 1, undefined, 'flank'); }
-      const [a, f] = plan.cars.boss!; car('boss', 1, F.kind as VehicleKind, a, f, g.model(F.bossGun as Fam, 3), F.hp, F.boss, 'dive'); const q = this.at(b, ...plan.store), t: Thing = g.addThing({ kind: 'store', x: q.x, z: q.z, yaw: b.yaw, r: 11, label: `Склад: ${F.name}` }); t.use = () => this.open(n, t);
-      const boss = this.crew(n).find((k) => k.brain.post === 'boss'); if (boss) boss.v.power *= R.dive.power; if (mem.includes('power')) this.dark(n); return;
+      const [a, f] = plan.cars.boss!; car('boss', 1, F.kind as VehicleKind, a, f, g.model(F.bossGun as Fam, 3), F.hp, F.boss, 'dive'); this.store(b);
+      const boss = this.crew(n).find((k) => k.brain.post === 'boss'); if (boss) boss.v.power *= R.dive.power; return;
     }
     for (let i = 0; i < F.guards; i++) car(`guard${i}`, i, i === 1 ? 'miner' : 'jackal', i === 2 ? -10 : (i ? 1 : -1) * 3.4, i === 2 ? -8 : FORT_R + 13 + i * 9, g.model(F.guns[i % F.guns.length] as Fam, Math.min(3, n)), 1);
     car('boss', 1, F.kind as VehicleKind, 12, 3, g.model(F.bossGun as Fam, 3), F.hp, F.boss);
-    const q = this.at(b, 0, -20), t: Thing = g.addThing({ kind: 'store', x: q.x, z: q.z, yaw: b.yaw + 0.3, r: 12, label: `Склад: ${F.name}` }); t.use = () => this.open(n, t);
+    this.store(b);
   }
+  /** Склад базы. */
+  private store(b: Base) { const plan = planOf(b), n = b.fort!, q = this.at(b, ...((plan?.store ?? [0, -20]) as [number, number])), t: Thing = this.g.addThing({ kind: 'store', x: q.x, z: q.z, yaw: b.yaw + (plan ? 0 : 0.3), r: plan ? 11 : 12, label: `Склад: ${FORTS[n]!.name}` }); t.use = () => this.open(n, t); }
   step() {
     const g = this.g, p = g.player.pos; if (g.tick % 20) return; for (const k of g.npcs) if (k.brain.stung && !this.beyond(k)) k.brain.stung = undefined;
     for (const b of this.list()) {
-      const n = b.fort!, d = dist2(b, p), plan = planOf(b); if (plan) this.spy(b); if (this.taken(n)) { if (d > CFG.far) for (const t of g.things.filter((t) => t.kind === 'awning' && dist2(t, b) < FORT_R)) g.removeThing(t); if (plan) this.settled(b, d); continue; } const here = g.things.some((t) => t.kind === 'store' && dist2(t, b) < FORT_R);
+      const n = b.fort!, d = dist2(b, p), plan = planOf(b); if (plan) this.arrive(b); if (this.taken(n)) { if (d > CFG.far) for (const t of g.things.filter((t) => t.kind === 'awning' && dist2(t, b) < FORT_R)) g.removeThing(t); if (d < CFG.far && this.full(n) && !this.stored(b)) this.store(b); this.settled(b, d); continue; } const here = this.stored(b);
       if (!here) { if (d < CFG.far) this.build(b); continue; }
-      if (d > CFG.far + 160) { for (const k of this.crew(n)) g.drop(k); for (const t of g.things.filter((t) => t.kind === 'store' && dist2(t, b) < FORT_R)) g.removeThing(t); if (this.alarm === n) this.alarm = null; for (const t of g.things.filter((t) => (t.kind === 'debris' || t.kind === 'awning') && dist2(t, b) < FORT_R)) g.removeThing(t); continue; }
+      if (d > CFG.far + 160) { for (const k of this.crew(n)) g.drop(k); for (const t of g.things.filter((t) => t.kind === 'store' && dist2(t, b) < FORT_R)) g.removeThing(t); if (this.alarm === n) this.alarm = null; for (const t of g.things.filter((t) => t.kind === 'awning' && dist2(t, b) < FORT_R)) g.removeThing(t); this.back(n); delete this.lost[n]; continue; }
+      if (!this.rest(n)) { this.take(n); this.settled(b, d); continue; }
       const gate = this.at(b, 0, FORT_R); if (this.alarm !== n && plan ? this.noticed(b) : this.alarm !== n && (d < FORT_R || dist2(gate, p) < Math.min(CFG.camp.fort, g.weather.reach * 0.6) || this.crew(n).some((k) => k.brain.mood === 'parked' && !k.v.rail && k.brain.beat === 'lane' && dist2(k.v.pos, p) < CFG.camp.spot))) this.raise(n); if (plan && this.alarm === n) this.howl(b);
       if (this.alarm === n) { const inner = this.crew(n).filter((k) => k.brain.mood === 'parked' && !k.v.rail); if (inner.length && (plan ? this.breached(b) : d < FORT_R - 3 || !this.crew(n).some((k) => k.brain.post === 'gate'))) { for (const k of inner) if (!k.v.cover) k.brain.mood = 'fight'; else if (this.entered(b)) { k.v.cover = false; k.brain.mood = 'fight'; } } if (d > 330) this.alarm = null; }
     }
@@ -71,8 +75,8 @@ export class Forts {
   /** Тревога: стреляют турели и наружная охрана. Вожак ждёт за воротами, пока их не сломают или пока игрок не окажется во дворе. */
   raise(n: number) {
     if (this.alarm === n) return; const g = this.g, all = this.crew(n); if (!all.length) return; this.alarm = n; const gate = all.some((k) => k.brain.post === 'gate');
-    const plan = !!FORTS[n]!.plan, off = plan && this.broken(n, 'power');
-    for (const k of all) if ((k.v.rail ? k.v.state.guns[0] && !off : plan ? k.brain.beat !== 'yard' : k.brain.post !== 'gate' && (!gate || !['boss', 'guard2'].includes(k.brain.post!))) && k.brain.mood === 'parked') { k.brain.mood = 'fight'; k.brain.age = 0; }
+    const plan = !!FORTS[n]!.plan;
+    for (const k of all) if ((k.v.rail ? k.v.state.guns[0] : plan ? k.brain.beat !== 'yard' : k.brain.post !== 'gate' && (!gate || !['boss', 'guard2'].includes(k.brain.post!))) && k.brain.mood === 'parked') { k.brain.mood = 'fight'; k.brain.age = 0; }
     g.emit({ type: 'sound', name: 'alarm' });
   }
   /** Въехал ли игрок во двор. До этого вожак сидит под навесом, и достать его нельзя, решение по отзыву: иначе базу расстреливали с горы. */
@@ -88,23 +92,33 @@ export class Forts {
   /** Стоит ли игрок дальше обычной дальности огневой точки. */
   private beyond(k: Npc) { const gun = k.v.state.guns[0]; return !!gun && dist2(k.v.pos, this.g.player.pos) > usual(WEAPONS[gun]); }
   private told = 0;
-  /** Вычёркивает выбывшего и объявляет победу, когда не осталось никого. */
+  /** Вычёркивает выбывшего. Победу объявляет `step()`, когда не осталось ни одной машины. */
   gone(n: Npc) {
-    const id = n.brain.fort!, g = this.g, post = n.brain.post!; (this.lost[id] ??= { day: g.state.day, who: [] }).who.push(n.brain.post!); n.brain.fort = undefined;
-    if (FORTS[id]!.plan && this.fell(n, id, post)) return;
-    if (!this.rest(id)) g.note(`${FORTS[id]!.name} молчит. Склад ваш`, 'good');
+    const id = n.brain.fort!, g = this.g, post = n.brain.post!; (this.lost[id] ??= []).push(post); n.brain.fort = undefined;
+    if (post === 'siren') { const late = this.call?.done || this.broken(id, 'called'); g.note(late ? 'Сирена сломана, но подмогу уже позвали' : 'Сирена сломана: подмогу не позовут', late ? 'plain' : 'good'); }
+    const rest = this.rest(id); if (post === 'boss' && rest) g.note(`Вожак подбит. Осталось подбить машин: ${rest}`, 'good');
   }
-  private rest(n: number) { return this.crew(n).filter((k) => (k.v.rail ? !!k.v.state.guns[0] && !k.brain.off : !k.brain.post!.startsWith('help')) && (k.brain.mood === 'fight' || k.brain.mood === 'parked')).length; }
+  /** Сколько машин базы ещё в строю. Огневые точки сдаются вместе с последней, а подмога победе не мешает, решение по отзыву: после гибели вожака никого не приходится искать. */
+  private rest(n: number) { return this.crew(n).filter((k) => !k.v.rail && !k.brain.post!.startsWith('help') && (k.brain.mood === 'fight' || k.brain.mood === 'parked')).length; }
+  private stored(b: Base) { return this.g.things.some((t) => t.kind === 'store' && dist2(t, b) < FORT_R); }
+  /** Склад взятой базы ещё не открывали. */
+  private full(n: number) { return this.g.state.marks.includes(`loot:${n}`); }
+  /** База взята: касса и опыт сразу, вещи ждут на складе, а у ворот встаёт щит, где решают, кому её отдать. */
+  private take(n: number) {
+    const g = this.g, F = FORTS[n]!, s = g.state; s.marks.push(`fort:${n}`, `loot:${n}`); s.money += F.money; s.stats.earned += F.money; for (const k of this.crew(n)) if (k.v.rail) g.drop(k); this.alarm = this.call = null;
+    g.note(`${F.name} взята. Касса: ${F.money} $. Откройте склад и решите у флага, кому отдать базу`, 'good'); g.gainXp(F.xp); g.deed('forts'); g.emit({ type: 'sound', name: 'quest' }); g.emit({ type: 'save' });
+  }
   private open(n: number, t: Thing) {
-    const g = this.g, F = FORTS[n]!, rest = this.rest(n); if (rest) return g.note(`Сначала разберитесь с хозяевами: осталось ${rest}`, 'bad');
-    if (!this.taken(n)) {
-      const s = g.state, ids: (ItemId | { id: ItemId; trim?: Trim })[] = [...g.spoils(`fort:${n}`), g.prize(n === FORTS.length - 1 ? g.best(g.rng.pick(['cannon', 'rocket', 'hmg'] as const)) : g.model(g.rng.pick(F.guns.concat(F.bossGun)) as Fam, 3)), 'part', 'part']; if (n > 1) ids.push(g.odd('gizmo'), 'part'); for (let i = 0; i < 1 + n; i++) ids.push(g.swag());
-      t.items = g.bundle(ids); s.marks.push(`fort:${n}`); if (this.lost[n]?.who.includes('tower')) s.marks.push(`fall:${n}`); s.money += F.money; s.stats.earned += F.money; for (const k of this.crew(n)) if (k.v.rail) g.drop(k); this.alarm = this.call = null;
-      g.note(`${F.name} взята. Касса: ${F.money} $. Дороги рядом станут спокойнее`, 'good'); g.gainXp(F.xp); g.deed('forts'); g.emit({ type: 'sound', name: 'quest' });
+    const g = this.g, F = FORTS[n]!, s = g.state; if (!this.taken(n)) return g.note(`Сначала разберитесь с хозяевами: осталось машин ${this.rest(n)}`, 'bad');
+    if (this.full(n)) {
+      const ids: (ItemId | { id: ItemId; trim?: Trim })[] = [...g.spoils(`fort:${n}`), g.prize(n === FORTS.length - 1 ? g.best(g.rng.pick(['cannon', 'rocket', 'hmg'] as const)) : g.model(g.rng.pick(F.guns.concat(F.bossGun)) as Fam, 3)), 'part', 'part']; if (n > 1) ids.push(g.odd('gizmo'), 'part'); for (let i = 0; i < 1 + n; i++) ids.push(g.swag());
+      t.items = g.bundle(ids); s.marks = s.marks.filter((m) => m !== `loot:${n}`);
     }
     g.openLoot(t, `Склад: ${F.name}`, F.about);
   }
-  clear() { this.alarm = this.call = null; }
+  /** Игрок погиб, заехал в город или уехал в другую местность: недобитая база снова полна. */
+  clear() { this.alarm = this.call = null; for (const n of Object.keys(this.lost)) this.back(+n); this.lost = {}; }
+  private back(n: number) { if (!this.taken(n) && this.lost[n]?.some((id) => id !== 'called')) this.g.note(`${FORTS[n]!.name}: бандиты прислали новых людей, база снова в сборе`, 'bad'); }
 
   // ---------- база со своим планом ----------
   /** Вошли ли на базу: сломан вход или игрок уже за забором. */
@@ -124,7 +138,7 @@ export class Forts {
     if (this.call?.n !== n) this.call = { n, at: g.tick, done: false }; const c = this.call!; if (dist2(b, g.player.pos) > R.siege) { c.at += 20; return; } const t = (g.tick - c.at) / 60;
     if (!c.done) { if (g.tick % 120 < 20) g.emit({ type: 'sound', name: 'siren' }); if (t > R.wind) c.done = true; return; }
     if (t < R.help) return; const l = b.lane!.pts, i = [l.length - 4, l.length - 1].find((k) => !g.sees(l[k]!)); if (i === undefined && t < R.help + 20) return;
-    const at = i ?? l.length - 1; this.lost[n]!.who.push('called'); this.call = null;
+    const at = i ?? l.length - 1; this.lost[n]!.push('called'); this.call = null;
     for (let k = 0; k < R.crew; k++) {
       const p = l[Math.max(1, at - k * 3)]!, q = l[Math.max(0, at - k * 3 - 1)]!, F = FORTS[n]!, m = g.spawnNpc('jackal', 'bandits', p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z), 'travel', k ? -1 : 1, { gun: g.model(F.guns[0] as Fam, 0), tough: 0.9, tier: Math.min(3, n) });
       Object.assign(m.brain, { fort: n, tag: 'fort', post: `help${k}`, provoked: true, camp: b, beat: 'lane', road: b.lane, roadI: Math.max(0, at - k * 3 - 2), roadDir: -1, cruise: 13 });
@@ -132,38 +146,12 @@ export class Forts {
   }
   /** Подмога доехала: дальше она дерётся как все. */
   private arrive(b: Base) { const p = this.g.player.pos; for (const k of this.crew(b.fort!)) if (k.brain.post!.startsWith('help') && k.brain.mood === 'travel' && (dist2(k.v.pos, b) < 75 || dist2(k.v.pos, p) < 90 || k.v.state.hp < k.v.spec.hp)) { k.brain.mood = 'fight'; k.brain.age = 0; } }
-  /** Генератор встал: огневые точки молчат и победе не мешают. */
-  private dark(n: number) { for (const k of this.crew(n)) if (k.v.rail && k.v.state.guns[0]) { k.brain.mood = 'parked'; k.brain.off = true; } }
-  /** Сломана постройка. true: это не человек, победу считать не нужно. */
-  private fell(k: Npc, n: number, id: string): boolean {
-    const g = this.g, b = this.list().find((q) => q.fort === n)!, R = CFG.raid, y = g.terrain.height(k.v.pos.x, k.v.pos.z);
-    if (id === 'siren') { g.note(this.call?.done || this.broken(n, 'called') ? 'Сирена сломана, но подмогу уже позвали' : 'Сирена сломана: подмогу не позовут', this.call?.done ? 'plain' : 'good'); return true; }
-    if (id === 'power') { this.dark(n); g.note('Генератор сломан: огневые точки молчат', 'good'); if (!this.rest(n)) g.note(`${FORTS[n]!.name} молчит. Склад ваш`, 'good'); return true; }
-    if (id === 'fuel') {
-      for (let i = 0; i < 5; i++) { const a = i * 1.257, r = i ? 4.5 : 0, x = k.v.pos.x + Math.cos(a) * r, z = k.v.pos.z + Math.sin(a) * r; g.field.spill('fire', { x, y, z }, 3.6, 12); }
-      g.blast({ x: k.v.pos.x, y: y + 1, z: k.v.pos.z }, R.blast[0]!, R.blast[1]!, g.player, 1, 'mine', k.v); return true;
-    }
-    if (id === 'tower') {
-      const { at, half } = planOf(b)!.fall; this.debris(b); g.emit({ type: 'boom', pos: { ...this.at(b, at[0], at[1]), y: y + 1 }, size: 2.2 }); g.note('Башня рухнула и завалила правый проход', 'good');
-      for (const v of g.vehicles()) { if (v.dead || v.rail) continue; const q = this.local(b, v.pos); if (Math.abs(q.a - at[0]) < half[0] + 1 && Math.abs(q.f - at[1]) < half[1] + 1) { g.wound(v, R.fall, 'side', { x: 0, y: 1, z: 0 }, 0.6, g.player, v.pos, 'mine'); if (!v.dead) { const out = this.at(b, at[0], (q.f < 0 ? -1 : 1) * (half[1] + 4.5)); v.place(out.x, out.z, v.yaw, g.terrain); } } }
-      return true;
-    }
-    return id === 'weak' || id === 'gate';
-  }
-  /** Завал в проходе. */
-  private debris(b: Base) { const { at } = planOf(b)!.fall, p = this.at(b, ...at); if (!this.g.things.some((t) => t.kind === 'debris' && dist2(t, p) < 3)) this.g.addThing({ kind: 'debris', ...p, yaw: b.yaw, r: 0, label: 'Завал' }); }
-  /** Точка обзора: остановились наверху, и двор виден на карте. */
-  private spy(b: Base) {
-    const g = this.g, n = b.fort!; this.arrive(b); if (!b.watch || this.spied(n) || this.taken(n) || dist2(b.watch, g.player.pos) > 11) return;
-    g.state.marks.push(`spy:${n}`); g.fog.look(b, 120); g.note(`${FORTS[n]!.name} как на ладони. Входы и постройки отмечены на карте`, 'good'); g.gainXp(25); g.emit({ type: 'sound', name: 'quest' }); g.emit({ type: 'save' });
-  }
 
   // ---------- взятая база ----------
   /** Ставит на взятой базе то, что там должно стоять: разговор о хозяине или его посёлок. */
   private settled(b: Base, d: number) {
-    const g = this.g, n = b.fort!, who = this.holder(n), p = this.at(b, ...planOf(b)!.home), old = g.things.find((t) => (t.kind === 'claim' || t.kind === 'outpost') && dist2(t, p) < 3), want = who ? 'outpost' : 'claim'; if (d > CFG.far) { if (old) g.removeThing(old); return; }
+    const g = this.g, n = b.fort!, who = this.holder(n), p = this.at(b, ...((planOf(b)?.home ?? HOME) as [number, number])), old = g.things.find((t) => (t.kind === 'claim' || t.kind === 'outpost') && dist2(t, p) < 3), want = who ? 'outpost' : 'claim'; if (d > CFG.far) { if (old) g.removeThing(old); return; }
     if (this.crew(n).some((k) => k.brain.mood === 'travel' && k.brain.post!.startsWith('help'))) this.arrive(b); if (old?.kind === want) return; if (old) g.removeThing(old);
-    if (this.broken(n, 'tower') || g.state.marks.includes(`fall:${n}`)) this.debris(b);
     if (who) { g.brittle.clear(b, FORT_R + 14, ['flag', 'bones', 'tent', 'sandbags', 'laundry', 'sign']); g.addThing({ kind: 'outpost', ...p, yaw: b.yaw, r: CFG.hold.near, look: who, label: `${FORTS[n]!.name}, ${FACTIONS[who].short}`, use: () => g.enterPost(n) }); }
     else g.addThing({ kind: 'claim', ...p, yaw: b.yaw, r: 11, label: `Решить, кому отдать ${FORTS[n]!.name}`, use: () => this.claim(n) });
   }

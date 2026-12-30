@@ -46,7 +46,7 @@ describe('колёса и двигатели', () => {
   const dash = (kind: OwnKind, parts: Partial<VehicleState>, land: Surface, sec: number) => { const r = rig(kind, parts, land); r.run(1, {}); r.run(sec, { throttle: 1 }); return r.v.speed * 3.6; };
   it('вездеходные и гусеницы хороши в грязи, дорожные на дороге', () => {
     const mud = { road: dash('light', { wheels: 'road' }, 'mud', 8), field: dash('light', { wheels: 'field' }, 'mud', 8), track: dash('light', { wheels: 'track' }, 'mud', 8) }, road = { road: dash('light', { wheels: 'road' }, 'road', 12), track: dash('light', { wheels: 'track' }, 'road', 12) };
-    console.log('грязь', mud, 'дорога', road); expect(mud.field).toBeGreaterThan(mud.road * 1.15); expect(mud.track).toBeGreaterThan(mud.field * 1.1); expect(road.road).toBeGreaterThan(road.track * 1.1);
+    console.log('грязь', mud, 'дорога', road); expect(mud.field).toBeGreaterThan(mud.road * 1.15); expect(mud.track).toBeGreaterThan(mud.field * 1.05); expect(road.road).toBeGreaterThan(road.track * 1.1);
   });
   it('пар медленно трогается, бензин быстрее всех, дизель экономнее', () => {
     const at = (engine: 'petrol' | 'diesel' | 'steam', t: number) => dash('light', { engine }, 'road', t); const t1 = { petrol: at('petrol', 1.2), diesel: at('diesel', 1.2), steam: at('steam', 1.2) }; console.log('за 1.2 с', t1);

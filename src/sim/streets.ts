@@ -2,7 +2,7 @@
 import { Rng } from './rng';
 import { dist2 } from './math';
 import { HOUSES, TOWNS, type HouseKind, type TownId } from './data';
-import type { P2, PropKind, Terrain } from './terrain';
+import type { P2, PropKind, Road, Terrain } from './terrain';
 
 type Add = (k: PropKind, x: number, z: number, rot?: number, s?: number, r?: number, tint?: number, v?: number) => void;
 /** Половина стороны, которую занимает постройка. Размеры домов лежат в houses.json. */
@@ -18,6 +18,33 @@ const apart = (p: Plot, q: Plot, gap: number) => {
 };
 /** Крыльцо и ступени выступают перед стеной. */
 const front = (x: readonly string[], door: string) => (x.includes('porch') ? 2.4 : door === 'portico' ? 2 : 1.1);
+
+/** Половина стороны стены Форт-Виктории и половина проезда на КПП. */
+export const WALL = 78, PASS = 5.4;
+/** Проезд в стене: середина, куда смотрит наружу и сторона, вдоль которой идёт стена. */
+export interface Pass { x: number; z: number; yaw: number; /** Дорога и точка, где она пересекает стену. */ road: Road; i: number; /** В какую сторону по точкам дороги выезжают из города. */ out: 1 | -1 }
+/** Где дороги пересекают стену форта. Там стоят КПП. */
+export function passes(T: Terrain): Pass[] {
+  const t = TOWNS.crown, out: Pass[] = [], far = (p: P2) => Math.max(Math.abs(p.x - t.x), Math.abs(p.z - t.z)); if (!T.towns.includes('crown')) return out;
+  for (const road of T.roads) for (let i = 1; i < road.pts.length; i++) {
+    const p = road.pts[i - 1]!, q = road.pts[i]!, a = far(p), b = far(q); if (a > WALL === b > WALL) continue; const k = (WALL - a) / (b - a), dx = p.x + (q.x - p.x) * k - t.x, dz = p.z + (q.z - p.z) * k - t.z, side = Math.abs(dx) > Math.abs(dz), way = b > a ? 1 : -1;
+    out.push({ x: t.x + (side ? Math.sign(dx) * WALL : dx), z: t.z + (side ? dz : Math.sign(dz) * WALL), yaw: side ? (Math.sign(dx) * Math.PI) / 2 : dz > 0 ? 0 : Math.PI, road, i, out: way });
+  }
+  return out;
+}
+/** Сплошная стена с КПП в каждом проезде: объехать нельзя, решение по отзыву. Звенья лежат внахлёст, поэтому щелей нет при любой ширине простенка. */
+function rampart(T: Terrain, t: P2, set: (k: PropKind, x: number, z: number, rot: number, r: number, a: number, b: number) => void) {
+  const list = passes(T), HALF = 6.1, POST = PASS + 1.5;
+  for (let n = 0; n < 4; n++) {
+    const yaw = (n * Math.PI) / 2, s = Math.sin(yaw), c = Math.cos(yaw), at = (u: number, w = WALL) => ({ x: t.x + s * w + c * u, z: t.z + c * w - s * u }), wall = (u: number, up: number) => { const p = at(u, WALL + up); set('rampart', p.x, p.z, yaw, 5.9, HALF, 1.2); };
+    const holes = list.filter((g) => Math.cos(g.yaw - yaw) > 0.9).map((g) => (g.x - t.x) * c - (g.z - t.z) * s).sort((a, b) => a - b); let from = -WALL;
+    for (const u of [...holes, WALL + PASS + 3]) {
+      const to = u - PASS - 3, len = to - from, m = Math.max(1, Math.ceil(len / 12)); if (len > 0.5) for (let i = 0; i < m; i++) wall(m === 1 ? (u > WALL ? from + HALF : to - HALF) : from + HALF + ((len - 2 * HALF) * i) / (m - 1), i % 2 ? 0.05 : 0);
+      if (u < WALL) for (const e of [-1, 1]) { const p = at(u + e * POST), q = at(u + e * (POST + 0.4), WALL + 3.4); set('gatepost', p.x, p.z, yaw + (e > 0 ? Math.PI : 0), 1.6, 1.6, 1.8); set('sentry', q.x, q.z, yaw, 0.8, 0.8, 0.8); }
+      from = u + PASS + 3;
+    }
+  }
+}
 
 export function layTown(T: Terrain, id: TownId, rng: Rng, add: Add) {
   const t = TOWNS[id], free: Plot[] = [], spin = (rot: number) => ({ c: Math.cos(rot), s: Math.sin(rot) });
@@ -107,8 +134,11 @@ export function layTown(T: Terrain, id: TownId, rng: Rng, add: Add) {
     stalls(5); dress(walks, ['trough', 'barrels', 'lamp', 'bench', 'lamp'], 7); crowd(['barrels', 'cart', 'laundry', 'hay', 'lamp', 'crates', 'fence', 'trough'], 60);
   } else if (id === 'crown') {
     // Стена по квадрату с проездами там, где проходят дороги, внутри прямые кварталы и плац.
-    const W = 78; for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) put('bastion', a * W, b * W, 0, 1, 0);
-    for (let n = -6; n <= 6; n++) for (const s of [-1, 1]) { put('rampart', n * 12, s * W, s > 0 ? 0 : Math.PI, 1, -6); put('rampart', s * W, n * 12, s * Math.PI / 2, 1, -6); }
+    const W = WALL; for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) put('bastion', a * W, b * W, 0, 1, 0);
+    // Прежняя кладка оставляла широкие просветы. Она только занимает место и тратит те же случайные числа, чтобы дома остались где были, а стену строит `rampart()`.
+    const ghost = (a: number, b: number, rot: number) => { const p = { x: t.x + a, z: t.z + b, a: PLOT.rampart!, b: PLOT.rampart!, ...spin(rot) }; if (fits(p, -6)) { rng.next(); free.push(p); } };
+    for (let n = -6; n <= 6; n++) for (const s of [-1, 1]) { ghost(n * 12, s * W, s > 0 ? 0 : Math.PI); ghost(s * W, n * 12, s * Math.PI / 2); }
+    rampart(T, t, (k, x, z, rot, r, a, b) => { add(k, x, z, rot, 1, r, 0.5); free.push({ x, z, a, b, ...spin(rot) }); });
     const box = (R: number, w: number) => way([[-R, -R], [R, -R]], w).concat(way([[R, -R], [R, R]], w), way([[R, R], [-R, R]], w), way([[-R, R], [-R, -R]], w)), inner = box(25, 3.6), outer = box(53, 4.4), cross = way([[-53, 0], [-25, 0]], 3).concat(way([[25, 0], [53, 0]], 3), way([[0, -53], [0, -25]], 3), way([[0, 25], [0, 53]], 3));
     square('steamtank'); mark('church', 1.4, 38, 2); mark('saloon', 2.7, 32, 2); for (const a of [0.4, 4.4]) mark('tower', a, 34);
     for (const s of [-1, 1]) for (const a of [-46, -28, 28, 46]) put('barrack', a, s * 64, s > 0 ? Math.PI : 0, 1, -1.5);

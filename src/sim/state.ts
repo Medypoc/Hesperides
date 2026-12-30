@@ -9,7 +9,7 @@ import { ITEMS, canStow, gather, mend, qty, stow, type Item, type ItemId, type S
 
 /** Поля и задания, которых больше нет: старое сохранение теряет их при загрузке. */
 /** Убранные истории в дороге: медведь и почта. */
-const HUSHED = ['bear1', 'bear2', 'bear3', 'post1', 'post2', 'post3'];
+const HUSHED = ['bear1', 'bear2', 'bear3', 'post1', 'post2', 'post3', 'crate', 'case1', 'case2', 'case3'];
 const GONE = ['lease', 'lapsed', 'drinks', 'debt', 'overdue', 'missed', 'dueDays', 'loan'];
 export const SAVE_VERSION = 2;
 export interface Parts { engine: number; wheelL: number; wheelR: number; gun: number }

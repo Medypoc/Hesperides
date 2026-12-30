@@ -30,7 +30,7 @@ export class Rivals {
   /** Выезжает навстречу из-за поворота. */
   ride(id: RivalId, at: { x: number; z: number; yaw: number; dir: number; i: number; road: import('./terrain').Road } | null = this.g.roadAhead(230, 620)): Npc | null {
     if (!at) return null; const g = this.g, R = RIVALS[id], lvl = this.level(id), build = this.build(id), n = g.addNpc(R.kind, 'bandits', at.x, at.z, at.yaw + Math.PI, 'travel', build);
-    n.v.power = (0.68 + lvl * 0.028) * g.harsh.post; Object.assign(n.brain, { rival: id, level: lvl, tag: 'rival', name: R.name, decided: true, role: R.role, tier: Math.min(3, Math.floor(lvl / 4)), road: at.road, roadI: at.i - at.dir * 2, roadDir: -at.dir, cruise: 11, mines: 5 }); return n;
+    n.v.power = (0.68 + lvl * 0.028) * g.harsh.post * CFG.foe.buff.dmg; Object.assign(n.brain, { rival: id, level: lvl, tag: 'rival', name: R.name, decided: true, role: R.role, tier: Math.min(3, Math.floor(lvl / 4)), road: at.road, roadI: at.i - at.dir * 2, roadDir: -at.dir, cruise: 11, mines: 5 }); return n;
   }
   private look(id: RivalId) { return { title: RIVALS[id].name, speaker: this.of(id).met ? 'Старый знакомый' : 'Незнакомец на дороге', face: 'none' as const, look: RIVALS[id].look, who: id }; }
   private meet(n: Npc) {

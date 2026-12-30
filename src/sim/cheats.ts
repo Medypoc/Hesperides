@@ -1,15 +1,16 @@
 /** Команды консоли: деньги, машины, репутация и переезд. Окно консоли лежит в src/ui/console.ts, здесь только разбор строки и само действие. */
 import type { Game } from './game';
-import { FACTIONS, FIRST, MAKES, OWN, TOWNS, VEHICLES, keys, type FactionId, type TownId, type VehicleKind } from './data';
+import { CFG, FACTIONS, FIRST, MAKES, OWN, TOWNS, VEHICLES, keys, type FactionId, type TownId, type VehicleKind } from './data';
 import { parkNew, switchVehicle } from './economy';
 import { changeRep, specOf } from './state';
+import { ROLE_NAME } from './gang';
 import { SEE } from './quests';
 import { LANDS, landAt, type LandId } from './lands';
 
 export interface Reply { text: string; ok: boolean }
 const yes = (text: string): Reply => ({ text, ok: true }), no = (text: string): Reply => ({ text, ok: false });
 const CARS: VehicleKind[] = [...OWN, ...MAKES];
-const ALL = ['все', 'all'], CAP = 9_999_999;
+const ALL = ['все', 'all'], CAP = 9_999_999, /** Сколько врагов можно вызвать разом. */ MOST = 12;
 /** Регистр, кавычки, дефисы и «ё» значения не имеют. */
 const plain = (t: string) => t.toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]/g, '');
 /** Ищет вещь по номеру из данных или по началу любого её имени. */
@@ -26,6 +27,9 @@ const COMMANDS: Command[] = [
   { names: ['деньги', 'money'], use: 'деньги 5000', about: 'прибавить деньги, с минусом отнять', run: money },
   { names: ['машина', 'car'], use: 'машина маммот', about: 'получить машину и сесть за руль, «машина все» ставит в гараж все', run: car },
   { names: ['репутация', 'реп', 'rep'], use: 'репутация компания 60', about: 'поставить репутацию от −100 до 100, «+10» прибавляет, «все» меняет у всех', run: rep },
+  { names: ['уровень', 'level'], use: 'уровень 8', about: `поставить уровень от 1 до ${CFG.maxLevel}, за каждый новый даётся очко навыков`, run: level },
+  { names: ['очки', 'points'], use: 'очки 5', about: 'прибавить очки навыков, с минусом отнять', run: points },
+  { names: ['враги', 'враг', 'foes'], use: 'враги 6 3', about: `вызвать бандитов: сначала уровень, потом сколько машин, не больше ${MOST}`, run: foes },
   { names: ['переход', 'go'], use: 'переход нагорье', about: 'переехать в другую локацию или к любому городу', run: go },
   { names: ['последствия', 'see'], use: 'последствия', about: 'показать или спрятать, к чему ведёт каждый выбор в разговоре', run: see },
   { names: ['помощь', 'help'], use: 'помощь', about: 'этот список', run: () => yes(help()) },
@@ -47,6 +51,28 @@ function see(g: Game): Reply {
 function money(g: Game, [n = '']: string[]): Reply {
   if (!/^[+-]?\d+$/.test(n)) return no('Сколько? Например: деньги 5000');
   const s = g.state; s.money = Math.min(CAP, Math.max(0, s.money + Number(n))); return yes(`Теперь у вас ${s.money} $`);
+}
+
+function level(g: Game, [n = '']: string[]): Reply {
+  if (!/^\d+$/.test(n) || +n < 1 || +n > CFG.maxLevel) return no(`Какой? От 1 до ${CFG.maxLevel}, например: уровень 8`);
+  const s = g.state, up = +n - s.level; s.level = +n; s.xp = 0; s.points += Math.max(0, up); if (up > 0) g.levelUp(up); g.refit(); g.refreshOffers(); return yes(`Теперь у вас уровень ${s.level}, очков навыков: ${s.points}`);
+}
+
+function points(g: Game, [n = '']: string[]): Reply {
+  if (!/^[+-]?\d{1,3}$/.test(n)) return no('Сколько? Например: очки 5');
+  const s = g.state; s.points = Math.max(0, s.points + Number(n)); return yes(`Очков навыков: ${s.points}`);
+}
+
+/** Бандиты нужного уровня рядом с игроком, лучше там, где он их не видит. Предел локации и мир с Братством здесь не действуют. */
+function foes(g: Game, args: string[]): Reply {
+  const [lv, n = '1', more] = args.join(' ').split(/[\s-]+/).filter(Boolean); if (!lv || more || !/^\d+$/.test(lv) || !/^\d+$/.test(n) || +lv < 1 || +lv > 30 || +n < 1 || +n > MOST) return no(`Например: враги 6 3, это три машины шестого уровня. Уровень от 1 до 30, машин не больше ${MOST}`);
+  if (g.mode !== 'drive') return no('Сначала выезжайте из города'); if (g.prologue.on) return no('Сначала закончите обучение');
+  const p = g.player.pos, kinds: VehicleKind[] = ['jackal', 'jackal', 'bull', 'jackal', 'miner'], names: string[] = [];
+  for (let i = 0; i < +n; i++) {
+    const a = g.player.yaw + (i % 2 ? 1 : -1) * (0.3 + i * 0.25), at = g.hide(p.x, p.z, 55, 130) ?? g.clearSpot(p.x + Math.sin(a) * 70, p.z + Math.cos(a) * 70, a + Math.PI, 1), k = g.spawnNpc(kinds[i % kinds.length]!, 'bandits', at.x, at.z, at.yaw, 'fight', i % 2 ? -1 : 1, { level: +lv, tier: Math.min(3, Math.floor(+lv / 4)) });
+    k.brain.provoked = true; names.push(`${k.v.spec.name}${k.brain.role && ROLE_NAME[k.brain.role] ? ` (${ROLE_NAME[k.brain.role]})` : ''}`);
+  }
+  return yes(`Уровень ${lv}, машин: ${n}. ${list(names)}`);
 }
 
 function car(g: Game, args: string[]): Reply {

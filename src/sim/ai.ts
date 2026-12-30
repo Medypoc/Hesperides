@@ -10,16 +10,16 @@ import type { Base, Road } from './terrain';
 
 export type Mood = 'fight' | 'flee' | 'surrender' | 'travel' | 'parked';
 export interface Brain {
-  mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; /** Сколько раз подряд застрял. */ jam?: number; reverse: number; think: number;
+  mood: Mood; age: number; orbit: number; burst: number; windup: number; stuck: number; /** Сколько раз подряд застрял. */ jam?: number; reverse: number; think: number; /** Наибольший ход, пока впереди преграда. */ clear?: number;
   charge: number; decided: boolean; road?: Road; roadI?: number; roadDir?: number; feeler: number; provoked: boolean; ransomed: boolean; aimLock?: { x: number; y: number; z: number }; tag?: string; mines: number;
   /** Хозяин: громадина, соперник или крепость, и место в ней. */ giant?: BossId; rival?: RivalId; fort?: number; post?: string;
-  /** Лагерь, из которого машина, её дозор, место на просёлке и выехала ли она за ворота. */ camp?: Base; /** Огневая точка без тока. */ off?: boolean; /** До какого тика огневая точка базы отвечает на дальний обстрел. */ far?: number; /** Сколько раз подряд в неё попали издали и на каком тике в последний раз. */ stung?: [number, number]; beat?: 'yard' | 'lane'; laneI?: number; laneDir?: number; out?: boolean;
+  /** Лагерь, из которого машина, её дозор, место на просёлке и выехала ли она за ворота. */ camp?: Base; /** До какого тика огневая точка базы отвечает на дальний обстрел. */ far?: number; /** Сколько раз подряд в неё попали издали и на каком тике в последний раз. */ stung?: [number, number]; beat?: 'yard' | 'lane'; laneI?: number; laneDir?: number; out?: boolean;
   grudge?: number; /** С кем воюет чужой патруль: номер машины. */ duel?: number; lane?: boolean; quest?: QuestId; name?: string; talked?: number; cruise?: number; blocked?: number;
   /** Тик, на котором водитель поднял белый флаг. После этого добивать его значит предать. */
   /** Сдавался ли. Его судьба не меняет репутацию. */ gaveUp?: boolean; tier?: number; /** Уровень бандита: от него зависят прочность, урон, орудие и деньги. */ level?: number; role?: Role; /** Где врага видели в последний раз. */ seenAt?: { x: number; z: number }; /** Видит врага прямо сейчас. */ sure?: boolean; /** Уже разъехался с игроком. */ met?: boolean; /** Проехал мимо штурма и решил, вступаться ли. */ passed?: boolean;
 }
 /** С какого расстояния ИИ обычно открывает огонь из этого орудия. */
-export const usual = (w: { range: number }) => Math.min(78, w.range * 0.49);
+export const usual = (w: { range: number; pellets?: number }) => Math.min(CFG.foe.reach.most, w.range * (w.pellets! > 1 ? CFG.foe.reach.shot : CFG.foe.reach.share));
 export const newBrain = (mood: Mood, orbit = 1): Brain => ({
   mood, age: 0, orbit, burst: 1.2, windup: 0, stuck: 0, reverse: 0, think: 0, charge: 0, decided: false, feeler: 0, provoked: false, ransomed: false, mines: 5,
 });
@@ -34,16 +34,17 @@ export function steerTo(g: Game, v: Vehicle, b: Brain, x: number, z: number, spe
   }
   b.think -= dt;
   if (b.think <= 0) {
-    b.think = 0.12;
-    const reach = Math.min(clamp(Math.abs(v.speed) * 1.1, 7, 24), Math.hypot(x - v.pos.x, z - v.pos.z) + 4);
-    // Два луча по ширине машины, на малом ходу уже, чтобы не теряться в тесном дворе: между толстыми стволами один луч посередине проходит, а крыло цепляет.
-    const wide = v.half[0] * (Math.abs(v.speed) > 7 ? 1.2 : 0.5), hit = (a: number) => Math.min(g.obstacle(v, v.yaw + a, reach, wide), g.obstacle(v, v.yaw + a, reach, -wide)), goal = clamp(err, -0.45, 0.45);
-    b.feeler = 0; if (hit(0) < 0.97 || (Math.abs(goal) > 0.1 && hit(goal) < 0.7)) { let top = -9; for (const a of DODGE) { const k = hit(a) - Math.abs(a - goal) * 0.22 - Math.abs(a) * 0.05; if (k > top) { top = k; b.feeler = a || 0.01; } } }
+    b.think = 0.1; const V = CFG.avoid, pace = Math.abs(v.speed), reach = Math.min(clamp(pace * V.look, V.near, V.far), Math.hypot(x - v.pos.x, z - v.pos.z) + 4);
+    // Лучи веером по ширине машины с запасом: между двумя крайними помещается целый ствол. На малом ходу и на уступе запас меньше, чтобы не теряться в тесном дворе и не шарахаться от скалы к обрыву.
+    const roomy = pace > 5 && !g.terrain.ledge?.on(v.pos.x, v.pos.z), wide = v.half[0] * (roomy ? 1 : 0.6) + (roomy ? V.room : 0), hit = (a: number) => { let k = 1; for (const u of FAN) k = Math.min(k, g.obstacle(v, v.yaw + a, reach, u * wide, true)); return k; }, goal = clamp(err, -0.6, 0.6), was = b.feeler; let ahead = hit(0);
+    b.feeler = 0; if (ahead < 0.97 || (Math.abs(goal) > 0.1 && hit(goal) < 0.8)) { let top = -9; for (const a of DODGE) { const h = hit(a), k = h - Math.abs(a - goal) * 0.22 - Math.abs(a) * 0.05 - (was * a < 0 ? V.keep : 0); if (k > top) { top = k; b.feeler = a || 0.01; } } }
+    // Перед преградой тормозят заранее: ход не больше того, с которого машина ещё успеет отвернуть.
+    b.clear = ahead > 0.97 ? undefined : Math.max(V.crawl, Math.sqrt(2 * V.brake * Math.max(0, ahead * reach - v.half[2])));
   }
   c.steer = clamp((b.feeler || err) * 2.4, -1, 1);
-  const turnSlow = Math.abs(err) > 1 ? 0.55 : 1, want = speed * turnSlow * (b.feeler ? 0.7 : 1);
-  c.throttle = v.speed < want ? 1 : v.speed > want + 4 ? -0.6 : 0;
-  c.handbrake = Math.abs(err) > 1.5 && v.speed > 11;
+  const turnSlow = Math.abs(err) > 1 ? 0.55 : 1, want = Math.min(speed * turnSlow * (b.feeler ? 0.8 : 1), b.clear ?? 99);
+  c.throttle = v.speed < want ? 1 : v.speed > want + (b.clear ? 1 : 4) ? (b.clear ? -1 : -0.6) : 0;
+  c.handbrake = Math.abs(err) > 1.5 && v.speed > 11 && !b.clear;
   b.stuck = Math.abs(v.speed) < 1 && speed > 2 ? b.stuck + dt : 0;
   if (Math.abs(v.speed) > 6) b.jam = 0;
   // Застрял снова на том же месте: сдаём назад дольше, а каждый третий раз с рулём в другую сторону.
@@ -51,8 +52,10 @@ export function steerTo(g: Game, v: Vehicle, b: Brain, x: number, z: number, spe
   return c;
 }
 
+/** Доли ширины, по которым водитель смотрит вперёд. */
+const FAN = [0, 1, -1, 0.5, -0.5];
 /** Куда свернуть от препятствия, радианы от носа. */
-const DODGE = [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1];
+const DODGE = [0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5, 0.75, -0.75, 1.1, -1.1];
 export function followRoad(g: Game, v: Vehicle, b: Brain, speed: number, dt: number): Controls {
   if (!b.road) {
     const n = g.terrain.nearestRoad(v.pos.x, v.pos.z, true);
@@ -61,8 +64,9 @@ export function followRoad(g: Game, v: Vehicle, b: Brain, speed: number, dt: num
   const pts = b.road.pts;
   while (b.roadI! > 0 && b.roadI! < pts.length - 1 && dist2(pts[b.roadI!]!, v.pos) < 14) b.roadI! += b.roadDir!;
   b.roadI = clamp(b.roadI!, 0, pts.length - 1);
+  // У Форт-Виктории с опущенным шлагбаумом разворачиваются перед КПП.
   // Мирные машины доезжают до города и разворачиваются, держась правой стороны.
-  if (b.tag === 'traffic' && (b.roadI < 9 || b.roadI > pts.length - 10)) { b.roadDir = b.roadI < 9 ? 1 : -1; b.roadI = b.roadI < 9 ? 12 : pts.length - 13; }
+  if (b.tag === 'traffic') { const lo = g.shutAt(pts[0]!) ? 27 : 9, hi = pts.length - 1 - (g.shutAt(pts.at(-1)!) ? 27 : 9); if (b.roadI < lo || b.roadI > hi) { b.roadDir = b.roadI < lo ? 1 : -1; b.roadI = b.roadI < lo ? lo + 3 : hi - 3; } }
   const p = pts[b.roadI]!;
   if (b.tag === 'traffic' || (b.lane && b.roadI > 8 && b.roadI < pts.length - 9)) {
     const q = pts[clamp(b.roadI + b.roadDir!, 0, pts.length - 1)]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), lane = b.road.width * 0.22;

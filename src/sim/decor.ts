@@ -48,7 +48,7 @@ export function layDecor(T: Terrain, rng: Rng, add: Add) {
   const views = T.finds.map((f) => { let d = 1e9, at: P2 = f; for (const r of big) for (let i = 0; i < r.pts.length; i += 2) { const e = dist2(r.pts[i]!, f); if (e < d) { d = e; at = r.pts[i]!; } } return [f, at] as const; });
   const hides = (x: number, z: number, r: number) => views.some(([a, b]) => { const dx = b.x - a.x, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a.x + dx * k - x, a.z + dz * k - z) < r; });
   /** Свободно ли: ни дороги, ни города, ни находки, ни лагеря, ни арены, ни уступа рядом. */
-  const free = (x: number, z: number, road: number, r: number) => T.clear(x, z, road, 62, 150) && !hides(x, z, r + 9) && !T.bases.some((b) => dist2(b, { x, z }) < 62 || (b.watch && dist2(b.watch, { x, z }) < 26 + r)) && !ARENAS.some((a) => a.land === T.land && dist2(a, { x, z }) < a.r + 16 + r) && !(T.waste && dist2(T.waste, { x, z }) < 120) && !(T.ledge && T.ledge.rows.some((q) => Math.hypot(q.x - x, q.z - z) < 40 + r)) && T.riverDist(x, z) > 20;
+  const free = (x: number, z: number, road: number, r: number) => T.clear(x, z, road, 62, 150) && !hides(x, z, r + 9) && !T.bases.some((b) => dist2(b, { x, z }) < 62) && !ARENAS.some((a) => a.land === T.land && dist2(a, { x, z }) < a.r + 16 + r) && !(T.waste && dist2(T.waste, { x, z }) < 120) && !(T.ledge && T.ledge.rows.some((q) => Math.hypot(q.x - x, q.z - z) < 40 + r)) && T.riverDist(x, z) > 20;
 
   if (high) {
     // Баобаб втрое больше прежнего: стоит один, далеко от дороги, вокруг него поляна. У самой дороги вместо него акации.
