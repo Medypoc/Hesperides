@@ -380,9 +380,11 @@ export class Game {
   /** Прочность врага: столько, чтобы обычное для этого уровня орудие подбило равного за `ttk.sec` секунд, а каждый уровень разницы менял это время на 20 %. Слабым орудием дольше, но не больше чем в полтора раза. Тяжёлые машины крепче, именные враги держатся ещё дольше. */
   vigor(kind: VehicleKind, lv: number, armor: number, elite = false): number {
     const T = CFG.ttk, own = this.state.level, big = clamp(VEHICLES[kind].hp / VEHICLES.jackal.hp, 1, T.heavy), sec = elite ? T.elite[0]! + T.elite[1]! * big : T.sec * big, gap = Math.pow(T.step, lv - own);
-    const norm = T.norm[Math.min(own, T.norm.length) - 1]! * this.harsh.pair * (damage(T.gun, armor) / damage(T.gun, 1)), v = active(this.state), real = v.guns.reduce((n, k, i) => n + (k ? burst(weaponOf(k, v.trims?.[i]), armor) : 0), 0), most = elite ? sec * T.most : Math.min(T.limit, sec * T.most);
-    // Врага своего уровня нельзя подбить меньше чем тремя попаданиями: иначе пушка кончала бы бой раньше, чем он начался.
-    const shot = v.guns.reduce((n, k, i) => { const w = k ? weaponOf(k, v.trims?.[i]) : null; return Math.max(n, w ? damage(w.power, armor) * w.pellets : 0); }, 0) * (own - lv <= T.near ? T.hits : 0);
+    const base = T.norm[Math.min(own, T.norm.length) - 1]! * this.harsh.pair * (damage(T.gun, armor) / damage(T.gun, 1)), v = active(this.state), two = v.guns.filter(Boolean).length > 1, real = v.guns.reduce((n, k, i) => n + (k ? burst(weaponOf(k, v.trims?.[i]), armor) : 0), 0), most = elite ? sec * T.most : Math.min(T.limit, sec * T.most);
+    // Второе орудие ускоряет бой, но не вдвое: часть его силы съедает прочность врага.
+    const norm = two ? base * Math.max(1, real / base) ** T.pair : base;
+    // Врага своего уровня нельзя подбить меньше чем тремя попаданиями, а с двумя орудиями тремя залпами: иначе пушка кончала бы бой раньше, чем он начался.
+    const shot = v.guns.reduce((n, k, i) => { const w = k ? weaponOf(k, v.trims?.[i]) : null; return n + (w ? damage(w.power, armor) * w.pellets : 0); }, 0) * (own - lv <= T.near ? T.hits : 0);
     return Math.round(Math.max(shot, Math.min(norm * sec, Math.max(real, T.least) * most) * gap));
   }
   /** Во сколько раз уровень сверх начального для локации меняет число. */

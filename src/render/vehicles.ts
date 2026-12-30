@@ -1,11 +1,12 @@
 /** Облик машин. Каждое улучшение и каждый ящик груза видно на модели. */
 import * as THREE from 'three';
-import { Builder } from './build';
+import { Builder, LENS } from './build';
 import { hull } from './surface';
 import { MADE, madeMesh } from './guns';
 import { C } from './palette';
 import { rig } from './rigs';
 import { Dents } from './dents';
+import { Glare } from './night';
 import { wheelGeo } from './wheels';
 import { BEDS, PAINTS, VEHICLES, baseOf, famOf, stretch, type Spec, type GunId, type OwnKind, type VehicleKind } from '../sim/data';
 import type { VehicleState } from '../sim/state';
@@ -64,7 +65,7 @@ function body(l: Look): THREE.Mesh {
   /** Заплата: лист другого цвета, прибитый чуть криво. */
   const patch = (x: number, y: number, z: number, a: number, c: number, side: boolean, i: number) => { const col = [primer, tin, dark, 0x6f7a5c][Math.floor(r(i) * 4)]!, t = (r(i + 5) - 0.5) * 0.35; if (side) { b.box(0.05, a, c, x, y, z, col, t); rivets(x + Math.sign(x) * 0.03, y + a * 0.36, z, 3, c * 0.36, true); } else { b.box(c, a, 0.05, x, y, z, col, 0, 0, t); rivets(x, y + a * 0.36, z + Math.sign(z) * 0.03, 3, c * 0.36, false); } };
   const bentPipe = (x: number, y: number, z: number, H: number, q: number, lean: number) => { b.cyl(q, q * 1.15, H, x, y + H / 2, z, C.iron, 7, 0, 0, lean).cyl(q * 1.5, q * 1.1, q * 1.6, x - Math.sin(lean) * H * 0.5, y + H + q * 0.4, z, primer, 7, 0, 0, lean).cyl(q * 1.25, q * 1.25, 0.06, x, y + H * 0.45, z, C.brass, 7, 0, 0, lean); };
-  const lamp = (x: number, y: number, z: number, q: number, on: boolean) => { b.cyl(q, q * 0.7, q * 1.3, x, y, z, C.brass, 8, X).cyl(q * 0.82, q * 0.82, 0.05, x, y, z + q * 0.68, on ? 0xffe9a8 : 0x4a4a44, 8, X); };
+  const lamp = (x: number, y: number, z: number, q: number, on: boolean) => { b.cyl(q, q * 0.7, q * 1.3, x, y, z, C.brass, 8, X).cyl(q * 0.82, q * 0.82, 0.05, x, y, z + q * 0.68, on ? LENS : 0x4a4a44, 8, X); };
   const lantern = (x: number, y: number, z: number) => { b.box(0.04, 0.2, 0.04, x, y + 0.2, z, C.dark).box(0.17, 0.22, 0.17, x, y, z, 0xff9a5a).box(0.21, 0.05, 0.21, x, y + 0.13, z, C.dark); };
   // Рама с рессорами, трансмиссия и выхлоп у самой дороги.
   b.box(0.18, 0.2, d * 1.02, hw * 0.5, Y(0.1), 0, C.dark).box(0.18, 0.2, d * 1.02, -hw * 0.5, Y(0.1), 0, C.dark).box(w * 0.7, 0.14, d * 0.8, 0, Y(0.2), 0, 0x3d322b).cyl(0.09, 0.09, d * 0.7, 0, Y(0.02), 0, C.iron, 6, X);
@@ -159,6 +160,8 @@ export class VehicleView {
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(1, 14), blobMat); this.blob.rotation.x = -Math.PI / 2; this.blob.scale.set(s.size[0]! * 0.72, s.size[2]! * 0.62, 1); this.blob.position.y = -s.size[1]! / 2 - 0.3 - s.wheelRadius + 0.1; this.blob.visible = false; this.root.add(this.blob);
     look.guns.forEach((k, i) => { if (!k) return; const m = gunMesh(k), at = mountAt(s.size, i, s.lift, s.long); m.userData.i = i; m.position.set(at.x, at.y, at.z); const fam = famOf(k); const q = GUN * (light && fam !== 'mg' ? (fam === 'shotgun' ? 0.84 : 0.72) : 1); m.scale.setScalar(q); m.position.y -= (1 - q) * 0.45; this.bodyMesh.add(m); /* Орудие держится за кузов, а не за раму: дрожат и качаются они вместе. */ this.guns.push(m); });
   }
+  /** Сияние горящих фар, power от 0 до 1. */ private glare: Glare | null = null;
+  shine(power: number) { if (!this.glare && power < 0.01) return; (this.glare ??= new Glare(this.bodyMesh)).step(power); }
   /** Вмятины и копоть. Заводим их только побитой машине. */ private dents: Dents | null = null;
   private battered(): Dents { return (this.dents ??= new Dents(this.bodyMesh, this.v!, [this.v!.half[0], this.v!.half[1], this.v!.half[2]])); }
   hit(at: { x: number; y: number; z: number }, power: number, shot: boolean) { if (this.v && !this.v.rail) this.battered().hit(at, power, shot); }

@@ -1,6 +1,7 @@
 /** Машины фракций: кузов цельный, кабину и борта отдельно не меняют. Рама, колёса и броневые листы общие с машинами игрока. */
 import { C } from './palette';
 import { CREAM, GLASS, LEATHER, OAK, PINE, LIT, PITCH, PLATE, SOOT, STEEL, X, boiler, bolts, lamp, seat, stack, tube, window3, type Part } from './fittings';
+import { AMBER } from './build';
 import type { MakeId } from '../sim/data';
 import { HEAVIES } from './heavies';
 
@@ -87,7 +88,7 @@ const viper: Part = (b, r) => {
   b.hull([[hd * 1.24, Y(0.1), 0.2], [hd * 1.12, Y(0.2), 0.36], [hd * 0.7, Y(0.2), 0.42], [hd * 0.7, Y(0.04), 0.4]], 0, PITCH);
   for (const s of [-1, 1]) {
     b.cone(0.07, 0.42, s * 0.2, Y(0.06), hd * 1.25, C.bone, 6, Math.PI - 0.35).cone(0.05, 0.28, s * 0.36, Y(0.1), hd * 1.1, C.bone, 6, Math.PI - 0.35);
-    b.cyl(0.13, 0.13, 0.12, s * 0.4, Y(0.62), hd * 0.8, C.brass, 10, X - 0.3).cyl(0.1, 0.1, 0.14, s * 0.4, Y(0.62), hd * 0.81, 0xffb43a, 10, X - 0.3).box(0.34, 0.05, 0.3, s * 0.4, Y(0.75), hd * 0.76, dark, 0.2, 0, s * 0.35);
+    b.cyl(0.13, 0.13, 0.12, s * 0.4, Y(0.62), hd * 0.8, C.brass, 10, X - 0.3).cyl(0.1, 0.1, 0.14, s * 0.4, Y(0.62), hd * 0.81, AMBER, 10, X - 0.3).box(0.34, 0.05, 0.3, s * 0.4, Y(0.75), hd * 0.76, dark, 0.2, 0, s * 0.35);
     // Борта и дуга, за которой прячется стрелок.
     b.hull([[0.4, Y(0.1), 0.03], [0.38, Y(0.78), 0.03], [-0.5, Y(0.96), 0.03], [-hd * 1.02, Y(0.76), 0.03], [-hd * 1.02, Y(0.22), 0.03]], s * 0.56, main).box(0.04, 0.12, 1.5, s * 0.59, Y(0.5), -0.6, dark, -0.06);
     tube(b, s * 0.5, Y(0.78), 0.34, s * 0.4, Y(1.36), -0.06, 0.05); tube(b, s * 0.4, Y(1.36), -0.06, s * 0.42, Y(1.36), -0.56, 0.05); tube(b, s * 0.42, Y(1.36), -0.56, s * 0.5, Y(0.86), -0.86, 0.05);

@@ -58,7 +58,7 @@
  "lurk": 25, "scent": 0.4,
  "feud": { "share": 0.3, "floor": -40, "aid": 25, "tech": 60, "cars": [50, 80], "wait": 7 },
  "news": { "chance": 0.6, "lead": [1, 2] }, "fresh": 0.15, "fare": [0.65, 1.7],
- "ttk": { "sec": 5, "step": 1.2, "most": 1.5, "heavy": 1.8, "limit": 9, "gun": 18, "least": 15, "near": 3, "hits": 2.1, "elite": [9, 4], "norm": [34, 40, 46, 52, 57, 60, 62, 64, 66, 67, 68, 69, 70, 71, 72, 73] },
+ "ttk": { "sec": 5, "step": 1.2, "most": 1.5, "heavy": 1.8, "limit": 9, "gun": 18, "least": 15, "near": 3, "hits": 2.1, "pair": 0.65, "elite": [9, 4], "norm": [34, 40, 46, 52, 57, 60, 62, 64, 66, 67, 68, 69, 70, 71, 72, 73] },
  "boost": { "sec": [1.6, 2.1], "gap": [30, 15], "stocky": 0.8, "push": 6, "top": 1.25, "force": 1.2 },
  "order": { "pay": 1.5, "days": 3 }, "bribe": { "base": 14, "tier": 9, "reach": 95 },
 

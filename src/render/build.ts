@@ -6,6 +6,8 @@ import { LEAF, S, WEAR, hull, flagShade } from './surface';
 
 export const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const col = new THREE.Color();
+/** Цвет стекла фары. */
+export const LENS = 0xffe9a8; /** Глаза «Вайпера» и черепа на «Джаггернауте»: это тоже фары. */ export const AMBER = 0xffb43a, EMBER = 0xff7a2c;
 
 export class Builder {
   private parts: THREE.BufferGeometry[] = []; private hues: { color: number; /** Наклонная плита: скат крыши. */ slab: boolean; leaf?: boolean; /** Полотнище флага: ось, сторона и место древка. */ sail?: { x: number; z: number; o: number } }[] = [];
@@ -104,6 +106,8 @@ export class Builder {
   private sparse() { const cards = this.parts.filter((_, i) => this.hues[i]!.leaf); if (cards.length > 40) cards.forEach((g, i) => { const uv = g.getAttribute('leaf'); if (i % 2) for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) + 2); }); }
   /** Помечает вершины флагов: куда тянется полотнище и как далеко вершина от древка. Читает это `fly()` (surface.ts). */
   private unfurl(g: THREE.BufferGeometry) { if (!this.hues.some((h) => h.sail)) return g; const p = g.getAttribute('position'), a = new Float32Array(p.count * 3); this.hues.forEach(({ sail: s }, i) => { const span = s && (g.userData.parts as [number, number][])[i]; if (span) for (let k = span[0]; k < span[1]; k++) a.set([s.x, s.z, Math.max(0, (s.x ? p.getX(k) - s.o : p.getZ(k) - s.o) * (s.x || s.z))], k * 3); }); g.setAttribute('flap', new THREE.BufferAttribute(a, 3)); return g; }
-  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); if (this.hues.some((h) => h.leaf)) for (const p of this.parts) if (!p.hasAttribute('leaf')) p.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 2), 2)); this.sparse(); const g = mergeGeometries(this.parts); /* Где в общей сетке какая деталь: повреждения (dents.ts) сбивают их по одной. */ let from = 0; g.userData = { parts: this.parts.map((p) => [from, (from += p.getAttribute('position').count)]) }; for (const p of this.parts) p.dispose(); return this.unfurl(this.wear ? this.age(g) : g); }
+  geo(): THREE.BufferGeometry { if (!this.clothed) this.clad(gear); if (this.hues.some((h) => h.leaf)) for (const p of this.parts) if (!p.hasAttribute('leaf')) p.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 2), 2)); this.sparse(); const eyes = this.lenses(), g = mergeGeometries(this.parts); /* Где в общей сетке какая деталь: повреждения (dents.ts) сбивают их по одной. */ let from = 0; g.userData = { parts: this.parts.map((p) => [from, (from += p.getAttribute('position').count)]) }; for (const p of this.parts) p.dispose(); const out = this.unfurl(this.wear ? this.age(g) : g); out.userData.eyes = eyes; return out; }
+  /** Стёкла фар: круглые диски цвета `LENS`, лицом вперёд. Номера деталей, по ним сияние (night.ts) находит фару на готовой модели. */
+  private lenses(): number[] { const s = new THREE.Vector3(), out: number[] = []; this.hues.forEach((h, i) => { if (h.color !== LENS && h.color !== AMBER && h.color !== EMBER) return; const g = this.parts[i]!; g.computeBoundingBox(); g.boundingBox!.getSize(s); if (s.z < (h.color === LENS ? 0.08 : 0.22) && Math.abs(s.x - s.y) < s.x * 0.3) out.push(i); }); return out; }
   mesh(shadow = true): THREE.Mesh { const m = new THREE.Mesh(this.geo(), hull); if (m.geometry.hasAttribute('flap')) m.customDepthMaterial = flagShade; m.castShadow = shadow; m.receiveShadow = true; return m; }
 }
