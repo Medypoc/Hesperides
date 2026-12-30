@@ -38,6 +38,9 @@ export class Forts {
   /** Чей пост рядом. */
   near(p: { x: number; z: number }): FactionId | null { const b = this.list().find((k) => this.holder(k.fort!) && dist2(k, p) < CFG.hold.calm); return b ? this.holder(b.fort!) : null; }
 
+  /** Уровень рядового на базе: как у всех врагов, но не ниже пятого, решение по отзыву. Вожак не ниже седьмого. */
+  private level(n: number) { return Math.max(CFG.raid.least.crew, this.g.foeLevel(Math.min(3, n))); }
+
   private build(b: Base) {
     const plan = planOf(b), R = CFG.raid;
     const g = this.g, n = b.fort!, F = FORTS[n]!, mem = (this.lost[n] ??= []);
@@ -46,7 +49,7 @@ export class Forts {
       Object.assign(k.brain, { fort: n, tag: 'fort', post: id, decided: true, tier: Math.min(3, n) });
     };
     const car = (id: string, i: number, kind: VehicleKind, a: number, f: number, gun: GunId, tough: number, name?: string, role?: Role) => {
-      if (mem.includes(id)) return; const p = this.at(b, a, f), k = g.spawnNpc(kind, 'bandits', p.x, p.z, b.yaw, 'parked', a > 0 ? 1 : -1, { gun, tough, tier: Math.min(3, n), elite: !!name, ...(name ? { level: Math.max(g.harsh.level[0]!, g.state.level) + g.rng.int(CFG.foe.elite.over[0]!, CFG.foe.elite.over[1]!) } : {}), ...(role ? { role } : {}) }); Object.assign(k.brain, { fort: n, tag: 'fort', post: id, provoked: true, camp: b, beat: id === 'boss' || id === 'guard2' || (plan && id !== 'guard0') ? 'yard' : 'lane', laneDir: i % 2 ? -1 : 1 }); if (name) { k.brain.name = name; k.brain.decided = true; k.v.spec = { ...k.v.spec, name }; k.v.cover = true; g.addThing({ kind: 'awning', ...p, yaw: b.yaw, r: 0, label: 'Навес' }); }
+      if (mem.includes(id)) return; const p = this.at(b, a, f), k = g.spawnNpc(kind, 'bandits', p.x, p.z, b.yaw, 'parked', a > 0 ? 1 : -1, { gun, tough, tier: Math.min(3, n), elite: !!name, level: name ? Math.max(R.least.boss, Math.max(g.harsh.level[0]!, g.state.level) + g.rng.int(CFG.foe.elite.over[0]!, CFG.foe.elite.over[1]!)) : this.level(n), ...(role ? { role } : {}) }); Object.assign(k.brain, { fort: n, tag: 'fort', post: id, provoked: true, camp: b, beat: id === 'boss' || id === 'guard2' || (plan && id !== 'guard0') ? 'yard' : 'lane', laneDir: i % 2 ? -1 : 1 }); if (name) { k.brain.name = name; k.brain.decided = true; k.v.spec = { ...k.v.spec, name }; k.v.cover = true; g.addThing({ kind: 'awning', ...p, yaw: b.yaw, r: 0, label: 'Навес' }); }
     };
     post('gate', 'gate', 0, FORT_R, 0, null, (1 + n * 0.2) * R.gate); F.turrets.forEach((t, i) => post(`turret${i}`, 'turret', i ? -11 : 11, FORT_R + 2.6, 0, t as GunId, 1 + n * 0.15));
     if (plan) {
@@ -137,10 +140,10 @@ export class Forts {
     const g = this.g, n = b.fort!, R = CFG.raid; if (this.broken(n, 'called') || (this.broken(n, 'siren') && !this.call?.done)) { this.call = null; return; }
     if (this.call?.n !== n) this.call = { n, at: g.tick, done: false }; const c = this.call!; if (dist2(b, g.player.pos) > R.siege) { c.at += 20; return; } const t = (g.tick - c.at) / 60;
     if (!c.done) { if (g.tick % 120 < 20) g.emit({ type: 'sound', name: 'siren' }); if (t > R.wind) c.done = true; return; }
-    if (t < R.help) return; const l = b.lane!.pts, i = [l.length - 4, l.length - 1].find((k) => !g.sees(l[k]!)); if (i === undefined && t < R.help + 20) return;
+    if (t < R.help) return; /* Просёлок длинный: подмога показывается в `ride` метрах от ворот, а не у самой дороги, иначе она едет дольше боя. */ const l = b.lane!.pts, near = Math.min(l.length - 4, Math.round((FORT_R + R.ride) / 4)), i = [near, Math.min(l.length - 4, near + 15), l.length - 4, l.length - 1].find((k) => !g.sees(l[k]!)); if (i === undefined && t < R.help + 20) return;
     const at = i ?? l.length - 1; this.lost[n]!.push('called'); this.call = null;
     for (let k = 0; k < R.crew; k++) {
-      const p = l[Math.max(1, at - k * 3)]!, q = l[Math.max(0, at - k * 3 - 1)]!, F = FORTS[n]!, m = g.spawnNpc('jackal', 'bandits', p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z), 'travel', k ? -1 : 1, { gun: g.model(F.guns[0] as Fam, 0), tough: 0.9, tier: Math.min(3, n) });
+      const p = l[Math.max(1, at - k * 3)]!, q = l[Math.max(0, at - k * 3 - 1)]!, F = FORTS[n]!, m = g.spawnNpc('jackal', 'bandits', p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z), 'travel', k ? -1 : 1, { gun: g.model(F.guns[0] as Fam, 0), tough: 0.9, tier: Math.min(3, n), level: this.level(n) });
       Object.assign(m.brain, { fort: n, tag: 'fort', post: `help${k}`, provoked: true, camp: b, beat: 'lane', road: b.lane, roadI: Math.max(0, at - k * 3 - 2), roadDir: -1, cruise: 13 });
     }
   }
@@ -158,9 +161,14 @@ export class Forts {
   /** Выбор хозяина: у каждого своя польза и своя цена. */
   claim(n: number) {
     const g = this.g, H = CFG.hold; if (g.hostiles().length) return g.note('Сначала закончите бой', 'bad');
-    g.ask({ title: FORTS[n]!.name, speaker: 'База свободна', face: 'none', text: 'Бандитов здесь больше нет. Вы можете отдать базу одной из фракций. Она поставит здесь своих людей, откроет лавку и мастерскую. Изменить решение потом нельзя.', options: [
-      ...keys(POSTS).map((f) => ({ label: `Отдать: ${FACTIONS[f].short}`, hint: `Репутация +${H.rep}. ${FACTIONS[f].foes.map((x) => `${FACTIONS[x].short} −${Math.round(H.rep * H.foes)}`).join(', ')}. ${POSTS[f].gain}`, run: () => this.give(n, f) })),
-      { label: 'Решу позже', hint: 'База подождёт', run: () => {} },
+    g.ask({ title: FORTS[n]!.name, speaker: 'База свободна', face: 'none', text: 'Бандитов здесь больше нет. Вы можете отдать базу одной из фракций. Она поставит здесь своих людей, откроет лавку и мастерскую. Решение можно и отложить.', options: [
+      ...keys(POSTS).map((f) => ({ label: `Отдать: ${FACTIONS[f].short}`, hint: `Репутация +${H.rep}. ${FACTIONS[f].foes.map((x) => `${FACTIONS[x].short} −${Math.round(H.rep * H.foes)}`).join(', ')}. ${POSTS[f].gain}`, run: () => this.sure(n, f) })),
+    ] });
+  }
+  /** Второй шаг: решение навсегда, поэтому переспрашиваем. */
+  private sure(n: number, f: FactionId) {
+    this.g.ask({ title: FORTS[n]!.name, speaker: FACTIONS[f].short, face: 'none', text: `Хозяином базы станет ${FACTIONS[f].short}. ${POSTS[f as keyof typeof POSTS].gain}. Изменить решение потом нельзя.`, options: [
+      { label: 'Отдать базу', hint: '', run: () => this.give(n, f) }, { label: 'Выбрать другую фракцию', hint: '', run: () => this.claim(n) }, { label: 'Решу позже', hint: 'База подождёт', run: () => {} },
     ] });
   }
   give(n: number, f: FactionId) {

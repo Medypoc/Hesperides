@@ -1,7 +1,9 @@
 /** Туман на карте: что игрок уже видел своими глазами или на купленной карте. Хранится клетками по биту. */
-import { POIS, TOWNS, type PoiId, type TownId } from './data';
+import { POIS, TOWNS, keys, type PoiId, type TownId } from './data';
 import { dist2 } from './math';
-import { mark as remember } from './state';
+import { mark as remember, type GameState } from './state';
+import { CELL } from './terrain';
+import { LANDS } from './lands';
 import type { Game } from './game';
 
 /** Сторона клетки, метры. Как далеко открывает едущая машина и как широко виден город, в который въехали. */
@@ -17,6 +19,8 @@ export class Fog {
     this.bits = s.seen[T.land] = old?.length === size ? old : new Array<number>(size).fill(0);
     // Сохранение старше тумана: большие дороги и места, где вы были, уже знакомы.
     if (s.drove.includes(T.land)) { s.drove = s.drove.filter((l) => l !== T.land); for (const r of T.roads) if (r.id === 'main') for (let i = 0; i < r.pts.length; i += 8) this.look(r.pts[i]!, SIGHT); for (const id of T.towns) this.look(TOWNS[id], TOWN); for (const id of T.places) if (s.pois.includes(id)) this.look(POIS[id], SIGHT); }
+    // Взятая база остаётся на карте, даже если в новой версии игры она переехала.
+    for (const b of T.bases) if (b.fort !== undefined && s.marks.includes(`fort:${b.fort}`) && !this.open(b)) this.look(b, SIGHT);
     this.step();
   }
   private at(i: number, j: number) { const k = j * this.n + i; return (this.bits[k >> 5]! >>> (k & 31)) & 1; }
@@ -33,6 +37,8 @@ export class Fog {
   hide() { this.bits.fill(0); this.turn++; this.step(); }
   /** Карта картографа: открыта вся земля. */
   all() { this.bits.fill(-1); this.turn++; for (const p of this.g.terrain.pumps) remember(this.g.state, `pump:${p.name}`); }
+  /** Команда консоли: тумана нет нигде, и там, где игрок ещё не был. */
+  lift() { this.all(); const s: GameState = this.g.state; for (const l of keys(LANDS)) if (l !== this.g.terrain.land) { const n = Math.ceil((LANDS[l].cells * CELL) / SIDE); s.seen[l] = new Array<number>(Math.ceil((n * n) / 32)).fill(-1); s.drove = s.drove.filter((d) => d !== l); for (const [name] of LANDS[l].pumps) remember(s, `pump:${name}`); } }
   /** На карте ли заправка: мимо неё проезжали или она была на купленной карте. В начале игры их не видно, решение по отзыву. */
   pump(p: { name: string }): boolean { return this.g.state.marks.includes(`pump:${p.name}`); }
   /** Машина открывает землю вокруг себя. */

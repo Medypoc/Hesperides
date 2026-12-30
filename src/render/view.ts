@@ -101,7 +101,7 @@ export class View {
   turn(yaw: number, pitch: number) { this.camYaw += yaw; this.camPitch = clamp(this.camPitch + pitch, -0.62, 0.3); }
   private gaze() { const c = Math.cos(this.camPitch); return { x: Math.sin(this.camYaw) * c, y: Math.sin(this.camPitch), z: Math.cos(this.camYaw) * c }; }
   /** Столбы света над целями заданий и вешками гонки. */
-  /** Столбы света над целями. Машину, которую вы сопровождаете, они не подсвечивают: её видно и так, а метка есть на карте. */
+  /** Столбы света над целями. Как только началась погоня, бой или проводы, столб гаснет, решение по отзыву: машину видно и так, а метка есть на карте. */
   private marks() {
     if (this.reel) { for (const m of this.beams) m.visible = false; return; }
     const p = this.g.player.pos, list = this.g.quests.targets().filter((t) => !t.rides);

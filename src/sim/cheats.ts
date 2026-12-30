@@ -31,6 +31,7 @@ const COMMANDS: Command[] = [
   { names: ['очки', 'points'], use: 'очки 5', about: 'прибавить очки навыков, с минусом отнять', run: points },
   { names: ['враги', 'враг', 'foes'], use: 'враги 6 3', about: `вызвать бандитов: сначала уровень, потом сколько машин, не больше ${MOST}`, run: foes },
   { names: ['переход', 'go'], use: 'переход нагорье', about: 'переехать в другую локацию или к любому городу', run: go },
+  { names: ['туман', 'карта', 'fog'], use: 'туман', about: 'убрать туман войны с карты обеих локаций', run: fog },
   { names: ['последствия', 'see'], use: 'последствия', about: 'показать или спрятать, к чему ведёт каждый выбор в разговоре', run: see },
   { names: ['помощь', 'help'], use: 'помощь', about: 'этот список', run: () => yes(help()) },
 ];
@@ -43,6 +44,8 @@ export function cheat(g: Game, line: string): Reply {
   if (g.leaving || (g.mode !== 'drive' && g.mode !== 'town')) return no('Сейчас нельзя: закончите разговор или осмотр');
   const r = c.run(g, args); if (r.ok && c.run !== go) g.emit({ type: 'save' }); return r;
 }
+
+function fog(g: Game): Reply { g.fog.lift(); return yes('Тумана на карте больше нет. Тайные места по-прежнему появляются, когда вы в них побываете'); }
 
 function see(g: Game): Reply {
   const s = g.state, on = !s.marks.includes(SEE); s.marks = on ? [...s.marks, SEE] : s.marks.filter((m) => m !== SEE); return yes(on ? 'Последствия выбора видны всегда' : 'Последствия выбора видны только с навыком «Торг»');

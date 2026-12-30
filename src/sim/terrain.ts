@@ -42,7 +42,7 @@ export interface Prop { kind: PropKind; x: number; z: number; y: number; rot: nu
 export interface Way { town: TownId; w: number; pts: P2[]; walk?: boolean }
 
 /** Лагерь бандитов: развалины, самодельная база или крепость далеко от дороги. */
-export interface Base { /** Лагерь у дороги к тоннелю. Крепостью не становится, чтобы крепости в старых сохранениях остались на местах. */ late?: boolean; x: number; z: number; yaw: number; kind: 'ruins' | 'den' | 'fort'; /** Номер укреплённой базы, от ближней к порту до самой дальней. */ fort?: number; /** Просёлок: первая точка во дворе, последняя на большой дороге. */ lane?: Road }
+export interface Base { x: number; z: number; yaw: number; kind: 'ruins' | 'den' | 'fort'; /** Номер укреплённой базы, от ближней к порту до самой дальней. */ fort?: number; /** Просёлок: первая точка во дворе, последняя на большой дороге. */ lane?: Road }
 export const CAMP = { x: 0, z: -390 };
 /** Радиус частокола крепости. */
 export const FORT_R = 34;
@@ -118,10 +118,13 @@ export class Terrain {
     this.spots = Object.fromEntries([...this.places.filter((k) => !POIS[k].hid && k !== RUINS.place && !ARENAS.some((a) => a.place === k)).map((k) => [k, POIS[k]]), ...Object.entries(L.scenery).map(([k, p]) => [k, { x: p.x + L.x, z: p.z + L.z }])]); this.farmland = L.farms.map(([x, z, a]) => [x + L.x, z + L.z, a]);
     this.gates = L.gates.map((g) => ({ ...g, x: L.at[g.id][0] + L.x, z: L.at[g.id][1] + L.z }));
     const MAIN = on(L.main), TRACK = on(L.track), SPURS = L.spurs.map(on), CROWN = L.tracks.map(on), WIDE = L.mains.map(on), RIVER = on(L.river), HERMIT = on(L.hermit), FARMS = this.farmland, SPOTS = this.spots;
-    const lines = [MAIN, TRACK, ...SPURS, ...CROWN, ...WIDE].map((l) => spline(l, 32)).flat(), dots = [...lines.map((p) => [p, 0] as const), ...spline(RIVER, 40).map((p) => [p, -20] as const), ...this.towns.map((t) => [TOWNS[t], -110] as const), ...keys(SPOTS).map((t) => [SPOTS[t]!, -10] as const), ...FARMS.map((f) => [{ x: f[0], z: f[1] }, -40] as const)];
+    const lines = [MAIN, TRACK, ...SPURS, ...CROWN, ...WIDE].map((l) => spline(l, 32)).flat(), dots: (readonly [P2, number])[] = [...lines.map((p) => [p, 0] as const), ...spline(RIVER, 40).map((p) => [p, -20] as const), ...this.towns.map((t) => [TOWNS[t], -110] as const), ...keys(SPOTS).map((t) => [SPOTS[t]!, -10] as const), ...FARMS.map((f) => [{ x: f[0], z: f[1] }, -40] as const)];
+    // Базы стоят в ущельях: хребты подступают к самому просёлку, а во дворе ровно.
+    const holds = L.forts.map((f) => ({ f, at: { x: f.x + L.x, z: f.z + L.z }, lane: spline([[f.x + L.x, f.z + L.z], ...on(f.lane)], 32) })); for (const h of holds) { dots.push([h.at, -25]); for (const p of h.lane) dots.push([p, 16]); }
     for (const [p, near] of dots) this.eachNear(p.x, p.z, 300, (k, d) => { if (d + near < this.open[k]!) this.open[k] = d + near; });
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++)
       this.heights[j * N + i] = this.base(i * CELL + this.x0, j * CELL + this.z0, this.open[j * N + i]!);
+    for (const h of holds) this.gorge(h.at, h.lane);
     this.flattenTowns();
     this.makeRoad('main', 10, MAIN);
     this.makeRoad('track', 6.5, TRACK);
@@ -205,6 +208,15 @@ export class Terrain {
 
   /** Горная стена за тоннелями: дорога упирается в скалу, а в скале чёрное устье. */
   private plug() { for (const g of this.gates) { const y = this.height(g.x, g.z), s = Math.sign(Math.sin(g.yaw)); this.eachNear(g.x, g.z, 90, (k) => { const d = ((k % this.n) * CELL + this.x0 - g.x) * s; if (d > 5) this.heights[k] = Math.max(this.heights[k]!, y + 13 + smooth(5, 26, d) * 34); }); } }
+
+  /** Скалы вокруг базы: проехать к ней можно только по просёлку. Вдоль забора остаётся место для объезда. */
+  private gorge(at: P2, lane: P2[]) {
+    const y = this.height(at.x, at.z), near = lane.filter((p) => dist2(p, at) < 300);
+    this.eachNear(at.x, at.z, 230, (k, d) => {
+      const x = (k % this.n) * CELL + this.x0, z = Math.floor(k / this.n) * CELL + this.z0; let way = 1e9; near.forEach((p, i) => { const q = near[i + 1] ?? p, L = dist2(p, q) || 1, t = clamp(((x - p.x) * (q.x - p.x) + (z - p.z) * (q.z - p.z)) / (L * L), 0, 1); way = Math.min(way, Math.hypot(p.x + (q.x - p.x) * t - x, p.z + (q.z - p.z) * t - z)); });
+      const ring = smooth(66, 108, d) * (1 - smooth(140, 228, d)) * smooth(20, 56, way), top = y + 34 + this.noise(x / 34, z / 34) * 9 + this.noise(x / 13, z / 13) * 2.5; if (ring > 0) this.heights[k] = lerp(this.heights[k]!, Math.max(this.heights[k]!, top), ring);
+    });
+  }
 
   private flattenTowns() {
     const SPOTS = this.spots;
@@ -481,9 +493,9 @@ export class Terrain {
         if (this.outside(x, z, 170) || !this.clear(x, z, 60, 105, 310) || this.riverDist(x, z) < 38 || x - this.shore(z) < 90 || FARMS.some((f) => Math.hypot(f[0] - x, f[1] - z) < 105) || this.bases.some((b) => dist2(b, { x, z }) < 300)) continue;
         const e = rough(x, z); if (e >= best) continue; const b: Base = { x, z, yaw: 0, kind: 'fort' }, w = way(b); if (w) { best = e; spot = b; lane = w; }
       }
-      if (spot) { spot.kind = this.bases.length % 2 ? 'ruins' : 'den'; if (this.land === 'home' && big.indexOf(r) >= big.length - 2) spot.late = true; this.bases.push(spot); ways.set(spot, lane!); }
+      if (spot) { spot.kind = this.bases.length % 2 ? 'ruins' : 'den'; this.bases.push(spot); ways.set(spot, lane!); }
     }
-    this.pickForts(); this.thin();
+    this.placeForts(ways, big); this.thin();
     for (const b of this.bases) {
       let y = 0; const R = yard(b); for (let k = 0; k < 16; k++) y += this.height(b.x + Math.cos(k * 0.393) * (k % 2 ? 10 : R * 0.8), b.z + Math.sin(k * 0.393) * (k % 2 ? 10 : R * 0.8)) / 16;
       this.eachNear(b.x, b.z, R + 32, (k, d) => { this.heights[k] = lerp(y, this.heights[k]!, smooth(R + 6, R + 31, d)); }); b.lane = this.makeRoad('dirt', 4.6, ways.get(b)!);
@@ -523,12 +535,14 @@ export class Terrain {
     }
   }
 
-  /** Пять лагерей становятся крепостями: далеко друг от друга и от городов. */
-  private pickForts() {
-    const [from, count] = this.lay.forts, start = { x: this.lay.start[0] + this.cx, z: this.lay.start[1] + this.cz }, far = (b: Base) => dist2(b, start), pool = this.bases.slice(this.land === 'home' ? 1 : 0).filter((b) => !b.late && this.towns.every((t) => dist2(TOWNS[t], b) > 330) && far(b) > 420), out: Base[] = [];
-    // Каждая следующая встаёт как можно дальше от уже выбранных.
-    while (out.length < count && pool.length) { pool.sort((a, b) => (out.length ? Math.min(...out.map((o) => dist2(o, b))) - Math.min(...out.map((o) => dist2(o, a))) : far(a) - far(b))); out.push(pool.shift()!); }
-    out.sort((a, b) => far(a) - far(b)).forEach((b, i) => { b.kind = 'fort'; b.fort = from + i; });
+  /** Базы стоят на своих местах из lands.ts. Мелкие лагеря рядом с ними и на их просёлках убираем. */
+  private placeForts(ways: Map<Base, number[][]>, big: Road[]) {
+    for (const f of this.lay.forts) {
+      const x = f.x + this.cx, z = f.z + this.cz, turns = f.lane.map(([a, b]) => ({ x: a! + this.cx, z: b! + this.cz })), end = turns.pop()!, first = turns[0]!, yaw = Math.atan2(first.x - x, first.z - z), s = Math.sin(yaw), c = Math.cos(yaw);
+      let at: P2 = end, d = 1e9; for (const r of big) for (const p of r.pts) { const e = dist2(p, end); if (e < d) { d = e; at = p; } }
+      const b: Base = { x, z, yaw, kind: 'fort', fort: f.n }, way = [[x + s * FORT_R * 0.3, z + c * FORT_R * 0.3], [x + s * (FORT_R + 16), z + c * (FORT_R + 16)], ...turns.map((p) => [p.x, p.z]), [at.x, at.z]], line = spline(way, 20);
+      this.bases = this.bases.filter((o) => dist2(o, b) > 300 && line.every((p) => dist2(o, p) > 95)); this.bases.push(b); ways.set(b, way);
+    }
   }
 
   /** Столбы, вешки, щиты и брошенные вещи: по ним видно скорость и расстояние. */

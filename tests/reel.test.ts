@@ -18,7 +18,8 @@ describe('заставка в меню', () => {
     for (const land of ['home', 'high']) {
       if (land === 'high') g.cross({ id: 'north', name: '', to: 'high', ...gateOf('home', 'north') } as never);
       const bulk = bulky(g), h = (x: number, z: number) => g.terrain.height(x, z), reel = new Reel(g, bulk, h, rnd()), used = new Set<string>();
-      for (let leg = 0; leg < 12; leg++) {
+      // Вид вдоль борта требует много места и выпадает редко, поэтому дорог до 80.
+      for (let leg = 0; leg < 12 || (leg < 80 && used.size < Object.keys(SHOTS).length); leg++) {
         expect(reel.empty).toBe(false);
         for (const f of reel.survey()) { used.add(f.name); expect(f.eye.y - h(f.eye.x, f.eye.z)).toBeGreaterThan(0.6); expect(bulk.some((b) => dist2(b, f.eye) < b.r && f.eye.y < h(b.x, b.z) + b.top)).toBe(false); expect(clear(f.eye, { ...f.car, y: f.car.y + 0.3 }, bulk.filter((b) => dist2(b, f.car) < 40), h)).toBe(true); }
         reel.skip();

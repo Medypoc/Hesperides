@@ -10,9 +10,10 @@ import { credit, feud, jobHint, jobSlots, makePeace, openOffers, peacePrice, que
 import type { Vehicle } from './vehicle';
 import { dist2 } from './math';
 import type { Prop, Road } from './terrain';
+import { MOST } from './talk';
 import { Route, length } from './route';
 
-export interface Target { id: QuestId; x: number; z: number; label: string; story: boolean; /** Которая из точек, если их несколько. */ spot?: number; /** Это машина, которую вы сопровождаете: она уже едет. */ rides?: boolean }
+export interface Target { id: QuestId; x: number; z: number; label: string; story: boolean; /** Которая из точек, если их несколько. */ spot?: number; /** Цель видно и без столба света: машину, за которой гонятся или которую провожают, врагов, что уже дерутся. */ rides?: boolean }
 /** Герои, у которых есть своя ветвь. */
 /** Начало или конец дороги. */
 const pts0 = (r: Road, end: 0 | 1) => r.pts[end ? r.pts.length - 1 : 0]!;
@@ -131,11 +132,11 @@ export class Quests {
     if (st.spots) { const l = this.unshot(id), k = spot !== undefined && l.includes(spot) ? spot : l[0]!, o = st.spots[k]!; return { ...at(o.x, o.z), label: `Снять: ${o.name}`, spot: k }; }
     if (st.people) { const l = this.unmet(id), i = l.findIndex((p) => st.people!.indexOf(p) === spot), p = l[i] ?? [...l].sort((a, b) => dist2(this.home(a.who), this.g.player.pos) - dist2(this.home(b.who), this.g.player.pos))[0]; if (!p) return null; const h = this.home(p.who); return { ...at(h.x, h.z), label: p.goal, spot: st.people.indexOf(p) }; }
     if (st.type === 'race') { const p = st.points![Math.min(q.n, st.points!.length - 1)]!; return at(p[0]!, p[1]!); }
-    const n = st.type === 'chase' || st.type === 'escort' ? this.g.npcs.find((k) => k.brain.quest === id && (k.brain.tag === 'chase' || k.brain.tag === 'escort')) : null; if (n) return { ...at(n.v.pos.x, n.v.pos.z), rides: n.brain.tag === 'escort' };
+    const n = st.type === 'chase' || st.type === 'escort' ? this.g.npcs.find((k) => k.brain.quest === id && (k.brain.tag === 'chase' || k.brain.tag === 'escort')) : null; if (n) return { ...at(n.v.pos.x, n.v.pos.z), rides: true };
     if (st.who) { const t = this.home(st.who); return at(t.x, t.z); }
-    if (st.boss) { const b = this.g.giants.where(st.boss); return at(b.x, b.z); }
+    if (st.boss) { const b = this.g.giants.where(st.boss); return { ...at(b.x, b.z), rides: this.g.giants.awake === st.boss }; }
     if (st.type === 'escape' && this.g.guard.on) return at(...st.exit!);
-    return at(st.x!, st.z!);
+    return { ...at(st.x!, st.z!), rides: st.type === 'kill' && this.g.npcs.some((k) => k.brain.quest === id && k.brain.met) };
   }
   targets(): Target[] { return this.active().flatMap(([id, , st]) => (st.people ? this.unmet(id).map((p) => this.target(id, st.people!.indexOf(p))!) : st.spots ? this.unshot(id).map((k) => this.target(id, k)!) : [this.target(id)!])).filter(Boolean); }
   racing() { return this.active().some(([, q, st]) => (st.type === 'race' && q.n > 0) || ((st.type === 'chase' || st.type === 'escort') && this.g.npcs.some((n) => n.brain.tag === st.type))); }
@@ -264,11 +265,11 @@ export class Quests {
     const g = this.g; q.met = [...(q.met ?? []), who]; if (this.s.track?.startsWith(`q:${id}:`)) this.s.track = `q:${id}`; if (!this.unmet(id).length) { this.advance(id); return; }
     g.note(`${QUESTS[id].title}: ${this.goalText(id).toLowerCase()}`, 'good'); g.emit({ type: 'sound', name: 'quest' }); g.emit({ type: 'save' });
   }
-  /** Сцена в дороге: текст, а если есть, и выбор. */
-  private scene(id: QuestId, st: Stage) {
+  /** Сцена в дороге: текст, а если есть, и выбор. `gone` срабатывает, когда разговор закрыт. */
+  private scene(id: QuestId, st: Stage, gone: () => void = () => {}) {
     const g = this.g, face = 'none' as const, who = st.who, look = who ? (isPlace(who) ? POIS[who].look : CHARS[who].look) : undefined, base = { title: st.title!, speaker: st.speaker ?? (who ? this.name(who) : QUESTS[id].title), face, look, who };
     const last = this.s.quests[id]!.stage >= QUESTS[id].stages.length - 1, go = () => { if (last) this.finish(id); else this.advance(id); g.gainXp(15); };
-    g.ask({ ...base, text: this.told(st.text), options: st.choices ? this.pick(st.choices, (c, text) => { go(); g.ask({ ...base, text, options: [{ label: 'Дальше', hint: '', run: () => { if (last && QUESTS[id].ending) g.emit({ type: 'ending' }); } }] }); }) : [{ label: 'Дальше', hint: '', run: go }] });
+    g.ask({ ...base, text: this.told(st.text), options: st.choices ? this.pick(st.choices, (c, text) => { go(); g.ask({ ...base, text, options: [{ label: 'Дальше', hint: '', run: () => { gone(); if (last && QUESTS[id].ending) g.emit({ type: 'ending' }); } }] }); }) : [{ label: 'Дальше', hint: '', run: () => { gone(); go(); } }] });
   }
   /** Варианты выбора: награда и отметка о поступке применяются сразу. */
   pick(list: Choice[], then: (c: Choice, text: string) => void): Option[] {
@@ -341,7 +342,7 @@ export class Quests {
     const id = n.brain.quest; if (!id) return;
     if (n.brain.tag === 'escort') return this.lost(n);
     n.brain.quest = undefined; const q = this.s.quests[id], st = q && QUESTS[id].stages[q.stage]; if (!q || q.done || (st?.type !== 'kill' && st?.type !== 'chase')) return;
-    if (st.type === 'chase' && st.text) return this.scene(id, st);
+    if (st.type === 'chase' && st.text) return this.scene(id, st, () => { if (this.g.npcs.includes(n)) this.g.drop(n); }); // Разговор окончен, и пойманная машина исчезает, решение по отзыву.
     q.n++; if (st.type === 'chase' || q.n >= st.enemies!.length) this.advance(id);
   }
   /** Беглец ушёл или подопечный потерян: этап начинается заново. */
@@ -428,24 +429,25 @@ export class Quests {
     const g = this.g, s = this.s, P = POIS[id], first = !s.pois.includes(id); if (first) { s.pois.push(id); g.gainXp(25); }
     if (this.empty(id)) { g.ask({ title: P.name, speaker: 'Здесь никого нет', face: 'none', text: this.told(P.says!.filter((l) => l.if === P.empty || !P.who)), options: [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }] }); return; }
     const tale = this.asks().find(([, , st]) => st.who === id && st.talk && st.type === 'talk'); if (tale && line === undefined) return this.converse(tale[0], id);
-    const talk: { offer?: QuestId; line: string } = { line: line ?? this.greet(id, first) }, bar = g.bar; g.bar = null;
+    const talk: { offer?: QuestId; line: string } = { line: line ?? this.greet(id, first) }, asked = new Set<string>(), bar = g.bar; g.bar = null;
     const show = () => {
       const list = options(), lines = g.talk.parts(talk.line); if (lines) { g.talk.chorus(P.name, lines, list); return; }
       const one = P.solo && holds(s, P.solo.if) ? P.solo.who : undefined, C = one ? g.talk.cast(one) : null;
       g.ask({ title: P.name, speaker: C?.name ?? `${P.who}, ${P.solo?.then ?? P.role}`, face: 'none', look: C?.look ?? P.look, who: one ?? id, text: talk.line, options: list });
     };
-    const options = (): Option[] => [
-      ...this.lines(id, talk).map((o) => ({ ...o, run: () => { const was = talk.line; o.run(); if (g.mode === 'drive' && (talk.line !== was || talk.offer)) show(); } })),
-      ...(talk.offer ? [] : this.chart(id, talk).map((o) => ({ ...o, run: () => { o.run(); show(); } }))),
+    const options = (): Option[] => { const own = this.lines(id, talk); return [
+      ...own.map((o) => ({ ...o, run: () => { const was = talk.line; o.run(); if (g.mode === 'drive' && (talk.line !== was || talk.offer)) show(); } })),
+      ...(talk.offer ? [] : this.chart(id, talk, asked, MOST - 1 - own.length).map((o) => ({ ...o, run: () => { o.run(); show(); } }))),
       ...(talk.offer ? [] : [{ label: 'Ехать дальше', hint: '', run: () => { g.emit({ type: 'save' }); } }]),
-    ];
+    ]; };
     g.bar = bar; show();
   }
-  /** Картограф продаёт карту своей локации и отвечает на вопросы. */
-  private chart(id: PoiId, talk: { line: string }): Option[] {
+  /** Картограф продаёт карту своей локации и отвечает на вопросы. Больше `room` строк не занимает: остальные вопросы ждут, пока зададут эти. */
+  private chart(id: PoiId, talk: { line: string }, asked: Set<string>, room: number): Option[] {
     const g = this.g, s = this.s, P = POIS[id], out: Option[] = [];
     if (P.map && !g.fog.full) out.push({ label: `Купить карту: ${g.terrain.lay.name}, ${P.map} $`, hint: s.money < P.map ? `Не хватает ${P.map - s.money} $` : 'Откроет всю землю и дороги', disabled: s.money < P.map, run: () => { s.money -= P.map!; g.fog.all(); g.emit({ type: 'sound', name: 'coin' }); g.emit({ type: 'save' }); talk.line = '«Вот карта. На ней вся земля и все дороги. Места я не подписываю: что там сейчас, вы увидите сами, когда приедете».'; } });
-    for (const [q, a, when] of P.asks ?? []) if (talk.line !== a && holds(s, when)) out.push({ label: q, hint: '', run: () => { talk.line = a; } });
+    const left = (P.asks ?? []).filter(([q, , when]) => !asked.has(q) && holds(s, when)).sort((a, b) => +!!b[2] - +!!a[2]);
+    for (const [q, a] of left.slice(0, Math.max(0, room - out.length))) out.push({ label: q, hint: '', run: () => { asked.add(q); talk.line = a; } });
     return out;
   }
   /** Реплики бара: свои варианты плюс контракты, работа и новости. */

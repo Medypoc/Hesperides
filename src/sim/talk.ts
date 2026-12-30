@@ -3,6 +3,9 @@ import type { Game, Option, Said } from './game';
 import { CAST, CHARS, POIS, type Choice, type PoiId, type CharId, type FactionId, type Feel, type Say, type Script } from './data';
 import { holds } from './state';
 
+/** Больше ответов сразу не показываем, решение по отзыву: длинный список пугает. */
+export const MOST = 4;
+
 export class Talk {
   constructor(private g: Game) {}
   /** Имя и лицо говорящего: человек из бара, хозяин места или участник сюжета. */
@@ -17,9 +20,9 @@ export class Talk {
   }
   /** Проводит разговор. go двигает задание дальше, after срабатывает, когда игрок закрыл последнюю реплику. */
   play(S: Script, picks: Choice[] | undefined, go: (c?: Choice) => void, after: () => void = () => {}) {
-    const g = this.g, log: Said[] = [], asked = new Set<number>(); let face = '', feel: Feel = 'normal', mine: Feel = 'normal', fresh = 0, more = !!S.more;
+    const g = this.g, log: Said[] = [], asked = new Set<number>(); let face = '', feel: Feel = 'normal', mine: Feel = 'normal', fresh = 0, from = 0, ready = false, more = !!S.more;
     const put = ([who, text, , mood]: Say) => { log.push({ who, name: who ? this.cast(who).name : '', text }); if (who && who !== 'you') { face = who; feel = mood ?? 'normal'; } else if (who) mine = mood ?? 'normal'; };
-    const show = (options: Option[]) => { const p = this.cast(face); g.ask({ title: S.title, speaker: p.name, face: 'none', look: p.look, who: face, feel, mine, text: log.at(-1)?.text ?? '', log: [...log], fresh, options }); fresh = log.length; };
+    const show = (options: Option[]) => { const p = this.cast(face); /* Тот же текст показываем снова светлым. */ if (log.length > fresh) from = fresh; g.ask({ title: S.title, speaker: p.name, face: 'none', look: p.look, who: face, feel, mine, text: log.at(-1)?.text ?? '', log: [...log], fresh: from, options }); fresh = log.length; };
     /** Реплики по одной. Слова героя стоят на кнопке, ремарка идёт вместе со следующей репликой. */
     const run = (list: Say[], then: () => void) => {
       const l = list.filter((s) => holds(g.state, s[2])); let i = 0;
@@ -37,11 +40,11 @@ export class Talk {
     };
     const open = () => {
       const out: Option[] = (S.ask ?? []).flatMap((q, i) => (asked.has(i) || !holds(g.state, q.if) ? [] : [{ label: `«${q.q}»`, hint: '', feel: q.feel, kind: 'ask' as const, run: () => { asked.add(i); put(['you', /[.?!…]$/.test(q.q) ? q.q : `${q.q}.`, '', q.feel]); run(q.a, open); } }]));
-      if (more) out.push({ label: 'Дальше', hint: '', run: () => { more = false; run(S.more!, open); } });
-      else if (picks) out.push(...g.quests.pick(picks, chosen));
-      else out.push({ label: 'Дальше', hint: '', run: () => { go(); after(); } });
-      // Вопросы кончились, а разговор ещё идёт: лишней кнопки не нужно.
-      show(out);
+      const next: Option[] = more ? [{ label: 'Дальше', hint: '', run: () => { more = false; run(S.more!, open); } }] : picks ? g.quests.pick(picks, chosen) : [{ label: 'Дальше', hint: '', run: () => { go(); after(); } }];
+      // Вопросы и решение не помещаются на один экран: сначала вопросы, потом решение. Лишний вопрос ждёт, пока зададут другой.
+      if (out.length + next.length <= MOST) return show([...out, ...next]);
+      if (!ready || !out.length) return show(!out.length ? next : [...out.slice(0, MOST - 1), next.length > 1 ? { label: 'Перейти к ответу', hint: '', run: () => { ready = true; open(); } } : next[0]!]);
+      show([...next, ...(next.length < MOST ? [{ label: 'Спросить ещё', hint: '', kind: 'ask' as const, run: () => { ready = false; open(); } }] : [])]);
     };
     run(S.lines, open);
   }
