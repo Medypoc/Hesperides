@@ -124,6 +124,15 @@ export const WEAPONS = weapons as unknown as Record<WeaponId, Weapon>;
 export const FIRST: GunId = 'lewis';
 export const GUNS = Object.keys(weapons).filter((k) => k !== 'mine') as GunId[];
 export const famOf = (g: WeaponId): Fam => WEAPONS[g].fam;
+/** Орудия по броне. Остальные хороши по лёгким машинам: решение по отзыву, «Орудие под цель». */
+const PIERCE: Fam[] = ['cannon', 'rocket', 'harpoon'];
+export const heavyGun = (g: WeaponId): boolean => PIERCE.includes(famOf(g));
+/** Бронированная ли машина. Громадинам и постройкам без орудия всё равно, чем в них стреляют. */
+export const hardOf = (k: VehicleKind): boolean => VEHICLES[k].armor >= CFG.ttk.hard;
+/** То ли это орудие, которым стоит бить такую машину. */
+export const suits = (g: WeaponId, k: VehicleKind): boolean => heavyGun(g) === hardOf(k);
+/** Во сколько раз орудие игрока бьёт по такой машине сильнее или слабее. Пулемёту по броне отдельного штрафа нет: его урон и так съедает броня. */
+export const fitOf = (g: WeaponId, k: VehicleKind): number => (suits(g, k) ? CFG.ttk.right : CFG.ttk.wrong[hardOf(k) ? 1 : 0]!);
 export const stepOf = (g: WeaponId) => WEAPONS[g].step ?? 1;
 /** Модели одного семейства от простой к лучшей. Дорогие орудия нагорья (`dear`) сюда не входят: их только покупают, враги с ними не ездят. */
 export const models = (f: Fam) => GUNS.filter((k) => WEAPONS[k].fam === f && !WEAPONS[k].dear).sort((a, b) => WEAPONS[a].lvl - WEAPONS[b].lvl);

@@ -24,8 +24,10 @@ describe('орудия', () => {
     // Точка сбоку: стволы сходятся, а не идут рядом.
     run(3, { aim: p.toWorld({ x: 14, y: 0, z: 0 }) }); expect(Math.abs(wrap(p.swing[0]! - p.swing[1]!))).toBeGreaterThan(0.08);
   });
-  it('обе кнопки вместе: оба орудия бьют очередью', () => {
-    const { g, run } = range(), p = g.player, shot = () => p.spent[0]! + p.spent[1]!; run(1, { fire: true }); const one = shot(); p.spent = [0, 0]; run(1, { fire: true, fire2: true }); expect(shot()).toBeGreaterThan(one * 1.7);
+  it('орудия стреляют по очереди: бьёт то, чью кнопку нажали последней, и переход занимает время', () => {
+    const { g, run } = range(), p = g.player; run(1, { fire: true }); const one = p.spent[0]!; expect(one).toBeGreaterThan(2); expect(p.spent[1]).toBe(0);
+    run(0.3, { fire: true, fire2: true }); expect(p.spent).toEqual([one, 0]); run(1, { fire: true, fire2: true }); expect(p.spent[0]).toBe(one); expect(p.spent[1]).toBeGreaterThan(2);
+    const two = p.spent[1]!; run(1, { fire: true }); expect(p.spent[0]).toBeGreaterThan(one); expect(p.spent[1]).toBe(two);
   });
   it('мина взрывается от попадания и бьёт врага рядом', () => {
     const { g, run } = range(), p = g.player, at = p.toWorld({ x: 0, y: 0, z: 24 }); at.y = g.terrain.height(at.x, at.z); const q = p.toWorld({ x: 3.5, y: 0, z: 27 }), n = g.spawnNpc('hauler', 'bandits', q.x, q.z, p.yaw, 'parked', 1); run(1, {});

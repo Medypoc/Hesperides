@@ -1,6 +1,6 @@
 /** Машина и вещи: слева слоты и багажник, справа торговля, добыча или склад. Один и тот же экран в городе и в дороге. */
 import type { Game } from '../sim/game';
-import { CFG, EMBLEMS, ENGINES, FACTIONS, GOODS, MAKES, NAMED, NEWS, OWN, PAINTS, QUESTS, RAMS, TOWNS, TROPHIES, TUNES, UPGRADES, VEHICLES, WEAPONS, WHEELS, keys, type EmblemId, type EngineId, type FactionId, type GoodId, type GunId, type NamedId, type PaintId, type QuestId, type RamId, type TownId, type TrophyId, type TuneId, type UpgradeId, type VehicleKind, type WheelId } from '../sim/data';
+import { CFG, heavyGun, EMBLEMS, ENGINES, FACTIONS, GOODS, MAKES, NAMED, NEWS, OWN, PAINTS, QUESTS, RAMS, TOWNS, TROPHIES, TUNES, UPGRADES, VEHICLES, WEAPONS, WHEELS, keys, type EmblemId, type EngineId, type FactionId, type GoodId, type GunId, type NamedId, type PaintId, type QuestId, type RamId, type TownId, type TrophyId, type TuneId, type UpgradeId, type VehicleKind, type WheelId } from '../sim/data';
 import { dps } from '../sim/combat';
 import * as E from '../sim/economy';
 import { gunText, itemName, quality, trimText, weaponOf, type Trim } from '../sim/gear';
@@ -314,7 +314,7 @@ export class Bay {
   private gunFacts(k: GunId, trim?: Trim, versus = true): string {
     const w = weaponOf(k, trim), v = active(this.h.g.state), i = this.freeGun(), at = v.guns[i] ? i : v.guns.findIndex((x) => x), cur = versus && at >= 0 ? weaponOf(v.guns[at]!, v.trims?.[at]) : null, thick = VEHICLES.bull.armor;
     const row = (name: string, f: (x: typeof w) => number, unit = '') => { const n = Math.round(f(w)), d = cur ? n - Math.round(f(cur)) : 0; return `${name} ${n}${unit}${d ? ` <i class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</i>` : ''}`; };
-    return `<span><b class="q${quality(trim)}">${CFG.arms.names[quality(trim)]}</b>, ${w.type}</span><span>${row('урон', (x) => x.power * x.pellets)}</span><span>${row('в секунду', (x) => dps(x))}</span><span>${row('по броне', (x) => dps(x, thick))}</span><span>${row('дальность', (x) => x.range, ' м')}</span>${w.mag ? `<span>${row('магазин', (x) => x.mag)}</span><span>смена магазина ${w.load.toFixed(1).replace('.', ',')} с</span>` : `<span>зарядка ${w.interval.toFixed(1).replace('.', ',')} с после выстрела</span>`}${gunText(trim).map((x) => `<span class="${x.good ? 'good' : 'bad'}">${x.text}</span>`).join('')}`;
+    return `<span><b class="q${quality(trim)}">${CFG.arms.names[quality(trim)]}</b>, ${w.type}</span><span>${glyph(heavyGun(k) ? 'armor' : 'wheels')} сильнее по ${heavyGun(k) ? 'броне' : 'лёгким'}</span><span>${row('урон', (x) => x.power * x.pellets)}</span><span>${row('в секунду', (x) => dps(x))}</span><span>${row('по броне', (x) => dps(x, thick))}</span><span>${row('дальность', (x) => x.range, ' м')}</span>${w.mag ? `<span>${row('магазин', (x) => x.mag)}</span><span>смена магазина ${w.load.toFixed(1).replace('.', ',')} с</span>` : `<span>зарядка ${w.interval.toFixed(1).replace('.', ',')} с после выстрела</span>`}${gunText(trim).map((x) => `<span class="${x.good ? 'good' : 'bad'}">${x.text}</span>`).join('')}`;
   }
   private trims(trim?: Trim) { return trimText(trim).map((x) => `<span class="good">${x}</span>`).join('') + this.dull(trim?.named); }
   /** Прибор даёт броню, которой машине уже некуда расти. Тот, что стоит на ней сейчас, не считаем. */

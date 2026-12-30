@@ -1,9 +1,11 @@
 /** Приборы в дороге. Постоянно видны прочность, топливо, полоска скорости, патроны, карта и цель; остальное всплывает, когда меняется, или по Tab. */
 import { SIDE as FOG_SIDE, type Fog } from '../sim/fog';
+import type { Vehicle } from '../sim/vehicle';
 import type { Game, Out } from '../sim/game';
 import { planOf, type Base } from '../sim/terrain';
 import type { Plan } from '../sim/yards';
-import { FIRST, BOSSES, CFG, FACTIONS, FORTS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, baseOf, keys, type BossId, type OwnKind, type FactionId, type TownId } from '../sim/data';
+import { glyph } from './glyphs';
+import { FIRST, BOSSES, CFG, suits, hardOf, heavyGun, FACTIONS, FORTS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, baseOf, keys, type BossId, type OwnKind, type FactionId, type TownId } from '../sim/data';
 import { owner } from '../sim/echo';
 import { weaponOf } from '../sim/gear';
 import { ROLE_NAME } from '../sim/gang';
@@ -240,11 +242,12 @@ export class Hud {
     const o = this.spot.get(el); if (o && Math.abs(o.x - x) < 0.9 && Math.abs(o.y - y) < 0.9) return;
     const q = devicePixelRatio || 1, n = { x: Math.round(x * q) / q, y: Math.round(y * q) / q }; this.spot.set(el, n); el.style.transform = `translate(${n.x}px,${n.y}px)`;
   }
+  /** Враг под прицелом: по нему панель подсказывает орудие. */ private prey: Vehicle | null = null;
   pop(e: Extract<Out, { type: 'hit' }>) {
     if (!e.mine && !e.own) return; const p = this.view.project(e.pos); if (!p.on) return;
     const now = performance.now(), u = this.sum; if (u.el && !e.part && !e.crit && !e.own && now - u.t < 90 && Math.hypot(e.pos.x - u.x, e.pos.z - u.z) < 5) { u.dmg += e.dmg; u.t = now; u.el.textContent = String(Math.round(u.dmg)); return; } // Картечь складывается в одно число.
     const el = this.pool.shift()!; this.pool.push(el); this.sum = { t: now, x: e.pos.x, z: e.pos.z, dmg: e.dmg, el: e.own || e.part || e.crit ? null : el }; const word = e.part ? `${e.part}!` : String(Math.max(1, Math.round(e.dmg)));
-    el.textContent = word; if (e.crit && !e.part) { const t = document.createElement('small'); t.textContent = e.crit; el.append(t); } el.className = `pop ${e.own ? 'own' : e.part || e.crit ? 'crit' : e.weak ? 'weak' : ''}`; el.style.left = `${p.x + (Math.random() - 0.5) * 30}px`; el.style.top = `${p.y - 14}px`; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    el.textContent = word; if (e.crit && !e.part) { const t = document.createElement('small'); t.textContent = e.crit; el.append(t); } el.className = `pop ${e.own ? 'own' : e.part || e.crit ? 'crit' : e.weak ? 'weak' : e.fit ? 'strong' : ''}`; el.style.left = `${p.x + (Math.random() - 0.5) * 30}px`; el.style.top = `${p.y - 14}px`; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   }
 
   frame(dt: number, mx: number, my: number) {
@@ -261,7 +264,7 @@ export class Hud {
       // Подпись стоит там же, где нарисована машина, а не где её посчитала физика, и не подпрыгивает вместе с рессорами.
       const v = n.v, at = this.view.at(v), up = at.y + v.half[1] + 2, R = this.rest.get(v.id) ?? { y: up, saw: -9 }; R.y += (up - R.y) * (1 - Math.exp(-dt * 7)); R.y = Math.min(up + 0.4, Math.max(up - 0.4, R.y)); if (this.clear.get(v.id)) R.saw = this.clock; this.rest.set(v.id, R);
       const p = this.view.project({ x: at.x, y: R.y, z: at.z }); ids.add(v.id); let el = this.bars.get(v.id);
-      if (!el) { el = document.createElement('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.hidden = true; el.innerHTML = `<div><span>${esc(n.brain.name ?? v.spec.name)}${!n.brain.name && v.faction === 'bandits' && n.brain.tier && !v.rail ? `, ${CFG.grade.names[n.brain.tier]}` : ''}${n.brain.level && v.faction === 'bandits' ? `, ур. ${n.brain.level}` : ''}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small></div>`; this.labels.append(el); this.bars.set(v.id, el); }
+      if (!el) { el = document.createElement('div'); el.className = `foe ${v.ally ? 'ally' : v.faction}`; el.hidden = true; el.innerHTML = `<div><span>${!v.ally && !v.segs ? glyph(hardOf(v.state.kind) ? 'armor' : 'wheels') : ''}${esc(n.brain.name ?? v.spec.name)}${!n.brain.name && v.faction === 'bandits' && n.brain.tier && !v.rail ? `, ${CFG.grade.names[n.brain.tier]}` : ''}${n.brain.level && v.faction === 'bandits' ? `, ур. ${n.brain.level}` : ''}${n.brain.role && ROLE_NAME[n.brain.role] && v.faction === 'bandits' ? `, ${ROLE_NAME[n.brain.role]}` : ''}</span><i class="bar"><i></i></i><small></small></div>`; this.labels.append(el); this.bars.set(v.id, el); }
       const calm = v.ally || (v.faction !== 'bandits' && !n.brain.provoked); const away = dist2(v.pos, g.player.pos), hot = v.id === lit, show = p.on && !v.segs && (hot || (v.state.kind !== 'gate' && this.clock - R.saw < 0.7 && away < (calm ? CALM : NEAR) + (el.hidden ? 0 : 8))); el.hidden = !show; const b = this.talk.get(v.id); if (b) { b.t -= dt; b.el.hidden = !p.on || away > 110; this.stick(b.el, p.x, p.y - 34); } if (!show) continue; el.classList.toggle('calm', !hot && !v.ally); el.classList.toggle('hot', hot); this.stick(el, p.x, p.y); (el.querySelector('.bar i') as HTMLElement).style.width = `${Math.max(0, (v.state.hp / v.spec.hp) * 100)}%`;
       const st = v.state.parts, note = v.surrendered ? 'сдаётся' : v.fire > 0 ? 'горит' : n.brain.mood === 'flee' ? 'уходит' : st.gun <= 0.12 ? 'орудие разбито' : Math.min(st.wheelL, st.wheelR) < 0.4 ? 'пробито колесо' : st.engine < 0.4 ? 'двигатель повреждён' : ''; const s = el.querySelector('small')!; if (s.textContent !== note) s.textContent = note;
       const d = Math.hypot(p.x - mx, p.y - my); if (foe(n) && show && d < 330 && d < best) { best = d; aimed = n; }
@@ -273,7 +276,7 @@ export class Hud {
     this.reticle.className = `ret${held ? ' lock' : ''}${hot ? ' hot' : off < 0.08 ? ' on' : ''}`; this.reticle.style.setProperty('--heat', heat.toFixed(2));
     // В виде от третьего лица отдельная метка показывает, куда уже довернулась башня.
     const R = Math.max(12, dist2(g.aim, pl.pos)), yaw = pl.yaw + (pl.swing[lead] ?? 0), gp = this.view.project({ x: pl.pos.x + Math.sin(yaw) * R, y: g.aim.y, z: pl.pos.z + Math.cos(yaw) * R }); this.barrel.hidden = !this.view.chase || !gp.on || off < 0.03; this.barrel.style.transform = `translate(${gp.x}px,${gp.y}px)`;
-    this.lead.hidden = !aimed || !!held; if (aimed && !held) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
+    this.prey = g.npcs.find((n) => n.v.id === lit && foe(n))?.v ?? (aimed as (typeof g.npcs)[0] | null)?.v ?? null; this.lead.hidden = !aimed || !!held; if (aimed && !held) { const v = aimed.v, sp = WEAPONS[pl.state.guns[live[0] ?? 0] ?? FIRST].speed, t = dist2(v.pos, pl.pos) / sp, q = this.view.project({ x: v.pos.x + v.vel.x * t, y: v.pos.y, z: v.pos.z + v.vel.z * t }); this.lead.style.transform = `translate(${q.x}px,${q.y}px)`; }
     // Мини-карту рисуем каждый кадр: реже указатель взгляда и дорога под машиной дёргаются.
     const eye = this.view.eye().yaw; this.gaze += wrap(eye - this.gaze) * (1 - Math.exp(-dt * 14)); this.draw($<HTMLCanvasElement>('mini'), 340);
     this.drift(); const left = g.quests.countdown, C = $('count'); C.hidden = left === null; if (left !== null) { const n = String(Math.ceil(left)); if (C.textContent !== n) C.textContent = n; C.classList.toggle('low', left < 5); }
@@ -307,11 +310,11 @@ export class Hud {
     this.set('broke', ([['двигатель', P.engine], ['орудие', P.gun], ['левое колесо', P.wheelL], ['правое колесо', P.wheelR]] as const).filter(([, k]) => k < 0.4).map(([n]) => `<span>${n}</span>`).join(''));
     this.set('stock', `<span>Багажник <b>${full}/${room}</b></span><span>Инструменты <b>${tools}</b></span><span>Запчасти <b>${parts}</b></span>${s.apples ? `<span class="gold">Золотое яблоко <b>${s.apples}</b></span>` : ''}`); this.tag('tStock', `${full}:${room}:${parts}:${tools}:${s.apples}`);
     // Орудия справа внизу, в пару к схеме машины: рисунок, остаток магазина и полоска. Пока орудие заряжают, рисунок тускнеет, а полоска наполняется. Второе место есть только у машины с двумя гнёздами, иначе единственное орудие стоит с краю, решение по отзыву.
-    const cell = (key: string, pic: string, text: string, k: number, how = '') => `<div class="weap${how}"><span class="ico">${pic}</span><p><kbd>${key}</kbd>${text ? `<b>${text}</b>` : ''}</p><i class="meter" style="--k:${k.toFixed(2)}"></i></div>`;
+    const cell = (key: string, pic: string, text: string, k: number, how = '', aim = '') => `<div class="weap${how}"><span class="ico">${pic}</span><p><kbd>${key}</kbd>${aim}${text ? `<b>${text}</b>` : ''}</p><i class="meter" style="--k:${k.toFixed(2)}"></i></div>`;
     const G = GADGETS[v.gadget], mine = g.player.mineCool, p2 = g.player, jet = '<svg viewBox="0 0 50 32"><path d="M6 6l10 10L6 26h7l10-10L13 6zM22 6l10 10-10 10h7l10-10L29 6z" fill="#cfc3a4" stroke="#1c1d18"/></svg>';
     this.set('guns', (G.drop ? cell('Shift', GEAR[G.drop] ?? '', mine > 0 ? `${Math.ceil(mine)}<small>с</small>` : '', 1 - Math.min(1, mine / G.cool), mine > 0 ? ' kit load' : ' kit') : v.gadget === 'boost' ? cell('Shift', jet, p2.boostCool > 0 ? `${Math.ceil(p2.boostCool)}<small>с</small>` : '', 1 - Math.min(1, p2.boostCool / p2.boostWait), p2.boost > 0 ? ' kit go' : p2.boostCool > 0 ? ' kit load' : ' kit') : '') + (sp.guns > 1 ? [0, 1] : [0]).map((i) => {
       const k = v.guns[i], key = i ? 'ПКМ' : 'ЛКМ'; if (!k) return `<div class="weap none"><span class="ico"></span><p><kbd>${key}</kbd><em>пусто</em></p><i class="meter" style="--k:0"></i></div>`;
-      const q = this.pack(i); return cell(key, art(k), q.mag ? `${q.left}<small>/ ${q.mag}</small>` : '', q.swap > 0 && (q.mag || q.swap < 1) ? 1 - q.swap : q.mag ? q.left / q.mag : 1 - q.swap, q.swap > 0 ? ' load' : q.mag > 0 && q.left <= q.mag * 0.2 ? ' low' : '');
+      const q = this.pack(i), prey = this.prey && !this.prey.dead ? this.prey : null, fit = prey ? suits(k, prey.state.kind) ? ' suits' : ' unfit' : ''; return cell(key, art(k), q.mag ? `${q.left}<small>/ ${q.mag}</small>` : '', q.swap > 0 && (q.mag || q.swap < 1) ? 1 - q.swap : q.mag ? q.left / q.mag : 1 - q.swap, `${q.swap > 0 ? ' load' : q.mag > 0 && q.left <= q.mag * 0.2 ? ' low' : ''}${fit}`, glyph(heavyGun(k) ? 'armor' : 'wheels'));
     }).join(''));
     const goal = g.goal(); this.way = goal ? this.route.find(g.terrain, g.player.pos, goal) : []; const far = (a: { x: number; z: number }) => { const d = a === goal ? length(this.way) : dist2(a, g.player.pos); return d < 1000 ? `${Math.round(d / 10) * 10} м` : `${(d / 1000).toFixed(1).replace('.', ',')} км`; }; this.set('goal', goal ? `<b>${far(goal)}</b>${esc(goal.name)}` : '');
     const home = g.terrain.towns.filter((k) => g.fog.town(k)).sort((a, b) => dist2(TOWNS[a], g.player.pos) - dist2(TOWNS[b], g.player.pos))[0]; this.set('town', !home || goal && dist2(goal, TOWNS[home]) < 40 ? '' : `<b>${far(TOWNS[home])}</b>${TOWNS[home].name}`);

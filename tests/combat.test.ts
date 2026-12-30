@@ -35,9 +35,9 @@ describe('0.11: новые орудия', () => {
 });
 
 describe('1.5.4: у каждого орудия свой спуск', () => {
-  it('ЛКМ стреляет из первого, ПКМ из второго, а бандит из всех сразу', () => {
-    const { g, run } = arena({ guns: ['mg', 'shotgun'], kind: 'medium' }, 'jackal', 24), p = g.player, spent = (c: Partial<Controls>) => { p.spent = [0, 0]; p.cool = [0, 0]; run(1.2, { handbrake: true, ...c }); return [p.spent[0]!, p.cool[1]! > 0 ? 1 : 0]; };
-    let [one, two] = spent({ fire: true }); expect(one).toBeGreaterThan(0); expect(two).toBe(0); [one, two] = spent({ fire2: true }); expect(one).toBe(0); expect(two).toBeGreaterThan(0); [one, two] = spent({ fire: true, fire2: true }); expect(one).toBeGreaterThan(0); expect(two).toBeGreaterThan(0);
+  it('ЛКМ стреляет из первого, ПКМ из второго, обе вместе по очереди, а бандит из всех сразу', () => {
+    const { g, run } = arena({ guns: ['mg', 'shotgun'], kind: 'medium' }, 'jackal', 24), p = g.player, spent = (c: Partial<Controls>) => { run(0.6, { handbrake: true }); p.spent = [0, 0]; p.cool = [0, 0]; g.hand = { at: 0, held: [false, false], wait: 0, fired: 0 }; run(1.2, { handbrake: true, ...c }); return [p.spent[0]!, p.cool[1]! > 0 ? 1 : 0]; };
+    let [one, two] = spent({ fire: true }); expect(one).toBeGreaterThan(0); expect(two).toBe(0); [one, two] = spent({ fire2: true }); expect(one).toBe(0); expect(two).toBeGreaterThan(0); [one, two] = spent({ fire: true, fire2: true }); expect(one).toBe(0); expect(two).toBeGreaterThan(0);
 const E = arena({}, 'jackal', 24, { mood: 'fight' }), seen = new Set<string>(); E.n.v.state.guns = ['mg', 'shotgun'];
     for (let i = 0; i < 900; i++) { E.g.player.state.hp = E.g.player.spec.hp; E.run(1 / 60, { handbrake: true }); for (const s of E.g.shots) if (s.owner === E.n.v) seen.add(s.gun); } expect([...seen].sort()).toEqual(['mg', 'shotgun']);
   });

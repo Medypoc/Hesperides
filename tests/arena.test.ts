@@ -17,12 +17,12 @@ const call = (s: GameState) => { s.quests.passage = { stage: 0, n: 0 }; return s
 
 /** Кружит по двору и стреляет в части по очереди с ошибкой прицела, как бот. */
 function duel(guns: GunId[], kind: 'light' | 'medium', sec = 400, A = ARENAS[0]!, level = 4, tune: (v: GameState['garage'][0]) => void = () => {}) {
-  const id = A.boss, s0 = start(guns, kind); s0.level = level; tune(s0.garage[0]!); s0.quests[BOSSES[id].quest!] = { stage: 0, n: 0 }; const g = make(s0); const T = g.terrain; g.player.place(A.x - 50, A.z + 4, 1.5, T); run(g, 0.5); const full = g.player.spec.hp; let got = 0, t = 0; const b = newBrain('travel');
+  const id = A.boss, s0 = start(guns, kind); s0.level = level; tune(s0.garage[0]!); s0.quests[BOSSES[id].quest!] = { stage: 0, n: 0 }; const g = make(s0); const T = g.terrain; g.player.place(A.x - 50, A.z + 4, 1.5, T); run(g, 0.5); const full = g.player.spec.hp; let got = 0, t = 0, turn = 0; const b = newBrain('travel');
   for (; t < sec * 60 && !g.giants.done(id); t++) {
     if (g.mode === 'dialog') { g.answer(0); continue; } if (g.mode === 'loot') { g.closeLoot(); continue; }
     g.player.state.hp = full; Object.assign(g.player.state.parts, { engine: 1, wheelL: 1, wheelR: 1, gun: 1 }); const v = g.giants.cars(id)[0]?.v, wasp = g.npcs.find((n) => n.brain.tag === 'wasp' && dist2(n.v.pos, g.player.pos) < 45)?.v; if (!v) { g.step(idle()); continue; }
     const p = g.player, a = Math.atan2(p.pos.x - v.pos.x, p.pos.z - v.pos.z) + 0.7, c = steerTo(g, p, b, v.pos.x + Math.sin(a) * 34, v.pos.z + Math.cos(a) * 34, 13, DT), seg = v.segs!.filter((s) => s.hp > 0).map((s) => v.toWorld(s.at)).sort((m, n) => dist2(m, p.pos) - dist2(n, p.pos))[0] ?? v.pos, e = Math.sin(g.tick / 23) * 0.9 + Math.sin(g.tick / 71);
-    const aim = wasp ? wasp.pos : seg; c.aim = { x: aim.x + e, y: aim.y, z: aim.z - e }; c.fire = c.fire2 = true; g.step(c); for (const k of g.drain()) if (k.type === 'hit' && k.own) got += k.dmg;
+    const aim = wasp ? wasp.pos : seg; c.aim = { x: aim.x + e, y: aim.y, z: aim.z - e }; const busy = (i: number) => p.cool[i]! > 0.5 || p.swap[i]! > 0, two = !!p.state.guns[1]; if (two && busy(turn) && !busy(1 - turn)) turn = 1 - turn; c.fire = turn === 0; c.fire2 = turn === 1; g.step(c); for (const k of g.drain()) if (k.type === 'hit' && k.own) got += k.dmg;
   }
   return { done: g.giants.done(id), sec: t / 60, taken: got / full, g };
 }

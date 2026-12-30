@@ -5,7 +5,7 @@ import { active, learn, specOf } from '../src/sim/state';
 import { buyItem, buyPrice, buyUpgrade, buyVehicle, donor, fuelPrice, mountGun, moveArms, openOffers, refuel, repair, sellItem, sellPrice, takeContract } from '../src/sim/economy';
 import { dist2 } from '../src/sim/math';
 import type { Road, Terrain } from '../src/sim/terrain';
-import { GOODS, TOWNS, keys, otherTown, type GoodId, type TownId } from '../src/sim/data';
+import { suits, GOODS, TOWNS, keys, otherTown, type GoodId, type TownId } from '../src/sim/data';
 
 const nets = new WeakMap<Terrain, ReturnType<typeof graph>>();
 function graph(roads: Road[]) {
@@ -45,7 +45,7 @@ head(t: TownId) {
       if (d < 90) c = steerTo(g, p, this.b, foe.v.pos.x + Math.sin(a) * 24, foe.v.pos.z + Math.cos(a) * 24, 14, DT);
       // Человек целится хуже машины: добавляем медленно гуляющую ошибку.
       const e = Math.sin(g.tick / 23) * 1.3 + Math.sin(g.tick / 71) * 1.4;
-      c.aim = { x: foe.v.pos.x + foe.v.vel.x * t + e, y: foe.v.pos.y, z: foe.v.pos.z + foe.v.vel.z * t - e }; c.fire = c.fire2 = d < 60;
+      c.aim = { x: foe.v.pos.x + foe.v.vel.x * t + e, y: foe.v.pos.y, z: foe.v.pos.z + foe.v.vel.z * t - e }; const G = p.state.guns, k = G[1] && (!G[0] || (suits(G[1], foe.v.state.kind) && !suits(G[0], foe.v.state.kind))) ? 1 : 0; c.fire = d < 60 && !k; c.fire2 = d < 60 && !!k;
       this.lost = true;
     } else {
       if (this.fight > 2) this.fights.push(this.fight); this.fight = 0;

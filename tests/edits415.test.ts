@@ -4,15 +4,23 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Game } from '../src/sim/game';
 import { active, newGame, newVehicle, lamps } from '../src/sim/state';
 import { burst, damage } from '../src/sim/combat';
-import { CABS, CFG, VEHICLES, WEAPONS, type GunId, type VehicleKind } from '../src/sim/data';
+import { CABS, CFG, VEHICLES, WEAPONS, type GunId, type VehicleKind, fitOf } from '../src/sim/data';
 import { VehicleView, lookOf } from '../src/render/vehicles';
 beforeAll(async () => { await RAPIER.init(); });
 
-describe('два орудия', () => {
-  it('бой с двумя орудиями короче, чем с одним, но не вдвое, и длится не меньше трёх залпов', () => {
-    const s = newGame(1921), g = new Game(RAPIER, s, 7), armor = VEHICLES.jackal.armor + g.harsh.armor, set = (guns: GunId[]) => { active(s).guns = guns; const hp = g.vigor('jackal', s.level, armor); return { sec: hp / guns.reduce((n, k) => n + burst(WEAPONS[k], armor), 0), volleys: hp / guns.reduce((n, k) => n + damage(WEAPONS[k].power, armor) * WEAPONS[k].pellets, 0) }; };
-    for (const [lv, list] of [[4, ['mg', 'shotgun', 'hmg']], [6, ['madsen', 'hmg', 'cannon']], [9, ['hmg', 'cannon']]] as [number, GunId[]][]) { s.level = lv; for (const k of list) { const one = set([k]), two = set([k, k]); expect(two.sec / one.sec, `${lv} ${k}`).toBeGreaterThan(0.6); expect(two.sec, `${lv} ${k}`).toBeLessThanOrEqual(one.sec * 1.01); expect(two.volleys, `${lv} ${k}`).toBeGreaterThan(2); expect(CFG.ttk.hits).toBeGreaterThan(2); } }
-    g.world.free();
+describe('орудие под цель', () => {
+  it('верным орудием равного врага подбивают примерно за пять секунд, неверным вдвое дольше', () => {
+    const s = newGame(1921), g = new Game(RAPIER, s, 7), rows: string[] = [];
+    for (const [lv, light, hard] of [[5, 'madsen', 'cannon'], [8, 'hmg', 'cannon'], [10, 'hmg', 'cannon']] as [number, GunId, GunId][]) {
+      s.level = lv; active(s).guns = [light, hard]; const sec = (gun: GunId, kind: VehicleKind) => { const armor = VEHICLES[kind].armor; return g.vigor(kind, lv, armor) / burst(WEAPONS[gun], armor) / fitOf(gun, kind); };
+      for (const [kind, right, wrong] of [['jackal', light, hard], ['miner', hard, light]] as [VehicleKind, GunId, GunId][]) { const a = sec(right, kind), b = sec(wrong, kind); rows.push(`${lv} ${kind}: ${right} ${a.toFixed(1)}, ${wrong} ${b.toFixed(1)}`); expect.soft(a, rows.at(-1)).toBeGreaterThan(4); expect.soft(a, rows.at(-1)).toBeLessThan(6.6); expect.soft(b, rows.at(-1)).toBeGreaterThan(7.5); expect.soft(b, rows.at(-1)).toBeLessThan(11.5); }
+    }
+    console.log(rows.join('\n')); g.world.free();
+  });
+  it('второе орудие врага не укрепляет, а в бою свои цели бьют сильнее', () => {
+    const s = newGame(1921), g = new Game(RAPIER, s, 7), p = g.player; s.level = 7; g.bandits = false; active(s).guns = ['hmg']; const one = g.vigor('jackal', 7, 1); active(s).guns = ['hmg', 'cannon']; expect(g.vigor('jackal', 7, 1)).toBeLessThan(one * 1.05);
+    const loss = (gun: GunId, kind: VehicleKind) => { const n = g.spawnNpc(kind, 'bandits', p.pos.x + 12, p.pos.z, 0, 'parked', 1), hp = n.v.state.hp; g.wound(n.v, 60, 'side', { x: 0, y: 0, z: 0 }, 1, p, n.v.pos, 'shot', { gun, luck: {} } as never); const d = (hp - n.v.state.hp) / damage(60, n.v.spec.armor); g.drop(n); return d; };
+    expect(loss('hmg', 'jackal')).toBeCloseTo(CFG.ttk.right); expect(loss('cannon', 'jackal')).toBeCloseTo(CFG.ttk.wrong[0]!); expect(loss('cannon', 'bull')).toBeCloseTo(CFG.ttk.right); expect(loss('hmg', 'bull')).toBeCloseTo(CFG.ttk.wrong[1]!); g.world.free();
   });
 });
 describe('фары', () => {
