@@ -83,10 +83,10 @@ export const GROVES = { tries: 2600, road: 15 };
 function groves(T: Terrain, rng: Rng, add: Add, free: (x: number, z: number, road: number, r: number) => boolean, steep: (x: number, z: number, r: number) => number, near: (x: number, z: number, r: number) => Prop[], index: () => void) {
   index(); const reach = T.half - 60, mine = new Map<number, P2[]>(), cell = (x: number, z: number) => Math.floor(x / 5) * 8192 + Math.floor(z / 5), tight = (x: number, z: number) => { for (const a of [-5, 0, 5]) for (const b of [-5, 0, 5]) if (mine.get(cell(x + a, z + b))?.some((p) => Math.hypot(p.x - x, p.z - z) < 4.6)) return true; return false; };
   for (let i = 0; i < GROVES.tries; i++) {
-    const x = T.cx + rng.range(-reach, reach), z = T.cz + rng.range(-reach, reach), R = rng.range(6, 17); if (T.height(x, z) > 48 || !free(x, z, GROVES.road + R, R) || steep(x, z, R) > R * 0.7 || x - T.shore(z) < 70) continue;
+    const x = T.cx + rng.range(-reach, reach), z = T.cz + rng.range(-reach, reach), R = rng.range(6, 17); if (T.height(x, z) > 48 || !free(x, z, GROVES.road + R, R) || steep(x, z, R) > R * 0.7 || T.inland(x, z) < 70) continue;
     // Опушка дополняет лес рядом, поляна получает отдельную рощу, а совсем пустого места остаётся больше половины.
     const wood = near(x, z, 34).filter((p) => TREES.has(p.kind)).length; if (wood > 16 || !rng.chance(wood > 2 ? 0.85 : 0.4)) continue;
-    const fir = rng.chance(0.75 - Math.min(0.55, (x - T.shore(z)) / 1500)), n = Math.round(R * rng.range(0.45, 0.8));
+    const fir = rng.chance(0.75 - Math.min(0.55, T.inland(x, z) / 1500)), n = Math.round(R * rng.range(0.45, 0.8));
     for (let k = 0; k < n * 2; k++) {
       const a = rng.range(0, 6.283), d = Math.sqrt(rng.next()) * R, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, edge = d / R; if (tight(px, pz) || T.mud(px, pz) || near(px, pz, 5).some((p) => p.r > 0) || near(px, pz, 14).some((p) => p.kind === 'boulder' || p.kind === 'menhir')) continue;
       // В середине высокие деревья, к краю ниже, по кромке кусты и цветы.

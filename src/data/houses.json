@@ -56,5 +56,15 @@
     {"w": 11.6, "d": 8.4, "n": 2, "f": 3.2, "wall": "#f0e8d6", "base": "#8f8f88", "trim": "#4a3426", "roof": "gable", "top": "#59463c", "win": "small", "door": ["canopy", 0, "#2f4a7c"], "x": ["timber", "chimney:-4.6", "chimney:4.6", "bar:#2f4a7c", "lamp"]},
     {"w": 11.6, "d": 8.4, "n": 1, "f": 4.4, "wall": "#e0b486", "trim": "#8a4a30", "roof": "step", "top": "#a35536", "win": "arch", "door": ["arch", 0, "#2f6a72"], "x": ["beams", "awning:#c2462f", "bar:#2f6a72", "loft:2", "pots"]},
     {"w": 12, "d": 8.4, "n": 2, "f": 3.4, "wall": "#fbf6ea", "trim": "#46806e", "roof": "hip", "top": "#46806e", "win": "tall", "door": ["portico", 0, "#46806e"], "x": ["cupola", "bar:#46806e", "chimney:4.4", "band", "bush"]}
+  ],
+  "croft": [
+    {"w": 6.2, "d": 7, "n": 1, "f": 3.2, "wall": "#7f9a94", "trim": "#efe9da", "roof": "gable", "top": "#5c4a48", "win": "square", "door": ["plain", -1.2, "#8a3a2e"], "x": ["siding", "chimney:2", "boxes"]},
+    {"w": 7, "d": 6.4, "n": 2, "f": 2.8, "wall": "#b9c4bd", "trim": "#4f6f78", "roof": "gable", "top": "#6a4236", "win": "small", "door": ["canopy", 0, "#2f5866"], "x": ["siding", "chimney:-2.4"]},
+    {"w": 8, "d": 6, "n": 1, "f": 3.3, "wall": "#c9a06a", "trim": "#f4eee0", "roof": "gambrel", "top": "#4f5a5e", "win": "shutter", "shut": "#2f5866", "door": ["plain", 1.6, "#2f5866"], "x": ["siding", "porch", "barrels"]},
+    {"w": 8.6, "d": 6, "n": 2, "f": 2.7, "wall": "#8f5040", "trim": "#d8cfb8", "roof": "gable", "top": "#4d4a48", "win": "small", "door": ["plain", -2.2, "#3a2c24"], "x": ["chimney:-3.4", "chimney:3.4"]},
+    {"w": 8.6, "d": 6.4, "n": 2, "f": 2.7, "wall": "#7c4a3e", "trim": "#cfc6b0", "roof": "gable", "top": "#55504a", "win": "square", "door": ["canopy", 2, "#2f4a44"], "x": ["chimney:-3.2", "band"]},
+    {"w": 7.4, "d": 6, "n": 1, "f": 3.3, "wall": "#9a5a48", "trim": "#d8cfb8", "roof": "hip", "top": "#4d4a48", "win": "square", "door": ["plain", 0, "#5a3a2c"], "x": ["chimney:2.4", "pipe"]},
+    {"w": 9.4, "d": 7, "n": 2, "f": 3, "wall": "#e8dfc8", "trim": "#6a4a36", "roof": "gable", "top": "#8a4434", "win": "shutter", "shut": "#5f7a4a", "door": ["canopy", 0, "#5f7a4a"], "x": ["porch", "chimney:-3.4", "boxes"]},
+    {"w": 8.4, "d": 8, "n": 1, "f": 3.4, "wall": "#c8b48a", "trim": "#f4eee0", "roof": "gambrel", "top": "#7a4a3a", "win": "wide", "door": ["plain", -2, "#8a3a2e"], "x": ["siding", "porch", "chimney:3", "bush"]}
   ]
 }

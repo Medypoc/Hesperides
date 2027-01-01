@@ -3,6 +3,7 @@ import { newRules, readRules, rule, type Rules } from './rules';
 import { FIRST, BEDS, CABS, CFG, MAKES, OWN, CHARS, POIS, TOWNS, isPlace, ENGINES, EPILOGUE, GUNNERS, PERKS, QUESTS, RAMS, SKILLS, STOCK, TRAITS, TROPHIES, UPGRADES, VEHICLES, WHEELS, keys, stretch, type BedId, type CabId, type Check, type EmblemId, type GunnerId, type RivalId, type RiderId, type TaleId, type EngineId, type GadgetId, type TraitId, type TrophyId, type TuneId, type PaintId, type RamId, type WheelId, type GoodId, type GunId, type NamedId, type OwnKind, type PoiId, type SkillId, type Spec, type TownId, type UpgradeId, type VehicleKind, type CharId, type FactionId, type QuestId } from './data';
 import { renew, trimFx, type Fx, type Trim } from './gear';
 import { LANDS, landAt, type LandId } from './lands';
+import { useCoast, type Coast } from './coast';
 import { CELL } from './terrain';
 import { clamp } from './math';
 import type { NewsState, Order, Rarity } from './ledger';
@@ -33,7 +34,7 @@ export interface Wreck { x: number; z: number; yaw: number; label: string; name:
 /** Проданное, которое можно вернуть до отъезда. `drop` это насколько продажа сбила цену товара. */
 export interface Sold { item: Item; price: number; drop: number }
 export interface GameState {
-  version: number; seed: number; money: number;
+  version: number; seed: number; money: number; /** Какое побережье в этой игре: прежнее или пробное новое. */ coast: Coast;
   day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Черты, которые игрок выключил. */ muted: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; /** Именные орудия, заслуженные до уровня, с которого падают легендарные: их отдаст следующий сильный враг. */ late: NamedId[]; paints: PaintId[];
   rep: Record<FactionId, number>;
   garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на все города. Товаров на ней нет. */ stash: Item[]; /** Товары, оставленные в каждом городе и на каждом посту. */ depots: Record<string, Item[]>; /** Проданное за эту стоянку. */ sold: Sold[]; wrecks: Wreck[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; apples: number;
@@ -57,7 +58,7 @@ export function newGame(seed: number): GameState {
   const car = newVehicle('light');
   car.fuel = 16; car.hp = 176;
   return {
-    version: SAVE_VERSION, seed, money: CFG.startMoney,
+    version: SAVE_VERSION, seed, money: CFG.startMoney, coast: 'old',
     day: 1, time: 0.3, xp: 0, level: 1, points: 0, skills: { drive: 0, shoot: 0, mech: 0, trade: 0 }, picks: [], deeds: {}, traits: [], muted: [], found: [], late: [], paints: ['ochre'],
     rep: { company: 5, british: 0, prospectors: 0, bandits: -20 }, garage: [car], active: 0, trunk: [{ uid: 1, id: 'tools', x: 0, y: 0, rot: 0 }], stash: [], depots: {}, sold: [], wrecks: [], owned: [], apples: 0,
     contracts: [], offers: { port: [], wells: [], crown: [], copper: [], evergreen: [] }, offersDay: 0, nextId: 2, market: { port: {}, wells: {}, crown: {}, copper: {}, evergreen: {} }, trail: ['port'],
@@ -66,12 +67,16 @@ export function newGame(seed: number): GameState {
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }
+/** Проба нового побережья: сюжета и обучения нет, форт открыт, денег хватает на топливо и мелочи. */
+export function newTrial(seed: number): GameState {
+  useCoast('new'); const s: GameState = { ...newGame(seed), coast: 'new', pass: true, money: 1000, pos: { x: TOWNS.port.x + 30, z: TOWNS.port.z - 26, yaw: 1.9 } }; s.garage[0]!.fuel = VEHICLES.light.tank; s.garage[0]!.hp = VEHICLES.light.hp; return s;
+}
 /** Проверка сохранения: чужая или битая версия не должна ронять игру. */
 export function loadGame(raw: unknown): GameState | null {
   const s = raw as GameState | null;
   if (!s || typeof s !== 'object' || s.version !== SAVE_VERSION || !Array.isArray(s.garage) || !s.garage[s.active] || !Array.isArray(s.trunk)) return null;
   if (!s.garage.every((v) => v && v.kind in VEHICLES && Number.isFinite(v.hp))) return null;
-  const base = newGame(s.seed); s.rules = readRules(s.rules);
+  s.coast = s.coast === 'new' ? 'new' : 'old'; useCoast(s.coast); const base = newGame(s.seed); s.rules = readRules(s.rules);
   // Новые детали появляются в старых сохранениях со значениями по умолчанию.
   s.garage = s.garage.map((v) => ({ ...newVehicle(v.kind), ...v, ...((v.kit as string) === 'mines' ? { kit: 'none' as Kit, gadget: 'mines' as GadgetId } : {}) })); for (const v of s.garage) delete (v as { ammo?: unknown }).ammo; /* До 0.36 патроны кончались. */ s.stash ??= [];
   for (const i of mend(s.trunk, buildSpec(s.garage[s.active]!).grid)) if (tied(i) || (!stow(s.stash, STASH, i) && !stow((s.depots ??= {})[s.lastTown] ??= [], DEPOT, i))) s.trunk.push(i);

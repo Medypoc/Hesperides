@@ -1,6 +1,7 @@
 /** Две локации. Точки здесь местные, от середины карты: на место их ставит сдвиг `x`, `z`. В общих координатах локации лежат далеко друг от друга, поэтому расстояние до чужого города всегда огромно. */
 import type { FactionId } from './data';
 import type { LedgePlan } from './ledge';
+import type { Shape } from './relief';
 export type LandId = 'home' | 'high';
 export type Line = number[][];
 /** Место базы: номер из forts.json, середина двора и просёлок. */
@@ -13,7 +14,7 @@ export interface Layout {
   river: Line; farms: [number, number, number][]; scenery: Record<string, { x: number; z: number }>; gates: Omit<Gate, 'x' | 'z'>[]; at: Record<Gate['id'], [number, number]>;
   /** Возле каких точек дороги стоят заправки: название и место. */ pumps: [string, number, number][]; /** Посты фракций вне границ их земель. */ posts: [FactionId, number, number][]; /** Ближе этого к местам и друг к другу мелкие лагеря не ставят, метры. */ apart?: number; /** Места прошлых боёв. */ battles: [number, number][];
   /** Узкая горная дорога по уступу. */ ledge?: LedgePlan;
-  /** Базы бандитов: в ущельях и у краёв карты, вдали от городов и дорог, решение по отзыву. `lane` это повороты просёлка от ворот до большой дороги. */ forts: FortSpot[]; sea: boolean;
+  /** Базы бандитов: в ущельях и у краёв карты, вдали от городов и дорог, решение по отзыву. `lane` это повороты просёлка от ворот до большой дороги. */ forts: FortSpot[]; sea: boolean; /** Земля задана формой, а не одним шумом: так сделано новое побережье. */ shape?: Shape; /** Районы: название, середина и размах. Игра называет район, когда игрок въезжает в него впервые, и подписывает его на карте. */ /** Посёлки и дворы пробной карты. */ sites?: import('./districts').Site[]; zones?: [name: string, x: number, z: number, r: number][];
 }
 export const LANDS: Record<LandId, Layout> = {
   home: {

@@ -7,10 +7,12 @@ import { layTown } from './streets';
 import { RUINS, RUIN_R, layRuins } from './ruins';
 import { ARENAS, layArena } from './arenas';
 import { layDecor } from './decor';
+import { layDistricts, type Site } from './districts';
 import { layFences } from './fences';
 import { layRoadside, type Post, type Pump } from './roadside';
 import { PLANS, type Plan } from './yards';
 import { LANDS, type Gate, type LandId, type Layout } from './lands';
+import { Relief } from './relief';
 
 /** Сторона клетки земли, метры. */
 export const CELL = 6.4;
@@ -33,7 +35,9 @@ export type PropKind = 'pine' | 'tree' | 'bush' | 'rock' | 'house' | 'shed' | 't
   | 'husk' | 'halfhouse' | 'crushed' | 'steeple' | 'cistern' | 'rubble' | 'vault' | 'stomp' | 'spoil' | 'blocks'
   | 'coop' | 'pen' | 'hens'
   | 'boulder' | 'menhir' | 'roller' | 'portable' | 'thresher' | 'plough' | 'shovel'
-  | 'fuelpump' | 'boom' | 'crater';
+  | 'fuelpump' | 'boom' | 'crater'
+  | 'croft' | 'headframe' | 'breaker' | 'conveyor' | 'coalheap' | 'rails' | 'minecar' | 'adit' | 'ropetower' | 'ropehouse' | 'bucket' | 'cokeoven' | 'viaduct' | 'ropebridge' | 'sluice' | 'waterwheel' | 'sawmill' | 'logpile' | 'planks'
+  | 'flume' | 'tearow' | 'teahouse' | 'manor' | 'teashed' | 'arch' | 'stilthut' | 'nets' | 'jetty' | 'buoy' | 'beacon' | 'mole' | 'locomotive' | 'coalcar' | 'silo' | 'lookoutpoint' | 'beached' | 'stack';
 export interface Field { x: number; z: number; w: number; d: number; rot: number; color: number }
 /** Находка в стороне от дорог: приметная сценка, которую видно издалека. Возле неё лежит ящик. */
 export interface Find { x: number; z: number; yaw: number; by: PropKind; /** Постоянный номер: по нему в сохранении помнят открытый ящик. */ n: number }
@@ -50,7 +54,8 @@ export const FORT_R = 34;
 export const planOf = (b: Pick<Base, 'fort'>): Plan | null => { const id = b.fort === undefined ? undefined : FORTS[b.fort]?.plan; return id ? PLANS[id] : null; };
 /** Радиус двора любого лагеря. */
 export const yard = (b: { kind: Base['kind'] }) => (b.kind === 'fort' ? FORT_R : 27);
-function spline(ctrl: number[][], step: number): P2[] {
+/** Плавная линия через точки с шагом step. */
+export function spline(ctrl: number[][], step: number): P2[] {
   const raw: P2[] = [];
   for (let i = 0; i < ctrl.length - 1; i++) {
     const p0 = ctrl[Math.max(0, i - 1)]!, p1 = ctrl[i]!, p2 = ctrl[i + 1]!, p3 = ctrl[Math.min(ctrl.length - 1, i + 2)]!;
@@ -109,10 +114,10 @@ export class Terrain {
   readonly seed: number;
   private buckets = new Map<number, { road: Road; i: number }[]>(); private wet = new Map<number, RoadPoint[]>();
   /** Простор вокруг дорог, реки и жилья: хребты растут только вдали от них. */
-  private open: Float32Array;
+  private open: Float32Array; /** Земля нового побережья. У прежних локаций её нет. */ readonly relief: Relief | null = null; /** Посёлки нового побережья. */ readonly sites: Site[];
 
   constructor(seed = 1921, readonly land: LandId = 'home') {
-    this.seed = seed; const L = this.lay = LANDS[land], N = this.n = L.cells + 1, on = (l: number[][]) => l.map(([x, z]) => [x! + L.x, z! + L.z]), HALF = this.half = (this.size = L.cells * CELL) / 2; this.cells = L.cells;
+    this.sites = LANDS[land].sites ?? []; this.seed = seed; const L = this.lay = LANDS[land], N = this.n = L.cells + 1, on = (l: number[][]) => l.map(([x, z]) => [x! + L.x, z! + L.z]), HALF = this.half = (this.size = L.cells * CELL) / 2; this.cells = L.cells;
     this.cx = L.x; this.cz = L.z; this.x0 = L.x - HALF; this.z0 = L.z - HALF; this.heights = new Float32Array(N * N); this.open = new Float32Array(N * N).fill(400);
     const here = (p: P2) => Math.abs(p.x - L.x) < HALF && Math.abs(p.z - L.z) < HALF; this.towns = keys(TOWNS).filter((t) => here(TOWNS[t])); this.places = keys(POIS).filter((t) => here(POIS[t]));
     this.spots = Object.fromEntries([...this.places.filter((k) => !POIS[k].hid && k !== RUINS.place && !ARENAS.some((a) => a.place === k)).map((k) => [k, POIS[k]]), ...Object.entries(L.scenery).map(([k, p]) => [k, { x: p.x + L.x, z: p.z + L.z }])]); this.farmland = L.farms.map(([x, z, a]) => [x + L.x, z + L.z, a]);
@@ -121,16 +126,18 @@ export class Terrain {
     const lines = [MAIN, TRACK, ...SPURS, ...CROWN, ...WIDE].map((l) => spline(l, 32)).flat(), dots: (readonly [P2, number])[] = [...lines.map((p) => [p, 0] as const), ...spline(RIVER, 40).map((p) => [p, -20] as const), ...this.towns.map((t) => [TOWNS[t], -110] as const), ...keys(SPOTS).map((t) => [SPOTS[t]!, -10] as const), ...FARMS.map((f) => [{ x: f[0], z: f[1] }, -40] as const)];
     // Базы стоят в ущельях: хребты подступают к самому просёлку, а во дворе ровно.
     const holds = L.forts.map((f) => ({ f, at: { x: f.x + L.x, z: f.z + L.z }, lane: spline([[f.x + L.x, f.z + L.z], ...on(f.lane)], 32) })); for (const h of holds) { dots.push([h.at, -25]); for (const p of h.lane) dots.push([p, 16]); }
-    for (const [p, near] of dots) this.eachNear(p.x, p.z, 300, (k, d) => { if (d + near < this.open[k]!) this.open[k] = d + near; });
+    if (L.shape) this.relief = new Relief(L.shape, L.river, HALF, (x, z) => this.noise(x, z)); else for (const [p, near] of dots) this.eachNear(p.x, p.z, 300, (k, d) => { if (d + near < this.open[k]!) this.open[k] = d + near; });
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++)
       this.heights[j * N + i] = this.base(i * CELL + this.x0, j * CELL + this.z0, this.open[j * N + i]!);
     for (const h of holds) this.gorge(h.at, h.lane);
     this.flattenTowns();
     this.makeRoad('main', 10, MAIN);
     this.makeRoad('track', 6.5, TRACK);
-    for (const l of SPURS) this.makeRoad('spur', 5.5, l);
+    // На новом побережье съезды отходят и от дорог второго кольца, поэтому их кладут последними: высоту начала задаёт уже готовая дорога.
+    if (!this.relief) for (const l of SPURS) this.makeRoad('spur', 5.5, l);
     for (const l of CROWN) this.makeRoad('track', 7, l);
     for (const l of WIDE) this.makeRoad('main', 9, l);
+    if (this.relief) for (const l of SPURS) this.makeRoad('spur', 5.5, l);
     // Русло нужно лагерям раньше, чем его прорежут: просёлки не должны упираться в воду.
     for (const p of spline(RIVER, 5)) this.soak({ ...p, y: 0 });
     this.settle(new Rng(seed + 19)); this.wet.clear();
@@ -139,7 +146,7 @@ export class Terrain {
     if (this.places.includes(RUINS.place)) { const p = POIS[RUINS.place], y = this.height(p.x, p.z); this.spots[RUINS.place] = p; this.eachNear(p.x, p.z, 190, (n, d) => { this.heights[n] = lerp(y, this.heights[n]!, smooth(RUIN_R, 188, d)); }); this.waste = { x: p.x, z: p.z, road: this.makeRoad('spur', 6, RUINS.road.map(([x, z]) => [x! + p.x, z! + p.z])) }; }
     // Двор арены идёт за уклоном дороги, поэтому саму дорогу ровнять не нужно.
     for (const a of ARENAS) if (a.land === land) { const flat = this.height(a.x, a.z), way = this.roads.filter((r) => r.id === 'main').flatMap((r) => r.pts).filter((p) => dist2(p, a) < a.r + 60); this.eachNear(a.x, a.z, a.r + 46, (n, d) => { const x = (n % this.n) * CELL + this.x0, z = Math.floor(n / this.n) * CELL + this.z0, y = way.length ? way.reduce((b, p) => (dist2(p, { x, z }) < dist2(b, { x, z }) ? p : b)).y : flat; this.heights[n] = lerp(y + this.noise(x / 26, z / 26) * 0.5, this.heights[n]!, smooth(a.r, a.r + 44, d)); }); }
-    this.carveRoads();
+    this.carveRoads(); if (this.relief) this.soften();
     this.carveRiver(RIVER);
     this.plug();
     this.placeProps(new Rng(seed + 7));
@@ -147,6 +154,7 @@ export class Terrain {
     // Арену расчищаем последней: остальной мир остаётся на прежних местах.
     for (const a of ARENAS) if (a.land === land) { const off = (p: P2) => dist2(p, a) > a.r + 2, keep = this.props.filter((p) => off(p) || p.kind === 'pole' || p.kind === 'milestone'); this.props.length = 0; for (const p of keep) this.props.push(p); this.finds = this.finds.filter(off); this.spots[a.place] = POIS[a.place]; layArena(this, a, new Rng(seed + 101), (k, x, z, rot, s, r, tint) => this.add(k, x, z, rot, s, r, tint)); }
     if (L.ledge) this.layLedge(L.ledge);
+    if (this.relief) layDistricts(this, new Rng(seed + 523), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
     layDecor(this, new Rng(seed + 157), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
     layRoadside(this, new Rng(seed + 211), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
     layFences(this, new Rng(seed + 433), (k, x, z, rot, s, r, tint, v) => this.add(k, x, z, rot, s, r, tint, v));
@@ -185,9 +193,14 @@ export class Terrain {
     return lerp(lerp(this.hash(ix, iz), this.hash(ix + 1, iz), u), lerp(this.hash(ix, iz + 1), this.hash(ix + 1, iz + 1), u), v) * 2 - 1;
   }
   /** Берег. У Порт-Мёрси море подходит вплотную к складам. */
-  shore(z: number): number { if (!this.lay.sea) return -1e6; return -1085 + 92 * Math.exp(-(((z - 660) / 230) ** 2)) + (34 * Math.sin(z / 150 + 1) + 16 * Math.sin(z / 57)) * (1 - 0.7 * Math.exp(-(((z - 660) / 200) ** 2))); }
+  shore(z: number): number { if (!this.lay.sea) return -1e6; if (this.relief) return this.quay(z); return -1085 + 92 * Math.exp(-(((z - 660) / 230) ** 2)) + (34 * Math.sin(z / 150 + 1) + 16 * Math.sin(z / 57)) * (1 - 0.7 * Math.exp(-(((z - 660) / 200) ** 2))); }
 
+  /** Метры до моря: на суше больше нуля, в море меньше. */
+  inland(x: number, z: number): number { return this.relief ? this.relief.inland(x - this.cx, z - this.cz) : x - this.shore(z); }
+  /** Берег напротив Порт-Мёрси: идём от площади на запад, пока не кончится суша. */
+  private quay(z: number): number { let x = TOWNS.port.x; while (this.inland(x, z) > 0 && x > this.x0) x -= 1; return x; }
   private base(x: number, z: number, open: number): number {
+    if (this.relief) return this.relief.height(x - this.cx, z - this.cz);
     const d = x - this.shore(z);
     if (d < 0) return Math.max(-7, d * 0.11);
     const inland = smooth(20, 420, d);
@@ -222,11 +235,12 @@ export class Terrain {
     const SPOTS = this.spots;
     for (const id of this.towns) {
       const t = TOWNS[id];
-      const y = Math.max(3, this.height(t.x, t.z));
-      this.eachNear(t.x, t.z, 130, (k, d) => { this.heights[k] = lerp(y, this.heights[k]!, smooth(68, 128, d)); });
+      const wide = !!this.relief, y = clamp(this.height(t.x, t.z), wide ? 4 : 3, wide ? 38 : 1e3);
+      this.eachNear(t.x, t.z, wide ? 220 : 130, (k, d) => { if (!wide || this.heights[k]! > 0) this.heights[k] = lerp(y, this.heights[k]!, wide ? smooth(84, 215, d) : smooth(68, 128, d)); });
     }
+    for (const s of this.sites) if (s.flat) { const y = clamp(this.height(s.x, s.z), ...(s.y ?? [4, 1e3])); this.eachNear(s.x, s.z, s.flat + 75, (k, d) => { if (this.heights[k]! > 0) this.heights[k] = lerp(y, this.heights[k]!, smooth(s.flat! * 0.8, s.flat! + 74, d)); }); }
     for (const id of keys(SPOTS)) {
-      const t = SPOTS[id]!;
+      const t = SPOTS[id]!; if (this.sites.some((s) => s.flat && dist2(s, t) < s.flat)) continue;
       const y = this.height(t.x, t.z);
       this.eachNear(t.x, t.z, 64, (k, d) => { this.heights[k] = lerp(y, this.heights[k]!, smooth(24, 62, d)); });
     }
@@ -247,9 +261,11 @@ export class Terrain {
     let ys = flat.map((p) => this.height(p.x, p.z)); if (id === 'dirt') ys[ys.length - 1] = this.nearestRoad(flat.at(-1)!.x, flat.at(-1)!.z)?.y ?? ys.at(-1)!;
     // К тоннелю дорога поднимается полого: последние двести метров прорезают гору, а не лезут на неё.
     for (const back of [false, true]) if (id !== 'dirt' && this.gates.some((g) => dist2(g, flat.at(back ? -1 : 0)!) < 60)) { const n = ys.length, lift = step * (this.land === 'high' ? 0.09 : 0.13), at = (k: number) => (back ? n - 1 - k : k), y0 = ys[at(56)]!; for (let k = 0; k < 56; k++) ys[at(k)] = y0 + clamp(ys[at(k)]! - y0, -(56 - k) * lift, (56 - k) * lift); }
+    // На новом побережье дороги сходятся на склонах: конец берёт высоту той дороги, в которую упирается.
+    const wild = !!this.relief; if (wild && id !== 'dirt') for (const back of [false, true]) { const k = back ? ys.length - 1 : 0, e = flat[k]!, r = this.nearestRoad(e.x, e.z); ys[k] = r && r.d < 9 ? r.y : ys[back ? k - 8 : 8]!; }
     for (let pass = 0; pass < 130; pass++) ys = ys.map((y, i) => (i === 0 || i === ys.length - 1 ? y : (ys[i - 1]! + y + ys[i + 1]!) / 3));
     // Слишком крутой подъём растягиваем на соседние точки. Концы стоят на месте.
-    const steep = step * (id !== 'dirt' ? 0.27 : this.land === 'high' ? 0.18 : 0.23); for (let pass = 0; pass < 60; pass++) for (let i = 1; i < ys.length - 2; i++) { const d = ys[i + 1]! - ys[i]!, over = Math.abs(d) - steep; if (over > 0) { const k = (over / 2) * Math.sign(d); ys[i]! += k; ys[i + 1]! -= k; } }
+    const steep = step * (wild && id !== 'dirt' ? 0.17 : id !== 'dirt' ? 0.27 : this.land === 'high' ? 0.18 : 0.23); for (let pass = 0; pass < (wild ? 900 : 60); pass++) for (let i = wild ? 0 : 1; i < ys.length - (wild ? 1 : 2); i++) { const d = ys[i + 1]! - ys[i]!, over = Math.abs(d) - steep; if (over > 0) { const k = (over / 2) * Math.sign(d), a = wild && i === 0 ? 0 : wild && i === ys.length - 2 ? 2 : 1; ys[i]! += k * a; ys[i + 1]! -= k * (2 - a); } }
     const road: Road = { id, width, step, pts: flat.map((p, i) => ({ ...p, y: ys[i]! })) };
     this.roads.push(road); this.index(road); return road;
   }
@@ -265,12 +281,12 @@ export class Terrain {
   private bucket(x: number, z: number) { return Math.floor((x - this.x0) / 32) * 1000 + Math.floor((z - this.z0) / 32); }
 
   private carveRoads() {
-    const N = this.n, best = new Float32Array(N * N).fill(1e9), target = new Float32Array(N * N), W = 58;
+    const N = this.n, best = new Float32Array(N * N).fill(1e9), target = new Float32Array(N * N), /** На новом побережье склон начинается у самой обочины. */ cut = this.relief ? 34 : 58, W = cut;
     for (const road of this.roads) for (const p of road.pts) this.eachNear(p.x, p.z, W + 6, (k, d) => {
       const rel = d - road.width / 2;
       if (rel < best[k]!) { best[k] = rel; target[k] = p.y; }
     });
-    for (let k = 0; k < best.length; k++) if (best[k]! < W) { const h = this.heights[k]!, t = target[k]!; this.heights[k] = lerp(t, h, smooth(5, Math.min(W, 26 + Math.abs(h - t) * 2.4), best[k]!)); }
+    for (let k = 0; k < best.length; k++) if (best[k]! < W) { const h = this.heights[k]!, t = target[k]!; this.heights[k] = lerp(t, h, smooth(this.relief ? 4 : 5, this.relief ? Math.min(W, 12 + Math.abs(h - t) * 1.5) : Math.min(W, 26 + Math.abs(h - t) * 2.4), best[k]!)); }
   }
 
   /** Река режет карту пополам. У дорог остаётся насыпь, там стоят мосты. */
@@ -287,9 +303,15 @@ export class Terrain {
     });
     // Мост нужен только там, где дорога и правда пересекает реку.
     for (const road of this.roads) {
+      if (this.relief) { this.span(road); continue; }
       let best = 1e9, at = 0; road.pts.forEach((q, i) => { const d = this.riverDist(q.x, q.z); if (d < best) { best = d; at = i; } }); if (best > 7) continue;
       const p = road.pts[at]!, a = road.pts[at - 1]!, b = road.pts[at + 1]!; this.bridges.push({ x: p.x, z: p.z, y: p.y, yaw: Math.atan2(b.x - a.x, b.z - a.z), width: road.width });
     }
+  }
+  /** Новая река петляет, и дорога пересекает её не раз: мост встаёт на каждом пересечении. */
+  private span(road: Road) {
+    const d = road.pts.map((q) => this.riverDist(q.x, q.z)); let last = -40;
+    for (let i = 2; i < d.length - 2; i++) { if (d[i]! > 7 || i - last < 14 || [-4, -3, -2, -1, 1, 2, 3, 4].some((k) => (d[i + k] ?? 99) < d[i]!)) continue; last = i; const p = road.pts[i]!, a = road.pts[i - 1]!, b = road.pts[i + 1]!; this.bridges.push({ x: p.x, z: p.z, y: p.y, yaw: Math.atan2(b.x - a.x, b.z - a.z), width: road.width }); }
   }
   private soak(p: RoadPoint) { const k = this.bucket(p.x, p.z), l = this.wet.get(k); if (l) l.push(p); else this.wet.set(k, [p]); }
   /** Расстояние до русла, не точнее пяти метров. Дальше сорока метров ответ всегда «далеко». */
@@ -327,7 +349,7 @@ export class Terrain {
   }
   /** Грязь лежит только там, где нет ничего интересного: она подсказывает, что сюда ехать незачем. */
   mud(x: number, z: number): boolean {
-    if (!this.idle || x <= -660) return false; const i = clamp(Math.round((x - this.x0) / CELL), 0, this.cells), j = clamp(Math.round((z - this.z0) / CELL), 0, this.cells), d = this.idle[j * this.n + i]!;
+    if (!this.idle || (this.relief ? this.inland(x, z) < 300 || this.steep(x, z) > 0.2 : x <= -660)) return false; const i = clamp(Math.round((x - this.x0) / CELL), 0, this.cells), j = clamp(Math.round((z - this.z0) / CELL), 0, this.cells), d = this.idle[j * this.n + i]!;
     return d > BOG.near && this.noise(x / 46 + 40, z / 46 - 17) > BOG.level;
   }
 
@@ -337,7 +359,7 @@ export class Terrain {
     if (r && r.d < r.road.width / 2 + 0.6) return r.road.id === 'main' ? 'road' : 'track';
     for (const id of this.towns) if (dist2(TOWNS[id], { x, z }) < 46) return 'track';
     if (this.riverDist(x, z) < 6.5) return 'water';
-    if (x - this.shore(z) < 42) return 'sand';
+    if (this.inland(x, z) < 42) return 'sand';
     return this.mud(x, z) ? 'mud' : 'grass';
   }
 
@@ -367,6 +389,7 @@ export class Terrain {
   clear(x: number, z: number, road: number, poi = 30, town = 100): boolean {
     const r = this.nearestRoad(x, z);
     if (r && r.d < r.road.width / 2 + road) return false;
+    if (this.relief?.hole(x, z)) return false; for (const s of this.sites) if (dist2(s, { x, z }) < s.r) return false;
     if (this.outside(x, z, 25) || this.gates.some((g) => dist2(g, { x, z }) < 34) || this.height(x, z) < 0.3 || this.riverDist(x, z) < 15) return false;
     for (const id of this.towns) if (dist2(TOWNS[id], { x, z }) < town) return false; if (this.waste && dist2(this.waste, { x, z }) < RUIN_R) return false;
     if (poi) for (const k in this.spots) if (dist2(this.spots[k]!, { x, z }) < poi) return false;
@@ -386,10 +409,11 @@ export class Terrain {
     // Рощи: лес держится шумовых пятен, между ними остаётся простор для манёвра.
     const solid = new Set<number>(), tile = (x: number, z: number) => Math.round((x - this.x0) / 9) * 1000 + Math.round((z - this.z0) / 9); for (const p of this.props) if (p.r > 1) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) solid.add(tile(p.x + a * 9, p.z + b * 9));
     const reach = this.half - 20, dry = this.land === 'high'; for (let n = 0, all = Math.round(30000 * (this.size / 3072) ** 2); n < all; n++) {
-      const x = this.cx + rng.range(-reach, reach), z = this.cz + rng.range(-reach, reach), d = x - this.shore(z);
+      const x = this.cx + rng.range(-reach, reach), z = this.cz + rng.range(-reach, reach), d = this.inland(x, z);
       if (d < 45) continue;
       const south = dry ? smooth(-310, 600, z) : 0, g = this.noise(x / 85 + 9, z / 85 + 3), coast = 1 - smooth(150, 420, d), wet = this.riverDist(x, z) < 42 ? 0.18 : 0;
       if (solid.has(tile(x, z))) continue;
+      if (this.relief) { this.wild(rng, x, z, g + wet, d); continue; }
       // Голые гребни: на крутом склоне остаются только камни.
       const y = this.height(x, z), steep = this.steep(x, z); if (steep > 0.55 || y > 52) { if (rng.chance(0.12) && this.clear(x, z, 8)) this.add('rock', x, z, rng.range(0, 6.28), rng.range(0.8, 2.6), 1, rng.next()); continue; }
       if (dry) { this.arid(rng, x, z, g + wet, rng.chance(south)); continue; }
@@ -397,6 +421,22 @@ export class Terrain {
       else if (g < -0.25 && rng.chance(0.1) && this.clear(x, z, 8)) this.add('rock', x, z, rng.range(0, 6.28), rng.range(0.6, 2.1), 1, rng.next());
       else if (rng.chance(0.22) && this.clear(x, z, 2)) this.add(rng.chance(0.3) ? 'flowers' : 'bush', x, z, rng.range(0, 6.28), rng.range(0.6, 1.3), 0, rng.next());
     }
+  }
+
+  /** Сглаживает крутые откосы нового побережья: на сетке в шесть метров они иначе идут зубцами. Полотно дорог не трогает. */
+  private soften() {
+    const N = this.n, H = this.heights, pts = new Uint8Array(N * N); for (const r of this.roads) for (const p of r.pts) this.eachNear(p.x, p.z, r.width / 2 + 5, (k) => { pts[k] = 1; });
+    for (let pass = 0; pass < 3; pass++) { const was = H.slice(); for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i; if (pts[k]) continue; const e = Math.max(Math.abs(was[k + 1]! - was[k - 1]!), Math.abs(was[k + N]! - was[k - N]!)) / (CELL * 2), w = smooth(0.35, 0.8, e); if (w <= 0) continue; const m = (was[k]! * 4 + (was[k - 1]! + was[k + 1]! + was[k - N]! + was[k + N]!) * 2 + was[k - N - 1]! + was[k - N + 1]! + was[k + N - 1]! + was[k + N + 1]!) / 16; H[k] = lerp(was[k]!, m, w); } }
+  }
+  /** Растительность нового побережья: на Лесном хребте и у моря густой лес, в долине рощи, в каньоне редкие сосны, у шахты почти ничего. */
+  private wild(rng: Rng, x: number, z: number, g: number, d: number) {
+    const R = this.relief!, y = this.height(x, z), e = this.steep(x, z), turn = () => rng.range(0, 6.28), put = (k: PropKind, gap: number, from: number, to: number, r: number) => { if (this.clear(x, z, gap)) this.add(k, x, z, turn(), rng.range(from, to), r, rng.next()); };
+    if (e > (x < 200 && z < -760 ? 0.85 : 0.66) || y > 215) { if (rng.chance(0.07)) put('rock', 8, 1, 2.8, 1); return; }
+    const red = R.red(x, z), coal = R.coal(x, z), east = R.east(x, z), tea = R.tea(x, z); if (coal > 0.45) { if (rng.chance(0.05)) put(rng.chance(0.5) ? 'rock' : rng.chance(0.5) ? 'deadtree' : 'drybush', 8, 0.7, 1.5, 0.6); return; }
+    if (red > 0.5) { if (rng.chance(0.16)) put(rng.chance(0.25) ? 'rock' : rng.chance(0.08) ? 'deadtree' : 'drybush', 6, 0.7, 1.7, 0.4); return; }
+    const wood = 0.6 * Math.exp(-(((x + 620) / 760) ** 2 + ((z + 1220) / 430) ** 2)) + 0.2 * Math.exp(-(((x + 1480) / 300) ** 2 + ((z + 950) / 420) ** 2)), coast = 1 - smooth(170, 480, d), need = 0.3 - wood - coast * 0.1 + east * 0.16 + tea * 0.22, fir = 0.2 + wood * 1.5 + coast * 0.5 + east * 0.4 + smooth(70, 170, y) * 0.3;
+    if (g > need && rng.chance(0.62 + wood * 0.6)) { const pine = rng.chance(fir); if (rng.chance(0.42)) put(pine ? 'fir' : 'oak', 9, 0.8, 1.35, 1); else put(pine ? 'pine' : 'tree', 9, 0.75, 1.4, 0.5); return; }
+    if (g < -0.3 && rng.chance(0.06)) put('rock', 8, 0.6, 2, 1); else if (rng.chance(0.13)) put(east > 0.5 && rng.chance(0.6) ? 'drybush' : rng.chance(0.3) ? 'flowers' : 'bush', 2, 0.6, 1.3, 0);
   }
 
   /** Нагорье сухое: на севере пустыня с кактусами, на юге саванна с акациями и баобабами. Зелёных деревьев побережья здесь нет. */
@@ -408,6 +448,8 @@ export class Terrain {
     } else if (g > 0.25 && rng.chance(0.2)) put('saguaro', 8, 0.6, 0.65, 1.3); else if (g < -0.3 && rng.chance(0.05)) put('hoodoo', 14, 2.8, 0.7, 1.5); else if (g < -0.15 && rng.chance(0.16)) put('rock', 8, 1, 0.6, 2.1);
     else if (rng.chance(0.24)) put(rng.pick(['pear', 'barrelcactus', 'agave', 'pear', 'drybush', 'drybush', 'straw'] as const), 2.4, 0, 0.7, 1.5);
   }
+  /** Крутизна: подъём на метр пути. */
+  slope(x: number, z: number) { return this.steep(x, z); }
   private steep(x: number, z: number) { const y = this.height(x, z); return Math.max(Math.abs(this.height(x + 6, z) - y), Math.abs(this.height(x, z + 6) - y)) / 6; }
   /** Крупный лес стеной по обе стороны дороги: он ведёт взгляд и подсказывает, где ехать. Участки леса чередуются с простором. На нагорье вместо леса акации с баобабами, а на пустынном севере кактусы и скалы. */
   private forest(rng: Rng) {
@@ -416,7 +458,7 @@ export class Terrain {
     for (const p of this.props) if (p.r > 0.9) keep(p.x, p.z);
     this.roads.forEach((r, n) => { if (r.id === 'dirt') return; for (let i = 12; i < r.pts.length - 12; i += 2) {
       const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z), wood = this.noise(i / 34 + n * 17.3, 5.5), south = dry ? smooth(-310, 600, p.z) : 1; if (wood < (dry ? 0.02 - south * 0.12 : -0.1)) continue;
-      const bare = dry && !rng.chance(south), firs = 0.75 - smooth(150, 700, p.x - this.shore(p.z)) * 0.5;
+      const bare = dry && !rng.chance(south), firs = 0.75 - smooth(150, 700, this.inland(p.x, p.z)) * 0.5;
       for (const side of [-1, 1]) for (let row = 0; row < (dry ? 3 : 4); row++) {
         if (rng.chance(dry ? 0.5 + row * 0.08 : 0.22 + row * 0.08)) continue;
         const off = side * (r.width / 2 + 7 + row * (dry ? 9 : 7) + rng.range(0, 4.5)), along = rng.range(-3, 3), x = p.x + Math.cos(yaw) * off + Math.sin(yaw) * along, z = p.z - Math.sin(yaw) * off + Math.cos(yaw) * along;
@@ -439,7 +481,7 @@ export class Terrain {
     const tall = new Set<PropKind>(['fir', 'oak', 'pine', 'tree', 'acacia', 'baobab', 'saguaro', 'hoodoo', 'crag', 'palm']), sets = FINDS[this.land]; let n = rng.int(0, sets.length - 1);
     for (let tries = 0; tries < 9000 && this.finds.length < FIND.count; tries++) {
       const r = rng.pick(big), i = rng.int(10, r.pts.length - 11), p = r.pts[i]!, q = r.pts[i + 1]!, l = dist2(p, q) || 1, off = (rng.chance(0.5) ? 1 : -1) * rng.range(FIND.near, FIND.far), x = p.x + ((q.z - p.z) / l) * off, z = p.z - ((q.x - p.x) / l) * off;
-      if (!this.clear(x, z, 26, 75, 170) || this.finds.some((f) => dist2(f, { x, z }) < FIND.apart) || this.bases.some((b) => dist2(b, { x, z }) < yard(b) + 60) || x - this.shore(z) < 60) continue;
+      if (!this.clear(x, z, 26, 75, 170) || this.finds.some((f) => dist2(f, { x, z }) < FIND.apart) || this.bases.some((b) => dist2(b, { x, z }) < yard(b) + 60) || this.inland(x, z) < 60) continue;
       const y = this.height(x, z), road = from(x, z, big); if (road.d < FIND.near || y < 1) continue;
       let rough = 0; for (let k = 0; k < 8; k++) rough = Math.max(rough, Math.abs(this.height(x + Math.cos(k * 0.785) * 9, z + Math.sin(k * 0.785) * 9) - y)); if (rough > 2.6) continue;
       // С дороги находку должно быть видно: ни холма, ни густого леса на пути, и склон, по которому заедет любая машина.
@@ -485,12 +527,12 @@ export class Terrain {
       return l;
     };
     const rough = (x: number, z: number) => { let lo = 1e9, hi = -1e9; for (let k = 0; k < 25; k++) { const r = k ? [12, 24, 36][k % 3]! : 0, y = this.height(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo; };
-    const ways = new Map<Base, number[][]>(); if (this.land === 'home') { const first: Base = { ...CAMP, yaw: 0, kind: 'den' }; const mid = big[1]!.pts[(big[1]!.pts.length * 0.55) | 0]!; ways.set(first, way(first) ?? [[CAMP.x, CAMP.z + 8], [mid.x, mid.z]]); this.bases.push(first); }
+    const ways = new Map<Base, number[][]>(); if (this.land === 'home' && !this.relief) { const first: Base = { ...CAMP, yaw: 0, kind: 'den' }; const mid = big[1]!.pts[(big[1]!.pts.length * 0.55) | 0]!; ways.set(first, way(first) ?? [[CAMP.x, CAMP.z + 8], [mid.x, mid.z]]); this.bases.push(first); }
     for (const r of big) for (let i = 45; i < r.pts.length - 45; i += this.land === 'home' ? 16 : 34) {
       let best = 11, spot: Base | null = null, lane: number[][] | null = null; const p = r.pts[i]!, q = r.pts[i + 1]!, yaw = Math.atan2(q.x - p.x, q.z - p.z);
       for (let n = 0; n < 16; n++) {
         const off = (n % 2 ? 1 : -1) * rng.range(125, 205), x = p.x + Math.cos(yaw) * off, z = p.z - Math.sin(yaw) * off;
-        if (this.outside(x, z, 170) || !this.clear(x, z, 60, 105, 310) || this.riverDist(x, z) < 38 || x - this.shore(z) < 90 || FARMS.some((f) => Math.hypot(f[0] - x, f[1] - z) < 105) || this.bases.some((b) => dist2(b, { x, z }) < 300)) continue;
+        if (this.outside(x, z, 170) || !this.clear(x, z, 60, 105, 310) || this.riverDist(x, z) < 38 || this.inland(x, z) < 90 || FARMS.some((f) => Math.hypot(f[0] - x, f[1] - z) < 105) || this.bases.some((b) => dist2(b, { x, z }) < 300)) continue;
         const e = rough(x, z); if (e >= best) continue; const b: Base = { x, z, yaw: 0, kind: 'fort' }, w = way(b); if (w) { best = e; spot = b; lane = w; }
       }
       if (spot) { spot.kind = this.bases.length % 2 ? 'ruins' : 'den'; this.bases.push(spot); ways.set(spot, lane!); }
@@ -503,7 +545,7 @@ export class Terrain {
   }
   /** Побережье просторнее нагорья не станет, зато на нём меньше остановок: лишние лагеря рядом с городами, местами и крепостями убираем. Крепости остаются на своих местах. */
   private thin() {
-    const gap = this.lay.apart; if (!gap) return; const kept: P2[] = [...this.towns.map((t) => TOWNS[t]), ...this.places.map((t) => POIS[t]), ...this.bases.filter((b) => b.fort !== undefined || dist2(b, CAMP) < 1)];
+    const gap = this.lay.apart; if (!gap) return; const kept: P2[] = [...this.towns.map((t) => TOWNS[t]), ...this.places.map((t) => POIS[t]), ...this.sites, ...this.bases.filter((b) => b.fort !== undefined || dist2(b, CAMP) < 1)];
     this.bases = this.bases.filter((b) => { if (kept.includes(b)) return true; if (kept.some((q) => dist2(q, b) < gap)) return false; kept.push(b); return true; });
   }
   /** Обстановка лагерей. Середина двора и круг для объезда всегда свободны. */

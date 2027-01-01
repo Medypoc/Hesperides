@@ -100,7 +100,8 @@ function rep(g: Game, args: string[]): Reply {
 }
 
 function go(g: Game, args: string[]): Reply {
-  const word = args.join(' '), towns = keys(TOWNS), lands = keys(LANDS), where = `${list(lands.map((k) => `${LAND[k][0]} (${k})`))}, ${list(towns.map((t) => `${TOWNS[t].name} (${t})`))}`; if (!word) return no(`Куда? ${where}`);
+  const word = args.join(' '), towns = keys(TOWNS), lands = keys(LANDS), where = `${list(lands.map((k) => `${LAND[k][0]} (${k})`))}, ${list(towns.map((t) => `${TOWNS[t].name} (${t})`))}`; if (!word) return no(`Куда? ${where}${g.terrain.lay.zones ? `, ${list(g.terrain.lay.zones.map((z) => z[0]))}` : ''}`);
+  const spot = (g.terrain.lay.zones ?? []).find((z) => z[0].toLowerCase().startsWith(word.toLowerCase())); if (spot) { g.hop(spot[1], spot[2]); return yes(`Едем: ${spot[0]}`); }
   const land = find(lands, (k) => LAND[k], word), town: TownId | null = land ? null : find(towns, (t) => [TOWNS[t].name], word); if (!land && !town) return no(`Нет места «${word}». Есть: ${where}`);
   if (land && land === g.terrain.land) return no(`Вы уже здесь: ${LANDS[land].name}`);
   g.warp(land ?? landAt(TOWNS[town!].x, TOWNS[town!].z), town); return yes(`Едем: ${land ? LANDS[land].name : TOWNS[town!].name}`);

@@ -26,41 +26,52 @@ const PAVE: Record<TownId, [number, number, number]> = { port: [0x9a948a, 0x8682
 const BED: Record<TownId, number> = { port: S.cobble, wells: S.wood, crown: S.gravel, copper: S.soil, evergreen: S.stone };
 /** Выжженный круг у дерева на нагорье. */
 const OLD = { x: LANDS.high.x + LANDS.high.scenery.tree!.x, z: LANDS.high.z + LANDS.high.scenery.tree!.z };
+/** Новое побережье: трава взморья, золотая долина, красные холмы, чайная зелень, сухие склоны каньона, уголь и белые обрывы над морем. */
+const TUSSOCK = hex(0xb09a62), TUSSOCK2 = hex(0x9f8c5a), TEA = hex(0x7c9a52), TEA2 = hex(0x8aa65c), DUST = hex(0x5c554e), COAL = hex(0x35322f), SEAM = hex(0x26241f), EARTH = hex(0x7d6a55), CHALK = hex(0xd3cbb6), CHALK2 = hex(0xbfb59c), CRAG = hex(0x8c8272), CRAG2 = hex(0xa2937c), FARM = hex(0xa9a055);
+const t1 = new THREE.Color(), t2 = new THREE.Color();
+function newCoast(t: Terrain, x: number, z: number, slope: number, h: number, d: number, n: number, m: number, out: THREE.Color) {
+  const R = t.relief!, red = R.red(x, z), tea = R.tea(x, z), east = R.east(x, z), coal = R.coal(x, z), band = t.noise(x / 130 + 7, h / 13 + z / 400), vein = t.noise(x / 70 + 3, z / 70);
+  out.copy(n > 0 ? COAST : COAST2).lerp(n > 0.1 ? FARM : PLAIN2, smooth(160, 900, d + m * 220) * 0.8).lerp(n > 0 ? TUSSOCK : TUSSOCK2, east * 0.85).lerp(n > 0 ? TEA : TEA2, tea * 0.85).lerp(t1.copy(n > 0 ? CLAY : CLAY2).lerp(OCHRE, smooth(-0.1, 0.8, m) * 0.6), red).lerp(n > 0.1 ? DUST : EARTH, coal * 0.9);
+  const cliff = R.cliff(x, z) * (1 - smooth(110, 190, d)), bare = smooth(0.46 - coal * 0.2, 0.8 + coal * 0.25, slope);
+  if (bare > 0) { const k = smooth(-0.3, 0.35, band); t1.copy(CRAG2).lerp(CRAG, k).lerp(CLIFF, red).lerp(t2.copy(CHALK2).lerp(CHALK, k), cliff); if (coal > 0.3) t1.lerp(t2.copy(EARTH).lerp(COAL, smooth(-0.5, 0.1, vein)).lerp(SEAM, smooth(0.1, 0.6, vein)), smooth(0.3, 0.6, coal) * 0.9); out.lerp(t1, bare); }
+  if (h > 190) out.lerp(CRAG, smooth(190, 260, h) * 0.7); if (h > 250) out.lerp(SNOW, smooth(250, 310, h + m * 20) * (1 - smooth(0.9, 1.5, slope)));
+}
 export function groundColor(t: Terrain, x: number, z: number, slope: number, out: THREE.Color): THREE.Color {
-  const h = t.height(x, z), d = x - t.shore(z), n = t.noise(x / 17, z / 17), m = t.noise(x / 70, z / 70);
-  const high = t.land === 'high';
-  if (high) out.copy(n > 0 ? CLAY : CLAY2).lerp(OCHRE, smooth(-0.1, 0.8, m) * 0.6).lerp(n > 0.1 ? DRY : DRY2, smooth(-310, 600, z + m * 360)); else out.copy(n > 0 ? COAST : COAST2).lerp(n > 0.1 ? PLAIN : PLAIN2, smooth(180, 1100, d + m * 160));
+  const h = t.height(x, z), d = t.inland(x, z), n = t.noise(x / 17, z / 17), m = t.noise(x / 70, z / 70);
+  const high = t.land === 'high', fresh = !!t.relief;
+  if (fresh) newCoast(t, x, z, slope, h, d, n, m, out); else if (high) out.copy(n > 0 ? CLAY : CLAY2).lerp(OCHRE, smooth(-0.1, 0.8, m) * 0.6).lerp(n > 0.1 ? DRY : DRY2, smooth(-310, 600, z + m * 360)); else out.copy(n > 0 ? COAST : COAST2).lerp(n > 0.1 ? PLAIN : PLAIN2, smooth(180, 1100, d + m * 160));
   out.multiplyScalar(0.95 + m * 0.09);
-  if (d < 52) out.lerp(SAND, smooth(52, 26, d));
+  if (d < 52) out.lerp(SAND, smooth(52, 26, d) * (fresh ? 1 - smooth(0.35, 0.6, slope) : 1));
   if (h < 0) out.lerp(DEEP, smooth(0, -3, h));
   if (t.mud(x, z) && d > 42) out.lerp(MUD, 0.8);
-  if (slope > 0.42 || h > 52) out.lerp(high ? CLIFF : ROCK, Math.max(smooth(0.42, 0.72, slope), smooth(52, 72, h)));
-  if (h > 88) out.lerp(SNOW, smooth(88, 108, h));
+  if (!fresh && (slope > 0.42 || h > 52)) out.lerp(high ? CLIFF : ROCK, Math.max(smooth(0.42, 0.72, slope), smooth(52, 72, h)));
+  if (!fresh && h > 88) out.lerp(SNOW, smooth(88, 108, h));
   const rv = t.riverDist(x, z); if (rv < 34) out.lerp(BANK, smooth(34, 12, rv) * 0.75); if (rv < 9) out.lerp(MUD, smooth(9, 5, rv) * 0.7);
   for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2 && !t.verge(x, z, 2.4)) out.lerp(SOIL, 0.75); }
   for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 84) out.lerp(n > 0.25 ? STREET[id][1] : STREET[id][0], id === 'evergreen' ? smooth(108, 96, q) * 0.9 : smooth(92, 62, q) * 0.9); }
   if (t.waste) { const q = Math.hypot(t.waste.x - x, t.waste.z - z); if (q < 100) out.lerp(n > 0.2 ? ASH2 : ASH, smooth(100, 60, q) * 0.75); }
   for (const a of ARENAS) if (a.land === t.land) { const q = Math.hypot(a.x - x, a.z - z); if (q < a.r + 8) out.lerp(n > 0.15 ? YARD : YARD2, smooth(a.r + 6, a.r - 22, q) * 0.8); }
-  const O = high ? OLD : POIS.grove, g = Math.hypot(O.x - x, O.z - z); if (g < 34) out.lerp(high ? BURNT : BANK, smooth(34, 24, g));
+  if (fresh) return out; const O = high ? OLD : POIS.grove, g = Math.hypot(O.x - x, O.z - z); if (g < 34) out.lerp(high ? BURNT : BANK, smooth(34, 24, g));
   return out;
 }
 
 /** Из чего земля в точке: трава, почва, песок, скала. Чего не хватает до единицы, то гравий. */
 function groundKind(t: Terrain, x: number, z: number, slope: number, out: number[]): void {
-  const h = t.height(x, z), d = x - t.shore(z), high = t.land === 'high', m = t.noise(x / 26, z / 26), dry = high ? smooth(-0.35, 0.35, m + smooth(200, -500, z) * 0.7 - 0.2) : smooth(0.25, 0.6, m) * 0.7;
+  const h = t.height(x, z), d = t.inland(x, z), high = t.land === 'high', m = t.noise(x / 26, z / 26), F = t.relief, dry = F ? Math.max(smooth(0.25, 0.6, m) * 0.7, F.red(x, z), F.coal(x, z), F.east(x, z) * 0.35) : high ? smooth(-0.35, 0.35, m + smooth(200, -500, z) * 0.7 - 0.2) : smooth(0.25, 0.6, m) * 0.7;
   let grass = 1 - dry, soil = dry, sand = 0, rock = 0; const to = (k: number, g: number, s: number, a: number, r: number) => { grass += (g - grass) * k; soil += (s - soil) * k; sand += (a - sand) * k; rock += (r - rock) * k; };
-  const rv = t.riverDist(x, z); if (rv < 9) to(smooth(9, 5, rv), 0, 1, 0, 0); if (t.mud(x, z) && d > 42) to(0.9, 0, 1, 0, 0); if (d < 52) to(smooth(52, 30, d), 0, 0, 1, 0);
+  const rv = t.riverDist(x, z); if (rv < 9) to(smooth(9, 5, rv), 0, 1, 0, 0); if (t.mud(x, z) && d > 42) to(0.9, 0, 1, 0, 0); if (d < 52) to(smooth(52, 30, d) * (F ? 1 - smooth(0.35, 0.6, slope) : 1), 0, 0, 1, 0);
   for (const f of t.fields) { const a = Math.cos(f.rot), b = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; if (Math.abs(dx * a - dz * b) < f.w / 2 && Math.abs(dx * b + dz * a) < f.d / 2 && !t.verge(x, z, 2.4)) to(0.9, 0, 1, 0, 0); }
   for (const id of t.towns) { const q = Math.hypot(TOWNS[id].x - x, TOWNS[id].z - z); if (q < 92 && id !== 'evergreen') to(smooth(92, 62, q) * 0.9, 0, id === 'copper' ? 1 : 0, 0, 0); }
   if (t.waste) { const q = Math.hypot(t.waste.x - x, t.waste.z - z); if (q < 100) to(smooth(100, 60, q) * 0.8, 0, 0.5, 0, 0); }
   for (const a of ARENAS) if (a.land === t.land) { const q = Math.hypot(a.x - x, a.z - z); if (q < a.r + 8) to(smooth(a.r + 6, a.r - 22, q) * 0.8, 0, 0.3, 0, 0); }
-  if (slope > 0.42 || h > 52) to(Math.max(smooth(0.42, 0.72, slope), smooth(52, 72, h)), 0, 0, 0, 1);
+  if (F) { const k = Math.max(smooth(0.46, 0.8, slope), smooth(200, 260, h)); if (k > 0) to(k, 0, 0, 0, 1); } else if (slope > 0.42 || h > 52) to(Math.max(smooth(0.42, 0.72, slope), smooth(52, 72, h)), 0, 0, 0, 1);
   out[0] = grass; out[1] = soil; out[2] = sand; out[3] = rock;
 }
 
 export interface Ground { root: THREE.Group; grass: Meadow; step: (x: number, z: number, sight: number) => void }
 export function buildGround(t: Terrain): Ground {
   const root = new THREE.Group(), N = t.n, chunk = 20, n = t.cells / chunk, wide = chunk * CELL, c = new THREE.Color(), tiles: { ci: number; cj: number; x: number; z: number; swap: number; fine: THREE.Mesh | null; rough: THREE.Mesh | null }[] = [];
+  /** Глубина юбки: на новом побережье склоны круче, мелкая юбка оставляет просветы. */ const deep = t.relief ? 15 : 5;
   const P = (a: number, b: number) => [a * CELL + t.x0, t.heights[b * N + a]!, b * CELL + t.z0] as const;
   const patch = (ci: number, cj: number, step: number) => {
     // Цвет, наклон и вид земли считаем в узлах сетки: между ними видеокарта смешивает их плавно.
@@ -72,7 +83,7 @@ export function buildGround(t: Terrain): Ground {
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) node(i0 + i * step, j0 + j * step, 0);
     for (let j = 0; j < w - 1; j++) for (let i = 0; i < w - 1; i++) { const A = j * w + i, B = A + 1, D = A + w, E = D + 1; idx.push(A, D, E, A, E, B); }
     // Юбка вниз по краю прячет щели между участками с разной сеткой.
-    const skirt = (at: (k: number) => number) => { const from = pos.length / 3; for (let k = 0; k < w; k++) { const v = at(k); pos.push(pos[v * 3]!, pos[v * 3 + 1]! - 5, pos[v * 3 + 2]!); for (const [a, n] of [[col, 3], [nor, 3], [kind, 4]] as const) for (let q = 0; q < n; q++) a.push(a[v * n + q]!); } for (let k = 0; k < w - 1; k++) idx.push(at(k), at(k + 1), from + k + 1, at(k), from + k + 1, from + k); };
+    const skirt = (at: (k: number) => number) => { const from = pos.length / 3; for (let k = 0; k < w; k++) { const v = at(k); pos.push(pos[v * 3]!, pos[v * 3 + 1]! - deep, pos[v * 3 + 2]!); for (const [a, n] of [[col, 3], [nor, 3], [kind, 4]] as const) for (let q = 0; q < n; q++) a.push(a[v * n + q]!); } for (let k = 0; k < w - 1; k++) { idx.push(at(k), at(k + 1), from + k + 1, at(k), from + k + 1, from + k); if (t.relief) idx.push(at(k), from + k + 1, at(k + 1), at(k), from + k, from + k + 1); } };
     skirt((k) => w - 1 - k); skirt((k) => (w - 1) * w + k); skirt((k) => k * w); skirt((k) => (w - 1 - k) * w + w - 1);
     const g = new THREE.BufferGeometry(); for (const [name, v, n] of [['position', pos, 3], ['color', col, 3], ['normal', nor, 3], ['kind', kind, 4]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(v, n)); g.setIndex(idx);
     const m = new THREE.Mesh(g, ground); m.receiveShadow = true; m.matrixAutoUpdate = false; root.add(m); return m;
@@ -80,7 +91,7 @@ export function buildGround(t: Terrain): Ground {
   for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) {
     const x = (ci + 0.5) * wide + t.x0, z = (cj + 0.5) * wide + t.z0; let road = false; for (let a = -2; a <= 2 && !road; a++) for (let b = -2; b <= 2 && !road; b++) road = !!t.nearestRoad(x + a * 30, z + b * 30);
     // Под дорогой подробная сетка нужна дальше: иначе склон протыкает полотно.
-    tiles.push({ ci, cj, x, z, swap: road ? 330 : 170, fine: null, rough: null });
+    tiles.push({ ci, cj, x, z, swap: t.relief?.inPit(x, z) ? 620 : road ? 330 : 170, fine: null, rough: null });
   }
   const roads = buildRoads(t), grass = meadow(t, root); root.add(...roads, riverMesh(t)); if (t.ledge) root.add(...buildLedge(t, t.ledge));
   // Участки собираются по мере подъезда: сначала то, без чего в кадре была бы дыра, и не больше двух заготовок впрок за кадр. Далёкие выбрасываются.
@@ -192,8 +203,9 @@ const FOAM = `#include <color_fragment>
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26, .62, .58), smoothstep(3.2, .3, deep) * .55); float roll = fract(deep * .42 + clock * .16 + rag * .1), wave = smoothstep(.8, .9, roll) * smoothstep(1., .96, roll) * smoothstep(3., .7, deep) * smoothstep(-.45, .1, rag), edge = smoothstep(.55 + rag * .16, .32 + rag * .16, deep); float foam = max(wave * .8, edge); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .84), foam); diffuseColor.a = mix(diffuseColor.a, .95, foam); } }`;
 export class Water {
   mesh: THREE.Mesh; private clock = { value: 0 }; private bed: { value: THREE.DataTexture | null } = { value: null };
+  /** Новое побережье омывает море с трёх сторон: там плоскость широкая и едет за игроком. */ private wide: THREE.BufferGeometry | null = null; private strip: THREE.BufferGeometry; private land: Terrain | null = null;
   constructor() {
-    const g = new THREE.PlaneGeometry(700, 2000, 32, 80); g.rotateX(-Math.PI / 2);
+    const g = this.strip = new THREE.PlaneGeometry(700, 2000, 32, 80); g.rotateX(-Math.PI / 2);
     // Волну считает видеокарта, процессор только передаёт время.
     const mat = new THREE.MeshLambertMaterial({ color: 0x3f7f86, flatShading: true, transparent: true, opacity: 0.86 });
     mat.onBeforeCompile = (s) => { airify(s); s.uniforms.clock = this.clock; s.uniforms.bed = this.bed; s.uniforms.bedded = this.bedded; s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSea; uniform float clock; uniform sampler2D bed; uniform vec4 bedded;`).replace('#include <color_fragment>', FOAM); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float clock; varying vec3 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += sin(position.x * 0.12 + clock * 0.9) * 0.22 + sin(position.z * 0.09 - clock * 0.7 + position.x * 0.05) * 0.2 - 0.1;\nvSea = (modelMatrix * vec4(transformed, 1.)).xyz;'); };
@@ -202,9 +214,12 @@ export class Water {
   private bedded = { value: new THREE.Vector4(-1420, 1, 1 / 480, 1) };
   /** Глубина у берега: по ней ложатся пена и светлая вода отмели. Нужна только на побережье. */
   survey(t: Terrain) {
-    this.bed.value?.dispose(); this.bed.value = null; if (t.land !== 'home') return; const X0 = -1420, W = 160, STEP = 3, Z0 = -t.half, H = Math.ceil((t.half * 2) / STEP), d = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) d[j * W + i] = clamp((t.height(X0 + (i + 0.5) * STEP, Z0 + (j + 0.5) * STEP) + 5) / 6, 0, 1) * 255;
+    this.land = t; if (t.relief && !this.wide) { this.wide = new THREE.PlaneGeometry(2400, 2400, 96, 96); this.wide.rotateX(-Math.PI / 2); } this.mesh.geometry = t.relief ? this.wide! : this.strip; if (!t.relief) this.mesh.position.x = -1356;
+    this.bed.value?.dispose(); this.bed.value = null; if (t.land !== 'home') return;
+    if (t.relief) { const n = t.n, d = new Uint8Array(n * n); for (let i = 0; i < d.length; i++) d[i] = clamp((t.heights[i]! + 5) / 6, 0, 1) * 255; const x = new THREE.DataTexture(d, n, n, THREE.RedFormat); x.magFilter = x.minFilter = THREE.LinearFilter; x.unpackAlignment = 1; x.needsUpdate = true; this.bed.value = x; const S = n * CELL; this.bedded.value.set(t.x0 - CELL / 2, t.z0 - CELL / 2, 1 / S, 1 / S); return; }
+     const X0 = -1420, W = 160, STEP = 3, Z0 = -t.half, H = Math.ceil((t.half * 2) / STEP), d = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) d[j * W + i] = clamp((t.height(X0 + (i + 0.5) * STEP, Z0 + (j + 0.5) * STEP) + 5) / 6, 0, 1) * 255;
     const x = new THREE.DataTexture(d, W, H, THREE.RedFormat); x.magFilter = x.minFilter = THREE.LinearFilter; x.unpackAlignment = 1; x.needsUpdate = true; this.bed.value = x; this.bedded.value.set(X0, Z0, 1 / (W * STEP), 1 / (H * STEP));
   }
   /** Плоскость моря едет вдоль берега вслед за игроком. Вдали от берега её не рисуем. */
-  step(t: number, x: number, z: number, sight: number) { this.mesh.visible = x + 1006 < sight; this.mesh.position.z = Math.round(z / 40) * 40; this.clock.value = t; }
+  step(t: number, x: number, z: number, sight: number) { this.clock.value = t; if (this.land?.relief) { this.mesh.visible = this.land.inland(x, z) < sight; this.mesh.position.set(Math.round(x / 50) * 50, 0, Math.round(z / 50) * 50); return; } this.mesh.visible = x + 1006 < sight; this.mesh.position.z = Math.round(z / 40) * 40; this.clock.value = t; }
 }

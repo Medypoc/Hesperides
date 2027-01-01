@@ -49,7 +49,7 @@ const PAD_KEYS: string[][] = [[['RT', 'LT'], 'газ, тормоз и задни
 export class Screens {
   open: 'title' | 'town' | 'dialog' | 'skills' | 'map' | 'menu' | 'journal' | 'defeat' | 'trunk' | 'loot' | 'ending' | null = null; private bay: Bay; private drag: Drag; private tab: Tab = 'bar'; private page: Page = 'jobs'; private set: Setting = 'controls'; private defeatText = ''; private confirmNew = false; private hot = '';
   /** Стрелок, с которым говорим в баре. */ private pal: GunnerId | null = null;
-  constructor(private g: Game, private hud: Hud, private cb: { play: () => void; fresh: () => void; sound: (n: 'click' | 'coin' | 'no') => void; mute: () => boolean; muted: () => boolean; savedOk: () => boolean; podium: Podium; /** Игру рисует процессор, а не видеокарта. */ soft: boolean; /** Мягкий свет: спросить или переключить. */ mellow: (on?: boolean) => boolean; /** Громкость, 0–100: спросить или поменять. */ tune: (d: Dial, v?: number) => number; gfx: (m?: Mode) => { mode: Mode; fps: number } }) {
+  constructor(private g: Game, private hud: Hud, private cb: { play: () => void; fresh: () => void; swap: () => void; sound: (n: 'click' | 'coin' | 'no') => void; mute: () => boolean; muted: () => boolean; savedOk: () => boolean; podium: Podium; /** Игру рисует процессор, а не видеокарта. */ soft: boolean; /** Мягкий свет: спросить или переключить. */ mellow: (on?: boolean) => boolean; /** Громкость, 0–100: спросить или поменять. */ tune: (d: Dial, v?: number) => number; gfx: (m?: Mode) => { mode: Mode; fps: number } }) {
     box().addEventListener('input', (e) => this.dial(e.target as HTMLInputElement)); box().addEventListener('change', (e) => { if ((e.target as HTMLElement).dataset.vol === 'fx') this.cb.sound('coin'); });
     box().addEventListener('click', (e) => { if (e.target instanceof HTMLCanvasElement) this.pin(e, e.target); });
     const it = this; this.bay = new Bay({ g, podium: cb.podium, render: () => this.render(), sound: (n) => cb.sound(n), get open() { return it.open; }, get town() { return it.open === 'town'; } });
@@ -99,6 +99,7 @@ export class Screens {
     const g = this.g, s = g.state, [cmd, x = '', y = ''] = a.split(':'); let ok: boolean | null = null; this.hot = a;
     switch (cmd) {
       case 'play': this.cb.play(); return;
+      case 'swap': this.cb.swap(); return;
       case 'new': if (!this.confirmNew) { this.confirmNew = true; this.render(); return; } this.cb.fresh(); return;
       case 'mute': this.cb.mute(); break;
       case 'gfx': this.cb.gfx(x as Mode); this.cb.sound('click'); break;
@@ -149,7 +150,7 @@ export class Screens {
   private title() {
     const s = this.g.state, played = s.stats.seconds > 5;
     return `<img class="pano" src="${COVER}" alt="" draggable="false"><div class="cover"><h1>Гесперида</h1><p class="lead-in">1921 год. Вы Эдвард Хейл, водитель грузовика. Ваш отец, мистер Джозеф Хейл, пропал на острове три года назад. Торговая компания говорит, что он погиб, и требует, чтобы вы выплатили его долги. Но его могила пустая.</p>
-      <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}</div>
+      <div class="acts">${btn('play', played ? `Продолжить, день ${s.day}` : 'Начать', false, 'main')}${played ? btn('new', this.confirmNew ? 'Точно стереть и начать?' : 'Новая игра') : ''}${btn('swap', s.coast === 'new' ? 'Вернуться к обычной игре' : 'Новая карта: проба')}</div>${s.coast === 'new' ? '<p class="small">Вы на пробной карте первого региона. Сюжета и заданий здесь нет, обычная игра сохранена отдельно.</p>' : ''}
       <p class="keys">${device.pad ? `${pad('RT')} газ ${pad('LT')} тормоз ${pad('LS')} руль ${pad('RS')} прицел ${pad('RB')} ${pad('LB')} огонь ${pad('B')} оснастка ${pad('A')} ручник ${pad('X')} действие ${pad('Y')} починка ${pad('View')} карта ${pad('Menu')} меню` : `<kbd>WASD</kbd> езда <kbd>мышь</kbd> прицел <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> огонь <kbd>Shift</kbd> оснастка <kbd>Пробел</kbd> ручник <kbd>E</kbd> действие <kbd>Q</kbd> починка <kbd>R</kbd> перезарядка <kbd>I</kbd> багажник <kbd>V</kbd> камера <kbd>M</kbd> карта`}</p><p class="small">Играть можно на клавиатуре с мышью или на геймпаде Xbox: нажмите на нём любую кнопку. Прототип ${version.replace(/\.0$/, '')}.</p></div>${this.cb.soft ? SLOW : ''}`;
   }
   /** Ползунок сдвинули: экран не перерисовываем, иначе он выскользнет из-под мыши. */

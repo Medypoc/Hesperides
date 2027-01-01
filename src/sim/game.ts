@@ -4,6 +4,8 @@ import { FIRST, BOSSES, CFG, famOf, fitOf, hardOf, suits, models, stepOf, type F
 import { Rng } from './rng';
 import { CELL, Terrain, type PropKind, type Road } from './terrain';
 import { PASS, WALL, passes } from './streets';
+import { useCoast } from './coast';
+import { BODIES, COAST_SOLID } from './districts';
 import { LANDS, gateOf, landAt, type Gate, type LandId } from './lands';
 import { GRAVITY, Vehicle, idle, type Controls, type Eye, type Faction, type R } from './vehicle';
 import { RULES, rule } from './rules';
@@ -71,6 +73,7 @@ const POST_WALLS = [[-19, 1.6, 2, 3, 1.8, 2.4], [19, 1.6, 3, 3.2, 1.8, 2.4]];
 /** Заборчик никого не держит: ни машину, ни пулю, он только ломается. */
 const THIN = new Set<PropKind>(['fence']);
 const SOLID: Partial<Record<PropKind, (s: number, v: number) => [number, number, number]>> = {
+  ...COAST_SOLID,
   boulder: (s, v) => { const q = [[2.8, 1.5, 2.3], [2.6, 1, 1.9], [3, 1.9, 2.5], [2.1, 3, 2]][v]!; return [q[0]! * s, q[1]! * s, q[2]! * s]; }, menhir: (s, v) => (v === 2 ? [2.2 * s, 0.7, 0.9 * s] : [0.9 * s, 2.4 * s, 0.7 * s]), roller: () => [1.6, 1.8, 3.4], portable: () => [1.2, 1.6, 2.3], thresher: () => [1.3, 1.8, 3.6], plough: () => [1.2, 1, 2.8], shovel: () => [1.8, 2.2, 3],
   pine: (s) => [0.35 * s, 3, 0.35 * s], tree: (s) => [0.4 * s, 3, 0.4 * s], rock: (s) => [1.0 * s, 0.9 * s, 0.9 * s],
   house: (s) => [4 * s, 3.2, 3.2 * s], shed: (s) => [2.6 * s, 2, 2.2 * s], warehouse: (s) => [6 * s, 3.4, 4 * s], tank: (s) => [3 * s, 3, 3 * s],
@@ -102,7 +105,7 @@ export class Game {
   private out: Out[] = []; private ids = 1; private saveIn = 15; private emptyWarned = false; private lowFuel = false; private pending = false; /** «Последняя заклёпка» уже спасла в этом рейсе. */ private spared = false; private bodyBed = 'stock'; stuck = 0; /** Сколько секунд осталось до конца починки в дороге. */ fixing: number | null = null;
 
   constructor(private api: R, public state: GameState, seed = Date.now()) {
-    this.rng = new Rng(seed);
+    this.rng = new Rng(seed); useCoast(state.coast);
     state.post = null; this.terrain = new Terrain(state.seed, landAt(state.pos.x, state.pos.z)); this.world = this.newWorld();
     this.buildStatics();
     // Нагорье меняло размер: машину из старого сохранения ставим на ближайшую дорогу.
@@ -183,6 +186,16 @@ export class Game {
     if (land !== this.terrain.land) { this.landing = town; this.travel(this.terrain.gates[0]!); return; }
     if (!town) return; this.fixing = null; this.clearField(); this.sight.lock = null; this.cliff = new Cliff(this); this.stuck = 0; this.near = this.captive = null; this.atTown = null; this.eye = null; this.parkIn(town); this.traffic.leg(); this.emit({ type: 'save' });
   }
+  /** Переносит машину на ближайшую дорогу у этой точки: для проверки карты из консоли. */
+  hop(x: number, z: number) {
+    const r = this.terrain.nearestRoad(x, z); if (this.mode === 'town') this.leaveTown(); this.fixing = null; this.clearField(); this.sight.lock = null; this.cliff = new Cliff(this); this.stuck = 0; this.near = this.captive = null; this.atTown = null; this.eye = null;
+    const p = r ? r.road.pts[r.i]! : { x, z }, q = r ? r.road.pts[Math.min(r.i + 1, r.road.pts.length - 1)]! : { x, z: z + 1 }; this.player.place(p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z), this.terrain); this.traffic.leg();
+  }
+  /** В каком районе машина и какие районы она уже видела в эту поездку. */ zone = ''; private zones = new Set<string>();
+  private stepZone() {
+    const l = this.terrain.lay.zones; if (!l) return; const p = this.player.pos; let best: (typeof l)[number] | null = null; for (const z of l) if (Math.hypot(z[1] - p.x, z[2] - p.z) < z[3] && (!best || z[3] < best[3])) best = z;
+    const name = best?.[0] ?? ''; if (name === this.zone) return; this.zone = name; if (name && !this.zones.has(name)) { this.zones.add(name); this.note(name); }
+  }
   /** Въезжает в соседнюю локацию: старый мир разбирают, новый собирают, машина выезжает из того же тоннеля с другой стороны. */
   cross(g: Gate) {
     const s = this.state; if (g.to === 'high' && !s.marks.includes('high:in')) s.marks.push('high:in'); const to = gateOf(g.to, g.id), hot = this.hostiles().length > 0; this.leaving = null; this.fixing = null; this.clearField(); for (const t of [...this.things]) this.removeThing(t);
@@ -218,11 +231,12 @@ export class Game {
     }
     for (let k = 0; k < t.props.length; k++) this.place(k);
     const w = (x: number, z: number, hx: number, hz: number) => this.world.createCollider(A.ColliderDesc.cuboid(hx, 90, hz).setTranslation(t.cx + x, 0, t.cz + z).setFriction(0));
-    w(HALF - 8, 0, 4, HALF); w(0, HALF - 8, HALF, 4); w(0, -HALF + 8, HALF, 4); w(t.lay.sea ? -HALF + 60 : -HALF + 8, 0, 4, HALF);
+    w(HALF - 8, 0, 4, HALF); w(0, HALF - 8, HALF, 4); w(0, -HALF + 8, HALF, 4); w(t.lay.sea && !t.relief ? -HALF + 60 : -HALF + 8, 0, 4, HALF);
   }
   /** Ставит предмету с номером k твёрдое тело, если оно ему нужно. */
   place(k: number) {
-    const p = this.terrain.props[k]!, h = houseOf(p.kind, p.v), f = h ? (s: number, _v: number): [number, number, number] => [(h.w / 2) * s, Math.min(6.5, (h.n * h.f) / 2 + 0.6), (h.d / 2) * s] : SOLID[p.kind]; if (!f) { this.brittle.add(k, p); return; }
+    const p = this.terrain.props[k]!, parts = BODIES[p.kind]; if (parts) { const c = Math.cos(p.rot), s = Math.sin(p.rot); for (const [x, y, z, a, b, d] of parts) this.world.createCollider(this.api.ColliderDesc.cuboid(a, b, d).setTranslation(p.x + c * x + s * z, p.y + y, p.z - s * x + c * z).setRotation(yawQuat(p.rot)).setFriction(0.2)); }
+    const h = houseOf(p.kind, p.v), f = h ? (s: number, _v: number): [number, number, number] => [(h.w / 2) * s, Math.min(6.5, (h.n * h.f) / 2 + 0.6), (h.d / 2) * s] : SOLID[p.kind]; if (!f) { this.brittle.add(k, p); return; }
     const [a, b, c] = f(p.s, p.v ?? 0);
     this.brittle.add(k, p, this.world.createCollider(this.api.ColliderDesc.cuboid(a, b, c).setTranslation(p.x, p.y + b - 0.3, p.z).setRotation(yawQuat(p.rot)).setFriction(0.2).setSensor(THIN.has(p.kind))), [a, c]);
   }
@@ -477,7 +491,7 @@ export class Game {
     // Удар одной машины может уничтожить другую из этого же списка: ворота, турель, громадину.
     for (const w of [p, ...this.npcs.map((n) => n.v)]) if (!w.dead) this.impact(w, w.sync(DT));
     for (const w of this.vehicles()) this.smoulder(w);
-    this.cliff.step(); this.moveShots(); this.stepMines(); this.field.step();
+    this.cliff.step(); this.stepZone(); this.moveShots(); this.stepMines(); this.field.step();
     if (this.prologue.on) this.prologue.step(c, DT); else if (this.bandits) { this.traffic.step(DT); this.director.step(DT); this.forts.step(); this.camps.step(); this.rivals.step(DT); }
     this.guard.step(DT); this.talk.ride(DT); this.crew.step(DT); this.weather.step(DT); this.tales.step(DT); this.wilds.step(); if (this.bandits && !this.prologue.on) this.allies.step(DT);
     if (this.mode === 'drive') this.quests.step(DT);

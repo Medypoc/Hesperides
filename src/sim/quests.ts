@@ -64,6 +64,7 @@ export class Quests {
   status(id: QuestId): 'locked' | 'available' | 'active' | 'done' {
     const q = this.s.quests[id], Q = QUESTS[id], from = this.giver(id);
     if (q) return q.done ? 'done' : 'active';
+    if (this.s.coast === 'new') return 'locked'; // На пробной карте заданий нет.
     if (Q.lvl ? this.s.level < Q.lvl : !within(this.s, this.home(from)) || this.absent(from) || (!isPlace(from) && !this.familiar(from))) return 'locked';
     if ((Q.after && !this.s.quests[Q.after]?.done) || (Q.need && this.doneCount() < Q.need) || (Q.branches && this.doneCount('branch') < Q.branches) || !holds(this.s, Q.if)) return 'locked';
     return 'available';

@@ -15,13 +15,14 @@ import { WOODS, WOODS_FAR } from './woods';
 import { PLANTS, PLANTS_FAR } from './foliage';
 import { HENLEY } from './henley';
 import { WRECKS } from './wrecks';
+import { COASTAL, COASTAL_FAR, STACKS, WRECKED } from './coastal';
 import { FORMS, FORMS_FAR, RELICS } from './relics';
 import { BOARD_FORMS, boardFaces } from './boards';
 import { type Prop, type PropKind, type Terrain } from '../sim/terrain';
 import { Scatter, type Style } from './scatter';
 
 const make: Partial<Record<PropKind, () => Builder>> = {
-  ...WOODS, ...DESERT, ...PLANTS, ...HOUSES, ...WRECKS, ...HENLEY, ...RELICS,
+  ...WOODS, ...DESERT, ...PLANTS, ...HOUSES, ...WRECKS, ...HENLEY, ...RELICS, ...COASTAL,
   rock: () => new Builder().ball(1.15, 0, 0.5, 0, 0x808681, 1.1, 0.85, 0.9).ball(0.6, 0.9, 0.2, 0.5, 0x6e7572),
   house: () => new Builder().box(7.6, 3.6, 6, 0, 1.6, 0, 0xbdb39c).box(8.4, 0.3, 4.2, 0, 4.2, 1.7, 0x5c4a48, 0.62).box(8.4, 0.3, 4.2, 0, 4.2, -1.7, 0x67524e, -0.62).box(7.4, 1.7, 2.6, 0, 3.9, 0, 0xa89d86).cyl(0.35, 0.4, 2.4, 2.4, 5.4, -0.8, 0x7c4b3a, 6).box(1.2, 2.1, 0.12, -1.4, 0.95, 3.02, 0x3f5a5c).box(1.3, 1, 0.12, 1.6, 1.8, 3.02, 0xe0c071),
   shed: () => new Builder().box(5, 2.8, 4.2, 0, 1.2, 0, 0x7f6a51).box(5.6, 0.25, 4.9, 0, 2.8, 0, 0x8c5a3c, 0.16).box(2, 2, 0.12, 0, 0.9, 2.12, 0x4a3c30),
@@ -83,20 +84,21 @@ const make: Partial<Record<PropKind, () => Builder>> = {
 /** Предметы, у которых несколько видов: номер в `Prop.v`. */
 /** Флаг фракции: полотнище её цвета с белой полосой. */
 const banner = (color: string) => { const c = parseInt(color.slice(1), 16); return new Builder().cyl(0.09, 0.11, 7, 0, 3.4, 0, C.wood, 5).sail(0.06, 1.5, 2.6, 0, 6, 1.35, c, 0).sail(0.1, 0.3, 2.6, 0, 6, 1.35, C.bone, 0).ball(0.16, 0, 7, 0, C.brass); };
-const MANY: Partial<Record<PropKind, (() => Builder)[]>> = { church: CHURCH, flag: FLAGS.map((f) => () => banner(FACTIONS[f].color)), ...FORMS, ...BOARD_FORMS };
-const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring', 'campfire', 'stump', 'pear', 'barrelcactus', 'agave', 'straw', 'drybush', 'skull']);
+const MANY: Partial<Record<PropKind, (() => Builder)[]>> = { church: CHURCH, flag: FLAGS.map((f) => () => banner(FACTIONS[f].color)), ...FORMS, ...BOARD_FORMS, beached: WRECKED, stack: STACKS };
+const SMALL = new Set<PropKind>(['bush', 'flowers', 'reeds', 'stone', 'crop', 'milestone', 'spring', 'campfire', 'stump', 'pear', 'barrelcactus', 'agave', 'straw', 'drybush', 'skull', 'tearow', 'rails']);
 /** Мелочь вдали не разглядеть: дальше этих расстояний её нет. */
-const RANGE: Partial<Record<PropKind, number>> = { pear: 230, barrelcactus: 170, agave: 190, straw: 130, drybush: 170, skull: 220, termite: 420, bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, barrels: 260, crates: 280, cross: 220, bones: 160, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520, stump: 200, log: 300, campfire: 170, cairn: 330, boat: 300, cargo: 420, cannon: 260, trolley: 300, topiary: 260, bench: 200, laundry: 260, trough: 220, sentry: 300, picket: 300, pen: 260, hens: 150, planter: 200, hedge: 420, traction: 380, roller: 420, portable: 420, thresher: 420, plough: 380, shovel: 520, menhir: 480 };
+const RANGE: Partial<Record<PropKind, number>> = { pear: 230, barrelcactus: 170, agave: 190, straw: 130, drybush: 170, skull: 220, termite: 420, bush: 190, flowers: 90, reeds: 170, stone: 150, crop: 260, milestone: 150, barrels: 260, crates: 280, cross: 220, bones: 160, cow: 280, scarecrow: 260, lamp: 320, fence: 300, cart: 320, hulk: 380, sandbags: 380, stall: 320, rock: 520, stump: 200, log: 300, campfire: 170, cairn: 330, boat: 300, cargo: 420, cannon: 260, trolley: 300, topiary: 260, bench: 200, laundry: 260, trough: 220, sentry: 300, picket: 300, pen: 260, hens: 150, planter: 200, hedge: 420, traction: 380, roller: 420, portable: 420, thresher: 420, plough: 380, shovel: 520, menhir: 480, tearow: 560, rails: 360, minecar: 260, planks: 300, nets: 260, logpile: 460, sluice: 340, coalheap: 620 };
 /** Издалека дерево это ствол и два объёма. */
 const FAR: Partial<Record<PropKind, () => Builder>> = {
-  ...WOODS_FAR, ...DESERT_FAR, ...PLANTS_FAR, ...FORMS_FAR,
+  ...WOODS_FAR, ...DESERT_FAR, ...PLANTS_FAR, ...FORMS_FAR, ...COASTAL_FAR,
   rock: () => new Builder().cone(1.5, 1.7, 0, 0.6, 0, 0x7a807b, 5),
 };
 /** Постройки: кирпич, доска, камень, черепица. */
-const CLAD = new Set<PropKind>(['house', 'shed', 'warehouse', 'barn', 'lighthouse', 'pier', 'fence', 'tower', 'church', 'saloon', 'fountain', 'stall', 'crates', 'ruin', 'mill', 'chapel', 'minehead', 'station', 'cabin', 'bridge', 'shell', 'lair', 'palisade', 'lookout', 'portal', 'clocktower', 'cargo', 'barrack', 'rampart', 'gatepost', 'bastion', 'smelter', 'bench', 'trough', 'sentry', 'husk', 'halfhouse', 'crushed', 'steeple', 'rubble', 'vault', 'blocks', 'coop', 'billboard', 'sign', 'thresher', 'cart', 'derrick', 'pumpjack', 'milestone', 'cairn', 'pole']);
+const CLAD = new Set<PropKind>(['house', 'shed', 'warehouse', 'barn', 'lighthouse', 'pier', 'fence', 'tower', 'church', 'saloon', 'fountain', 'stall', 'crates', 'ruin', 'mill', 'chapel', 'minehead', 'station', 'cabin', 'bridge', 'shell', 'lair', 'palisade', 'lookout', 'portal', 'clocktower', 'cargo', 'barrack', 'rampart', 'gatepost', 'bastion', 'smelter', 'bench', 'trough', 'sentry', 'husk', 'halfhouse', 'crushed', 'steeple', 'rubble', 'vault', 'blocks', 'coop', 'billboard', 'sign', 'thresher', 'cart', 'derrick', 'pumpjack', 'milestone', 'cairn', 'pole',
+  'headframe', 'breaker', 'conveyor', 'adit', 'ropehouse', 'cokeoven', 'sluice', 'waterwheel', 'sawmill', 'planks', 'flume', 'teahouse', 'manor', 'teashed', 'stilthut', 'nets', 'jetty', 'beacon', 'mole', 'silo', 'lookoutpoint', 'ropebridge']);
 /** Из чего сделаны предметы, которых нет в списке построек. Остальное это машины и железо. */
 const SKINS: [(color: number, slab: boolean, size: THREE.Vector3) => number, PropKind[]][] = [
-  [() => S.rock, ['rock', 'crag', 'hoodoo', 'stone', 'cairn', 'spoil', 'termite', 'slag', 'face', 'boulder', 'menhir']], [flora, ['fir', 'oak', 'pine', 'tree', 'acacia', 'baobab', 'palm', 'bush', 'deadtree', 'stump', 'log', 'goldtree', 'hedge', 'topiary', 'reeds', 'flowers', 'planter', 'crop', 'drybush']],
+  [() => S.rock, ['rock', 'crag', 'hoodoo', 'stone', 'cairn', 'spoil', 'termite', 'slag', 'face', 'boulder', 'menhir', 'coalheap']], [(c: number) => (c === 0x6f8a46 ? S.grass : S.rock), ['arch', 'stack']], [flora, ['tearow', 'fir', 'oak', 'pine', 'tree', 'acacia', 'baobab', 'palm', 'bush', 'deadtree', 'stump', 'log', 'goldtree', 'hedge', 'topiary', 'reeds', 'flowers', 'planter', 'crop', 'drybush', 'logpile']],
   [cactus, ['saguaro', 'pear', 'barrelcactus', 'agave']], [straw, ['hay', 'straw']], [cloth, ['tent', 'circus', 'laundry', 'sandbags', 'scarecrow', 'flag', 'airship']], [() => S.cloth, ['cow', 'hens']],
 ];
 /** На нагорье камень рыжий. */
@@ -107,9 +109,9 @@ export function buildProps(t: Terrain): { root: THREE.Group; list: Scatter[]; ho
   const place: number[] = [], by = new Map<string, Scatter>(); for (const p of t.props) { if (p.kind === 'person') { place.push(0); continue; } /* Людей рисует Folk. */ const key = p.v === undefined ? p.kind : `${p.kind}:${p.v}`, l = kinds.get(key); place.push(l?.length ?? 0); if (l) l.push(p); else kinds.set(key, [p]); }
   for (const [key, list] of kinds) {
     const { kind, v } = list[0]!, house = houseOf(kind, v), dress = (b: Builder) => b.clad(skinOf(kind)).puff(S.leaves);
-    const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (house) { style.far = facade(house, true).clad(houseSkin(house)).geo(); style.swap = 30; } else if (FAR[kind]) style.far = dress(FAR[kind]!()).geo();
+    const style: Style = { shadow: !SMALL.has(kind), swap: 105 }; if (RANGE[kind]) style.range = RANGE[kind]; if (house) { style.far = facade(house, true).clad(houseSkin(house)).geo(); style.swap = 30; } else if (kind === 'tearow') { style.far = dress(FAR[kind]!()).geo(); style.swap = 60; } else if (FAR[kind]) style.far = dress(FAR[kind]!()).geo();
     const one = new Scatter(root, (house ? facade(house).clad(houseSkin(house)) : dress((MANY[kind] && (v !== undefined || !make[kind]) ? MANY[kind]![v ?? 0]! : make[kind]!)())).geo(), PLANTS[kind] ? crown : SMALL.has(kind) ? plain : cladding, list, (i, m, c) => {
-      const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'bridge' ? p.y : p.y - 0.12;
+      const p = list[i]!, y = kind === 'pier' || kind === 'ship' ? 0 : kind === 'viaduct' || kind === 'bucket' ? p.y : kind === 'bridge' ? p.y : p.y - 0.12;
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(e.set(0, p.rot, p.lean ?? 0, 'YXZ')), new THREE.Vector3(p.s, kind === 'bridge' ? 1 : p.s, kind === 'bridge' ? 1 : p.s));
       // Посевы двух видов, дома чуть отличаются краской.
       if (house || kind === 'church') c.setHSL(0.09, 0.1, 0.86 + (p.tint * 7 % 1) * 0.12); else if (kind === 'crop') c.setHex(p.tint < 0.4 ? 0x7d8f3c : 0xd0a83e).multiplyScalar(0.85 + ((i * 7) % 5) * 0.05); else if (kind === 'house' || kind === 'husk' || kind === 'halfhouse' || kind === 'crushed') c.setHSL([0.09, 0.02, 0.5, 0.13][Math.floor(p.tint * 3.99)]!, 0.32, 0.84); else if (kind === 'fir' || kind === 'oak') c.setHSL(0.12 + p.tint * 0.12, 0.16, 0.66 + (p.tint * 5 % 1) * 0.3); else if (STONY.has(kind) && t.land === 'high') c.setRGB(1.5, 0.8, 0.5).multiplyScalar(0.7 + p.tint * 0.3); else c.setHSL(0.09, 0.06, 0.74 + p.tint * 0.24);

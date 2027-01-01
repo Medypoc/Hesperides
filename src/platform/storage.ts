@@ -1,5 +1,7 @@
 /** Сохранения. На другой платформе заменяется только этот файл. */
-const DB = 'hesperida', STORE = 'saves', KEY = 'slot1';
+const DB = 'hesperida', STORE = 'saves'; let KEY = 'slot1';
+/** Пробная карта хранит свою игру отдельно, прежнее сохранение она не трогает. */
+export const slot = (trial: boolean) => { KEY = trial ? 'trial1' : 'slot1'; };
 let memory: string | null = null;
 function open(): Promise<IDBDatabase> {
   return new Promise((ok, no) => {

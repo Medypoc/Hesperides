@@ -2,7 +2,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import './style.css';
 import { Game, DT } from './sim/game';
-import { loadGame, newGame } from './sim/state';
+import { loadGame, newGame, newTrial } from './sim/state';
 import { Podium } from './render/podium';
 import { View } from './render/view';
 import { MODES, Quality, probe, type Mode } from './render/quality';
@@ -26,7 +26,8 @@ const breathe = () => new Promise((r) => setTimeout(r, 20));
 async function boot() {
   const canvas = document.getElementById('view') as HTMLCanvasElement, hudEl = document.getElementById('hud')!;
   await RAPIER.init(); say('Прокладываем дороги…'); await breathe();
-  const state = loadGame(await storage.load()) ?? { ...newGame(1921), intro: 0 }, g = new Game(RAPIER, state);
+  const trial = storage.pref('coast') === 'new'; storage.slot(trial); const kept0 = loadGame(await storage.load()), mine = kept0 && (kept0.coast === 'new') === trial ? kept0 : null, state = mine ?? (trial ? newTrial(1921) : { ...newGame(1921), intro: 0 }), g = new Game(RAPIER, state);
+  if (trial && !mine) g.fog.all();
   say('Высаживаем лес…'); await breathe();
   loadPortraits();
   const card = probe(), mark = card.soft ? 's' : 'g', kept = storage.pref('gfxAuto') ?? '', asked = storage.pref('gfx') as Mode | null;
@@ -39,7 +40,8 @@ async function boot() {
   const save = () => { if (!stopped) void storage.save(g.snapshot()).then((ok) => { savedOk = ok; }); };
   const screens = new Screens(g, hud, {
     play: () => { sound.start(); reel(false); screens.close(); hudEl.hidden = false; canvas.focus(); view.faceCar(); grab(); },
-    fresh: () => { stopped = true; void storage.save({ ...newGame(1921), intro: 0, rules: g.state.rules }).then(() => location.reload()); },
+    fresh: () => { stopped = true; void storage.save({ ...(trial ? newTrial(1921) : { ...newGame(1921), intro: 0 }), rules: g.state.rules }).then(() => location.reload()); },
+    /** Другая карта первого региона: нынешнюю игру сохраняем, у той своё сохранение. */ swap: () => { void storage.save(g.snapshot()).then(() => { stopped = true; storage.pref('coast', trial ? 'old' : 'new'); location.reload(); }); },
     sound: (n) => sound.ui(n), mute: () => sound.toggle(), muted: () => sound.muted, savedOk: () => savedOk, podium, soft: card.soft,
     mellow: (on?: boolean) => { if (on !== undefined) { view.mellow(on); storage.pref('soft', on ? '1' : '0'); } return storage.pref('soft') !== '0'; },
     tune: (d: Dial, v?: number) => { const n = sound.tune(d, v); if (v !== undefined) storage.pref(`vol.${d}`, `${n}`); return n; },

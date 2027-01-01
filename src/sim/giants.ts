@@ -22,7 +22,7 @@ export class Giants {
   constructor(private g: Game) { this.wasps = new Wasps(g); }
   done(id: BossId) { return this.g.state.marks.includes(`boss:${id}`); }
   /** Живёт ли громадина в мире: появляется, когда о ней уже ходят слухи, а босс арены вместе со своим заданием. */
-  known(id: BossId) { const B = BOSSES[id], s = this.g.state; return this.g.terrain.land === 'home' && (B.quest ? !!s.quests[B.quest] || this.done(id) : s.level >= B.level); }
+  known(id: BossId) { const B = BOSSES[id], s = this.g.state; return this.g.terrain.land === 'home' && !this.g.terrain.relief && (B.quest ? !!s.quests[B.quest] || this.done(id) : s.level >= B.level); }
   /** Идёт ли бой по заданию: без него босс арены сам не нападает. */
   called(id: BossId) { return this.g.quests.active().some(([, , st]) => st.type === 'boss' && st.boss === id); }
   private walls: Record<string, Prop[]> = {}; private cover(id: BossId) { const a = arenaOf(id); return a ? (this.walls[id] ??= covers(this.g.terrain, a)) : []; }

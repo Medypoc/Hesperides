@@ -51,7 +51,7 @@ export function layTown(T: Terrain, id: TownId, rng: Rng, add: Add) {
   /** Свободно ли: не дорога, не море и не занято. a и b это метры от середины города. */
   const fits = (p: Plot, gap: number, road = 2) => {
     if (free.some((f) => !apart(p, f, gap))) return false;
-    for (const u of [-1, 0, 1]) for (const w of [-1, 0, 1]) { const x = p.x + u * p.a * p.c + w * p.b * p.s, z = p.z - u * p.a * p.s + w * p.b * p.c; if (x - T.shore(z) < 26) return false; const q = T.nearestRoad(x, z); if (q && q.d < q.road.width / 2 + road) return false; }
+    for (const u of [-1, 0, 1]) for (const w of [-1, 0, 1]) { const x = p.x + u * p.a * p.c + w * p.b * p.s, z = p.z - u * p.a * p.s + w * p.b * p.c; if (T.inland(x, z) < 26) return false; const q = T.nearestRoad(x, z); if (q && q.d < q.road.width / 2 + road) return false; }
     return true;
   };
   const put = (k: PropKind, a: number, b: number, rot = 0, s = 1, gap = 0.5) => { const r = (PLOT[k] ?? 1) * s, p = { x: t.x + a, z: t.z + b, a: r, b: r, ...spin(rot) }; if (!fits(p, gap)) return false; add(k, p.x, p.z, rot, s, r, rng.next()); free.push(p); return true; };
@@ -81,7 +81,7 @@ export function layTown(T: Terrain, id: TownId, rng: Rng, add: Add) {
   const way = (raw: readonly (readonly [number, number])[], w: number): Street[] => {
     const all: P2[] = []; for (let i = 1; i < raw.length; i++) { const [ax, az] = raw[i - 1]!, [bx, bz] = raw[i]!, k = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 3)); for (let j = i > 1 ? 1 : 0; j <= k; j++) all.push({ x: t.x + ax + ((bx - ax) * j) / k, z: t.z + az + ((bz - az) * j) / k }); }
     const out: Street[] = []; let run: P2[] = []; const end = () => { if (run.length > 3) out.push({ pts: run, w }); run = []; };
-    for (const p of all) { const r = T.nearestRoad(p.x, p.z); if (p.x - T.shore(p.z) < 30 || (r && r.d < r.road.width / 2 - 1.5) || dist2(p, t) < 14) end(); else run.push(p); } end();
+    for (const p of all) { const r = T.nearestRoad(p.x, p.z); if (T.inland(p.x, p.z) < 30 || (r && r.d < r.road.width / 2 - 1.5) || dist2(p, t) < 14) end(); else run.push(p); } end();
     for (const s of out) { T.ways.push({ town: id, w, pts: s.pts }); for (let i = 1; i < s.pts.length; i++) { const a = s.pts[i - 1]!, b = s.pts[i]!; free.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, a: w / 2, b: dist2(a, b) / 2, ...spin(Math.atan2(b.x - a.x, b.z - a.z)) }); } }
     return out;
   };
