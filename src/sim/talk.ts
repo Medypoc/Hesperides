@@ -25,17 +25,21 @@ export class Talk {
     const show = (options: Option[]) => { const p = this.cast(face); /* Тот же текст показываем снова светлым. */ if (log.length > fresh) from = fresh; g.ask({ title: S.title, speaker: p.name, face: 'none', look: p.look, who: face, feel, mine, text: log.at(-1)?.text ?? '', log: [...log], fresh: from, options }); fresh = log.length; };
     /** Реплики по одной. Слова героя стоят на кнопке, ремарка идёт вместе со следующей репликой. */
     const run = (list: Say[], then: () => void) => {
-      const l = list.filter((s) => holds(g.state, s[2])); let i = 0;
+      // Условие проверяем у каждой реплики в свою очередь: его мог изменить ответ посреди разговора.
+      let i = 0; const ahead = () => { while (i < list.length && !holds(g.state, list[i]![2])) i++; return list[i]; };
       const next = () => {
-        while (i < l.length) { const s = l[i++]!; put(s); if (s[0] && s[0] !== 'you') break; }
-        if (i >= l.length) return then(); const n = l[i]!;
-        show([{ label: n[0] === 'you' ? `«${n[1]}»` : 'Дальше', hint: '', feel: n[0] === 'you' ? n[3] : undefined, run: next }, { label: 'Пропустить разговор', hint: '', kind: 'skip', run: () => { while (i < l.length) put(l[i++]!); then(); } }]);
+        for (let s = ahead(); s && s[0] !== '?'; s = ahead()) { put(s); i++; if (s[0] && s[0] !== 'you') break; }
+        const n = ahead(); if (!n) return then(); if (n[0] === '?') { i++; return fork(n[1], next); }
+        show([{ label: n[0] === 'you' ? `«${n[1]}»` : 'Дальше', hint: '', feel: n[0] === 'you' ? n[3] : undefined, run: next }, { label: 'Пропустить разговор', hint: '', kind: 'skip', run: () => { for (let s = ahead(); s && s[0] !== '?'; s = ahead()) { put(s); i++; } next(); } }]);
       };
       next();
     };
+    /** Ответ героя посреди разговора. Пропуск его не проскакивает. */
+    const fork = (name: string, then: () => void) => show(g.quests.pick(S.forks![name]!, (c, text) => { said(c, text); if (c.then) run(c.then, then); else then(); }));
+    const said = (c: Choice, text: string) => { if (/^«.*»$/.test(c.label)) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.'), '', c.feel]); if (text) put(['', text]); };
     const bye = () => show([{ label: 'Дальше', hint: '', run: after }]);
     const chosen = (c: Choice, text: string) => {
-      const own = /^«.*»$/.test(c.label); if (own) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.'), '', c.feel]); put(['', text]); go(c);
+      said(c, text); go(c);
       if (c.then) run(c.then, bye); else bye();
     };
     const open = () => {

@@ -187,7 +187,7 @@ export type Feel = 'normal' | 'angry' | 'sad' | 'scared' | 'sly';
 /** Какие живописные портреты уже нарисованы. Кого здесь нет, у того лицо из граней. */
 export const PORTRAITS = portraits as Partial<Record<string, Feel[]>>;
 /** Разговор по ролям: реплики, необязательные вопросы и продолжение после них. */
-export interface Script { title: string; lines: Say[]; ask?: { q: string; feel?: Feel; if?: string; a: Say[] }[]; more?: Say[] }
+export interface Script { title: string; lines: Say[]; ask?: { q: string; feel?: Feel; if?: string; a: Say[] }[]; more?: Say[]; /** Ответы героя посреди разговора: строка `['?', имя]` в любом списке реплик останавливает его, пока игрок не выберет ответ. Дальше звучит `then` ответа, и разговор идёт своим ходом. */ forks?: Record<string, Choice[]> }
 export type Who = CharId | PoiId;
 /** Текст задания: строка или варианты по поступкам, первый подходящий побеждает. */
 export type Told = string | Line[];
