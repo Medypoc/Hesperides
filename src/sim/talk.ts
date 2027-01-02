@@ -20,32 +20,38 @@ export class Talk {
   }
   /** Проводит разговор. go двигает задание дальше, after срабатывает, когда игрок закрыл последнюю реплику. */
   play(S: Script, picks: Choice[] | undefined, go: (c?: Choice) => void, after: () => void = () => {}) {
-    const g = this.g, log: Said[] = [], asked = new Set<number>(); let face = '', feel: Feel = 'normal', mine: Feel = 'normal', fresh = 0, from = 0, ready = false, more = !!S.more;
+    const g = this.g, log: Said[] = [], asked = new Set<number>(); let face = '', feel: Feel = 'normal', mine: Feel = 'normal', seen = 0, from = 0, bulk: number | undefined, ready = false, more = !!S.more;
     const put = ([who, text, , mood]: Say) => { log.push({ who, name: who ? this.cast(who).name : '', text }); if (who && who !== 'you') { face = who; feel = mood ?? 'normal'; } else if (who) mine = mood ?? 'normal'; };
-    const show = (options: Option[]) => { const p = this.cast(face); /* Тот же текст показываем снова светлым. */ if (log.length > fresh) from = fresh; g.ask({ title: S.title, speaker: p.name, face: 'none', look: p.look, who: face, feel, mine, text: log.at(-1)?.text ?? '', log: [...log], fresh: from, options }); fresh = log.length; };
-    /** Реплики по одной. Слова героя стоят на кнопке, ремарка идёт вместе со следующей репликой. */
+    /** Светлой остаётся одна последняя строка. После пропуска светлое всё, что пропустили. */
+    const show = (options: Option[]) => { const p = this.cast(face); if (log.length > seen) from = bulk ?? log.length - 1; bulk = undefined; seen = log.length; g.ask({ title: S.title, speaker: p.name, face: 'none', look: p.look, who: face, feel, mine, text: log.at(-1)?.text ?? '', log: [...log], fresh: from, options }); };
+    /** За одно нажатие появляется одна строка: реплика или ремарка, решение по отзыву. Слова героя стоят на кнопке, поэтому они уже прочитаны и следующая строка идёт сразу за ними. */
     const run = (list: Say[], then: () => void) => {
       // Условие проверяем у каждой реплики в свою очередь: его мог изменить ответ посреди разговора.
-      let i = 0; const ahead = () => { while (i < list.length && !holds(g.state, list[i]![2])) i++; return list[i]; };
+      let i = 0; const ahead = () => { while (i < list.length && !holds(g.state, list[i]![2])) i++; return list[i]; }, person = (l?: Say) => l && l[0] && l[0] !== 'you' && l[0] !== '?' ? l[0] : '';
       const next = () => {
-        for (let s = ahead(); s && s[0] !== '?'; s = ahead()) { put(s); i++; if (s[0] && s[0] !== 'you') break; }
-        const n = ahead(); if (!n) return then(); if (n[0] === '?') { i++; return fork(n[1], next); }
-        show([{ label: n[0] === 'you' ? `«${n[1]}»` : 'Дальше', hint: '', feel: n[0] === 'you' ? n[3] : undefined, run: next }, { label: 'Пропустить разговор', hint: '', kind: 'skip', run: () => { for (let s = ahead(); s && s[0] !== '?'; s = ahead()) { put(s); i++; } next(); } }]);
+        const s = ahead(); if (s && s[0] !== '?') { put(s); i++; }
+        const n = ahead();
+        // Ремарка перед первыми словами человека описывает его самого, поэтому рядом уже его портрет.
+        if (s && !s[0]) { const who = person(n); if (who && !log.some((l) => l.who === who)) { face = who; feel = 'normal'; } else if (!face) face = person(list.find((l) => person(l))); }
+        if (!n) return then(); if (n[0] === '?') { i++; return fork(n[1], next); }
+        show([{ label: n[0] === 'you' ? `«${n[1]}»` : 'Далее', hint: '', feel: n[0] === 'you' ? n[3] : undefined, run: n[0] === 'you' ? () => { put(n); i++; next(); } : next }, { label: 'Пропустить разговор', hint: '', kind: 'skip', run: () => { bulk = log.length; for (let l = ahead(); l && l[0] !== '?'; l = ahead()) { put(l); i++; } next(); } }]);
       };
       next();
     };
     /** Ответ героя посреди разговора. Пропуск его не проскакивает. */
-    const fork = (name: string, then: () => void) => show(g.quests.pick(S.forks![name]!, (c, text) => { said(c, text); if (c.then) run(c.then, then); else then(); }));
-    const said = (c: Choice, text: string) => { if (/^«.*»$/.test(c.label)) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.'), '', c.feel]); if (text) put(['', text]); };
-    const bye = () => show([{ label: 'Дальше', hint: '', run: after }]);
+    const fork = (name: string, then: () => void) => show(g.quests.pick(S.forks![name]!, (c, text) => { said(c); run(tail(c, text), then); }));
+    /** Ремарка к ответу и то, что за ним следует. */
+    const tail = (c: Choice, text: string): Say[] => [...(text ? [['', text] as Say] : []), ...(c.then ?? [])];
+    const said = (c: Choice) => { if (/^«.*»$/.test(c.label)) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.'), '', c.feel]); };
+    const bye = () => show([{ label: 'Далее', hint: '', run: after }]);
     const chosen = (c: Choice, text: string) => {
       // Если дальнейшее зависит от ответа внутри продолжения, этап закрываем только после него.
-      const late = !!c.then?.some(([who, f]) => who === '?' && S.forks![f]!.some((k) => k.mark)); said(c, text); if (!late) go(c);
-      const end = () => { if (late) go(c); bye(); }; if (c.then) run(c.then, end); else end();
+      const late = !!c.then?.some(([who, f]) => who === '?' && S.forks![f]!.some((k) => k.mark)); said(c); if (!late) go(c);
+      const end = () => { if (late) go(c); bye(); }; run(tail(c, text), end);
     };
     const open = () => {
       const out: Option[] = (S.ask ?? []).flatMap((q, i) => (asked.has(i) || !holds(g.state, q.if) ? [] : [{ label: `«${q.q}»`, hint: '', feel: q.feel, kind: 'ask' as const, run: () => { asked.add(i); put(['you', /[.?!…]$/.test(q.q) ? q.q : `${q.q}.`, '', q.feel]); run(q.a, open); } }]));
-      const next: Option[] = more ? [{ label: 'Дальше', hint: '', run: () => { more = false; run(S.more!, open); } }] : picks ? g.quests.pick(picks, chosen) : [{ label: 'Дальше', hint: '', run: () => { go(); after(); } }];
+      const next: Option[] = more ? [{ label: 'Далее', hint: '', run: () => { more = false; run(S.more!, open); } }] : picks ? g.quests.pick(picks, chosen) : [{ label: 'Далее', hint: '', run: () => { go(); after(); } }];
       // Вопросы и решение не помещаются на один экран: сначала вопросы, потом решение. Лишний вопрос ждёт, пока зададут другой.
       if (out.length + next.length <= MOST) return show([...out, ...next]);
       if (!ready || !out.length) return show(!out.length ? next : [...out.slice(0, MOST - 1), next.length > 1 ? { label: 'Перейти к ответу', hint: '', run: () => { ready = true; open(); } } : next[0]!]);
@@ -62,9 +68,8 @@ export class Talk {
   chorus(title: string, lines: Say[], options: Option[]) {
     const log: Said[] = []; let i = 0, face = lines.find(([who]) => who)![0];
     const next = () => {
-      const fresh = log.length; while (i < lines.length) { const [who, text] = lines[i++]!; log.push({ who, name: who ? this.cast(who).name : '', text }); if (who) { face = who; break; } }
-      const p = this.cast(face), more = lines.slice(i).some(([who]) => who); if (!more) while (i < lines.length) log.push({ who: '', name: '', text: lines[i++]![1] });
-      this.g.ask({ title, speaker: p.name, face: 'none', look: p.look, who: face, text: log.at(-1)!.text, log: [...log], fresh, options: more ? [{ label: 'Дальше', hint: '', run: next }] : options });
+      const [who, text] = lines[i++]!; log.push({ who, name: who ? this.cast(who).name : '', text }); if (who) face = who;
+      const p = this.cast(face); this.g.ask({ title, speaker: p.name, face: 'none', look: p.look, who: face, text, log: [...log], fresh: log.length - 1, options: i < lines.length ? [{ label: 'Далее', hint: '', run: next }] : options });
     };
     next();
   }

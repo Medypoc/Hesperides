@@ -19,7 +19,7 @@ export class Tales {
   }
   private tell(id: TaleId, t: Thing) {
     const g = this.g, T = TALES[id], base = { title: T.title, speaker: T.speaker, face: 'none' as const, look: T.face, who: T.who }; if (Math.abs(g.player.speed) > 9) return g.note('Сначала притормозите');
-    g.ask({ ...base, text: g.quests.told(T.text), options: g.quests.pick(T.choices, (_, text) => { g.state.tales[id] = g.state.day; g.removeThing(t); if (T.chain) g.gainXp(20); g.ask({ ...base, text, options: [{ label: 'Дальше', hint: '', run: () => { g.refit(); g.emit({ type: 'save' }); } }] }); }) });
+    g.ask({ ...base, text: g.quests.told(T.text), options: g.quests.pick(T.choices, (_, text) => { g.state.tales[id] = g.state.day; g.removeThing(t); if (T.chain) g.gainXp(20); g.ask({ ...base, text, options: [{ label: 'Далее', hint: '', run: () => { g.refit(); g.emit({ type: 'save' }); } }] }); }) });
   }
   step(dt: number) {
     const g = this.g, id = g.state.rider; if (!id || this.hush < 0) return; this.hush += dt; if (this.hush > 14) { this.hush = -1; g.emit({ type: 'say', id: g.player.id, name: RIDERS[id].name, faction: 'player', text: RIDERS[id].line }); }

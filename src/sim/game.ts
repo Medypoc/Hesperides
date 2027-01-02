@@ -270,7 +270,7 @@ export class Game {
       this.world.createCollider(this.api.ColliderDesc.cuboid(1, 0.8, 2).setFriction(0.1), th.body);
     }
     if (t.kind === 'bar' && t.look !== 'crown:open') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed().setTranslation(t.x, th.y + 1.2, t.z).setRotation(yawQuat(t.yaw))); this.world.createCollider(this.api.ColliderDesc.cuboid(t.look ? PASS + 0.6 : 17, 4, 0.35).setFriction(0.2), th.body); }
-    if (t.kind === 'tale' && t.name === 'stand:cart') this.wall(th, [[0, 1, 0, 1, 1, 1.5]]);
+    if (t.kind === 'tale' && t.name === 'stand:cart') this.wall(th, [[0, 1, -0.6, 1.1, 1, 1.85], [0, 1, 3.5, 0.5, 1.1, 1.5]]);
     if (t.kind === 'block') this.wall(th, [[0, 1.4, 0, 1.4, 1.5, 3.4]]);
     if (t.kind === 'fence') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed()); for (const [a, b, c, d] of t.rails! as [number, number, number, number][]) { const x = (a + c) / 2, z = (b + d) / 2; this.world.createCollider(this.api.ColliderDesc.cuboid(0.25, 1.4, Math.hypot(c - a, d - b) / 2 + 0.2).setTranslation(x, this.terrain.height(x, z) + 1.2, z).setRotation(yawQuat(Math.atan2(c - a, d - b))).setFriction(0.1), th.body); } }
     if (t.kind === 'outpost') this.wall(th, POST_WALLS);

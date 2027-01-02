@@ -28,8 +28,8 @@ describe('живописные портреты', () => {
     /** Проходит задание и собирает, кто был на портрете. */
     const play = (end: string) => {
       const g = new Game(RAPIER, newGame(1921), 5), before: string[] = [], after: string[] = [], s = g.state; s.high = true; s.trunk = [{ uid: 1, id: 'part', x: 0, y: 0, rot: 0, n: 2 }];
-      const say = (label: string, list = before) => { const i = g.dialog!.options.findIndex((o) => o.label.includes(label)); expect(i, label).toBeGreaterThanOrEqual(0); g.answer(i); for (;;) { if (!g.dialog) return; expect(g.dialog.text).not.toMatch(/walt|earl/); list.push(g.dialog.who!); if (g.dialog.options[0]!.label !== 'Дальше') return; g.answer(0); } };
-      g.quests.visit('sawmill'); before.push(g.dialog!.who!); say('Дальше'); say('Две ручки'); say('Взяться'); say('Две ручки'); say(end, after); g.world.free(); return { before, after, marks: s.marks };
+      const say = (label: string, list = before) => { const i = g.dialog!.options.findIndex((o) => o.label.includes(label)); expect(i, label).toBeGreaterThanOrEqual(0); g.answer(i); for (;;) { if (!g.dialog) return; expect(g.dialog.text).not.toMatch(/walt|earl/); list.push(g.dialog.who!); if (g.dialog.options[0]!.label !== 'Далее') return; g.answer(0); } };
+      g.quests.visit('sawmill'); before.push(g.dialog!.who!); say('Далее'); say('Две ручки'); say('Взяться'); say('Две ручки'); say(end, after); g.world.free(); return { before, after, marks: s.marks };
     };
     const peace = play('Сказать'); expect(new Set(peace.before)).toEqual(new Set(['walt', 'earl'])); expect(peace.marks).toContain('saw:peace'); expect(new Set(peace.after)).toEqual(new Set(['sawmill']));
     const split = play('Распилить'); expect(split.marks).toContain('saw:split'); expect(new Set(split.after)).toEqual(new Set(['walt', 'earl']));
@@ -42,7 +42,7 @@ describe('живописные портреты', () => {
     const l = (...who: string[]) => who.map((w) => ({ who: w, name: w, text: '' })), look = ['#000'];
     expect(speaks({ look, log: l('', 'amos'), fresh: 0 })).toBe('them'); expect(speaks({ look, log: l('amos', 'you', 'amos'), fresh: 1 })).toBe('them');
     expect(speaks({ look, log: l('amos', 'you', ''), fresh: 1 })).toBe('you'); expect(speaks({ look })).toBe('them'); expect(speaks({ log: l(''), fresh: 0 })).toBe('you');
-    expect(heroic({ label: '«Поехали»' })).toBe(true); expect(heroic({ label: 'Дальше' })).toBe(false); expect(heroic({ label: 'Пропустить разговор', kind: 'skip' })).toBe(false);
+    expect(heroic({ label: '«Поехали»' })).toBe(true); expect(heroic({ label: 'Далее' })).toBe(false); expect(heroic({ label: 'Пропустить разговор', kind: 'skip' })).toBe(false);
   });
   it('у каждого города, поста и главного меню есть картина', () => {
     for (const n of [COVER, ...[...keys(TOWNS), 'post'].map(SCENE)]) { const raw = readFileSync(`public/${n}`); expect(raw.toString('latin1', 8, 12), n).toBe('WEBP'); expect(raw.length, n).toBeLessThan(400e3); }

@@ -29,5 +29,5 @@ export function painting(who?: string, feel?: Feel, flip = LEFT.has(who ?? '')):
 export function speaks(d: Pick<Dialog, 'log' | 'fresh' | 'look' | 'who'>): 'you' | 'them' {
   if (!d.look && !d.who) return 'you'; return d.log?.slice(d.fresh ?? 0).filter((l) => l.who).at(-1)?.who === 'you' ? 'you' : 'them';
 }
-/** Вариант это слова или поступок героя, а не «Дальше»: пока на него смотрят, светится герой. */
-export const heroic = (o: Pick<Option, 'label' | 'kind'>) => o.kind !== 'skip' && !/^(Дальше|Ехать дальше)$/.test(o.label);
+/** Вариант это слова или поступок героя, а не «Далее»: пока на него смотрят, светится герой. */
+export const heroic = (o: Pick<Option, 'label' | 'kind'>) => o.kind !== 'skip' && !/^(Далее|Ехать дальше)$/.test(o.label);

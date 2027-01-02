@@ -88,7 +88,7 @@ export class Quests {
   strangers(t: TownId): CharId[] { return this.present(t).filter((c) => c !== 'amos' && !CHARS[c].met && !this.s.marks.includes(`hi:${c}`)); }
   /** Карточки знакомства: роль в обществе, характер и особенность, по одному. Без желаний, просьб и сюжета. Не больше трёх за раз, решение по отзыву. */
   introduce(t: TownId): boolean {
-    const l = this.strangers(t).slice(0, CROWD), next = (i: number) => { const c = l[i]; if (!c) return; const C = CHARS[c]; remember(this.s, `hi:${c}`); this.g.ask({ title: C.name, speaker: C.role, face: 'none', look: C.look, who: c, text: C.hello, facts: [['Характер', C.temper], ['Особенность', C.quirk]], options: [{ label: i < l.length - 1 ? 'Дальше' : 'Понятно', hint: l.length > 1 ? `Знакомство ${i + 1} из ${l.length}` : '', kind: 'skip', run: () => next(i + 1) }] }); };
+    const l = this.strangers(t).slice(0, CROWD), next = (i: number) => { const c = l[i]; if (!c) return; const C = CHARS[c]; remember(this.s, `hi:${c}`); this.g.ask({ title: C.name, speaker: C.role, face: 'none', look: C.look, who: c, text: C.hello, facts: [['Характер', C.temper], ['Особенность', C.quirk]], options: [{ label: i < l.length - 1 ? 'Далее' : 'Понятно', hint: l.length > 1 ? `Знакомство ${i + 1} из ${l.length}` : '', kind: 'skip', run: () => next(i + 1) }] }); };
     next(0); return l.length > 0;
   }
   /** Кто впервые пришёл в бар с прошлого раза. За один заезд приходит один человек, и незнакомых никогда не больше трёх, решение по отзыву. */
@@ -198,8 +198,8 @@ export class Quests {
   private stands() {
     const g = this.g, st = this.active().map(([, , s]) => s).find((s) => s.stand), old = g.things.filter((t) => t.name?.startsWith('stand:')), key = st && `stand:${st.stand}`; for (const t of old) if (t.name !== key && !g.sees(t)) g.removeThing(t);
     if (!st || old.some((t) => t.name === key) || st.x === undefined) return; const at = st.stand === 'cart' ? { x: -1262, z: 246 } : { x: st.x, z: st.z! }, r = g.terrain.nearestRoad(at.x, at.z, true); if (!r) return;
-    const P = r.road.pts, a = P[r.i]!, b = P[Math.min(P.length - 1, r.i + 1)]!, yaw = Math.atan2(b.x - a.x, b.z - a.z), w = st.stand === 'cart' ? 3.4 : r.road.width / 2 + 2.6, side = [1, -1].map((s) => ({ x: a.x + Math.cos(yaw) * w * s, z: a.z - Math.sin(yaw) * w * s })).sort((p, q) => Math.abs(g.terrain.height(p.x, p.z) - a.y) - Math.abs(g.terrain.height(q.x, q.z) - a.y))[0]!;
-    g.addThing({ kind: 'tale', look: st.stand === 'cart' ? 'cart' : st.stand === 'guard' ? 'booth' : 'people', name: key, ...side, yaw: st.stand === 'cart' ? yaw + 1.3 : Math.atan2(a.x - side.x, a.z - side.z), r: 0, label: '' });
+    const P = r.road.pts, a = P[r.i]!, b = P[Math.min(P.length - 1, r.i + 1)]!, yaw = Math.atan2(b.x - a.x, b.z - a.z), w = st.stand === 'cart' ? 1.4 : r.road.width / 2 + 2.6, side = [1, -1].map((s) => ({ x: a.x + Math.cos(yaw) * w * s, z: a.z - Math.sin(yaw) * w * s })).sort((p, q) => Math.abs(g.terrain.height(p.x, p.z) - a.y) - Math.abs(g.terrain.height(q.x, q.z) - a.y))[0]!;
+    g.addThing({ kind: 'tale', look: st.stand === 'cart' ? 'wagon' : st.stand === 'guard' ? 'booth' : 'people', name: key, ...side, yaw: st.stand === 'cart' ? yaw + 0.9 : Math.atan2(a.x - side.x, a.z - side.z), r: 0, label: '' });
   }
   /** Про какой разговор уже сказали, что сначала надо закончить бой. */ private wary: QuestId | null = null;
   /** Следующий этап. Этапы с невыполненным условием пропускаются. */
@@ -258,7 +258,7 @@ export class Quests {
   /** Снимок: точки объезжают в любом порядке, после последней задание идёт дальше. */
   private shoot(id: QuestId, q: QuestState, st: Stage, k: number) {
     const g = this.g, o = st.spots![k]!, all = st.spots!.length; q.shot = [...(q.shot ?? []), k]; const n = q.shot.length; if (this.s.track?.startsWith(`q:${id}:`)) this.s.track = `q:${id}`; if (n >= all) this.advance(id); g.gainXp(15); g.emit({ type: 'sound', name: 'loot' }); g.emit({ type: 'save' });
-    g.ask({ title: `Снимок ${n} из ${all}`, speaker: o.name, face: 'none', text: n >= all ? `${o.text} ${this.told(st.text)}` : o.text, options: [{ label: 'Дальше', hint: '', run: () => {} }] });
+    g.ask({ title: `Снимок ${n} из ${all}`, speaker: o.name, face: 'none', text: n >= all ? `${o.text} ${this.told(st.text)}` : o.text, options: [{ label: 'Далее', hint: '', run: () => {} }] });
   }
   /** Бой на арене: сначала разговор, потом бой. Бой можно отложить, тогда босс ждёт, пока вы не вернётесь. */
   private later = false;
@@ -276,7 +276,7 @@ export class Quests {
     const g = this.g, Q = QUESTS[id], q = this.s.quests[id]!, one = Q.stages[q.stage]!, st = one.people?.find((p) => p.who === who) ?? one;
     if (st.hour !== undefined) g.until(st.hour);
     g.talk.play(st.talk!, st.choices, () => { for (const r of st.gain ?? []) if (holds(this.s, r.if)) this.reward(r); if (st.gain?.some((r) => r.money && holds(this.s, r.if))) g.emit({ type: 'sound', name: 'coin' }); if (one.people) this.hear(id, q, who!); else this.advance(id); g.gainXp(15); }, () => {
-      if (Q === QUESTS.hopes && g.prologue.on) g.prologue.offer(); if (st.dusk !== undefined) g.until(st.dusk); if (st.into) g.enterTown(st.into, true); if (Q.close && this.s.quests[id]!.done) g.ask({ title: Q.close.title, speaker: '', face: 'none', text: Q.close.text, options: [{ label: 'Дальше', hint: '', run: () => {} }] }); if (Q.ending && this.s.quests[id]!.done) g.emit({ type: 'ending' }); });
+      if (Q === QUESTS.hopes && g.prologue.on) g.prologue.offer(); if (st.dusk !== undefined) g.until(st.dusk); if (st.into) g.enterTown(st.into, true); if (Q.close && this.s.quests[id]!.done) g.ask({ title: Q.close.title, speaker: '', face: 'none', text: Q.close.text, options: [{ label: 'Далее', hint: '', run: () => {} }] }); if (Q.ending && this.s.quests[id]!.done) g.emit({ type: 'ending' }); });
   }
   /** Один из людей рассказал своё: после последнего задание идёт дальше. */
   private hear(id: QuestId, q: QuestState, who: Who) {
@@ -287,7 +287,7 @@ export class Quests {
   private scene(id: QuestId, st: Stage, gone: () => void = () => {}) {
     const g = this.g, face = 'none' as const, who = st.who, look = who ? (isPlace(who) ? POIS[who].look : CHARS[who].look) : undefined, base = { title: st.title!, speaker: st.speaker ?? (who ? this.name(who) : QUESTS[id].title), face, look, who };
     const last = this.s.quests[id]!.stage >= QUESTS[id].stages.length - 1, go = () => { if (last) this.finish(id); else this.advance(id); g.gainXp(15); };
-    g.ask({ ...base, text: this.told(st.text), options: st.choices ? this.pick(st.choices, (c, text) => { go(); g.ask({ ...base, text, options: [{ label: 'Дальше', hint: '', run: () => { gone(); if (last && QUESTS[id].ending) g.emit({ type: 'ending' }); } }] }); }) : [{ label: 'Дальше', hint: '', run: () => { gone(); go(); } }] });
+    g.ask({ ...base, text: this.told(st.text), options: st.choices ? this.pick(st.choices, (c, text) => { go(); g.ask({ ...base, text, options: [{ label: 'Далее', hint: '', run: () => { gone(); if (last && QUESTS[id].ending) g.emit({ type: 'ending' }); } }] }); }) : [{ label: 'Далее', hint: '', run: () => { gone(); go(); } }] });
   }
   /** Варианты выбора: награда и отметка о поступке применяются сразу. */
   pick(list: Choice[], then: (c: Choice, text: string) => void): Option[] {
