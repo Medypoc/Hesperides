@@ -8,7 +8,7 @@ export class Tales {
   constructor(private g: Game) {}
   /** Что может случиться сегодня. Продолжения ждут своего дня. */
   ready(kind: 'event' | 'chain'): TaleId[] {
-    const s = this.g.state; return keys(TALES).filter((id) => { const T = TALES[id]; if (T.kind !== kind || id === this.last || !holds(s, T.if)) return false; const seen = s.tales[id];
+    const s = this.g.state; if (s.coast === 'new') return []; /* Дорожных историй на новом побережье пока нет. */ return keys(TALES).filter((id) => { const T = TALES[id]; if (T.kind !== kind || id === this.last || !holds(s, T.if)) return false; const seen = s.tales[id];
       if (kind === 'event') return (seen === undefined || s.day - seen >= 3) && !(s.rider && T.choices.some((c) => c.rider));
       const prev = T.after === undefined ? 0 : s.tales[T.after]; return seen === undefined && prev !== undefined && s.day >= prev + (T.wait ?? 0); });
   }

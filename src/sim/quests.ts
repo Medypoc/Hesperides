@@ -44,6 +44,8 @@ export const SEE = 'see:all';
 /** Сколько новых людей можно встретить в баре за раз. */
 const CROWD = 3;
 
+/** Первая буква строчная, имена остаются с большой. */
+const low = (t: string) => t[0]!.toLowerCase() + t.slice(1);
 export class Quests {
   /** Проверкам нужны все задания сразу, а не одно в день. */ every = false;
   constructor(private g: Game) {}
@@ -64,7 +66,6 @@ export class Quests {
   status(id: QuestId): 'locked' | 'available' | 'active' | 'done' {
     const q = this.s.quests[id], Q = QUESTS[id], from = this.giver(id);
     if (q) return q.done ? 'done' : 'active';
-    if (this.s.coast === 'new') return 'locked'; // На пробной карте заданий нет.
     if (Q.lvl ? this.s.level < Q.lvl : !within(this.s, this.home(from)) || this.absent(from) || (!isPlace(from) && !this.familiar(from))) return 'locked';
     if ((Q.after && !this.s.quests[Q.after]?.done) || (Q.need && this.doneCount() < Q.need) || (Q.branches && this.doneCount('branch') < Q.branches) || !holds(this.s, Q.if)) return 'locked';
     return 'available';
@@ -73,6 +74,8 @@ export class Quests {
   giver(id: QuestId): Who { const Q = QUESTS[id]; return Q.heir && this.absent(Q.giver) ? Q.heir : Q.giver; }
   /** Ушёл ли человек из города насовсем. */
   private absent(w: Who) { return !isPlace(w) && !!CHARS[w].gone && holds(this.s, CHARS[w].gone); }
+  /** Разговор этапа без места: начало игры на кладбище. */
+  open_(id: QuestId) { this.converse(id); }
   /** Нужен ли человек прямо сейчас: ждёт разговора по начатому делу или должен заплатить. */
   private awaited(c: CharId, t = CHARS[c].town) { return this.asks().some(([, , st]) => st.who === c && st.type !== 'goto') || this.s.contracts.some((k) => k.giver === c && ready(this.s, t, k)); }
   /** Знаком ли вам этот человек. Трое в каждом городе сидят с начала, остальные приходят с репутацией у их фракции или с уровнем и больше не уходят. */
@@ -82,7 +85,7 @@ export class Quests {
   /** Готов ли человек прийти: хватает репутации у его фракции или уровня. */
   private ripe(c: CharId) { const w = CHARS[c].come; return !!w && !w.if && (this.s.rep[CHARS[c].faction] >= w.rep || this.s.level >= w.level); }
   /** С кем в этом баре ещё не знакомы. Амос не в счёт: с ним герой приехал. */
-  strangers(t: TownId): CharId[] { return this.present(t).filter((c) => c !== 'amos' && !this.s.marks.includes(`hi:${c}`)); }
+  strangers(t: TownId): CharId[] { return this.present(t).filter((c) => c !== 'amos' && !CHARS[c].met && !this.s.marks.includes(`hi:${c}`)); }
   /** Карточки знакомства: роль в обществе, характер и особенность, по одному. Без желаний, просьб и сюжета. Не больше трёх за раз, решение по отзыву. */
   introduce(t: TownId): boolean {
     const l = this.strangers(t).slice(0, CROWD), next = (i: number) => { const c = l[i]; if (!c) return; const C = CHARS[c]; remember(this.s, `hi:${c}`); this.g.ask({ title: C.name, speaker: C.role, face: 'none', look: C.look, who: c, text: C.hello, facts: [['Характер', C.temper], ['Особенность', C.quirk]], options: [{ label: i < l.length - 1 ? 'Дальше' : 'Понятно', hint: l.length > 1 ? `Знакомство ${i + 1} из ${l.length}` : '', kind: 'skip', run: () => next(i + 1) }] }); };
@@ -122,6 +125,7 @@ export class Quests {
     if (q.ask) return `Решить в разговоре: ${this.name(st.who!)}`;
     if (st.type === 'shots') return `${st.goal}: ${q.shot?.length ?? 0} из ${st.spots!.length}. Осталось: ${this.unshot(id).map((k) => st.spots![k]!.name).join(', ')}`;
     if (st.people) { const l = this.unmet(id), n = q.met?.length ?? 0; if (l.length === 1 && !n) return l[0]!.goal; return `${st.goal}: ${n} из ${n + l.length}. Осталось: ${l.map((p) => p.name).join('; ')}`; }
+    if (st.near && this.g.brakes.on) return st.near;
     return st.goal + (st.type === 'kill' && st.enemies!.length > 1 ? ` ${q.n}/${st.enemies!.length}` : st.type === 'bring' ? ` ${Math.min(this.have(), st.n!)}/${st.n}` : st.type === 'race' ? ` ${q.n}/${st.points!.length}` : '');
   }
   /** Какие точки ещё не сняты, ближайшая первая. */
@@ -130,6 +134,7 @@ export class Quests {
   target(id: QuestId, spot?: number): Target | null {
     const q = this.s.quests[id]; if (!q || q.done) return null;
     const st = QUESTS[id].stages[q.stage]!, story = QUESTS[id].kind === 'story', at = (x: number, z: number) => ({ id, x, z, label: this.goalText(id), story });
+    if (st.here) return null; if (st.type === 'hold') { const p = this.g.brakes.at(); return { ...at(p.x, p.z), rides: true }; }
     if (st.spots) { const l = this.unshot(id), k = spot !== undefined && l.includes(spot) ? spot : l[0]!, o = st.spots[k]!; return { ...at(o.x, o.z), label: `Снять: ${o.name}`, spot: k }; }
     if (st.people) { const l = this.unmet(id), i = l.findIndex((p) => st.people!.indexOf(p) === spot), p = l[i] ?? [...l].sort((a, b) => dist2(this.home(a.who), this.g.player.pos) - dist2(this.home(b.who), this.g.player.pos))[0]; if (!p) return null; const h = this.home(p.who); return { ...at(h.x, h.z), label: p.goal, spot: st.people.indexOf(p) }; }
     if (st.type === 'race') { const p = st.points![Math.min(q.n, st.points!.length - 1)]!; return at(p[0]!, p[1]!); }
@@ -189,12 +194,19 @@ export class Quests {
     for (const [id, , st] of this.active()) if (st.type === 'goto' && st.talk && !st.gate && st.x !== undefined && dist2({ x: st.x, z: st.z! }, p) < reach) out.push({ key: `q:${id}`, ...this.head({ x: st.x, z: st.z! }), text: '!', story: QUESTS[id].kind === 'story' });
     return out;
   }
+  /** Люди и телега у дороги, пока идёт этап: стоят на обочине, разговор начинается сам. */
+  private stands() {
+    const g = this.g, st = this.active().map(([, , s]) => s).find((s) => s.stand), old = g.things.filter((t) => t.name?.startsWith('stand:')), key = st && `stand:${st.stand}`; for (const t of old) if (t.name !== key && !g.sees(t)) g.removeThing(t);
+    if (!st || old.some((t) => t.name === key) || st.x === undefined) return; const at = st.stand === 'cart' ? { x: -1262, z: 246 } : { x: st.x, z: st.z! }, r = g.terrain.nearestRoad(at.x, at.z, true); if (!r) return;
+    const P = r.road.pts, a = P[r.i]!, b = P[Math.min(P.length - 1, r.i + 1)]!, yaw = Math.atan2(b.x - a.x, b.z - a.z), w = st.stand === 'cart' ? 3.4 : r.road.width / 2 + 2.6, side = [1, -1].map((s) => ({ x: a.x + Math.cos(yaw) * w * s, z: a.z - Math.sin(yaw) * w * s })).sort((p, q) => Math.abs(g.terrain.height(p.x, p.z) - a.y) - Math.abs(g.terrain.height(q.x, q.z) - a.y))[0]!;
+    g.addThing({ kind: 'tale', look: st.stand === 'cart' ? 'cart' : st.stand === 'guard' ? 'booth' : 'people', name: key, ...side, yaw: st.stand === 'cart' ? yaw + 1.3 : Math.atan2(a.x - side.x, a.z - side.z), r: 0, label: '' });
+  }
   /** Про какой разговор уже сказали, что сначала надо закончить бой. */ private wary: QuestId | null = null;
   /** Следующий этап. Этапы с невыполненным условием пропускаются. */
   private next(id: QuestId) {
     const q = this.s.quests[id]!, list = QUESTS[id].stages; this.s.trunk = this.s.trunk.filter((i) => i.quest !== id);
     do q.stage++; while (q.stage < list.length - 1 && !holds(this.s, list[q.stage]!.if));
-    q.n = 0; delete q.timer; if (list[q.stage]!.spots) q.shot = []; if (list[q.stage]!.people) q.met = []; const box = list[q.stage]!.cargo; if (box) this.load(id, box);
+    q.n = 0; delete q.timer; if (list[q.stage]!.spots) q.shot = []; if (list[q.stage]!.people) q.met = []; const now = list[q.stage]!; if (now.cargo && holds(this.s, now.load)) this.load(id, now.cargo); if (now.wake !== undefined) this.g.until(now.wake);
   }
   /** Груз по сюжету едет обязательно: если тесно, вещи по одной уезжают на склад. Чужой груз не трогаем, а если на складе нет места, едем без ящика: заданию он не мешает. */
   private load(id: QuestId, box: ItemId) {
@@ -205,17 +217,20 @@ export class Quests {
   private advance(id: QuestId) {
     if (this.ends(id)) { this.finish(id); return; }
     this.next(id); this.g.reveal(); this.g.refit();
-    this.g.note(`${QUESTS[id].title}: ${this.goalText(id).toLowerCase()}`, 'good'); this.g.emit({ type: 'sound', name: 'quest' }); this.g.emit({ type: 'save' });
+    this.g.note(`${QUESTS[id].title}: ${low(this.goalText(id))}`, 'good'); this.g.emit({ type: 'sound', name: 'quest' }); this.g.emit({ type: 'save' });
   }
 
   step(dt: number) {
-    const g = this.g, p = g.player; if (g.tick % 60 === 0) this.chain();
+    const g = this.g, p = g.player; if (g.tick % 60 === 0) this.chain(); if (g.tick % 30 === 0) this.stands();
     for (const [id, q, st] of this.active()) {
       const d = st.x === undefined ? 1e9 : dist2({ x: st.x, z: st.z! }, p.pos), mine = g.npcs.some((n) => n.brain.quest === id);
       if (st.gate) {
         // Кто отъехал далеко от тоннеля (или загрузил такое сохранение), доезжает до него сам.
         if (g.terrain.land !== 'high') { const t = g.terrain.gates.find((k) => k.id === st.gate); if (t && dist2(t, p.pos) < 130) { g.travel(t, st.dark); return; } } else { this.converse(id); return; }
       }
+      if (st.here) { if (g.prologue.on && q.stage) continue; if (g.npcs.some((n) => n.v.faction === 'bandits' && !n.v.ally && !n.v.dead && n.brain.mood === 'fight' && dist2(n.v.pos, p.pos) < 90)) continue; if ((q.timer = (q.timer ?? 1.6) - dt) <= 0) { this.converse(id); return; } continue; }
+      if (st.type === 'hold') { g.brakes.step(st, dt, () => this.advance(id)); if (g.mode !== 'drive') return; continue; }
+      if (st.drill && d < 15 && !g.prologue.close()) continue;
       if (st.type === 'goto' && d < 45 && st.night && !g.isNight()) { if (this.early !== id) { this.early = id; g.note('Днём здесь никого нет. Возвращайтесь, когда стемнеет, или переждите в баре до ночи'); } continue; }
       if (st.type === 'goto' && d > 90 && this.early === id) this.early = null;
       if (st.type === 'goto' && d < 15 && st.clear && g.npcs.some((n) => n.v.faction === 'bandits' && !n.v.ally && !n.v.dead && n.brain.mood === 'fight' && dist2(n.v.pos, p.pos) < 90)) { if (this.wary !== id) { this.wary = id; g.note('Сначала разберитесь с врагами рядом', 'bad'); } continue; }
@@ -226,7 +241,7 @@ export class Quests {
       if (st.type === 'escape') { if (!g.guard.on && d < 60) g.guard.wake({ x: st.exit![0], z: st.exit![1] }); else if (g.guard.on && dist2({ x: st.exit![0], z: st.exit![1] }, p.pos) < 20) { g.guard.sleep(); this.advance(id); return; } }
       // Противники встают на место заранее, пока его не видно, а замечают вас вблизи.
       const early = !mine && d < 600 && (st.type === 'kill' || st.type === 'chase' || st.type === 'escort') && d > 125 && g.tick % 30 === 0 && !g.sees({ x: st.x!, z: st.z! });
-      if (st.type === 'kill') { if (!mine && (d < 125 || early)) this.spawn(id, q, st); if (d < 125) this.alert(id, q, st); }
+      if (st.type === 'kill') { if (g.prologue.on) continue; if (!mine && (d < 125 || early)) this.spawn(id, q, st); if (d < 125) this.alert(id, q, st); }
       if (st.type === 'chase') { const far = CFG.runner.far; if (!mine && (d < far || early)) this.runner(id, st); else if (d > far && g.tick % 30 === 0) this.face(id); if (d < far) this.flee(id, st); }
       if (st.type === 'escort') this.escort(id, q, st, d, early);
       if (st.type === 'race') {
@@ -259,12 +274,14 @@ export class Quests {
   /** Длинный разговор этапа. Он же двигает задание дальше. Если людей расспрашивают в любом порядке, `who` говорит, с кем разговор. */
   private converse(id: QuestId, who?: Who) {
     const g = this.g, Q = QUESTS[id], q = this.s.quests[id]!, one = Q.stages[q.stage]!, st = one.people?.find((p) => p.who === who) ?? one;
-    g.talk.play(st.talk!, st.choices, () => { if (one.people) this.hear(id, q, who!); else this.advance(id); g.gainXp(15); }, () => { if (Q.ending && this.s.quests[id]!.done) g.emit({ type: 'ending' }); });
+    if (st.hour !== undefined) g.until(st.hour);
+    g.talk.play(st.talk!, st.choices, () => { for (const r of st.gain ?? []) if (holds(this.s, r.if)) this.reward(r); if (st.gain?.some((r) => r.money && holds(this.s, r.if))) g.emit({ type: 'sound', name: 'coin' }); if (one.people) this.hear(id, q, who!); else this.advance(id); g.gainXp(15); }, () => {
+      if (Q === QUESTS.hopes && g.prologue.on) g.prologue.offer(); if (st.dusk !== undefined) g.until(st.dusk); if (st.into) g.enterTown(st.into, true); if (Q.close && this.s.quests[id]!.done) g.ask({ title: Q.close.title, speaker: '', face: 'none', text: Q.close.text, options: [{ label: 'Дальше', hint: '', run: () => {} }] }); if (Q.ending && this.s.quests[id]!.done) g.emit({ type: 'ending' }); });
   }
   /** Один из людей рассказал своё: после последнего задание идёт дальше. */
   private hear(id: QuestId, q: QuestState, who: Who) {
     const g = this.g; q.met = [...(q.met ?? []), who]; if (this.s.track?.startsWith(`q:${id}:`)) this.s.track = `q:${id}`; if (!this.unmet(id).length) { this.advance(id); return; }
-    g.note(`${QUESTS[id].title}: ${this.goalText(id).toLowerCase()}`, 'good'); g.emit({ type: 'sound', name: 'quest' }); g.emit({ type: 'save' });
+    g.note(`${QUESTS[id].title}: ${low(this.goalText(id))}`, 'good'); g.emit({ type: 'sound', name: 'quest' }); g.emit({ type: 'save' });
   }
   /** Сцена в дороге: текст, а если есть, и выбор. `gone` срабатывает, когда разговор закрыт. */
   private scene(id: QuestId, st: Stage, gone: () => void = () => {}) {
@@ -290,7 +307,7 @@ export class Quests {
     st.enemies!.forEach((kind, i) => {
       if (i < q.n) return;
       const a = i * 2.4 + 0.6, spot = g.clearSpot(st.x! + Math.sin(a) * 16, st.z! + Math.cos(a) * 16, a, 1);
-      const n = g.spawnNpc(kind, st.side ?? 'bandits', spot.x, spot.z, spot.yaw, 'fight', i % 2 ? -1 : 1, { tier: g.state.level < CFG.grade.green ? 0 : 1, gun: st.guns?.[i], tough: i === st.enemies!.length - 1 ? st.tough ?? 1 : 1 });
+      const n = g.spawnNpc(kind, st.side ?? 'bandits', spot.x, spot.z, spot.yaw, 'fight', i % 2 ? -1 : 1, { tier: g.state.level < CFG.grade.green ? 0 : 1, gun: st.guns?.[i], tough: (i === st.enemies!.length - 1 ? st.tough ?? 1 : 1) * (st.soft ?? 1) }); if (st.soft) n.v.power *= st.soft;
       n.v.spec = { ...n.v.spec, name: st.names?.[i] ?? n.v.spec.name }; n.brain.quest = id; n.brain.provoked = true; n.brain.name = n.v.spec.name; if (st.tough || st.side) n.brain.decided = true;
       const home = g.terrain.bases.find((b) => b.kind !== 'fort' && dist2(b, { x: st.x!, z: st.z! }) < 60); if (home && !st.side) { n.brain.camp = home; n.brain.beat = i % 2 ? 'lane' : 'yard'; }
     });
@@ -303,7 +320,7 @@ export class Quests {
       const n = g.spawnNpc(a.kind, 'prospectors', spot.x, spot.z, g.player.yaw, 'fight', i % 2 ? 1 : -1, { gun: a.gun, tough: 1.5, tier: 1 });
       n.v.ally = true; n.v.spec = { ...n.v.spec, name: a.name }; n.brain.name = a.name; g.note(`${a.name}: пришли на помощь`, 'good');
     }
-    g.note(`${st.names?.slice(q.n).join(' и ')}: вас заметили`, 'bad'); g.emit({ type: 'sound', name: 'alarm' });
+    g.note(st.note ?? (st.soft ? 'Бандиты вас заметили' : `${st.names?.slice(q.n).join(' и ')}: вас заметили`), 'bad'); g.emit({ type: 'sound', name: 'alarm' });
   }
   /** Беглец едет по дороге. Половина прочности долой, и он останавливается. */
   private runner(id: QuestId, st: Stage) {
@@ -480,7 +497,7 @@ export class Quests {
     const s = this.s, out: Option[] = [], say = (t: string) => { bar.line = t; };
     if (bar.offer) {
       const id = bar.offer, Q = QUESTS[id], box = Q.stages[0]!.cargo, no = !!box && !room(s, box, true);
-      return [{ label: 'Взяться', hint: no ? 'Не хватает места в багажнике' : `${Q.stages[0]!.goal}. ${this.prize(id)}`, disabled: no, run: () => { this.accept(id); bar.offer = undefined; say(Q.kind === 'side' || Q.kind === 'place' ? '«Договорились. Буду ждать».' : `Записано в журнал: ${this.goalText(id).toLowerCase()}.`); } }, { label: 'Не сейчас', hint: '', run: () => { bar.offer = undefined; say(this.greet(c, false)); } }];
+      return [{ label: 'Взяться', hint: no ? 'Не хватает места в багажнике' : `${Q.stages[0]!.goal}. ${this.prize(id)}`, disabled: no, run: () => { this.accept(id); bar.offer = undefined; say(Q.kind === 'side' || Q.kind === 'place' ? '«Договорились. Буду ждать».' : `Записано в журнал: ${low(this.goalText(id))}.`); } }, { label: 'Не сейчас', hint: '', run: () => { bar.offer = undefined; say(this.greet(c, false)); } }];
     }
     for (const [id, q, st] of this.asks()) {
       if (st.who !== c || st.type === 'goto') continue; if (st.talk) { out.unshift({ label: title(KIND[QUESTS[id].kind], QUESTS[id].title, !q.stage && !q.met?.length && id !== 'lesson' ? 'взять' : this.ends(id) && this.unmet(id).length < 2 ? 'завершить' : 'продолжить'), hint: '', run: () => this.converse(id, c) }); continue; } const Q = QUESTS[id], last = q.stage >= Q.stages.length - 1, picks = last ? Q.choices : st.choices, text = last ? Q.outro : st.text;

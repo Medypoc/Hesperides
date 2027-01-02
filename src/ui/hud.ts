@@ -233,7 +233,7 @@ export class Hud {
 
   /** Реплика встречного: облачко над машиной и строка в ленте слева. */
   say(e: Extract<Out, { type: 'say' }>) {
-    const color = e.faction === 'civil' || e.faction === 'player' ? '#e6dfcc' : FACTIONS[e.faction as FactionId].color, who = e.faction === 'player' ? '' : e.faction === 'civil' ? 'Мирный' : FACTIONS[e.faction as FactionId].short;
+    const color = e.faction === 'civil' || e.faction === 'player' ? '#e6dfcc' : FACTIONS[e.faction as FactionId].color, who = e.faction === 'player' || e.name === 'Бандит' ? '' : e.faction === 'civil' ? 'Мирный' : FACTIONS[e.faction as FactionId].short;
     let b = this.talk.get(e.id); if (e.faction !== 'player') { if (!b) { b = { el: document.createElement('div'), t: 0 }; b.el.className = 'bubble'; b.el.append(document.createElement('p')); this.labels.append(b.el); this.talk.set(e.id, b); } const p = b.el.firstElementChild as HTMLElement; p.innerHTML = caps(esc(e.text)); p.style.borderColor = color; b.el.hidden = false; p.style.left = `${-Math.round(p.offsetWidth / 2)}px`; b.t = 3 + e.text.length * 0.045; }
     const line = document.createElement('p'), n = document.createElement('b'), box = $('chat'); n.textContent = `${e.name}${who && `, ${who}`}: `; n.style.color = color; { const t = document.createElement('span'); t.innerHTML = caps(esc(e.text)); line.append(n, t); } box.append(line); while (box.children.length > 5) box.firstChild!.remove(); setTimeout(() => line.classList.add('old'), 14000);
   }
@@ -330,7 +330,7 @@ export class Hud {
   private hints() {
     const g = this.g, s = g.state; let h = '';
     const L = g.prologue.step_; if (L) { this.set('hint', `${device.pad && 'pad' in L ? L.pad : L.goal}<small>Урок ${s.intro + 1} из ${g.prologue.steps.length}. Пропустить можно в паузе, <kbd>Esc</kbd></small>`); return; }
-    if (s.hint < 1) { h = `${device.pad ? `${pad('RT')} газ, ${pad('LT')} тормоз, ${pad('LS')} руль` : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем'}, <kbd>Пробел</kbd> ручник. ${g.state.coast === 'new' ? 'Это пробная карта, заданий здесь нет.' : 'Основной сюжет начинается на кладбище над Порт-Мёрси.'} Город: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>`; if (g.atTown || g.state.quests.grave?.done) s.hint = 1; }
+    if (s.hint < 1) { h = `${device.pad ? `${pad('RT')} газ, ${pad('LT')} тормоз, ${pad('LS')} руль` : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем'}, <kbd>Пробел</kbd> ручник. ${g.state.coast === 'new' ? 'Цель задания отмечена на карте жёлтым.' : 'Основной сюжет начинается на кладбище над Порт-Мёрси.'} Город: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>`; if (g.atTown || g.state.quests.grave?.done) s.hint = 1; }
     else if (g.hostiles().length && !this.seen.has('fight')) { h = `${device.pad ? pad('RS') : 'Мышь'} крутит камеру и наводит орудия: <kbd>ЛКМ</kbd> огонь из первого, <kbd>ПКМ</kbd> из второго. Цельтесь в кружок впереди врага, а толстую броню берите пушкой или крупным калибром`; if (s.stats.kills) this.seen.add('fight'); }
     else if (s.contracts.length && s.stats.trips === 0) h = 'Синяя линия на карте показывает лучший путь до цели. Жёлтые метки: основной сюжет, фиолетовые: дополнительные задания и контракты';
     else if (!Object.keys(s.quests).length && s.stats.trips < 4) h = 'За портом, на кладбище, вас ждёт мистер Пайк. Там стоит доска с именем вашего отца, мистера Хейла. Журнал заданий: <kbd>J</kbd>, багажник: <kbd>I</kbd>, деньги: <kbd>Tab</kbd>';

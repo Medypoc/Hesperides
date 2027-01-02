@@ -34,7 +34,7 @@ export interface Wreck { x: number; z: number; yaw: number; label: string; name:
 /** Проданное, которое можно вернуть до отъезда. `drop` это насколько продажа сбила цену товара. */
 export interface Sold { item: Item; price: number; drop: number }
 export interface GameState {
-  version: number; seed: number; money: number; /** Какое побережье в этой игре: прежнее или пробное новое. */ coast: Coast;
+  version: number; seed: number; money: number; /** Какое побережье в этой игре: новое или прежнее, скрытое. */ coast: Coast;
   day: number; time: number; xp: number; level: number; points: number; skills: Record<SkillId, number>; /** Что выбрано на развилках навыков. */ picks: string[]; /** Счёт поступков и полученные черты. */ deeds: Record<string, number>; traits: TraitId[]; /** Черты, которые игрок выключил. */ muted: TraitId[]; /** Уже найденные именные вещи. */ found: NamedId[]; /** Именные орудия, заслуженные до уровня, с которого падают легендарные: их отдаст следующий сильный враг. */ late: NamedId[]; paints: PaintId[];
   rep: Record<FactionId, number>;
   garage: VehicleState[]; active: number; trunk: Item[]; /** Полка в гараже, одна на все города. Товаров на ней нет. */ stash: Item[]; /** Товары, оставленные в каждом городе и на каждом посту. */ depots: Record<string, Item[]>; /** Проданное за эту стоянку. */ sold: Sold[]; wrecks: Wreck[]; /** Купленные кабины и кузова: light:cab:swift. */ owned: string[]; apples: number;
@@ -67,9 +67,13 @@ export function newGame(seed: number): GameState {
     stats: { trips: 0, kills: 0, defeats: 0, earned: 0, seconds: 0, secondsToMule: 0 },
   };
 }
-/** Проба нового побережья: сюжета и обучения нет, форт открыт, денег хватает на топливо и мелочи. */
+/** Новая игра: она всегда начинается на новом побережье, у могилы мистера Хейла. */
+export function newStory(seed: number): GameState {
+  useCoast('new'); return { ...newGame(seed), coast: 'new', intro: 0, time: 0.645, pos: { x: POIS.cemetery.x + 14, z: POIS.cemetery.z, yaw: 0 }, quests: { hopes: { stage: 0, n: 0 } }, track: 'q:hopes' };
+}
+/** Для проверок: новое побережье без сюжета и обучения, форт открыт, денег хватает на топливо и мелочи. */
 export function newTrial(seed: number): GameState {
-  useCoast('new'); const s: GameState = { ...newGame(seed), coast: 'new', pass: true, money: 1000, pos: { x: TOWNS.port.x + 30, z: TOWNS.port.z - 26, yaw: 1.9 } }; s.garage[0]!.fuel = VEHICLES.light.tank; s.garage[0]!.hp = VEHICLES.light.hp; return s;
+  useCoast('new'); const s: GameState = { ...newGame(seed), coast: 'new', pass: true, money: 1000, quests: Object.fromEntries(keys(QUESTS).map((k) => [k, { stage: 0, n: 0, done: true }])) as GameState['quests'], pos: { x: TOWNS.port.x + 30, z: TOWNS.port.z - 26, yaw: 1.9 } }; s.garage[0]!.fuel = VEHICLES.light.tank; s.garage[0]!.hp = VEHICLES.light.hp; return s;
 }
 /** Проверка сохранения: чужая или битая версия не должна ронять игру. */
 export function loadGame(raw: unknown): GameState | null {
@@ -105,14 +109,14 @@ export function loadGame(raw: unknown): GameState | null {
   for (const k of GONE) delete (s as unknown as Record<string, unknown>)[k]; s.traits = (s.traits ?? []).filter((t) => t in TRAITS);
   // До 0.25 ночлег с Амосом был вторым этапом «Предложения Пайка», а свидетелей расспрашивали по очереди.
   const O = s.quests?.offer, V = s.quests?.shards, night = ['amos:bread', 'amos:song', 'amos:sleep'].some((m) => s.marks?.includes(m));
-  if (O && !O.done && O.stage > 0) { O.stage = 0; O.done = true; addXp(s, QUESTS.offer.xp); } if (night && O?.done && !s.quests.vigil) s.quests.vigil = { stage: 0, n: 0, done: true };
+  if (s.coast === 'new') s.high = false; if (O && !O.done && O.stage > 0) { O.stage = 0; O.done = true; addXp(s, QUESTS.offer.xp); } if (night && O?.done && !s.quests.vigil) s.quests.vigil = { stage: 0, n: 0, done: true };
   if (V && !V.done && !V.met) { V.met = ['hargreave', 'moritz', 'doe'].slice(0, V.stage); V.stage = 0; }
   // До 0.36.3 «Катерину» обкатывали кругом на время. Последний круг фрау Кляйн убрали совсем.
   const K = s.quests?.katya; if (K && !K.done && K.stage > 1) K.stage = 1;
   s.shelved = Object.fromEntries(Object.entries(s.shelved ?? {}).filter(([k, q]) => k in QUESTS && q && q.stage < QUESTS[k as QuestId].stages.length));
   s.quests = Object.fromEntries(Object.entries(s.quests ?? {}).filter(([k, q]) => k in QUESTS && q && (q.done || k === 'photos' || q.stage < QUESTS[k as QuestId].stages.length))); s.trunk = s.trunk.filter((i) => !i.quest || s.quests[i.quest as QuestId]); if (s.ending && !(s.ending in EPILOGUE.endings)) s.ending = null;
   // Сохранение старше нового сюжета: история начинается сначала, и её прежние отметки убирают, иначе нужных людей не будет в городе.
-  if (!s.quests.grave) { const old = new Set(['doe:gone', 'grist:shut', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).flatMap((c) => [c.mark, c.also])]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
+  if (s.coast === 'old' && !s.quests.grave) { const old = new Set(['doe:gone', 'grist:shut', ...Object.values(QUESTS).filter((q) => q.lvl).flatMap((q) => q.stages.flatMap((k) => k.choices ?? [])).flatMap((c) => [c.mark, c.also])]); s.marks = (s.marks ?? []).filter((m) => !old.has(m)); s.apples = 0; }
   // До 0.20.2 снимки для журнала делали по порядку, каждый своим этапом.
   const P = s.quests.photos; if (P && !P.done && !P.shot) { P.shot = [0, 1, 2].slice(0, P.stage); P.stage = P.stage > 2 ? 1 : 0; }
   if (s.garage.length > 1) { s.marks ??= []; mark(s, OTHER); }
@@ -128,7 +132,7 @@ function been(s: GameState): boolean {
 /** Побывал ли игрок на нагорье. После этого в городах продают машины фракций. */
 export const visited = (s: GameState) => s.high || s.marks.includes('high:in') || landAt(s.pos.x, s.pos.z) === 'high' || landAt(TOWNS[s.lastTown].x, TOWNS[s.lastTown].z) === 'high';
 /** Открыты ли тоннели на нагорье. Их открывает разговор с Амосом в главе «Признание Амоса». */
-export const opened = (s: GameState) => { const q = s.quests.passage; return s.high || !!q && (!!q.done || q.stage > 1); };
+export const opened = (s: GameState) => { if (s.coast === 'new') return false; /* Нагорье в новой игре закрыто. */ const q = s.quests.passage; return s.high || !!q && (!!q.done || q.stage > 1); };
 /** Пускают ли в Форт-Викторию. Пропуск даёт капитан Харгрейв, когда начинается глава «Три свидетеля». */
 export const admitted = (s: GameState) => s.pass || !!s.quests.shards || opened(s);
 const atFort = (p: { x: number; z: number }) => Math.hypot(p.x - TOWNS.crown.x, p.z - TOWNS.crown.z) < 60;
@@ -227,7 +231,7 @@ export const stock = (s: GameState, id: ItemId) => count(s, id) + [...s.stash, .
 // ---------- память о поступках ----------
 /** Условие вида «a&!b»: a было, b не было. Имя с «q:» спрашивает о законченном деле. */
 export function holds(s: GameState, rule?: string): boolean {
-  return !rule || rule.split('|').some((alt) => alt.split('&').every((r) => { const no = r[0] === '!', k = no ? r.slice(1) : r; return (k.startsWith('q:') ? !!s.quests[k.slice(2) as QuestId]?.done : k.startsWith('a:') ? !!s.quests[k.slice(2) as QuestId] : s.marks.includes(k)) !== no; }));
+  return !rule || rule.split('|').some((alt) => alt.split('&').every((r) => { const no = r[0] === '!', k = no ? r.slice(1) : r; return (k === 'none' ? false : k.startsWith('$:') ? s.money >= Number(k.slice(2)) : k.startsWith('q:') ? !!s.quests[k.slice(2) as QuestId]?.done : k.startsWith('a:') ? !!s.quests[k.slice(2) as QuestId] : s.marks.includes(k)) !== no; }));
 }
 /** Отметка: игрок купил вторую машину. Задание про ремонт первой ему больше не дают. */
 export const OTHER = 'car:other';

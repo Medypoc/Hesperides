@@ -18,6 +18,8 @@ const ART = {
   packet: `<path d="M8 11h24v18H8z" fill="#f4ead0"/><path d="M8 11l12 10 12-10" fill="none" stroke="#8c3a22" stroke-width="2"/><circle cx="20" cy="23" r="4" fill="#a8281c"/>`,
   sack: `<path d="M14 30c-6-8 0-18 12-18h30c10 0 16 10 10 18z" fill="#a58a56"/><path d="M52 10l10 4-8 6z" fill="#7a5626"/><path d="M26 22h20" stroke="#5c4420" stroke-width="3"/>`,
   crate: `<path d="M9 9h62v62H9z" fill="#dcb673"/><path d="M9 29h62M9 50h62M9 9l62 62" stroke="#8a6534" stroke-width="4"/>`,
+  pump: `<path d="M14 14h16v52H14z" fill="#8fa0a4"/><path d="M30 24h22v10H30z" fill="#5d6c70"/><path d="M22 14V8h34" fill="none" stroke="#b98d3e" stroke-width="5"/><circle cx="56" cy="54" r="13" fill="none" stroke="#4a5558" stroke-width="6"/>`,
+  flour: `<path d="M12 32c-6-8 0-22 10-22h24c10 0 14 14 8 22z" fill="#efe5cb"/><path d="M66 32c-6-8 0-22 10-22h22c10 0 14 14 8 22z" fill="#e6d9b8"/><path d="M14 72c-6-8 0-24 10-24h32c10 0 14 16 8 24z" fill="#f4ecd6"/><path d="M24 22h16M78 22h14M30 60h20" stroke="#a58a56" stroke-width="3"/>`,
   long: `<path d="M9 9h102v62H9z" fill="#cda463"/><path d="M9 29h102M9 50h102M28 9v62M92 9v62" stroke="#7a5626" stroke-width="4"/>`,
   bulky: `<path d="M8 8h184v64H8z" fill="#bb9156"/><path d="M8 40h184M48 8v64M100 8v64M152 8v64" stroke="#6d4a20" stroke-width="4"/><path d="M22 26h12M170 56h12" stroke="#6d4a20" stroke-width="3"/>`,
 } as Record<ItemId, string>;

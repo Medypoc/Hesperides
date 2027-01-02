@@ -34,5 +34,7 @@
   "sack": {"name": "Мешок бумаг", "shape": ["XX"], "color": "#cdb583", "kind": "job"},
   "crate": {"name": "Ящик", "shape": ["XX", "XX"], "color": "#c9a15c", "kind": "job"},
   "long": {"name": "Длинный ящик", "shape": ["XXX", "XXX"], "color": "#b98f52", "kind": "job"},
+  "pump": {"name": "Насос", "shape": ["XX", "XX"], "color": "#6f7f83", "kind": "job"},
+  "flour": {"name": "Мешки с мукой", "shape": ["XXX", "XXX"], "color": "#d9cba6", "kind": "job"},
   "bulky": {"name": "Громоздкий груз", "shape": ["XXXXX", "XXXXX"], "color": "#a67c48", "kind": "job"}
 }

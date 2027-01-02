@@ -16,6 +16,7 @@
  },
  "startMoney": 35,
  "daySeconds": 540,
+ "brakes": {"from": 320, "near": 46, "start": 1.2, "gain": 0.9, "top": 6, "hold": 2, "gap": 1.1, "lost": 110, "back": 50},
  "fuelPrice": 0.9,
   "clash": {"level": 3, "chance": 0.12},
   "realm": {"town": 900, "base": 260},

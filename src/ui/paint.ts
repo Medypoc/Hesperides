@@ -2,9 +2,11 @@
 import { PORTRAITS, TOWNS, keys, type Feel } from '../sim/data';
 import type { Dialog, Option } from '../sim/game';
 
+/** Временные портреты, пока нет своих: чьё лицо показать вместо этого человека. У кого нет и такого, того рисует face.ts по приметам. */
+const STAND_IN: Record<string, string> = { agnes: 'mine' };
 /** Какую картинку взять: нужную эмоцию, а если её ещё нет, спокойное лицо. Нет и его, значит портрета нет совсем. */
 export function pick(who?: string, feel: Feel = 'normal'): string | null {
-  const has = who ? PORTRAITS[who] : undefined; return has?.includes('normal') ? `${who}-${has.includes(feel) ? feel : 'normal'}` : null;
+  who = who && STAND_IN[who] ? STAND_IN[who] : who; const has = who ? PORTRAITS[who] : undefined; return has?.includes('normal') ? `${who}-${has.includes(feel) ? feel : 'normal'}` : null;
 }
 /** Загруженные картинки держим здесь, чтобы лицо в разговоре менялось без мигания. Пока картинки нет, рисуем лицо из граней. */
 const ready = new Map<string, HTMLImageElement>();

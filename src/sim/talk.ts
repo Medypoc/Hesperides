@@ -1,6 +1,6 @@
 /** Длинные разговоры по ролям: реплики по одной, необязательные вопросы, потом выбор. Тексты лежат в поле talk у этапов в src/data/quests.json. */
 import type { Game, Option, Said } from './game';
-import { CAST, CHARS, POIS, type Choice, type PoiId, type CharId, type FactionId, type Feel, type Say, type Script } from './data';
+import { ACT1, CAST, CHARS, POIS, type Choice, type PoiId, type CharId, type FactionId, type Feel, type Say, type Script } from './data';
 import { holds } from './state';
 
 /** Больше ответов сразу не показываем, решение по отзыву: длинный список пугает. */
@@ -39,8 +39,9 @@ export class Talk {
     const said = (c: Choice, text: string) => { if (/^«.*»$/.test(c.label)) put(['you', c.label.slice(1, -1).replace(/([^.?!…])$/, '$1.'), '', c.feel]); if (text) put(['', text]); };
     const bye = () => show([{ label: 'Дальше', hint: '', run: after }]);
     const chosen = (c: Choice, text: string) => {
-      said(c, text); go(c);
-      if (c.then) run(c.then, bye); else bye();
+      // Если дальнейшее зависит от ответа внутри продолжения, этап закрываем только после него.
+      const late = !!c.then?.some(([who, f]) => who === '?' && S.forks![f]!.some((k) => k.mark)); said(c, text); if (!late) go(c);
+      const end = () => { if (late) go(c); bye(); }; if (c.then) run(c.then, end); else end();
     };
     const open = () => {
       const out: Option[] = (S.ask ?? []).flatMap((q, i) => (asked.has(i) || !holds(g.state, q.if) ? [] : [{ label: `«${q.q}»`, hint: '', feel: q.feel, kind: 'ask' as const, run: () => { asked.add(i); put(['you', /[.?!…]$/.test(q.q) ? q.q : `${q.q}.`, '', q.feel]); run(q.a, open); } }]));
@@ -69,10 +70,12 @@ export class Talk {
   }
 
   // ---------- попутчик ----------
-  private hush = 60; private told = 0;
-  /** Амос едет следом и говорит в дороге, пока не наступит глава у тоннеля. */
+  private hush = 60; private told = 0; private said: string[] = [];
+  /** Амос едет рядом и говорит в дороге: о местах вокруг, о том, что случилось, и просто так. В прежней игре он молчит до главы «Предложение» и после тоннеля. */
   ride(dt: number) {
-    const g = this.g, s = g.state, l = CAST.amos!.road!; if (!holds(s, '!a:passage') || !holds(s, 'offer:took|offer:own|offer:price') || g.hostiles().length || Math.abs(g.player.speed) < 4 || (this.hush -= dt) > 0) return;
-    this.hush = g.rng.range(75, 130); g.emit({ type: 'say', id: g.player.id, name: CAST.amos!.name, faction: 'player', text: l[(s.day * 3 + this.told++) % l.length]! });
+    const g = this.g, s = g.state, fresh = s.coast === 'new'; if (g.prologue.on || !holds(s, fresh ? 'a:hopes' : '!a:passage') || !fresh && !holds(s, 'offer:took|offer:own|offer:price') || g.hostiles().length || Math.abs(g.player.speed) < 4 || (this.hush -= dt) > 0) return;
+    const all = fresh ? ACT1.ride.filter((l) => (!l.zone || l.zone === g.zone) && holds(s, l.if)) : CAST.amos!.road!.map((text): (typeof ACT1.ride)[number] => ({ text })), left = all.filter((l) => !this.said.includes(l.text)), close = left.filter((l) => l.zone || l.if), list = close.length ? close : left.length ? left : all;
+    const text = fresh ? g.rng.pick(list).text : all[(s.day * 3 + this.told++) % all.length]!.text; this.said = [...this.said, text].slice(-Math.max(1, all.length - 2));
+    this.hush = g.rng.range(75, 130); g.emit({ type: 'say', id: g.player.id, name: CAST.amos!.name, faction: 'player', text });
   }
 }

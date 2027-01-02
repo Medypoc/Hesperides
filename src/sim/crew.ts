@@ -7,7 +7,7 @@ export class Crew {
   private quiet = 12; private heard: string[] = []; private dark = false; private low = false;
   constructor(private g: Game) {}
   get id(): GunnerId | null { return this.g.state.gunner; }
-  inBar(t: TownId): GunnerId[] { return keys(GUNNERS).filter((k) => GUNNERS[k].town === t && this.g.state.level >= GUNNERS[k].level); }
+  inBar(t: TownId): GunnerId[] { if (this.g.state.coast === 'new') return []; /* В барах только люди нового сюжета. */ return keys(GUNNERS).filter((k) => GUNNERS[k].town === t && this.g.state.level >= GUNNERS[k].level); }
   hire(id: GunnerId): boolean { const s = this.g.state, P = GUNNERS[id]; if (s.gunner === id || s.money < P.fee) return false; s.money -= P.fee; s.gunner = id; this.g.refit(); return true; }
   dismiss() { this.g.state.gunner = null; this.g.refit(); }
   /** Реплика к случаю. Молчит, если только что говорил. */

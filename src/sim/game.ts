@@ -35,6 +35,7 @@ import { Prologue } from './prologue';
 import { Collectors } from './collectors';
 import { turnPage } from './ledger';
 import { Tales } from './tales';
+import { Brakes } from './brakes';
 import { Talk } from './talk';
 import { Guard } from './guard';
 import { Wilds } from './wilds';
@@ -98,7 +99,7 @@ const SOLID: Partial<Record<PropKind, (s: number, v: number) => [number, number,
 export class Game {
   terrain: Terrain; world: RAPIER.World; rng: Rng;
   player: Vehicle; npcs: Npc[] = []; shots: Shot[] = []; mines: Mine[] = []; things: Thing[] = [];
-  sight = new Sight(this); director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); cliff = new Cliff(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); crates = new Crates(this); ruins = new Ruins(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; /** Туман на карте. */ fog!: Fog; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Лицо, если его выбирает не текст, а дело: с какой репликой оно и какое. */ tone?: [line: string, feel: Feel]; /** Речь о мире за деньги. */ peace?: boolean; /** Контракт, о котором идёт речь. */ deal?: number; /** Первая встреча: показать, кто это. */ fresh?: boolean } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port';
+  sight = new Sight(this); director: Director; quests: Quests; traffic: Traffic; field = new Field(this); giants = new Giants(this); brakes = new Brakes(this); cliff = new Cliff(this); forts = new Forts(this); camps = new Camps(this); rivals = new Rivals(this); crew = new Crew(this); brittle = new Brittle(this); tales = new Tales(this); talk = new Talk(this); guard = new Guard(this); wilds = new Wilds(this); crates = new Crates(this); ruins = new Ruins(this); collectors = new Collectors(this); allies = new Allies(this); prologue = new Prologue(this); weather!: Weather; /** Туман на карте. */ fog!: Fog; bar: { char: CharId; line: string; offer?: QuestId; rumor?: boolean; /** Лицо, если его выбирает не текст, а дело: с какой репликой оно и какое. */ tone?: [line: string, feel: Feel]; /** Речь о мире за деньги. */ peace?: boolean; /** Контракт, о котором идёт речь. */ deal?: number; /** Первая встреча: показать, кто это. */ fresh?: boolean } | null = null; mode: 'drive' | 'town' | 'dialog' | 'loot' = 'drive'; loot: Loot | null = null; dialog: Dialog | null = null; town: TownId = 'port';
   near: Thing | null = null; /** Сдавшийся рядом: разговор начинает игрок, кнопкой. */ captive: Npc | null = null; atTown: TownId | null = null; tick = 0;
   /** Что видит камера. Пока её нет, считаем, что взгляд идёт вслед за машиной. */ eye: Eye | null = null;
   aim: V3 = { x: 0, y: 0, z: 0 }; lastDamage: { side: Side; t: number } | null = null; bandits = true;
@@ -150,7 +151,7 @@ export class Game {
   }
   /** Город в конце дороги за закрытым КПП. */
   shutAt(p: { x: number; z: number }) { return this.terrain.land === 'home' && dist2(p, TOWNS.crown) < 6 && !admitted(this.state); }
-  private shut() { return 'Британцы пускают в форт только с пропуском. Его даёт капитан Харгрейв по основному сюжету.'; }
+  private shut() { return this.state.coast === 'new' ? 'Британцы пускают в форт только с пропуском. Сейчас проехать нельзя.' : 'Британцы пускают в форт только с пропуском. Его даёт капитан Харгрейв по основному сюжету.'; }
   /** Заправки у дороги. */
   private placePumps() { for (const p of this.terrain.pumps) { const t = this.addThing({ kind: 'pump', x: p.x, z: p.z, yaw: p.yaw, r: CFG.fuel.reach, label: p.name }); t.use = () => this.pump(t); } }
   private pump(t: Thing) {
@@ -167,7 +168,7 @@ export class Game {
     if (own.length) { if (admitted(this.state)) { this.fortBars(); this.note('Капитан Харгрейв дал вам пропуск. Форт-Виктория открыта.', 'good'); } else { const t = own.find((k) => dist2(k, this.player.pos) < 34); if (t && this.barred !== t) this.note(this.shut()); if (t || this.barred?.look) this.barred = t ?? null; if (t) return; } }
     const l = this.things.filter((t) => t.kind === 'bar' && !t.look); if (!l.length) return;
     if (opened(this.state)) { for (const t of l) this.removeThing(t); this.note('Тоннели открыты. Можно ехать на Красное нагорье.', 'good'); return; }
-    const t = l.find((k) => dist2(k, this.player.pos) < 38); if (t && this.barred !== t) this.note(`${t.label} закрыт. Компания пропускает на нагорье только свои колонны. Путь откроется по основному сюжету.`); this.barred = t ?? null;
+    const t = l.find((k) => dist2(k, this.player.pos) < 38); if (t && this.barred !== t) this.note(`${t.label} закрыт. Компания пропускает на нагорье только свои колонны. ${this.state.coast === 'new' ? 'Сейчас проехать нельзя.' : 'Путь откроется по основному сюжету.'}`); this.barred = t ?? null;
   }
   private barred: Thing | null = null;
   /** Точка на здешней карте: цель из другой локации показывает на тоннель. */
@@ -269,6 +270,7 @@ export class Game {
       this.world.createCollider(this.api.ColliderDesc.cuboid(1, 0.8, 2).setFriction(0.1), th.body);
     }
     if (t.kind === 'bar' && t.look !== 'crown:open') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed().setTranslation(t.x, th.y + 1.2, t.z).setRotation(yawQuat(t.yaw))); this.world.createCollider(this.api.ColliderDesc.cuboid(t.look ? PASS + 0.6 : 17, 4, 0.35).setFriction(0.2), th.body); }
+    if (t.kind === 'tale' && t.name === 'stand:cart') this.wall(th, [[0, 1, 0, 1, 1, 1.5]]);
     if (t.kind === 'block') this.wall(th, [[0, 1.4, 0, 1.4, 1.5, 3.4]]);
     if (t.kind === 'fence') { th.body = this.world.createRigidBody(this.api.RigidBodyDesc.fixed()); for (const [a, b, c, d] of t.rails! as [number, number, number, number][]) { const x = (a + c) / 2, z = (b + d) / 2; this.world.createCollider(this.api.ColliderDesc.cuboid(0.25, 1.4, Math.hypot(c - a, d - b) / 2 + 0.2).setTranslation(x, this.terrain.height(x, z) + 1.2, z).setRotation(yawQuat(Math.atan2(c - a, d - b))).setFriction(0.1), th.body); } }
     if (t.kind === 'outpost') this.wall(th, POST_WALLS);
@@ -516,14 +518,17 @@ export class Game {
     }
   }
   /** Переждать в городе до темноты или до утра. */
-  rest() {
-    const s = this.state, to = nightAt(s.time) ? 0.27 : 0.85, d = to > s.time ? to - s.time : to + 1 - s.time; s.time += d; s.skyLeft -= d * CFG.daySeconds; if (s.pile && (s.pile.hours -= d * 24) <= 0) { dropPile(s); const t = this.things.find((x) => x.kind === 'pile'); if (t) this.removeThing(t); }
+  rest() { this.pass(nightAt(this.state.time) ? 0.27 : 0.85); }
+  /** Сцена идёт в свой час: если он только что наступил, часы не трогаем, иначе переводим их через затемнение. */
+  until(hour: number) { const t = this.state.time; if (t >= hour - 0.02 && t < hour + 0.14) return; this.pass(hour); this.emit({ type: 'fall' }); }
+  private pass(to: number) {
+    const s = this.state, d = to > s.time ? to - s.time : to + 1 - s.time; s.time += d; s.skyLeft -= d * CFG.daySeconds; if (s.pile && (s.pile.hours -= d * 24) <= 0) { dropPile(s); const t = this.things.find((x) => x.kind === 'pile'); if (t) this.removeThing(t); }
     if (s.time >= 1) { s.time -= 1; newDay(s); this.refreshOffers(); } while (s.skyLeft <= 0) { const left = s.skyLeft; this.weather.set(this.rng.pick(['clear', 'clear', 'rain', 'fog'] as const)); s.skyLeft += left; }
     this.weather.settle(); this.emit({ type: 'save' });
   }
   refreshOffers() {
     const s = this.state; if (s.offersDay === s.day) return;
-    s.offersDay = s.day; turnPage(s, this.rng); for (const t of keys(TOWNS)) s.offers[t] = makeOffers(s, t, this.rng);
+    s.offersDay = s.day; turnPage(s, this.rng); if (s.coast === 'new') { /* Контрактов на новом побережье пока нет. */ s.jobs = {}; this.crates.fill(); return; } for (const t of keys(TOWNS)) s.offers[t] = makeOffers(s, t, this.rng);
     for (const c of keys(CHARS)) s.jobs[c] = makeJob(s, c, this.rng);
     this.crates.fill();
   }
@@ -870,6 +875,7 @@ export class Game {
   }
   enterTown(t: TownId, towed = false) {
     if (!within(this.state, TOWNS[t])) return this.note(this.shut(), 'bad');
+    if (this.prologue.on && this.state.coast === 'new' && !towed) return this.note('Сначала закончите урок с Амосом', 'bad');
     if (!towed && this.hostiles().some((n) => dist2(n.v.pos, this.player.pos) < 70)) return this.note('Ворота закрыты, пока за вами погоня', 'bad');
     this.fixing = null; this.player.fire = 0; this.town = t; this.state.post = null; this.state.sold = []; this.mode = 'town'; this.state.lastTown = t; if (this.state.trail.at(-1) !== t) this.state.trail = [...this.state.trail, t].slice(-8); this.bar = null; this.clearField();
     this.tales.arrive(); this.prologue.arrive(); this.quests.chain(); this.quests.arrive(t);

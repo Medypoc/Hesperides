@@ -12,6 +12,7 @@ import pois from '../data/pois.json';
 import factions from '../data/factions.json';
 import characters from '../data/characters.json';
 import quests from '../data/quests.json';
+import act1 from '../data/act1.json';
 import cabs from '../data/cabs.json';
 import beds from '../data/beds.json';
 import wheels from '../data/wheels.json';
@@ -173,10 +174,10 @@ export type HouseKind = keyof typeof houses;
 export const HOUSES = houses as unknown as Record<HouseKind, House[]>;
 export const houseOf = (kind: string, v?: number): House | undefined => (v === undefined ? undefined : HOUSES[kind as HouseKind]?.[v]);
 export type FactionId = keyof typeof factions;
-export type CharId = keyof typeof characters;
-export type QuestId = keyof typeof quests;
+export type CharId = keyof typeof characters | keyof typeof act1.chars;
+export type QuestId = keyof typeof quests | keyof typeof act1.quests;
 export type JobType = 'delivery' | 'hunt' | 'salvage' | 'courier' | 'smuggle' | 'raid';
-export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; /** Характер и особенность для карточки знакомства. */ temper: string; quirk: string; says?: Line[]; /** Лицо на обычных словах. */ moods?: Partial<Record<'hello' | 'again' | 'rumor', Feel>>; /** С какой репутацией у своей фракции или с какого уровня приходит в бар. Без поля сидит там с начала. */ come?: { rep: number; level: number; /** Приходит по отметке, а не по репутации. */ if?: string }; /** Условие, после которого человека в баре больше нет. */ gone?: string }
+export interface Character { name: string; town: TownId; faction: FactionId; role: string; look: string[]; hello: string; again: string; job: JobType; rumor: string; /** Знакомят в сюжетной сцене, карточка не нужна. */ met?: boolean; /** Характер и особенность для карточки знакомства. */ temper: string; quirk: string; says?: Line[]; /** Лицо на обычных словах. */ moods?: Partial<Record<'hello' | 'again' | 'rumor', Feel>>; /** С какой репутацией у своей фракции или с какого уровня приходит в бар. Без поля сидит там с начала. */ come?: { rep: number; level: number; /** Приходит по отметке, а не по репутации. */ if?: string }; /** Условие, после которого человека в баре больше нет. */ gone?: string }
 export interface Reward { money?: number; parts?: number; apples?: number; engine?: number; gun?: GunId; rep?: Partial<Record<FactionId, number>>; /** Поступок, который запомнят. */ mark?: string; /** Вторая отметка о том же поступке: какие слова были сказаны. */ also?: string;
   xp?: number; /** Удар по машине. */ hurt?: number; /** Вещь со случайным свойством. */ odd?: ItemId; /** Попутчик садится в машину. */ rider?: RiderId; /** Столько бандитов выезжает следом. */ ambush?: number; deed?: string; /** Товар, который отдаёте. */ cost?: ItemId }
 /** Проверка навыка: сколько очков нужно вложить в ветку, от 1 до 6. Случая в ней нет. */
@@ -195,7 +196,11 @@ export type Who = CharId | PoiId;
 export type Told = string | Line[];
 export interface Stage {
   /** Разговор начнётся, только когда рядом не осталось врагов. */ clear?: boolean;
-  type: 'talk' | 'goto' | 'kill' | 'bring' | 'race' | 'chase' | 'escort' | 'escape' | 'boss' | 'shots' | 'people'; goal: string; who?: Who; cargo?: ItemId; x?: number; z?: number; title?: string; text?: Told; mood?: Feel; speaker?: string;
+  /** Разговор начинается сам там, где стоит машина, как только рядом нет врагов. */ here?: boolean; /** Этап ждёт, пока идёт обучение, и сам заканчивает его, если игрок доехал раньше. */ drill?: boolean;
+  /** Груз едет, только если условие верно. */ load?: string; /** Что получает игрок в конце разговора: каждая строка со своим условием. */ gain?: (Reward & { if?: string })[];
+  /** Час суток, к которому переходит сцена: через затемнение, 0–1. `wake` переводит часы в начале этапа, `dusk` после разговора. */ hour?: number; wake?: number; dusk?: number; /** После разговора игрок оказывается в этом городе. */ into?: TownId;
+  /** Кто или что стоит у дороги, пока идёт этап. */ stand?: 'cart' | 'woman' | 'guard' | 'patrol' | 'jenks'; /** Насколько слабее обычных враги этапа. */ soft?: number; /** Что сказать, когда враги заметили игрока. */ note?: string; /** Цель, когда дело дошло до самой сцены. */ near?: string;
+  type: 'talk' | 'goto' | 'kill' | 'bring' | 'race' | 'chase' | 'escort' | 'escape' | 'boss' | 'shots' | 'people' | 'hold'; goal: string; who?: Who; cargo?: ItemId; x?: number; z?: number; title?: string; text?: Told; mood?: Feel; speaker?: string;
   /** Этап пропускают, если условие не выполнено. */
   if?: string; choices?: Choice[]; /** Разговор по ролям вместо одного абзаца. */ talk?: Script; /** Погода, которая встречает у этого места. */ sky?: 'rain' | 'fog'; /** Куда уходить от стража. */ exit?: [number, number]; /** Кого нужно победить на арене. */ boss?: BossId;
   enemies?: VehicleKind[]; names?: string[]; guns?: GunId[]; side?: FactionId; tough?: number; allies?: { if: string; kind: VehicleKind; name: string; gun: GunId }[];
@@ -206,7 +211,7 @@ export interface Stage {
 export type QuestKind = 'lesson' | 'story' | 'branch' | 'place' | 'side';
 export interface Quest {
   title: string; kind: QuestKind; giver: Who; /** Кто даёт задание, если `giver` ушёл насовсем. */ heir?: Who; after: QuestId | null; /** Сколько дел нужно закончить, чтобы это появилось. */ need?: number; /** Сколько глав в ветвях героев. */ branches?: number;
-  if?: string; /** С этой отметкой взятое задание закрывается: возможность упущена. */ until?: string; /** Что сказать игроку, когда оно закрылось. */ over?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; /** Сколько обычных доставок стоит задание. Без поля действует общее правило из `pay.quest`, 0 значит без платы сверх `reward`. */ fee?: number; xp: number; ending?: boolean; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
+  if?: string; /** С этой отметкой взятое задание закрывается: возможность упущена. */ until?: string; /** Что сказать игроку, когда оно закрылось. */ over?: string; intro: Told; stages: Stage[]; outro: Told; choices?: Choice[]; reward?: Reward; /** Сколько обычных доставок стоит задание. Без поля действует общее правило из `pay.quest`, 0 значит без платы сверх `reward`. */ fee?: number; xp: number; ending?: boolean; /** Окно после последнего разговора. */ close?: { title: string; text: string }; /** Глава начинается сама, когда закончена прошлая и хватает уровня. */ lvl?: number;
 }
 export const FACTIONS = factions as unknown as Record<FactionId, { name: string; short: string; color: string; perk: string; aid: string; tech: string; shop: TownId; foes: FactionId[]; /** Сюжетная ссора: при этой отметке деньгами её не уладить. */ feud?: { if: string; why: string } }>;
 /** След поступка: что изменилось и почему. */
@@ -236,5 +241,7 @@ export const townNear = (p: { x: number; z: number }): TownId => keys(TOWNS).red
 /** С каким лицом говорят слова вне длинного разговора: в баре, в начале и в конце задания. Поле `mood` стоит в данных рядом с `text`. */
 const MOODS = new Map<string, Feel>();
 const learn = (o: unknown): void => { if (!o || typeof o !== 'object') return; const { text, mood } = o as { text?: unknown; mood?: Feel }; if (mood && typeof text === 'string') MOODS.set(text, mood); Object.values(o).forEach(learn); };
-learn(QUESTS); for (const C of Object.values(CHARS)) { learn(C.says); for (const k of ['hello', 'again', 'rumor'] as const) if (C.moods?.[k]) MOODS.set(k === 'rumor' ? `«${C.rumor}»` : C[k], C.moods[k]); }
+/** Сюжет, люди и слова нового побережья. Подставляет их `useCoast()`, поэтому остальной код о двух картах не знает. */
+export const ACT1 = act1 as unknown as { quests: Record<string, Quest>; chars: Record<string, Character>; cast: typeof CAST; ride: { if?: string; zone?: string; text: string }[]; chatter: typeof CHATTER; pois: Record<string, Partial<Poi>> };
+learn(QUESTS); learn(ACT1.quests); for (const C of [...Object.values(CHARS), ...Object.values(ACT1.chars)]) { learn(C.says); for (const k of ['hello', 'again', 'rumor'] as const) if (C.moods?.[k]) MOODS.set(k === 'rumor' ? `«${C.rumor}»` : C[k], C.moods[k]); }
 export const moodOf = (text: string): Feel => MOODS.get(text) ?? 'normal';
