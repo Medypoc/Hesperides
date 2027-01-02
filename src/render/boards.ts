@@ -90,10 +90,10 @@ const WIDE = {
 /** Что рекламируют у каждого города. Соседние щиты берут плакаты по очереди. */
 const POSTERS: Record<TownId, (keyof typeof WIDE)[]> = {
   port: ['port', 'hopper', 'company', 'steamer', 'mill', 'fuel'], wells: ['wells', 'free', 'pump', 'oil', 'tyres', 'fuel'], crown: ['crown', 'tea', 'fort', 'circus', 'fowler', 'fuel'],
-  copper: ['copper', 'water', 'blast', 'stars', 'company', 'tyres', 'fuel'], evergreen: ['evergreen', 'lawns', 'honey', 'hotel', 'hopper', 'fuel'],
+  copper: ['copper', 'water', 'blast', 'stars', 'company', 'tyres', 'fuel'], evergreen: ['evergreen', 'lawns', 'honey', 'hotel', 'hopper', 'fuel'], dora: ['company', 'tyres', 'hopper', 'fuel'],
 };
 /** Узкие афиши по городам, номера из TALL. */
-const BILLS: Record<TownId, number[]> = { port: [2, 1], wells: [0, 3], crown: [1, 2], copper: [3, 0], evergreen: [2, 3] };
+const BILLS: Record<TownId, number[]> = { port: [2, 1], wells: [0, 3], crown: [1, 2], copper: [3, 0], evergreen: [2, 3], dora: [0, 2] };
 const TALL: Art[] = [
   (c, w, h, r) => { wash(c, w, h, '#cdb98c', r, 22, 0.08); word(c, 'Разыскивается', 128, 52, 40, 226, INK); poly(c, '#8d7a58', 34, 88, 222, 88, 222, 330, 34, 330); poly(c, '#3a2c24', 62, 330, 74, 262, 182, 262, 196, 330); disc(c, '#a9805c', 128, 208, 48, 60); poly(c, INK, 48, 166, 208, 166, 208, 152, 170, 148, 164, 100, 92, 100, 88, 148, 48, 152); poly(c, RED, 80, 214, 176, 214, 160, 276, 96, 276); disc(c, INK, 110, 194, 6); disc(c, INK, 146, 194, 6); word(c, 'Бандит с дороги', 128, 366, 32, 220, INK, SANS); word(c, 'Награда', 128, 420, 48, 220, RED); word(c, 'в любом баре', 128, 466, 30, 220, INK, SANS); },
   (c, w, h, r) => { wash(c, w, h, '#2f3d2c', r); rays(c, 'rgba(214,160,51,.25)', 128, 250, 260, 16); poly(c, '#8a5426', 88, 214, 168, 214, 172, 400, 84, 400); poly(c, '#8a5426', 112, 130, 144, 130, 168, 214, 88, 214); poly(c, '#d9b98a', 110, 108, 146, 108, 146, 132, 110, 132); poly(c, BONE, 86, 262, 170, 262, 171, 352, 85, 352); word(c, '12', 128, 308, 58, 80, RED); word(c, 'Виски', 128, 52, 64, 220, GOLD); word(c, '«Олд Харбор»', 128, 440, 42, 230, BONE); word(c, '12 лет в бочке', 128, 480, 26, 170, GOLD, SANS); },

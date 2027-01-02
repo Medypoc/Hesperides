@@ -234,6 +234,7 @@ export class Terrain {
   private flattenTowns() {
     const SPOTS = this.spots;
     for (const id of this.towns) {
+      if (id === 'dora') continue; // Дно карьера ровное само.
       const t = TOWNS[id];
       const wide = !!this.relief, y = clamp(this.height(t.x, t.z), wide ? 4 : 3, wide ? 38 : 1e3);
       this.eachNear(t.x, t.z, wide ? 220 : 130, (k, d) => { if (!wide || this.heights[k]! > 0) this.heights[k] = lerp(y, this.heights[k]!, wide ? smooth(84, 215, d) : smooth(68, 128, d)); });

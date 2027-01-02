@@ -28,4 +28,4 @@ function road(): string {
 /** Живописный портрет, если он нарисован. Иначе лицо из граней: look приходит из данных персонажа, f выбирает безымянное лицо. */
 export const portrait = (f: Face, look?: string[], who?: string, feel?: Feel): string => painting(who, feel) ?? (look ? face(look) : f === 'none' ? road() : face(F[f]));
 /** Задник города или поста: картина во весь экран, public/scenes/имя.webp. Середину закрывает окно, видны края. */
-export const backdrop = (id: TownId | 'post'): string => `<img class="pano" src="${SCENE(id)}" alt="" decoding="sync" draggable="false">`;
+export const backdrop = (id: TownId | 'post'): string => `<img class="pano" src="${SCENE(id === 'dora' ? 'copper' : id)}" alt="" decoding="sync" draggable="false">`;

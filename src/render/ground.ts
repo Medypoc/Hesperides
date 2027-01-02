@@ -17,13 +17,13 @@ const COAST = hex(0x7d8f78), COAST2 = hex(0x91a084), PLAIN = hex(0xb89d55), PLAI
 const CLAY = hex(0xa5583a), CLAY2 = hex(0xb96b43), OCHRE = hex(0xc08a50), DRY = hex(0xc0a058), DRY2 = hex(0xab8d48), CLIFF = hex(0x8a5040);
 
 /** Земля в городах: брусчатка порта, пыль и нефть промысла, серый щебень форта, красная глина, стриженый газон. */
-const STREET: Record<TownId, [THREE.Color, THREE.Color]> = { port: [hex(0x8d8b84), hex(0x7d7c78)], wells: [hex(0xa88a5c), hex(0x6f5a42)], crown: [hex(0xaaa796), hex(0x9a988a)], copper: [hex(0xa64f32), hex(0x7c4334)], evergreen: [hex(0x6f9c52), hex(0x7aa85a)] };
+const STREET: Record<TownId, [THREE.Color, THREE.Color]> = { port: [hex(0x8d8b84), hex(0x7d7c78)], wells: [hex(0xa88a5c), hex(0x6f5a42)], crown: [hex(0xaaa796), hex(0x9a988a)], copper: [hex(0xa64f32), hex(0x7c4334)], evergreen: [hex(0x6f9c52), hex(0x7aa85a)], dora: [hex(0x6b6058), hex(0x574d46)] };
 /** Пыль и известь мёртвого города. */
 const ASH = hex(0x8f7a62), ASH2 = hex(0x7a6653), YARD = hex(0xa09480), YARD2 = hex(0x8d8370);
 /** Мощение улиц: два цвета плит и край. */
-const PAVE: Record<TownId, [number, number, number]> = { port: [0x9a948a, 0x86827b, 0xc9c0ac], wells: [0x9c7a50, 0x8c6b44, 0x8c6b44], crown: [0xc9c0a4, 0xbbb196, 0x8f8f88], copper: [0xd08a60, 0xc07a54, 0x8a4a34], evergreen: [0xf0e8d6, 0xe0d6c0, 0xb8ad96] };
+const PAVE: Record<TownId, [number, number, number]> = { port: [0x9a948a, 0x86827b, 0xc9c0ac], wells: [0x9c7a50, 0x8c6b44, 0x8c6b44], crown: [0xc9c0a4, 0xbbb196, 0x8f8f88], copper: [0xd08a60, 0xc07a54, 0x8a4a34], evergreen: [0xf0e8d6, 0xe0d6c0, 0xb8ad96], dora: [0x8a7a68, 0x7c6d5d, 0x5a4f46] };
 /** Чем вымощены улицы. */
-const BED: Record<TownId, number> = { port: S.cobble, wells: S.wood, crown: S.gravel, copper: S.soil, evergreen: S.stone };
+const BED: Record<TownId, number> = { port: S.cobble, wells: S.wood, crown: S.gravel, copper: S.soil, evergreen: S.stone, dora: S.gravel };
 /** Выжженный круг у дерева на нагорье. */
 const OLD = { x: LANDS.high.x + LANDS.high.scenery.tree!.x, z: LANDS.high.z + LANDS.high.scenery.tree!.z };
 /** Новое побережье: трава взморья, золотая долина, красные холмы, чайная зелень, сухие склоны каньона, уголь и белые обрывы над морем. */

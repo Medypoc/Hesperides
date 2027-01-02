@@ -10,7 +10,7 @@ type Piece = [kind: PropKind, x: number, z: number, rot: number, r: number, s?: 
 
 /** Сколько видов у предмета: какой достался, лежит в `Prop.v`. Модели в `src/render/relics.ts` и `boards.ts`. */
 /** Какие щиты ставят у каждого города, номера моделей из render/boards.ts. */
-export const FORMS: Record<TownId, number[]> = { port: [0, 9, 2, 4, 8], wells: [3, 1, 5, 7, 6], crown: [6, 0, 8, 2, 4], copper: [5, 3, 7, 6, 1], evergreen: [0, 4, 9, 8, 2] };
+export const FORMS: Record<TownId, number[]> = { port: [0, 9, 2, 4, 8], wells: [3, 1, 5, 7, 6], crown: [6, 0, 8, 2, 4], copper: [5, 3, 7, 6, 1], evergreen: [0, 4, 9, 8, 2], dora: [3, 7, 9, 5, 2] };
 export const KINDS = { boulder: 4, menhir: 3, billboard: 10, sign: 3 } as const;
 /** Полуразмеры щитов для столкновений, по видам. */
 export const BOARD_SIZE: [number, number, number][] = [[3, 3, 0.4], [4, 2.8, 0.4], [1.3, 4, 1.3], [2.6, 3, 0.8], [2.6, 3, 1], [1.3, 1.6, 3.4], [2.8, 3, 0.6], [3, 1.5, 0.8], [2.4, 3, 0.5], [2, 3, 2.6]];

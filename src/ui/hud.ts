@@ -5,7 +5,7 @@ import type { Game, Out } from '../sim/game';
 import { planOf, type Base } from '../sim/terrain';
 import type { Plan } from '../sim/yards';
 import { glyph } from './glyphs';
-import { FIRST, BOSSES, CFG, suits, hardOf, heavyGun, FACTIONS, FORTS, GADGETS, POIS, PROLOGUE, QUESTS, TOWNS, WEAPONS, WILDS, baseOf, keys, type BossId, type OwnKind, type FactionId, type TownId } from '../sim/data';
+import { FIRST, BOSSES, CFG, suits, hardOf, heavyGun, FACTIONS, FORTS, GADGETS, POIS, QUESTS, TOWNS, WEAPONS, WILDS, baseOf, keys, type BossId, type OwnKind, type FactionId, type TownId } from '../sim/data';
 import { owner } from '../sim/echo';
 import { weaponOf } from '../sim/gear';
 import { ROLE_NAME } from '../sim/gang';
@@ -329,7 +329,7 @@ export class Hud {
   /** Подсказки появляются по одному разу и только к месту. */
   private hints() {
     const g = this.g, s = g.state; let h = '';
-    const L = g.prologue.step_; if (L) { this.set('hint', `${device.pad && 'pad' in L ? L.pad : L.goal}<small>Урок ${s.intro + 1} из ${PROLOGUE.steps.length}. Пропустить можно в паузе, <kbd>Esc</kbd></small>`); return; }
+    const L = g.prologue.step_; if (L) { this.set('hint', `${device.pad && 'pad' in L ? L.pad : L.goal}<small>Урок ${s.intro + 1} из ${g.prologue.steps.length}. Пропустить можно в паузе, <kbd>Esc</kbd></small>`); return; }
     if (s.hint < 1) { h = `${device.pad ? `${pad('RT')} газ, ${pad('LT')} тормоз, ${pad('LS')} руль` : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> едем'}, <kbd>Пробел</kbd> ручник. ${g.state.coast === 'new' ? 'Это пробная карта, заданий здесь нет.' : 'Основной сюжет начинается на кладбище над Порт-Мёрси.'} Город: заезжайте в жёлтый круг и нажмите <kbd>E</kbd>`; if (g.atTown || g.state.quests.grave?.done) s.hint = 1; }
     else if (g.hostiles().length && !this.seen.has('fight')) { h = `${device.pad ? pad('RS') : 'Мышь'} крутит камеру и наводит орудия: <kbd>ЛКМ</kbd> огонь из первого, <kbd>ПКМ</kbd> из второго. Цельтесь в кружок впереди врага, а толстую броню берите пушкой или крупным калибром`; if (s.stats.kills) this.seen.add('fight'); }
     else if (s.contracts.length && s.stats.trips === 0) h = 'Синяя линия на карте показывает лучший путь до цели. Жёлтые метки: основной сюжет, фиолетовые: дополнительные задания и контракты';

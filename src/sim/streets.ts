@@ -90,7 +90,8 @@ export function layTown(T: Terrain, id: TownId, rng: Rng, add: Add) {
   const along = (s: Street, d: number) => { let left = d; for (let i = 1; i < s.pts.length; i++) { const a = s.pts[i - 1]!, b = s.pts[i]!, l = dist2(a, b); if (left <= l) { const k = left / l; return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l }; } left -= l; } return null; };
   /** Соседние дома всегда разные: вид берём из перетасованной колоды. */
   let deck: number[] = []; const last: number[] = [];
-  const draw = (k: HouseKind) => { if (deck.length < 3) { const n = HOUSES[k].map((_, i) => i); for (let i = n.length - 1; i > 0; i--) { const j = Math.floor(rng.range(0, i + 1)); [n[i], n[j]] = [n[j]!, n[i]!]; } deck.push(...n); } return deck; };
+  let kind: HouseKind | '' = '';
+  const draw = (k: HouseKind) => { if (id === 'dora' && kind !== k) { deck = []; kind = k; } if (deck.length < 3) { const n = HOUSES[k].map((_, i) => i).filter((i) => id !== 'dora' || k !== 'croft' || (i > 2 && i < 6) || i === 1); for (let i = n.length - 1; i > 0; i--) { const j = Math.floor(rng.range(0, i + 1)); [n[i], n[j]] = [n[j]!, n[i]!]; } deck.push(...n); } return deck; };
   /** Ставит дома лицом к улице и ведёт дорожку к каждой двери. gap это щель между домами, set отступ от улицы. */
   const homes = (k: HouseKind, streets: Street[], o: { gap: [number, number]; set: [number, number]; sides?: number[]; skip?: number }) => {
     for (const s of streets) for (const side of o.sides ?? [-1, 1]) for (let d = 1; along(s, d); ) {
@@ -155,6 +156,12 @@ export function layTown(T: Terrain, id: TownId, rng: Rng, add: Add) {
     homes('adobe', [...lanes, ...steps], { gap: [0, 2.2], set: [0.1, 1.8], skip: 0.05 });
     stalls(7); dress([...lanes, ...yard], ['lamp', 'barrels', 'crates', 'cart', 'laundry'], 9); crowd(['cart', 'barrels', 'laundry', 'crates', 'trolley', 'tent', 'barrels'], 50);
     for (let n = 0; n < 6; n++) { const a = 0.6 + (n - 2.5) * 0.28; add('pipe', t.x + Math.cos(a) * 68, t.z + Math.sin(a) * 68, -a); }
+  } else if (id === 'dora') {
+    // Шахтёрский посёлок на дне карьера: площадь, два кольца улиц и проулки между ними. Школа в одну комнату похожа на часовню.
+    square('trough'); const near = ring(46, 3.6), far = ring(80, 3.4), lanes = [0.6, 2, 3.4, 4.8].flatMap((a) => way([[Math.cos(a) * 22, Math.sin(a) * 22], [Math.cos(a) * 46, Math.sin(a) * 46], [Math.cos(a + 0.08) * 80, Math.sin(a + 0.08) * 80]], 2.8));
+    mark('saloon', 3, 30, 0); mark('warehouse', 1.3, 31); mark('chapel', 4.1, 30); mark('crane', 5.5, 31); mark('tower', 0.1, 33); homes('falsefront', near, { gap: [14, 22], set: [0.4, 1], sides: [-1], skip: 0.3 });
+    homes('croft', near, { gap: [1.2, 3.4], set: [0.6, 1.4], sides: [1] }); homes('croft', lanes, { gap: [1.2, 3], set: [0.6, 1.4] }); homes('croft', far, { gap: [1.6, 4.5], set: [0.6, 1.6], sides: [-1, 1], skip: 0.08 });
+    dress([...near, ...far, ...lanes], ['lamp', 'laundry', 'barrels', 'bench', 'crates', 'lamp', 'cart'], 9); crowd(['minecar', 'laundry', 'barrels', 'crates', 'coop', 'cart'], 36, 21, 90);
   } else {
     // Город для одного жителя: ровные круги белых дорожек, живая изгородь, пальмы снаружи.
     square('gazebo', 18); const near = ring(31, 3), mid = ring(56, 4), far = ring(83, 4), spokes = [0.35, 1.4, 2.45, 3.5, 4.55, 5.6].flatMap((a) => way([[Math.cos(a) * 31, Math.sin(a) * 31], [Math.cos(a) * 83, Math.sin(a) * 83]], 2.6));

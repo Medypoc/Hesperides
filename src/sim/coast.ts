@@ -2,7 +2,7 @@
 import { ARENAS } from './arenas';
 import { POIS, TOWNS, WILDS, keys, type PoiId } from './data';
 import { LANDS, type LandId, type Layout } from './lands';
-import { NEW, NEW_DIGS, NEW_POIS, NEW_TOWNS } from './newcoast';
+import { DORA, NEW, NEW_DIGS, NEW_POIS, NEW_TOWNS } from './newcoast';
 
 export type Coast = 'old' | 'new';
 /** Сюда уходит всё, чему на пробной карте места нет: локация такую точку не видит. */
@@ -18,6 +18,7 @@ let now: Coast = 'old';
 export function useCoast(c: Coast = 'old') {
   if (c === now) return; now = c; const fresh = c === 'new';
   Object.assign(L, OLD.lay, fresh ? NEW : {});
+  if (fresh) TOWNS.dora = { ...DORA }; else delete (TOWNS as Partial<typeof TOWNS>).dora;
   for (const [t, p] of OLD.towns) Object.assign(TOWNS[t], fresh ? NEW_TOWNS[t as keyof typeof NEW_TOWNS] : p);
   for (const [k, p] of OLD.pois) Object.assign(POIS[k], fresh ? (NEW_POIS as Partial<Record<PoiId, At>>)[k] ?? { x: FAR, z: FAR } : p);
   for (const [n, [i, x, z, up]] of OLD.digs.entries()) Object.assign(WILDS.digs[i]!, fresh ? NEW_DIGS[n]! : { x, z, up });

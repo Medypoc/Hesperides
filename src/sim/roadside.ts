@@ -12,7 +12,7 @@ export interface Pump extends P2 { name: string; yaw: number }
 export interface Post extends P2 { who: FactionId }
 
 /** Чей город с самого начала: по нему проведены границы, на которых стоят посты. */
-const LORD: Record<TownId, FactionId> = { port: 'company', wells: 'prospectors', crown: 'british', copper: 'company', evergreen: 'company' };
+const LORD: Record<TownId, FactionId> = { port: 'company', wells: 'prospectors', crown: 'british', copper: 'company', evergreen: 'company', dora: 'company' };
 /** Вид флага фракции в Prop.v. Без номера флаг простой, красный. */
 export const FLAGS: FactionId[] = ['company', 'british', 'prospectors', 'bandits'];
 

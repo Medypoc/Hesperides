@@ -11,7 +11,7 @@ export const fuelShift = (s: GameState, t: TownId) => echoes(s).reduce((n, e) =>
 /** Во сколько раз чаще встречаются эти машины. */
 export const crowd = (s: GameState, who: string) => echoes(s).reduce((n, e) => n * (e.fx?.mix?.[who] ?? 1), 1);
 
-const HOME: Record<TownId, FactionId> = { port: 'company', wells: 'prospectors', crown: 'british', copper: 'company', evergreen: 'company' };
+const HOME: Record<TownId, FactionId> = { port: 'company', wells: 'prospectors', crown: 'british', copper: 'company', evergreen: 'company', dora: 'company' };
 /** Кто правит городом: меняется только в важных сценах. */
 export const owner = (s: GameState, t: TownId): FactionId => echoes(s).findLast((e) => e.town === t && e.owner)?.owner ?? HOME[t];
 /** Чья база, если вы стоите на посту фракции, и её скидка. */

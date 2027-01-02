@@ -5,7 +5,7 @@ import { HOUSES, TOWNS, houseOf, keys, type TownId } from '../src/sim/data';
 import { dist2 } from '../src/sim/math';
 import { landAt } from '../src/sim/lands';
 const LAND = { home: new Terrain(), high: new Terrain(1921, 'high') };
-const OWN: Record<TownId, PropKind[]> = { port: ['terrace', 'clocktower', 'cargo'], wells: ['falsefront', 'pumpjack', 'derrick'], crown: ['cottage', 'barrack', 'rampart', 'bastion'], copper: ['adobe', 'smelter', 'slag'], evergreen: ['villa', 'hedge', 'topiary', 'glasshouse'] };
+const OWN: Record<TownId, PropKind[]> = { port: ['terrace', 'clocktower', 'cargo'], wells: ['falsefront', 'pumpjack', 'derrick'], crown: ['cottage', 'barrack', 'rampart', 'bastion'], copper: ['adobe', 'smelter', 'slag'], evergreen: ['villa', 'hedge', 'topiary', 'glasshouse'], dora: ['croft'] };
 describe('облик мира', () => {
   it.each(keys(TOWNS))('у города свои постройки, чужих нет: %s', (id) => {
     const here = LAND[landAt(TOWNS[id].x, TOWNS[id].z)].props.filter((p) => dist2(p, TOWNS[id]) < 125), kinds = new Set(here.map((p) => p.kind));

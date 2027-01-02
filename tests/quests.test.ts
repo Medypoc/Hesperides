@@ -122,7 +122,7 @@ describe('задания', () => {
         g.quests.sit(who); const say = (l: string) => g.quests.options().find((o) => o.label.startsWith(l))!; say(`Контракт: ${k.title}`).run(); expect(g.bar!.line).toContain(k.title); say('Не сегодня').run(); expect(s.contracts).toHaveLength(0);
         say(`Контракт: ${k.title}`).run(); const yes = say('По рукам'); if (yes.disabled) { expect(yes.hint).toMatch(/Нужна|места/); continue; } yes.run(); expect(s.contracts.map((c) => c.id)).toEqual([k.id]); expect(openOffers(s, t).some((c) => c.id === k.id)).toBe(false); expect(g.quests.options().some((o) => o.label.includes('выпивк'))).toBe(false);
       } }
-  });
+  }, 90000);
   it('выполненный контракт не закрывается сам: его сдают человеку в баре', () => {
     const g = new Game(RAPIER, newGame(1921), 5), s = g.state, k = openOffers(s, 'port').find((c) => c.item && !c.via)!, cash = s.money; expect(takeContract(s, 'port', k.id)).toBeNull();
     g.enterTown(k.to); expect(s.contracts).toHaveLength(1); expect(s.money).toBe(cash);

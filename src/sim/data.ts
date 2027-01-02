@@ -67,7 +67,9 @@ export type RiderId = keyof typeof tales.riders;
 export type GoodId = keyof typeof goods;
 export type UpgradeId = keyof typeof upgrades;
 export type SkillId = keyof typeof skills;
-export type TownId = keyof typeof towns;
+/** Посёлок «Дора» есть только на новой карте побережья: в `TOWNS` его добавляет и убирает `useCoast()`, поэтому прежняя игра о нём не знает. */
+export type TownId = keyof typeof towns | 'dora';
+export interface Town { name: string; fuel: number; open: number; x: number; z: number; about: string }
 export type PoiId = keyof typeof pois;
 
 export interface Spec {
@@ -85,7 +87,7 @@ export interface Weapon { /** Дорогое орудие нагорья: его
 }
 export interface Cab { name: string; about: string; price: number; hp: number; armor: number; vmax: number; accel: number; mass: number }
 export interface Bed { name: string; about: string; price: number; grid: Size; guns: number; hp: number; armor: number; mass: number; /** Насколько метров этот кузов длиннее рамы: вместе с ним растёт и колёсная база. */ long?: number }
-export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; /** Цена покупки, одна на все города и дни. */ shelf?: number; color: string; illegal?: boolean }
+export interface Good { name: string; base: number; port: number; wells: number; crown: number; copper: number; evergreen: number; dora: number; /** Цена покупки, одна на все города и дни. */ shelf?: number; color: string; illegal?: boolean }
 /** Место с собственной историей: хозяин, его слова и дело. */
 export interface Poi { /** За кого хозяин места, если он с кем-то. */ faction?: FactionId; name: string; x: number; z: number; who: string; role: string; look: string[]; hello: string; again: string; /** Картограф: сколько стоит его карта этой локации. Место спрятано, на карте его нет, пока вы его не нашли. */ map?: number; hid?: boolean; /** Вопросы хозяину и его ответы. */ asks?: [string, string, string?][]; /** Реплики, которые зависят от поступков. */ says?: Line[]; /** Пока условие не выполнено, места нет ни на карте, ни на земле. */ if?: string; /** Хозяев здесь несколько, и пока условие верно, слова без имени говорит один из них. Потом говорят все вместе, а подпись под именем меняется на `then`. */ solo?: { if: string; who: string; then: string }; /** После этой отметки люди отсюда уходят. Место без людей с самого начала: условие с «!». */ empty?: string }
 export interface Line { if?: string; text: string; /** Лицо говорящего на портрете. */ mood?: Feel }
@@ -162,7 +164,7 @@ export const RIVALS = rivals as unknown as Record<RivalId, Rival>;
 export interface Gunner { name: string; town: TownId; look: string[]; level: number; fee: number; share: number; fx: Record<string, number>; perk: string; about: string; lines: Record<'start' | 'kill' | 'hurt' | 'night' | 'idle' | 'boss', string[]> }
 export const GUNNERS = gunners as unknown as Record<GunnerId, Gunner>;
 export const EMBLEMS = style.emblems, TROPHIES = style.trophies;
-export const TOWNS = towns;
+export const TOWNS = towns as unknown as Record<TownId, Town>;
 export const POIS = pois as unknown as Record<PoiId, Poi>;
 export const CFG = config;
 /** Дом города: ширина, глубина и этажи в метрах, остальное внешность, её рисует src/render/facades.ts. */
@@ -229,7 +231,7 @@ export const EPILOGUE = epilogue as unknown as { endings: Record<string, { title
 export const isPlace = (w: Who): w is PoiId => w in POIS;
 export const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];
 /** Главный торговый сосед. */
-export const otherTown = (t: TownId): TownId => ({ port: 'wells', wells: 'port', crown: 'port', copper: 'evergreen', evergreen: 'copper' } as const)[t];
+export const otherTown = (t: TownId): TownId => ({ port: 'wells', wells: 'port', crown: 'port', copper: 'evergreen', evergreen: 'copper', dora: 'port' } as const)[t];
 export const townNear = (p: { x: number; z: number }): TownId => keys(TOWNS).reduce((a, b) => (Math.hypot(TOWNS[b].x - p.x, TOWNS[b].z - p.z) < Math.hypot(TOWNS[a].x - p.x, TOWNS[a].z - p.z) ? b : a));
 /** С каким лицом говорят слова вне длинного разговора: в баре, в начале и в конце задания. Поле `mood` стоит в данных рядом с `text`. */
 const MOODS = new Map<string, Feel>();
